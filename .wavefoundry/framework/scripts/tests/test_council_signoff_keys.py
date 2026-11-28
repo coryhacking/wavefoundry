@@ -462,7 +462,16 @@ class LifecycleCompatibilityTests(unittest.TestCase):
         doc = next(path for path in wave_md.parent.glob("*.md") if path != wave_md)
         title, rest = doc.read_text(encoding="utf-8").split("\n", 1)
         doc.write_text(f"{title}\n\n{label}: `planned`\n{rest}", encoding="utf-8")
-        seed_state(self.srv, root, wave_id, approvals)
+        # These fixtures model the era in which both council spellings were
+        # written. Its receipt had no identity-bound readiness basis. Rewriting
+        # a modern basis after signing would model a corrupted ledger.
+        build = self.srv.lifecycle_gate_support.build_policy_receipt
+
+        def historical_receipt(fields, current):
+            return build({key: value for key, value in fields.items() if key != "readiness_basis"}, current)
+
+        with patch.object(self.srv.lifecycle_gate_support, "build_policy_receipt", historical_receipt):
+            seed_state(self.srv, root, wave_id, approvals)
         return root, wave_md, wave_id
 
     def _deliver(self, root, wave_md, wave_id):

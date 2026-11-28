@@ -10850,6 +10850,207 @@ class WaveCouncilPolicyTests(unittest.TestCase):
             integrity_checks=integrity_checks(),
         )
 
+    def _reuse_fixture(self, slug, *, policy=None, omit=()):
+        self._write_config()
+        config_path = self.root / "docs" / "workflow-config.json"
+        config = json.loads(config_path.read_text())
+        config.update(policy or {})
+        config_path.write_text(json.dumps(config))
+        wave_id, wave_md, spec = self._prepared_wave_with_change(slug, ready=False)
+        prepared = self._run_prepare(wave_id=wave_id, mode="ready")
+        receipt = prepared["data"]["review_policy"]["receipt"]
+        for key in ["council-readiness", *receipt["required_lanes"]]:
+            if key not in omit:
+                result = self._record_readiness_approval(wave_id, key, "original-" + key)
+                self.assertEqual(result["status"], "ok", result["diagnostics"])
+        return wave_id, wave_md, spec, config_path, config, receipt
+
+    def _readiness_actions(self, wave_md):
+        records, errors = self.srv.read_review_event_ledger(wave_md)
+        self.assertFalse(errors, errors)
+        return [record for record in records if record.get("run_kind") == "readiness"
+                or record.get("approval_phase") == "readiness"]
+
+    def test_delivery_narrowing_reuses_original_approvals_through_activation(self):
+        wave_id, wave_md, _, path, config, original = self._reuse_fixture("delivery-narrowing")
+        self.assertEqual(set(original["required_lanes"]), {"qa-reviewer"})
+        before = self._readiness_actions(wave_md)
+        approvals = {r["claim_id"].removeprefix("approval:"): r
+                     for r in before if r.get("claim_kind") == "approval"}
+        self.assertEqual(set(approvals), {"qa-reviewer", "council-readiness"})
+        config["wave_review"]["delivery_mode"] = "targeted"
+        path.write_text(json.dumps(config))
+        prepared = self._run_prepare(wave_id=wave_id, mode="ready")
+        self.assertEqual(prepared["status"], "ok", prepared["diagnostics"])
+        policy = prepared["data"]["review_policy"]
+        new_id = policy["receipt"]["receipt_id"]
+        self.assertNotEqual(new_id, original["receipt_id"])
+        self.assertFalse(policy["delivery_council_required"])
+        ledger = wave_md.parent / "events.jsonl"
+        after = ledger.read_bytes()
+        retry = self._run_prepare(wave_id=wave_id, mode="ready")
+        self.assertEqual(retry["status"], "ok", retry["diagnostics"])
+        self.assertEqual(retry["data"]["pending_readiness_lanes"], [])
+        self.assertEqual(after, ledger.read_bytes())
+        review = self.srv.wf_review_wave_response(self.root, wave_id, phase="prepare")
+        actions = review["data"]["review_actions"]
+        self.assertEqual(actions["total_current_actions"], 0)
+        facts = actions["readiness_decision_packet"]["approval_facts"]
+        self.assertEqual({row["signoff_key"] for row in facts if row["approval_current"]}, set(approvals))
+        for fact in facts:
+            self.assertEqual(fact["reused_approval"], {
+                "evidence_record_id": approvals[fact["signoff_key"]]["evidence_record_id"],
+                "prior_receipt_id": original["receipt_id"],
+                "current_receipt_id": new_id,
+            })
+        opened = self.srv.wf_implement_wave_response(self.root, wave_id, mode="create")
+        self.assertEqual(opened["status"], "ok", opened["diagnostics"])
+        delivery = self.srv.wf_review_wave_response(self.root, wave_id, phase="implementation")
+        self.assertEqual(delivery["data"]["required_council_signoffs"], [])
+        self.assertEqual(self._readiness_actions(wave_md), before)
+        coverage = retry["data"]["review_policy"]["readiness_coverage"]
+        for key, record in approvals.items():
+            row = next(row for row in coverage["obligations"] if row["signoff_key"] == key)
+            self.assertEqual(row["reused_approval"], {
+                "evidence_record_id": record["evidence_record_id"],
+                "prior_receipt_id": original["receipt_id"],
+                "current_receipt_id": new_id,
+            })
+            self.assertIn("covers", row["why"])
+
+    def test_combined_narrowings_show_removed_obligations_and_missing_survivor(self):
+        config_before = {
+            "required_review_lanes": ["qa-reviewer", "docs-contract-reviewer"],
+            "phase_gates": {"prepare": {"required_lanes": ["security-reviewer", "architecture-reviewer"],
+                                        "required_sensors": ["obsolete-check"]}},
+            "sensors": [{"name": "obsolete-check", "command": [sys.executable, "-c", "pass"]}],
+        }
+        wave_id, wave_md, _, path, config, original = self._reuse_fixture(
+            "combined-narrowing", policy=config_before, omit=("qa-reviewer",))
+        actions = self._readiness_actions(wave_md)
+        config["wave_review"]["delivery_mode"] = "targeted"
+        del config["required_review_lanes"]
+        config["phase_gates"]["prepare"]["required_lanes"].remove("architecture-reviewer")
+        config["phase_gates"]["prepare"]["required_sensors"].clear()
+        path.write_text(json.dumps(config))
+        middle = self._run_prepare(wave_id=wave_id, mode="ready")["data"]
+        policy = middle["review_policy"]
+        self.assertEqual(set(policy["required_lanes"]), {"security-reviewer", "qa-reviewer"})
+        self.assertEqual(set(policy["readiness_coverage"]["removed_lanes"]),
+                         {"docs-contract-reviewer", "architecture-reviewer"})
+        self.assertEqual(policy["readiness_coverage"]["removed_prepare_sensors"], ["obsolete-check"])
+        self.assertEqual(middle["pending_readiness_lanes"], ["qa-reviewer"])
+        del config["phase_gates"]
+        path.write_text(json.dumps(config))
+        final = self._run_prepare(wave_id=wave_id, mode="ready")["data"]
+        policy = final["review_policy"]
+        self.assertEqual(policy["required_lanes"], ["qa-reviewer"])
+        coverage = policy["readiness_coverage"]
+        self.assertEqual(coverage["removed_lanes"], ["security-reviewer"])
+        self.assertEqual(final["pending_readiness_lanes"], ["qa-reviewer"])
+        council = next(row for row in coverage["obligations"] if row["signoff_key"] == "council-readiness")
+        original_approval = next(r for r in actions if r.get("claim_id") == "approval:council-readiness")
+        for reference in (original_approval["evidence_record_id"], original["receipt_id"], policy["receipt"]["receipt_id"]):
+            self.assertIn(reference, council["why"])
+        self.assertEqual(self._readiness_actions(wave_md), actions)
+        approval = self._record_readiness_approval(wave_id, "qa-reviewer", "surviving-qa")
+        self.assertEqual(approval["status"], "ok", approval["diagnostics"])
+        ready = self._run_prepare(wave_id=wave_id, mode="ready")
+        self.assertEqual(ready["status"], "ok", ready["diagnostics"])
+        self.assertEqual(ready["data"]["pending_readiness_lanes"], [])
+
+    def test_narrowing_cannot_reuse_after_changed_shared_inputs(self):
+        import review_policy
+
+        for change in ("sensor", "unknown", "evaluator", "spec"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
+                self.root = _make_repo(Path(tmp))
+                sensor = {"name": "fixture-check", "dimension": "test",
+                          "command": [sys.executable, "-c", "pass"]}
+                policy = {"phase_gates": {"prepare": {"required_sensors": ["fixture-check"]}},
+                          "sensors": [sensor]}
+                wave_id, wave_md, spec, path, config, original = self._reuse_fixture(
+                    "shared-check", policy=policy)
+                config["wave_review"]["delivery_mode"] = "targeted"
+                if change == "sensor":
+                    sensor["command"][-1] = "print(1)"
+                if change == "unknown":
+                    config["wave_review"]["unrecognized_obligation"] = True
+                if change == "spec":
+                    spec.write_text(spec.read_text().replace("1. x", "1. changed required behavior"))
+                path.write_text(json.dumps(config))
+                version = review_policy.REVIEW_POLICY_EVALUATOR_VERSION + (change == "evaluator")
+                with patch.object(review_policy, "REVIEW_POLICY_EVALUATOR_VERSION", version), patch.object(
+                    self.srv.lifecycle_gate_support, "REVIEW_POLICY_EVALUATOR_VERSION", version
+                ):
+                    prepared = self._run_prepare(wave_id=wave_id, mode="ready")
+                data = prepared["data"]
+                self.assertNotEqual(data["review_policy"]["receipt"]["receipt_id"], original["receipt_id"])
+                self.assertEqual(data["review_policy"]["required_lanes"], original["required_lanes"])
+                self.assertEqual(data["pending_readiness_lanes"], original["required_lanes"])
+                self.assertIn("missing_wave_council_signoff", [d["code"] for d in prepared["diagnostics"]])
+                authority = self.srv.resolve_review_authority(self.root, wave_md)
+                for key in ["council-readiness", *original["required_lanes"]]:
+                    self.assertFalse(authority.signoff_current(key, approval_phase="readiness"))
+
+    def test_legacy_receipt_without_comparison_inputs_requires_new_reviews(self):
+        import review_policy
+
+        def legacy_receipt(semantic, current):
+            # Historical producer published no comparison basis. Derive its real
+            # identifier as that producer did so the fixture remains replayable.
+            fields = dict(semantic)
+            fields.pop("readiness_basis", None)
+            return review_policy.build_policy_receipt(fields, current)
+
+        with patch.object(self.srv.lifecycle_gate_support, "build_policy_receipt", legacy_receipt):
+            wave_id, wave_md, _, path, config, original = self._reuse_fixture("legacy-narrowing")
+        before = self._readiness_actions(wave_md)
+        config["wave_review"]["delivery_mode"] = "targeted"
+        path.write_text(json.dumps(config))
+        prepared = self._run_prepare(wave_id=wave_id, mode="ready")
+        self.assertEqual(prepared["status"], "error", prepared)
+        self.assertIn("missing_wave_council_signoff", [d["code"] for d in prepared["diagnostics"]])
+        self.assertEqual(prepared["data"]["pending_readiness_lanes"], original["required_lanes"])
+        coverage = prepared["data"]["review_policy"]["readiness_coverage"]
+        self.assertEqual(coverage["prior_receipt_id"], original["receipt_id"])
+        self.assertTrue(all(row["approval_recorded"] and not row["approval_current"]
+                            for row in coverage["obligations"]))
+        self.assertEqual(self._readiness_actions(wave_md), before)
+
+    def test_readiness_finding_withdraws_reused_evidence_on_replay(self):
+        wave_id, wave_md, _, path, config, original = self._reuse_fixture(
+            "withdrawn-readiness", policy={"required_review_lanes": ["docs-contract-reviewer"]})
+        config["wave_review"]["delivery_mode"] = "targeted"
+        path.write_text(json.dumps(config))
+        middle = self._run_prepare(wave_id=wave_id, mode="ready")
+        self.assertEqual(middle["status"], "ok", middle["diagnostics"])
+        middle_id = middle["data"]["review_policy"]["receipt"]["receipt_id"]
+        del config["required_review_lanes"]
+        path.write_text(json.dumps(config))
+        prepared = self._run_prepare(wave_id=wave_id, mode="ready")
+        self.assertEqual(prepared["status"], "ok", prepared["diagnostics"])
+        current_id = prepared["data"]["review_policy"]["receipt"]["receipt_id"]
+        self.assertEqual(len({original["receipt_id"], middle_id, current_id}), 3)
+        for row in prepared["data"]["review_policy"]["readiness_coverage"]["obligations"]:
+            self.assertEqual(row["reused_approval"]["prior_receipt_id"], original["receipt_id"])
+        finding = self.srv.wf_review_event_response(
+            self.root, wave_id, "finding", "qa-reviewer", "late-readiness-finding",
+            mode="create", finding_id="late-check", run_kind="readiness", cycle=0,
+            judgment=ReviewEventExecutionStatusTests.JUDGMENT,
+            evidence=ReviewEventExecutionStatusTests.EVIDENCE,
+            source_lanes=["qa-reviewer"], blocking_required_lanes=["qa-reviewer"],
+            approval_recheck_lanes=["qa-reviewer"], fresh_context=True, independent=True,
+            integrity_checks=integrity_checks())
+        self.assertEqual(finding["status"], "ok", finding["diagnostics"])
+        replay = self._run_prepare(wave_id=wave_id, mode="ready")
+        self.assertIn("qa-reviewer", replay["data"]["pending_readiness_lanes"])
+        authority = self.srv.resolve_review_authority(self.root, wave_md)
+        self.assertFalse(authority.signoff_current("qa-reviewer", approval_phase="readiness"))
+        self.assertTrue(authority.signoff_current("council-readiness", approval_phase="readiness"))
+        activation = self.srv.wf_implement_wave_response(self.root, wave_id, mode="create")
+        self.assertEqual(activation["status"], "error", activation)
+
     def test_ephemeral_evidence_advises_on_preview_and_write(self):
         self._write_config()
         wave_id, wave_md, _ = self._prepared_wave_with_change("ephemeral-artifacts")

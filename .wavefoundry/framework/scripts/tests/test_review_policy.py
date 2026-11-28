@@ -1066,6 +1066,66 @@ class ReviewPolicyAdoptionGateTests(unittest.TestCase):
         )
 
 
+class ReadinessNarrowingTests(unittest.TestCase):
+    def receipt(self, previous=None, *, mode="universal", lanes=("qa", "docs"),
+                required=("qa", "docs"), checks=("style", "build"), command="original",
+                body=b"Review me", extra=None, seats=("red-team",), **fields):
+        basis = {}
+        digest, inputs = review_policy.policy_input_snapshot(
+            wave_review={"enabled": True, "delivery_mode": mode, **(extra or {})},
+            project_lanes=lanes, review_policies={}, changes=[("change", "enh", body)],
+            requested_lanes=[], phase_gates={"prepare": {"required_sensors": list(checks)}},
+            sensors=[{"name": name, "command": ["private-path", command]} for name in checks],
+            readiness_basis=basis,
+        )
+        basis["council_key"] = "council-readiness"
+        semantic = dict(schema_version=1, evaluator_version=8, policy_input_digest=digest,
+                        policy_inputs=inputs, delivery_mode=mode, primer_depth="standard",
+                        council_seats=list(seats), requested_lanes=[], required_lanes=list(required),
+                        delivery_council_required=mode == "universal", readiness_basis=basis)
+        return review_policy.build_policy_receipt({**semantic, **fields}, previous)[0]
+
+    def test_combined_removals_compare_the_effective_lane_and_council(self):
+        before = self.receipt()
+        after = self.receipt(before, mode="targeted", lanes=(), required=("qa",), checks=("build",))
+        covers = review_policy.readiness_narrowing_covers
+        self.assertTrue(covers(before, after, "qa"), "risk-selected qa survives loss of its default")
+        self.assertTrue(covers(before, after, "council-readiness"))
+        self.assertFalse(covers(before, after, "docs"))
+        self.assertNotIn("private-path", json.dumps(after))
+        new_seat = self.receipt(before, mode="targeted", seats=("red-team", "reality-checker"))
+        self.assertTrue(covers(before, new_seat, "qa"))
+        self.assertFalse(covers(before, new_seat, "council-readiness"))
+
+    def test_refuses_changes_outside_supported_removals(self):
+        before = self.receipt()
+        for change in (dict(command="changed"), dict(body=b"Changed requirements"),
+                       dict(extra={"future_rule": True}), dict(evaluator_version=9),
+                       dict(checks=("build", "style")), dict(checks=("new",)),
+                       dict(lanes=("qa", "other")), dict(required=("extra",)),
+                       dict(extra={"phases": {"prepare": {"moderator_role": "other"}}}),
+                       dict(small_change={"selection": {}, "effective_lane": "ordinary",
+                                          "reasons": ["escalated"]})):
+            with self.subTest(change=change):
+                after = self.receipt(before, mode="targeted", **change)
+                self.assertFalse(review_policy.readiness_narrowing_covers(before, after, "qa"))
+
+    def test_historical_receipt_and_tampered_basis_never_prove_coverage(self):
+        enriched = self.receipt()
+        fields = {k: v for k, v in enriched.items() if k not in ("record_type", "receipt_id")}
+        legacy_fields = {k: v for k, v in fields.items() if k != "readiness_basis"}
+        legacy = review_policy.build_policy_receipt(legacy_fields, None)[0]
+        self.assertEqual((legacy, False), review_policy.build_policy_receipt(fields, legacy))
+        after = self.receipt(legacy, mode="targeted")
+        self.assertEqual((), review_evidence.validate_review_evidence_records([legacy, after]))
+        self.assertFalse(review_policy.readiness_narrowing_covers(legacy, after, "qa"))
+        current = self.receipt(enriched, mode="targeted")
+        tampered = {**current, "readiness_basis": {**current["readiness_basis"], "fixed_sha256": "0" * 64}}
+        self.assertTrue(review_evidence.validate_review_evidence_records([enriched, tampered]))
+        self.assertFalse(review_policy.readiness_narrowing_covers(enriched, tampered, "qa"))
+        self.assertFalse(review_policy.readiness_narrowing_covers(legacy, current, "qa"))
+
+
 class LockAndPublicationPolicyTests(unittest.TestCase):
     def test_dual_lock_order_and_reverse_release(self):
         calls = []

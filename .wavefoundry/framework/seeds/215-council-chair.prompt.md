@@ -84,7 +84,7 @@ Run one readiness review using the Council Protocol above at the existing risk-s
 
 After the first full readiness review, focused review is the default. Settlement is optional descriptive prose in `## Review Checkpoints`; neither settlement nor its absence changes scope, the automatic budget, blocking authority or receipt currency. Reopen an accepted design decision only for a concrete defect under seed 209's readiness finding bar or an explicit operator decision.
 
-Perform one bounded repair pass, publish the repaired packet with `wf_prepare_wave(mode="ready")`, then conduct one focused verification round. Each finding's source and blocking lanes replay that finding. Other previously approving lanes and the council review the repair's effects; a newly required lane reviews its remit once. Every required lane and the council re-record required readiness approvals against the current receipt after publication. A closed finding does not substitute for a current approval.
+Perform one bounded repair pass, publish the repaired packet with `wf_prepare_wave(mode="ready")`, then conduct one focused verification round. Each finding's source and blocking lanes replay that finding. Other previously approving lanes and the council review the repair's effects; a newly required lane reviews its remit once. After a substantive plan repair, each required lane and any required council record fresh readiness approvals. A closed finding does not substitute for a current approval.
 
 The packet includes original findings, the repair diff, and directly affected requirements, code and contracts, including unchanged context needed to detect contradictions and regressions. Do not solicit unrelated findings or repeat a whole-document sweep. Never suppress an already discovered blocker because it lies outside the packet. Reverification preserves the original judgment unless evidence changes it; the boundary excludes unrelated exploration, not context needed to check the repair.
 
@@ -102,7 +102,7 @@ After the actual bounded repair and focused verification, give the operator a sh
 
 Use this packet for the one focused verification round:
 
-Use the existing cumulative `focused_rereview` packet: source/blocking lanes replay each finding; other approving lanes assess only delta effects plus necessary unchanged context; new lanes assess their remit once. Full amended plans remain available for context, not an invitation to an unrelated whole-document sweep. Every required lane and council still re-record current-receipt approvals; no approval is carried forward by the summary.
+Use the existing cumulative `focused_rereview` packet: source/blocking lanes replay each finding; other approving lanes assess only delta effects plus necessary unchanged context; new lanes assess their remit once. Full amended plans remain available for context, not an invitation to an unrelated whole-document sweep. After a substantive plan repair, every required lane and any required council record fresh approvals.
 
 - Original findings: IDs, original judgment, `source_lanes`, `blocking_required_lanes`, and reproduction evidence.
 - Repair diff: exact changes and any newly introduced mechanism.
@@ -136,7 +136,7 @@ Assume apparent agreement can hide correlated error unless the seats reached it 
 
 ## Relationship To Implementation Activation
 
-Every required lane must have a current readiness approval bound to the current receipt before implementation activation. Council approval does not replace those lane approvals; publication can lapse prior approvals, which must be refreshed without restarting a whole-document review.
+Before activation, check that Prepare recognizes current or reused independent evidence for each required readiness lane. Council approval does not replace those lane approvals; publication can lapse prior approvals, which must be refreshed without restarting a whole-document review.
 
 The `council-readiness` approval produced during `Prepare wave` confirms the wave is **admissible** for implementation. On declared waves, `wf_implement_wave` consumes that current typed approval directly; it does not ask the coordinator or council to repeat the pre-code review. A later high-risk implementation boundary may request an exceptional named checkpoint without creating a second lifecycle approval.
 

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-27
+Last verified: 2026-11-28
 
 ## Review Lane Summary
 
@@ -96,7 +96,7 @@ The events-only contract carries no receipt ledger, checkpoint record, or hash c
 
 A readiness finding identifies how the plan, followed as written on the current tree, would ship wrong behavior, cannot be implemented correctly because a substantive decision is unresolved, or has a required acceptance criterion that cannot pass or cannot fail. Genuine design defects may block from the first review onward. Preferences without these consequences remain untyped notes; they do not reopen an accepted decision. Existing actionability and blocking derivations are unchanged.
 
-After the first full readiness review, focused review is the default. Follow seed 215's bounded readiness protocol: collect typed findings, perform one bounded repair pass with normal repair-start records, publish through `wf_prepare_wave(mode="ready")`, and run one focused verification round. Its packet includes original findings, the repair diff, directly affected contracts and unchanged context needed to detect contradictions and regressions. Finding source/blocking lanes replay their findings; other approving lanes and any required council review repair effects, and a newly required lane reviews its remit once. When the receipt requires Council, the following approval rule applies. Every required lane and the council re-record required readiness approvals against the current receipt after publication.
+After the first full readiness review, focused review is the default. Follow seed 215's bounded readiness protocol: collect typed findings, perform one bounded repair pass with normal repair-start records, publish through `wf_prepare_wave(mode="ready")`, and run one focused verification round. Its packet includes original findings, the repair diff, directly affected contracts and unchanged context needed to detect contradictions and regressions. Finding source/blocking lanes replay their findings; other approving lanes and any required council review repair effects, and a newly required lane reviews its remit once. When the receipt requires Council, the following approval rule applies. After a substantive plan repair, each required lane and any required council record fresh readiness approvals.
 
 At the end of focused verification, escalate every remaining blocker to the operator, including surviving original blockers and newly discovered defects. No further automatic repair/review round begins. Record the operator's choice and scope for another bounded repair and focused verification, or replanning, in `## Review Checkpoints`. A discovered blocker is not suppressed because it falls outside the packet. Approval is not promised; this protocol never waives required-lane authority. Settlement prose does not change scope, budget, authority or receipt currency.
 
@@ -107,7 +107,7 @@ This readiness orchestration does not alter ledger run kinds, validation, projec
 Before implementation begins, the wave-coordinator confirms:
 - [ ] All admitted changes have consolidated specs at `docs/waves/<wave-id>/`
 - [ ] Required review lanes identified for each admitted change
-- [ ] Every required lane has a current readiness approval bound to the current receipt; council approval does not replace lane approvals
+- [ ] Prepare recognizes current or reused readiness evidence for every required lane; council approval does not replace lane approvals
 - [ ] AC priority recorded on each spec (`## AC priority`)
 - [ ] product-owner acknowledgment recorded for product-impacting waves
 - [ ] In ordinary review, `qa-reviewer` confirmed for any bug fix (per `review_policies.require_qa_reviewer_for_bug_fixes`)
@@ -148,6 +148,10 @@ The `council-chair` owns the protocol and verdict. The `wave-coordinator` routes
 Record machine-readable council signoffs as typed approval events through `wf_review_event` on declared waves (they project into `## Review Evidence`); only legacy prose waves record the signoff line in `## Review Evidence` directly. Record the narrative synthesis in `## Review Checkpoints`.
 
 Prepare is the sole policy authority. It derives the ordered specialist roster from requested lanes, project policy, and admitted change bytes; appends an idempotent, parent-bound `review_policy_receipt`; reprojects status rows; and clears `review-policy-reprepare-required`. Readiness approvals bind the current receipt and use `approval_phase: readiness`; Review/Close consume the persisted roster and receipt without independently selecting lanes. A changed policy input or upgrade marker blocks Implement, Review, and Close until Prepare runs again. Delivery approvals use `approval_phase: delivery`; historical approvals without the field retain their documented compatibility mapping.
+
+When project policy narrows, run Prepare before dispatching reviewers. In ordinary typed review, Prepare can reuse independent specialist and council evidence from the same wave after delivery Council changes from `universal` to `targeted`, project lane defaults or phase-gate requirements are removed, or those edits are combined. Check each effective obligation. A lane selected by another rule still needs coverage. If only delivery mode changed and Prepare reports every readiness obligation covered, proceed to activation with zero repeat reviews or reviewer entries. Apply the new policy at delivery.
+
+Inspect the original approval, its receipt, the current receipt and the reason coverage holds. Request review only for pending obligations. A changed check or shared prerequisite requires fresh evidence wherever it affects the remit. Changed specs or evaluator, unknown policy differences, invalidated evidence or older receipts lacking comparison detail require fresh review. All independent gates still apply. The reuse rule covers ordinary typed readiness only.
 
 Review and Close consume one shared delivery evaluator for ledger validity, receipt/marker currency, docs lint, required lanes, Council selection, approval evidence, and operator state. Close then adds only its registered closure delta (garden, unresolved change/checkbox, repair-independence, memory, secrets, gates, and transition checks), preventing the two lifecycle paths from silently drifting.
 

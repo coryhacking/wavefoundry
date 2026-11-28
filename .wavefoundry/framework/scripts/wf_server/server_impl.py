@@ -11692,6 +11692,11 @@ def _readiness_decision_packet(projection: Mapping[str, Any]) -> dict[str, Any]:
                     safe = safe and type(value) is bool
             if not safe or sum(len(packet[g]) for g in fields) >= READINESS_DECISION_ROW_CAP:
                 continue
+            if group == "approval_facts" and "reused_approval" in fact:
+                source = fact["reused_approval"]
+                if not all(identifier(value) for value in source.values()):
+                    continue
+                row["reused_approval"] = source
             if group == "finding_facts":
                 template = fact["judgment_template"]
                 row["judgment_reasons"] = {key: template[key] for key, values in reasons.items()
@@ -12207,7 +12212,7 @@ def wf_review_event_response(
 ) -> dict[str, Any]:
     """Preview or append a compact semantic review event to a marked wave.
 
-    Receipt rotation lapses readiness approvals; a delivery approval lapses only when
+    Receipt rotation requires fresh readiness evidence unless a proven policy narrowing covers the original review. A delivery approval lapses only when
     the current receipt lists a change absent from the receipt in force when it was
     recorded (a late admission), and ``review_policy_receipt_stale`` blocks
     implementation-phase review until re-Prepare without touching them.
@@ -13374,7 +13379,7 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
         small_change_status = policy_state.get("small_change")
         policy_response["receipt"] = {
             key: value for key, value in policy_response["receipt"].items()
-            if key not in {"policy_inputs", "review_context"}
+            if key not in {"policy_inputs", "review_context", "readiness_basis"}
         }
     if policy_state is not None:
         # The roster is policy input.  Once a receipt exists, a later prose
@@ -13403,7 +13408,7 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
             if supersedes:
                 diagnostics.append(_diagnostic(
                     "review_policy_receipt_superseded",
-                    "Readiness approvals against the old receipt are no longer current. "
+                    "Check readiness_coverage for current approvals and required reviewer actions. "
                     "A lane whose remit excludes every changed document may re-record "
                     "by reference to its prior evidence; a lane whose remit includes a "
                     "changed document must review it before approving."
@@ -13428,6 +13433,27 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
     diagnostics.extend(council_result.diagnostics)
     _prepare_authority = council_result.data["authority"]
     required_council_signoffs = council_result.data["required_council_signoffs"]
+    if policy_response and _prepare_authority.typed and not _prepare_authority.ledger_errors:
+        receipts = [row for row in _prepare_authority.records if row.get("record_type") == "review_policy_receipt"]
+        if len(receipts) >= 2 and receipts[-1]["receipt_id"] == policy_response["receipt"]["receipt_id"]:
+            previous, current = receipts[-2:]
+            projection = review_authority_projection(
+                _prepare_authority.records, [*current["required_lanes"], *required_council_signoffs],
+                approval_phase="readiness",
+            )
+            policy_response["readiness_coverage"] = {
+                "prior_receipt_id": previous["receipt_id"],
+                "current_receipt_id": current["receipt_id"],
+                "removed_lanes": [lane for lane in previous["required_lanes"] if lane not in current["required_lanes"]],
+                "obligations": list(projection["approval_facts"]),
+            }
+            if "readiness_basis" in previous and "readiness_basis" in current:
+                old_checks = previous["readiness_basis"]["removable"].get("prepare.required_sensors", [])
+                new_checks = current["readiness_basis"]["removable"].get("prepare.required_sensors", [])
+                policy_response["readiness_coverage"]["removed_prepare_sensors"] = [
+                    name for name in old_checks if name not in new_checks
+                ]
+
 
     def _append_verdict_location_advisory() -> None:
         # Wave 1zls7 (1zltv): advisory only; appended after the status and
@@ -13784,7 +13810,7 @@ def _retain_review_escalation(root, wave_md, authority, lane):
 def wf_review_wave_response(root: Path, wave_id: str, phase: str = "implementation") -> dict[str, Any]:
     """Inspect canonical phase review actions.
 
-    Receipt rotation lapses readiness approvals; a delivery approval lapses only when
+    Receipt rotation requires fresh readiness evidence unless a proven policy narrowing covers the original review. A delivery approval lapses only when
     the current receipt lists a change absent from the receipt in force when it was
     recorded (a late admission), and ``review_policy_receipt_stale`` blocks
     implementation-phase review until re-Prepare without touching them.
@@ -13887,7 +13913,9 @@ def wf_review_wave_response(root: Path, wave_id: str, phase: str = "implementati
         # approvals only). No operator signoff required at this phase.
         diagnostics = list(review_evidence_diagnostics)
         if authority.typed and not authority.ledger_errors:
-            stale_receipts = stale_readiness_receipt_ids(authority.records)
+            stale_receipts = stale_readiness_receipt_ids(authority.records, _guided_review_signoff_keys(
+                root, wave_md, wave_text, approval_phase="readiness"
+            ))
             current_receipt = current_policy_receipt(authority.records)
             if stale_receipts and current_receipt is not None:
                 attributions = []
@@ -13904,7 +13932,7 @@ def wf_review_wave_response(root: Path, wave_id: str, phase: str = "implementati
                     ))
                 diagnostics.append(_diagnostic(
                     "review_policy_receipt_superseded",
-                    "Latest readiness approvals against an old receipt are no longer current. "
+                    "Some required readiness approvals still need evidence on the current receipt. "
                     "A lane whose remit excludes every changed document may re-record "
                     "by reference to its prior evidence; a lane whose remit includes a "
                     "changed document must review it before approving."
@@ -26031,7 +26059,7 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
     def wf_review_wave(wave_id: str, phase: str = "implementation", **kwargs: Any) -> dict[str, Any]:
         """Inspect one review phase and return its canonical guided actions.
 
-        Receipt rotation lapses readiness approvals; a delivery approval lapses only when
+        Receipt rotation requires fresh readiness evidence unless a proven policy narrowing covers the original review. A delivery approval lapses only when
         the current receipt lists a change absent from the receipt in force when it was
         recorded (a late admission), and ``review_policy_receipt_stale`` blocks
         implementation-phase review until re-Prepare without touching them.
@@ -26193,7 +26221,7 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
     ) -> dict[str, Any]:
         """Preview, append, or LIST compact executable-review evidence without hand-authoring JSONL.
 
-        Receipt rotation lapses readiness approvals; a delivery approval lapses only when
+        Receipt rotation requires fresh readiness evidence unless a proven policy narrowing covers the original review. A delivery approval lapses only when
         the current receipt lists a change absent from the receipt in force when it was
         recorded (a late admission), and ``review_policy_receipt_stale`` blocks
         implementation-phase review until re-Prepare without touching them.

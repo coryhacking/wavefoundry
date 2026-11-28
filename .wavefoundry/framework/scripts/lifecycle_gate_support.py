@@ -87,8 +87,10 @@ def _read_wave_council_policy(root: Path) -> dict[str, Any]:
     rename mechanism — the one-shot upgrade convergence rewrites legacy configs to
     canonical, so the runtime only ever sees ``wave_review``.)
     """
-    cfg = _read_workflow_config(root)
-    raw = cfg.get("wave_review")
+    return _wave_council_policy(_read_workflow_config(root).get("wave_review"))
+
+
+def _wave_council_policy(raw: object) -> dict[str, Any]:
     if raw is None:
         # Undeclared legacy/minimal fixtures keep the pre-policy compatibility
         # path. Canonical project lint requires the key on real installations.
@@ -1364,6 +1366,7 @@ def _prepare_policy_state(
         project_lanes=delivery_project_lanes,
         change_texts=change_texts,
     )
+    readiness_basis: dict[str, Any] = {}
     digest, policy_inputs = policy_input_snapshot(
         wave_review=policy,
         project_lanes=project_lanes,
@@ -1372,6 +1375,7 @@ def _prepare_policy_state(
         requested_lanes=requested,
         phase_gates=config.get("phase_gates"),
         sensors=config.get("sensors", []),
+        readiness_basis=readiness_basis,
     )
     if validated_records is None:
         records, ledger_errors = read_review_event_ledger(wave_md)
@@ -1410,6 +1414,7 @@ def _prepare_policy_state(
         root, wave_md, wave_text, change_ids, records, policy_inputs, requested,
         (*readiness_project_lanes, *delivery_project_lanes),
     )
+    council = _wave_council_policy(policy)["phases"]
     if small is not None:
         if small["effective_lane"] == "small":
             required_lanes = delivery_lanes = ("code-reviewer",)
@@ -1420,7 +1425,6 @@ def _prepare_policy_state(
             required_lanes = tuple(dict.fromkeys((*required_lanes, *small["additional_lanes"])))
             delivery_lanes = tuple(dict.fromkeys((*delivery_lanes, *small["additional_lanes"])))
             delivery_council |= mode == "targeted" and small["boundary_escalated"]
-        council = _read_wave_council_policy(root)["phases"]
         small["required_readiness"] = list(required_lanes)
         small["required_delivery"] = [*delivery_lanes, "operator-signoff"]
         if small["effective_lane"] == "ordinary" and council.get("prepare"):
@@ -1443,6 +1447,11 @@ def _prepare_policy_state(
     }
     if small is not None:
         semantic["small_change"] = {key: small[key] for key in ("selection", "effective_lane", "reasons")}
+    else:
+        readiness_basis["council_key"] = review_evidence.canonical_signoff_key(
+            council.get("prepare", {}).get("signoff_key")
+        )
+        semantic["readiness_basis"] = readiness_basis
     # Oversized optional attribution must not become a new readiness gate.
     if not review_policy._review_context_errors(review_context):
         semantic["review_context"] = review_context

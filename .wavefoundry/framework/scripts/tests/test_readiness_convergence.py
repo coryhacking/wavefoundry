@@ -408,7 +408,7 @@ class ReadinessProtocolPins(unittest.TestCase):
         'wf_prepare_wave(mode="ready")',
         'one focused verification round',
         'unchanged context needed to detect contradictions and regressions',
-        'Every required lane and the council re-record required readiness approvals against the current receipt after publication',
+        'After a substantive plan repair, each required lane and any required council record fresh readiness approvals',
         'At the end of focused verification, escalate every remaining blocker to the operator',
         'No further automatic repair/review round begins.',
         'this protocol never waives required-lane authority.',

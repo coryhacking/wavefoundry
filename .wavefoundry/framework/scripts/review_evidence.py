@@ -38,7 +38,7 @@ import vocabulary_profile as _vocab  # record markers are vocabulary (wave 1z8mm
 import review_policy  # the pure lane helper is called through the module (wave 1zlu1)
 from test_worker_guard import refuse_publication
 from operator_identity import LOCAL_USER_SOURCE, local_user_name_problem
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Sequence
 from runtime_lock import (
     RuntimeFileLock,
     RuntimeLockBusy,
@@ -2224,19 +2224,45 @@ def delivery_intent_not_established(records: Iterable[Mapping[str, Any]]) -> boo
     return council is not None and council[1].get(INTENT_FIT_FIELD) == INTENT_FIT_NOT_ESTABLISHED
 
 
+def _readiness_binding_reused(
+    rows: Sequence[Mapping[str, Any]], approval_position: int, approval: Mapping[str, Any], key: str,
+) -> bool:
+    """Check each receipt transition since the actual review, in ledger order."""
+    original = approval.get("policy_receipt_id")
+    if not original or not approval.get("evidence_record_id"):
+        return False
+    previous = None
+    crossed = False
+    for position, record in enumerate(rows):
+        if record.get("record_type") != REVIEW_POLICY_RECEIPT_RECORD_TYPE:
+            continue
+        if position > approval_position:
+            if not crossed and (previous or {}).get("receipt_id") != original:
+                return False
+            if not review_policy.readiness_narrowing_covers(previous, record, key):
+                return False
+            crossed = True
+        previous = record
+    return crossed
+
+
 def stale_readiness_receipt_ids(
     records: Iterable[Mapping[str, Any]],
+    required_keys: Iterable[str] | None = None,
 ) -> tuple[str, ...]:
     """Receipt bindings still held by each signoff's latest readiness approval."""
     rows = tuple(records)
     current = current_policy_receipt(rows)
     if current is None:
         return ()
+    required = None if required_keys is None else {canonical_signoff_key(key) for key in required_keys}
     return tuple(dict.fromkeys(
         str(approval["policy_receipt_id"])
-        for _position, approval in _approval_rows(rows, approval_phase="readiness").values()
+        for claim, (position, approval) in _approval_rows(rows, approval_phase="readiness").items()
+        if required is None or claim.removeprefix("approval:") in required
         if approval.get("policy_receipt_id")
         and approval["policy_receipt_id"] != current["receipt_id"]
+        and not _readiness_binding_reused(rows, position, approval, claim.removeprefix("approval:"))
     ))
 
 
@@ -2318,7 +2344,7 @@ def focused_rereview(
             continue  # Newly required lanes keep their normal initial review.
         approval = approved[1]
         baseline_id = str(approval.get("policy_receipt_id", ""))
-        if baseline_id == current.get("receipt_id"):
+        if baseline_id == current.get("receipt_id") or _readiness_binding_reused(rows, approved[0], approval, key):
             continue
         baseline = receipts.get(baseline_id)
         lane: dict[str, Any] = {
@@ -2838,6 +2864,10 @@ def review_authority_projection(
             and approval_record.get("policy_receipt_id")
             == current_receipt.get("receipt_id")
         )
+        reused = False
+        if not receipt_binding_current and current_receipt is not None:
+            reused = _readiness_binding_reused(rows, approval_position, approval_record, canonical_signoff_key(key))
+            receipt_binding_current = reused
         selected_binding_current = True
         if selection and approval_record is not None:
             if selected_phase == "delivery":
@@ -2933,6 +2963,12 @@ def review_authority_projection(
                 if receipt_binding_applies or selected_phase == "readiness"
                 else f"current executed approval{attribution}, not receipt-bound, follows every affected repair"
             )
+            if reused:
+                why = (
+                    f"reused independent approval `{approval_record['evidence_record_id']}`{attribution} "
+                    f"from `{approval_record['policy_receipt_id']}` on `{current_receipt['receipt_id']}`: "
+                    "the original review covers this obligation through each policy narrowing"
+                )
             local_user = context.get("local_user")
             if isinstance(local_user, Mapping) and local_user_name_problem(local_user.get("name")) is None:
                 # Character references protect Markdown/table syntax without
@@ -3039,6 +3075,11 @@ def review_authority_projection(
                 "expected_actor": expected_actor,
                 "approval_recorded": approval_record is not None,
                 "approval_current": state == "approved",
+                **({"reused_approval": {
+                    "evidence_record_id": approval_record["evidence_record_id"],
+                    "prior_receipt_id": approval_record["policy_receipt_id"],
+                    "current_receipt_id": current_receipt["receipt_id"],
+                }} if reused and state == "approved" else {}),
                 "state": state,
                 "approval_state": approval_state,
                 "why": why,

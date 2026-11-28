@@ -334,6 +334,8 @@ REVIEW_POLICY_SURFACE_BLOCKS = {
 {_PREPARE_TITLE} is the single readiness authority. It evaluates the configured
 `wave_review.delivery_mode`, records the review-policy receipt, and requires a
 re-Prepare whenever policy inputs change before implementation.
+Prepare reports the original approval and receipts for each covered readiness key.
+Request another independent review for each key that still requires action.
 
 Editing the digest canonicalizer is itself a policy-input change, and it moves
 every spec at once. `canonical_review_policy_body` and its
@@ -1259,6 +1261,40 @@ def _digest_wave_review(wave_review: Mapping[str, Any]) -> dict[str, Any]:
     return copied
 
 
+def _sha256_json(value: object) -> str:
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _readiness_basis(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Partition the actual digest input. Anything outside known removals stays fixed."""
+    fixed = dict(payload)
+    wave_review = dict(fixed["wave_review"])
+    del wave_review["delivery_mode"]  # Compared explicitly on the receipt.
+    fixed["wave_review"] = wave_review
+    removable = {"project_lanes": fixed.pop("project_required_review_lanes")}
+    gates = fixed.pop("phase_gates", {})
+    for phase, block in gates.items():
+        # Prepare validates the phase and fields before collecting this proof.
+        # Keep unknown future policy fixed even if that validator expands.
+        if phase not in ("prepare", "close"):
+            fixed.setdefault("phase_gates", {})[phase] = block
+            continue
+        removable[phase] = []
+        for field, values in block.items():
+            if field in ("required_lanes", "required_sensors"):
+                removable[f"{phase}.{field}"] = values
+            else:
+                fixed.setdefault("phase_gates", {}).setdefault(phase, {})[field] = values
+    # A retained sensor must have the same name, command and dimension. Commands
+    # can contain private arguments, so only their commitments leave Prepare.
+    if "phase_gate_sensors" in fixed:
+        removable["sensor_definitions"] = [
+            _sha256_json(sensor) for sensor in fixed.pop("phase_gate_sensors")
+        ]
+    return {"fixed_sha256": _sha256_json(fixed), "removable": removable}
+
+
 def policy_input_snapshot(
     *,
     wave_review: Mapping[str, Any],
@@ -1268,6 +1304,7 @@ def policy_input_snapshot(
     requested_lanes: Iterable[str],
     phase_gates: object = None,
     sensors: object = (),
+    readiness_basis: dict[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Compute the unchanged identity digest and non-semantic attribution once."""
     payload = {
@@ -1309,16 +1346,12 @@ def policy_input_snapshot(
             {key: sensor.get(key) for key in ("name", "command", "dimension")}
             for sensor in sensors if isinstance(sensor, dict) and str(sensor.get("name", "")).strip() in referenced
         ] if isinstance(sensors, (list, tuple)) else []
-    encoded = json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
+    if readiness_basis is not None:
+        readiness_basis.update(_readiness_basis(payload))
     project_payload = {key: value for key, value in payload.items() if key != "changes"}
-    project_encoded = json.dumps(
-        project_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest(), {
+    return _sha256_json(payload), {
         "changes": payload["changes"],
-        "project_policy_sha256": hashlib.sha256(project_encoded).hexdigest(),
+        "project_policy_sha256": _sha256_json(project_payload),
     }
 
 
@@ -1413,14 +1446,15 @@ def receipt_semantic_fields(receipt: Mapping[str, Any]) -> dict[str, Any]:
         "delivery_mode",
         "primer_depth",
     ]
-    # v4 receipts committed the selected seat into their receipt identity.
-    # Preserve their validator/upgrade compatibility; v5 deliberately makes
-    # that operational roster persistent but non-semantic.
-    if int(receipt.get("evaluator_version", 0)) < 5:
+    # Preserve earlier receipt identities. Reuse also needs the exact seats
+    # covered by the original approval, so enriched receipts bind that roster.
+    if int(receipt.get("evaluator_version", 0)) < 5 or "readiness_basis" in receipt:
         keys.append("council_seats")
     keys.extend(("requested_lanes", "required_lanes", "delivery_council_required"))
     if "small_change" in receipt:
         keys.append("small_change")
+    if "readiness_basis" in receipt:
+        keys.append("readiness_basis")
     return {key: receipt[key] for key in keys}
 
 
@@ -1454,8 +1488,18 @@ def build_policy_receipt(
     """Return (new receipt or current receipt, append_required)."""
 
     semantic = receipt_semantic_fields(semantic_fields)
-    if current is not None and receipt_semantic_fields(current) == semantic:
-        return dict(current), False
+    if current is not None:
+        prior = receipt_semantic_fields(current)
+        candidate = dict(semantic)
+        # Keep a published rotating seat until a policy input changes. The
+        # seat *as published* is identity-bound on receipts that permit reuse.
+        if prior.get("evaluator_version", 0) >= 5:
+            prior.pop("council_seats", None)
+            candidate.pop("council_seats", None)
+        if "readiness_basis" not in prior:
+            candidate.pop("readiness_basis", None)
+        if prior == candidate:
+            return dict(current), False
     parent = (
         str(current["receipt_id"])
         if current is not None
@@ -1471,13 +1515,68 @@ def build_policy_receipt(
     return receipt, True
 
 
+def _valid_readiness_basis(basis: object) -> bool:
+    if not isinstance(basis, dict) or set(basis) != {"fixed_sha256", "removable", "council_key"}:
+        return False
+    fixed, groups = basis["fixed_sha256"], basis["removable"]
+    if (not isinstance(fixed, str) or not re.fullmatch(r"[0-9a-f]{64}", fixed)
+            or not isinstance(basis["council_key"], str) or not isinstance(groups, dict)
+            or "project_lanes" not in groups):
+        return False
+    allowed = {"project_lanes", "sensor_definitions", "prepare", "close",
+               "prepare.required_lanes", "prepare.required_sensors",
+               "close.required_lanes", "close.required_sensors"}
+    return groups.keys() <= allowed and all(
+        isinstance(items, list) and all(isinstance(item, str) for item in items)
+        for items in groups.values()
+    )
+
+
+def readiness_narrowing_covers(
+    previous: Mapping[str, Any], current: Mapping[str, Any], key: str,
+) -> bool:
+    """Whether a canonical readiness key retains its remit on this single ledger edge."""
+    if (not previous.get("receipt_id")
+            or current.get("supersedes_receipt_id") != previous["receipt_id"]
+            or any("small_change" in row for row in (previous, current))
+            or key in ("operator-signoff", "council-delivery")):
+        return False
+    for row in (previous, current):
+        if (row.get("record_type") != REVIEW_POLICY_RECEIPT_RECORD_TYPE
+                or "readiness_basis" not in row or validate_policy_receipt(row)
+                or row["receipt_id"] != derive_receipt_id(receipt_semantic_fields(row),
+                    row.get("supersedes_receipt_id", GENESIS_RECEIPT_PARENT))):
+            return False
+    old, new = previous["readiness_basis"], current["readiness_basis"]
+    if (old["fixed_sha256"] != new["fixed_sha256"] or old["council_key"] != new["council_key"]
+            or any(previous[field] != current[field] for field in (
+                "schema_version", "evaluator_version", "primer_depth", "requested_lanes"))
+            or not set(current["required_lanes"]) <= set(previous["required_lanes"])
+            or (current["delivery_council_required"] and not previous["delivery_council_required"])):
+        return False
+    mode_change = (previous["delivery_mode"], current["delivery_mode"])
+    if mode_change[0] != mode_change[1] and mode_change != ("universal", "targeted"):
+        return False
+    before, after = old["removable"], new["removable"]
+    if not after.keys() <= before.keys() or (before == after and mode_change[0] == mode_change[1]):
+        return False
+    # Subsequence (including multiplicity/order) proves a removal-only edit.
+    for group, entries in after.items():
+        earlier = iter(before[group])
+        if any(entry not in earlier for entry in entries):
+            return False
+    if key and key == new["council_key"]:
+        return current["council_seats"] == previous["council_seats"]
+    return key in current["required_lanes"]
+
+
 def validate_policy_receipt(record: Mapping[str, Any]) -> tuple[str, ...]:
     required = {
         "record_type", "receipt_id", "schema_version", "evaluator_version",
         "policy_input_digest", "delivery_mode", "primer_depth", "council_seats",
         "requested_lanes", "required_lanes", "delivery_council_required",
     }
-    optional = {"supersedes_receipt_id", "policy_inputs", "review_context", "small_change"}
+    optional = {"supersedes_receipt_id", "policy_inputs", "review_context", "small_change", "readiness_basis"}
     errors: list[str] = []
     keys = set(record)
     if required - keys:
@@ -1536,6 +1635,8 @@ def validate_policy_receipt(record: Mapping[str, Any]) -> tuple[str, ...]:
                     seen.add(entry["change_id"])
     if "review_context" in record:
         errors.extend(_review_context_errors(record["review_context"]))
+    if "readiness_basis" in record and not _valid_readiness_basis(record["readiness_basis"]):
+        errors.append("review_policy_receipt readiness_basis is invalid")
     return tuple(errors)
 
 
@@ -1598,7 +1699,7 @@ __all__ = [
     "review_policy_carriers",
     "extract_requested_review_lanes", "has_reprepare_marker",
     "migrate_wave_review_policy", "normalize_wave_review_policy",
-    "policy_input_digest", "receipt_semantic_fields", "select_required_review_lanes",
+    "policy_input_digest", "readiness_narrowing_covers", "receipt_semantic_fields", "select_required_review_lanes",
     "set_reprepare_marker", "targeted_default_adoption_allowed",
     "validate_policy_receipt",
 ]

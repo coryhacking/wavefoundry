@@ -2,20 +2,23 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-27
+Last verified: 2026-11-28
 
 ## Current state
 
-Wave `24e1w` closed after delivering spec `24e1v`. Qualified Tensorwell and direct CPU comparisons batch eight queries, and qualified local GPU comparisons batch 32. Code and QA approved delivery. The framework suite passed 13,636 tests with 13 skips. Close retained the three benchmark records and removed the work folder.
-
+Wave `24l50` closed after delivering spec `24l4z`. Prepare can reuse independent readiness evidence when a policy narrows and the recorded review still covers the obligation. The delivery-only replay reached activation with zero repeat reviewer actions.
 
 Open questions / deferred decisions:
+
+- Downstream adoption and actual reviewer time savings for wave `t23bq` remain unverified.
 
 - After five qualifying waves, use existing records to assess the review changes delivered in wave `24c3o`.
 - The retrieval-stack pause holds by operator decision (arc `244cm`); query-set version 2 still awaits the operator's spot-check.
 - The 53 records rewritten before `24bij` still lack the lines; backfilling them is an operator decision.
 
 ## Earlier handoffs
+
+Wave `24e1w` closed after delivering spec `24e1v`. Qualified Tensorwell and direct CPU comparisons batch eight queries, and qualified local GPU comparisons batch 32. Code and QA approved delivery. The framework suite passed 13,636 tests with 13 skips. Close retained the three benchmark records and removed the work folder.
 
 Waves `24c3o` and `24bik` closed and were committed in `917a28d6`. Wave `24c3o` delivered the independent readiness prediction, tradeoff and repair-reversal guidance, host qualification, and read-only contract inspection.
 
