@@ -334,8 +334,11 @@ def _vp_change(**kwargs) -> str:
 
 CONTEXT_EFFICIENCY_DESTINATION = _vp_doc("create-wave")
 
+# These project-owned procedures are created once, including during upgrades.
+_MEMBERSHIP_PROMPT_KEYS = ("add-change-to-wave", "remove-change-from-wave")
 LIFECYCLE_PROMPT_BASELINES: tuple[tuple[str, str], ...] = (
     (_vp_doc("create-wave"), "create-wave.prompt.md"),
+    *((_vp_doc(key), f"{key}.prompt.md") for key in _MEMBERSHIP_PROMPT_KEYS),
     (_vp_doc("implement-wave"), "implement-wave.prompt.md"),
     ("docs/prompts/memory-review.prompt.md", "memory-review.prompt.md"),
     *(
@@ -350,10 +353,11 @@ LIFECYCLE_PROMPT_BASELINES: tuple[tuple[str, str], ...] = (
 )
 
 def _lifecycle_prompt_baselines():
-    return tuple(
-        (_vp_doc("close-change") if template == "close-change.prompt.md" else path, template)
-        for path, template in LIFECYCLE_PROMPT_BASELINES
-    )
+    for path, template in LIFECYCLE_PROMPT_BASELINES:
+        key = template.removesuffix(".prompt.md")
+        if key == "close-change" or key in _MEMBERSHIP_PROMPT_KEYS:
+            path = _vp_doc(key)
+        yield path, template
 
 
 from review_plan_prompt_check import (
@@ -4964,7 +4968,8 @@ def _registered_upgrade_baselines(repo_root: Path, *, for_write: bool = False):
             for key, slug in slugs.items()
         }
         pairs = [(destination, "lifecycle-prompts/" + template)
-                 for destination, template in _lifecycle_prompt_baselines()]
+                 for destination, template in _lifecycle_prompt_baselines()
+                 if template.removesuffix(".prompt.md") not in _MEMBERSHIP_PROMPT_KEYS]
         pairs.extend(scaffold_baselines(repo_root))
         yield [(registered, applied.get(registered, registered), template)
                for registered, template in pairs if registered not in protected]
@@ -5342,6 +5347,19 @@ class TechdocsBaselineResult:
     missing_targets: "tuple[str, ...]"
     partial: "dict | None"
     absent_paths: "tuple[str, ...]" = ()
+
+    @property
+    def authoring_guidance(self) -> str | None:
+        if not self.written_paths:
+            return None
+        message = (
+            "Continue Refresh TechDocs to author the published pages, then run wf techdocs-audit. "
+            "Links to excluded documents can produce techdocs_link_outside_boundary findings "
+            "until the links or publication configuration are corrected."
+        )
+        if "catalog-info.yaml" in self.written_paths:
+            message += " Confirm spec.owner in the new catalog-info.yaml with the operator. The shipped default is engineering."
+        return message
 
 
 def techdocs_entity_name(basename: str) -> str:

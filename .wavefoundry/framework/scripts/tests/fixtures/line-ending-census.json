@@ -874,6 +874,15 @@
       "reason": "Copies the project's scanner rule file bytes verbatim into a scratch tree for inspection.",
       "wrapper_calls": 0
     },
+    "server:_save_startup_failure": {
+      "callers": [
+        "server:_report_startup_mismatch"
+      ],
+      "class": "generated",
+      "primitive_calls": 1,
+      "reason": "Writes one private startup diagnostic as UTF-8 bytes terminated with LF.",
+      "wrapper_calls": 0
+    },
     "setup_index:_install_pinned_uv": {
       "callers": [
         "setup_index:_bootstrap_uv",

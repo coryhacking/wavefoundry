@@ -326,6 +326,35 @@ def _run_gpu_check() -> int:
     return 0
 
 
+def _report_setup_preflight(root: Path) -> None:
+    """Report observable environment consumers before setup takes ownership."""
+    import setup_index
+    from sqlite_storage_migration import discover_hosts
+
+    base = venv_bootstrap.tool_venv_base()
+    minor = venv_bootstrap._venv_python_version(base)
+    uv = setup_index._uv_bin(venv_bootstrap.tool_venv_python(), root)
+    version = setup_index._uv_version(uv) if uv and not setup_index._path_inside(str(uv), str(root)) else None
+    hosts, limits = discover_hosts(root)
+    known = ", ".join(f"{host['kind']} PID {host['pid']}" for host in hosts)
+    if not known:
+        known = "unavailable" if any("discovery failed" in limit for limit in limits) else "none identified"
+    host_name = next((name for key, name in (
+        ("CODEX_THREAD_ID", "Codex"), ("CLAUDECODE", "Claude Code"), ("CURSOR_AGENT", "Cursor"),
+        ("VSCODE_PID", "VS Code"),
+    ) if os.environ.get(key)), "unidentified")
+    print(
+        "Setup preflight\n"
+        f"  Tool environment {str(base)!r}, Python {'.'.join(map(str, minor)) if minor else 'unknown'}\n"
+        f"  uv version {'.'.join(map(str, version)) if version else 'unknown'}\n"
+        f"  Host from environment markers: {host_name}\n"
+        f"  Visible Wavefoundry processes for this repository: {known}. "
+        "Consumers in other repositories and hidden processes are unknown.\n"
+        "  Before rebuilding a shared environment, stop its consumers and run setup from an external terminal.",
+        file=sys.stderr, flush=True,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     # Wave 1p6et: `--check-gpu` prints the GPU/provider diagnostic and exits WITHOUT running setup.
     args = list(sys.argv[1:] if argv is None else argv)
@@ -360,6 +389,7 @@ def main(argv: list[str] | None = None) -> int:
     # Diagnose the machine before activation, reconciliation, or setup writes.
     if "--check-gpu" not in args:
         venv_bootstrap.ensure_python_resolves(strict=True)
+        _report_setup_preflight(_resolve_setup_root(args))
     venv_bootstrap.activate_tool_venv(allow_version_mismatch=True)
     if "--check-gpu" in args:
         return _run_gpu_check()

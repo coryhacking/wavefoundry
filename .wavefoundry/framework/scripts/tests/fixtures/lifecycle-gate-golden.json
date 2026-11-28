@@ -186,7 +186,7 @@
               "red-team (fixed)"
             ],
             "fixed_seat": "red-team",
-            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger, so record the outcome there: first the readiness review run, then each required lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
+            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger. When Prepare selects a new receipt, call wf_prepare_wave(mode='ready') to publish it before recording approvals. If preflight refuses publication, repair the reported cause and retry. A published receipt can still have missing evidence. Record the readiness review run, then each pending lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
             "rotating_seat": null,
             "rotating_seat_reason": "Bound to the current review-policy receipt.",
             "verdict_format": "wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)",
@@ -203,6 +203,7 @@
           "mode": "create",
           "pending_readiness_lanes": [],
           "readied": false,
+          "readiness_coverage_stage": "published",
           "readiness_receipts": 1,
           "repaired": 0,
           "repairs_needed": 0,
@@ -216,6 +217,41 @@
             ],
             "delivery_only_lanes": [],
             "policy_input_digest": "9f44ed511190e921c609012dd5a35c49a071820cd12d5b906a116b13a5ba0531",
+            "readiness_coverage": {
+              "current_receipt_id": "review-policy-f66e5385fe7f96e811e1",
+              "obligations": [
+                {
+                  "approval_current": true,
+                  "approval_phase": "readiness",
+                  "approval_recorded": true,
+                  "approval_state": "approved",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "code-reviewer",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "none",
+                  "signoff_key": "code-reviewer",
+                  "state": "approved",
+                  "unresolved_required_lanes": [],
+                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                },
+                {
+                  "approval_current": true,
+                  "approval_phase": "readiness",
+                  "approval_recorded": true,
+                  "approval_state": "approved",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "council-chair",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "none",
+                  "signoff_key": "council-readiness",
+                  "state": "approved",
+                  "unresolved_required_lanes": [],
+                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                }
+              ],
+              "prior_receipt_id": null,
+              "removed_lanes": []
+            },
             "reasons": {
               "code-reviewer": [
                 "required by project policy"
@@ -276,7 +312,7 @@
               "red-team (fixed)"
             ],
             "fixed_seat": "red-team",
-            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger, so record the outcome there: first the readiness review run, then each required lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
+            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger. When Prepare selects a new receipt, call wf_prepare_wave(mode='ready') to publish it before recording approvals. If preflight refuses publication, repair the reported cause and retry. A published receipt can still have missing evidence. Record the readiness review run, then each pending lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
             "rotating_seat": null,
             "rotating_seat_reason": "Bound to the current review-policy receipt.",
             "verdict_format": "wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)",
@@ -290,6 +326,7 @@
           "mode": "dry_run",
           "pending_readiness_lanes": [],
           "readied": false,
+          "readiness_coverage_stage": "published",
           "readiness_receipts": 1,
           "repaired": 0,
           "repairs_needed": 0,
@@ -303,6 +340,41 @@
             ],
             "delivery_only_lanes": [],
             "policy_input_digest": "9f44ed511190e921c609012dd5a35c49a071820cd12d5b906a116b13a5ba0531",
+            "readiness_coverage": {
+              "current_receipt_id": "review-policy-f66e5385fe7f96e811e1",
+              "obligations": [
+                {
+                  "approval_current": true,
+                  "approval_phase": "readiness",
+                  "approval_recorded": true,
+                  "approval_state": "approved",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "code-reviewer",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "none",
+                  "signoff_key": "code-reviewer",
+                  "state": "approved",
+                  "unresolved_required_lanes": [],
+                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                },
+                {
+                  "approval_current": true,
+                  "approval_phase": "readiness",
+                  "approval_recorded": true,
+                  "approval_state": "approved",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "council-chair",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "none",
+                  "signoff_key": "council-readiness",
+                  "state": "approved",
+                  "unresolved_required_lanes": [],
+                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                }
+              ],
+              "prior_receipt_id": null,
+              "removed_lanes": []
+            },
             "reasons": {
               "code-reviewer": [
                 "required by project policy"
@@ -363,7 +435,7 @@
               "red-team (fixed)"
             ],
             "fixed_seat": "red-team",
-            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger, so record the outcome there: first the readiness review run, then each required lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
+            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger. When Prepare selects a new receipt, call wf_prepare_wave(mode='ready') to publish it before recording approvals. If preflight refuses publication, repair the reported cause and retry. A published receipt can still have missing evidence. Record the readiness review run, then each pending lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
             "rotating_seat": null,
             "rotating_seat_reason": "Bound to the current review-policy receipt.",
             "verdict_format": "wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)",
@@ -380,6 +452,7 @@
           "mode": "ready",
           "pending_readiness_lanes": [],
           "readied": true,
+          "readiness_coverage_stage": "published",
           "readiness_receipts": 1,
           "repaired": 0,
           "repairs_needed": 0,
@@ -393,6 +466,41 @@
             ],
             "delivery_only_lanes": [],
             "policy_input_digest": "9f44ed511190e921c609012dd5a35c49a071820cd12d5b906a116b13a5ba0531",
+            "readiness_coverage": {
+              "current_receipt_id": "review-policy-f66e5385fe7f96e811e1",
+              "obligations": [
+                {
+                  "approval_current": true,
+                  "approval_phase": "readiness",
+                  "approval_recorded": true,
+                  "approval_state": "approved",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "code-reviewer",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "none",
+                  "signoff_key": "code-reviewer",
+                  "state": "approved",
+                  "unresolved_required_lanes": [],
+                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                },
+                {
+                  "approval_current": true,
+                  "approval_phase": "readiness",
+                  "approval_recorded": true,
+                  "approval_state": "approved",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "council-chair",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "none",
+                  "signoff_key": "council-readiness",
+                  "state": "approved",
+                  "unresolved_required_lanes": [],
+                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                }
+              ],
+              "prior_receipt_id": null,
+              "removed_lanes": []
+            },
             "reasons": {
               "code-reviewer": [
                 "required by project policy"
@@ -1062,7 +1170,7 @@
               "red-team (fixed)"
             ],
             "fixed_seat": "red-team",
-            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger, so record the outcome there: first the readiness review run, then each required lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
+            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger. When Prepare selects a new receipt, call wf_prepare_wave(mode='ready') to publish it before recording approvals. If preflight refuses publication, repair the reported cause and retry. A published receipt can still have missing evidence. Record the readiness review run, then each pending lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
             "rotating_seat": null,
             "rotating_seat_reason": "Bound to the current review-policy receipt.",
             "verdict_format": "wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)",
@@ -1074,6 +1182,7 @@
           "pending_readiness_lanes": [
             "code-reviewer"
           ],
+          "readiness_coverage_stage": "published",
           "readiness_receipts": 1,
           "repaired": 0,
           "repairs_needed": 0,
@@ -1087,6 +1196,41 @@
             ],
             "delivery_only_lanes": [],
             "policy_input_digest": "0e115a3c8948f5ad301e1e171bf13a4afae274e668968c1e9e26471db9b3c79c",
+            "readiness_coverage": {
+              "current_receipt_id": "review-policy-b8ae478f326931dd8772",
+              "obligations": [
+                {
+                  "approval_current": false,
+                  "approval_phase": "readiness",
+                  "approval_recorded": false,
+                  "approval_state": "absent",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "code-reviewer",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "record approval evidence for code-reviewer",
+                  "signoff_key": "code-reviewer",
+                  "state": "pending",
+                  "unresolved_required_lanes": [],
+                  "why": "no current executed approval"
+                },
+                {
+                  "approval_current": false,
+                  "approval_phase": "readiness",
+                  "approval_recorded": false,
+                  "approval_state": "absent",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "council-chair",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "record approval evidence for council-readiness",
+                  "signoff_key": "council-readiness",
+                  "state": "pending",
+                  "unresolved_required_lanes": [],
+                  "why": "no current executed approval"
+                }
+              ],
+              "prior_receipt_id": null,
+              "removed_lanes": []
+            },
             "reasons": {
               "code-reviewer": [
                 "required by project policy"
@@ -1188,7 +1332,7 @@
               "red-team (fixed)"
             ],
             "fixed_seat": "red-team",
-            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger, so record the outcome there: first the readiness review run, then each required lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
+            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger. When Prepare selects a new receipt, call wf_prepare_wave(mode='ready') to publish it before recording approvals. If preflight refuses publication, repair the reported cause and retry. A published receipt can still have missing evidence. Record the readiness review run, then each pending lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
             "rotating_seat": null,
             "rotating_seat_reason": "Bound to the current review-policy receipt.",
             "verdict_format": "wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)",
@@ -1200,6 +1344,7 @@
           "pending_readiness_lanes": [
             "code-reviewer"
           ],
+          "readiness_coverage_stage": "published",
           "readiness_receipts": 1,
           "repaired": 0,
           "repairs_needed": 0,
@@ -1213,6 +1358,41 @@
             ],
             "delivery_only_lanes": [],
             "policy_input_digest": "0e115a3c8948f5ad301e1e171bf13a4afae274e668968c1e9e26471db9b3c79c",
+            "readiness_coverage": {
+              "current_receipt_id": "review-policy-b8ae478f326931dd8772",
+              "obligations": [
+                {
+                  "approval_current": false,
+                  "approval_phase": "readiness",
+                  "approval_recorded": false,
+                  "approval_state": "absent",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "code-reviewer",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "record approval evidence for code-reviewer",
+                  "signoff_key": "code-reviewer",
+                  "state": "pending",
+                  "unresolved_required_lanes": [],
+                  "why": "no current executed approval"
+                },
+                {
+                  "approval_current": false,
+                  "approval_phase": "readiness",
+                  "approval_recorded": false,
+                  "approval_state": "absent",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "council-chair",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "record approval evidence for council-readiness",
+                  "signoff_key": "council-readiness",
+                  "state": "pending",
+                  "unresolved_required_lanes": [],
+                  "why": "no current executed approval"
+                }
+              ],
+              "prior_receipt_id": null,
+              "removed_lanes": []
+            },
             "reasons": {
               "code-reviewer": [
                 "required by project policy"
@@ -1314,7 +1494,7 @@
               "red-team (fixed)"
             ],
             "fixed_seat": "red-team",
-            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger, so record the outcome there: first the readiness review run, then each required lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
+            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger. When Prepare selects a new receipt, call wf_prepare_wave(mode='ready') to publish it before recording approvals. If preflight refuses publication, repair the reported cause and retry. A published receipt can still have missing evidence. Record the readiness review run, then each pending lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
             "rotating_seat": null,
             "rotating_seat_reason": "Bound to the current review-policy receipt.",
             "verdict_format": "wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)",
@@ -1326,6 +1506,7 @@
           "pending_readiness_lanes": [
             "code-reviewer"
           ],
+          "readiness_coverage_stage": "published",
           "readiness_receipts": 1,
           "repaired": 0,
           "repairs_needed": 0,
@@ -1339,6 +1520,41 @@
             ],
             "delivery_only_lanes": [],
             "policy_input_digest": "0e115a3c8948f5ad301e1e171bf13a4afae274e668968c1e9e26471db9b3c79c",
+            "readiness_coverage": {
+              "current_receipt_id": "review-policy-b8ae478f326931dd8772",
+              "obligations": [
+                {
+                  "approval_current": false,
+                  "approval_phase": "readiness",
+                  "approval_recorded": false,
+                  "approval_state": "absent",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "code-reviewer",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "record approval evidence for code-reviewer",
+                  "signoff_key": "code-reviewer",
+                  "state": "pending",
+                  "unresolved_required_lanes": [],
+                  "why": "no current executed approval"
+                },
+                {
+                  "approval_current": false,
+                  "approval_phase": "readiness",
+                  "approval_recorded": false,
+                  "approval_state": "absent",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "council-chair",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "record approval evidence for council-readiness",
+                  "signoff_key": "council-readiness",
+                  "state": "pending",
+                  "unresolved_required_lanes": [],
+                  "why": "no current executed approval"
+                }
+              ],
+              "prior_receipt_id": null,
+              "removed_lanes": []
+            },
             "reasons": {
               "code-reviewer": [
                 "required by project policy"
@@ -2031,7 +2247,7 @@
               "red-team (fixed)"
             ],
             "fixed_seat": "red-team",
-            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger, so record the outcome there: first the readiness review run, then each required lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
+            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger. When Prepare selects a new receipt, call wf_prepare_wave(mode='ready') to publish it before recording approvals. If preflight refuses publication, repair the reported cause and retry. A published receipt can still have missing evidence. Record the readiness review run, then each pending lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
             "rotating_seat": null,
             "rotating_seat_reason": "Bound to the current review-policy receipt.",
             "verdict_format": "wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)",
@@ -2050,6 +2266,7 @@
             "code-reviewer"
           ],
           "readied": false,
+          "readiness_coverage_stage": "published",
           "readiness_receipts": 1,
           "repaired": 0,
           "repairs_needed": 0,
@@ -2064,6 +2281,41 @@
             ],
             "delivery_only_lanes": [],
             "policy_input_digest": "e628465a35e2df99659c4cc1ef8b5bb966675b97c02a9c81dca40be870a2dac9",
+            "readiness_coverage": {
+              "current_receipt_id": "review-policy-6addbd18fbb6c07e14a2",
+              "obligations": [
+                {
+                  "approval_current": false,
+                  "approval_phase": "readiness",
+                  "approval_recorded": false,
+                  "approval_state": "absent",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "code-reviewer",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "record approval evidence for code-reviewer",
+                  "signoff_key": "code-reviewer",
+                  "state": "pending",
+                  "unresolved_required_lanes": [],
+                  "why": "no current executed approval"
+                },
+                {
+                  "approval_current": true,
+                  "approval_phase": "readiness",
+                  "approval_recorded": true,
+                  "approval_state": "approved",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "council-chair",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "none",
+                  "signoff_key": "council-readiness",
+                  "state": "approved",
+                  "unresolved_required_lanes": [],
+                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                }
+              ],
+              "prior_receipt_id": null,
+              "removed_lanes": []
+            },
             "reasons": {
               "code-reviewer": [
                 "required by project policy"
@@ -2154,7 +2406,7 @@
               "red-team (fixed)"
             ],
             "fixed_seat": "red-team",
-            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger, so record the outcome there: first the readiness review run, then each required lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
+            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger. When Prepare selects a new receipt, call wf_prepare_wave(mode='ready') to publish it before recording approvals. If preflight refuses publication, repair the reported cause and retry. A published receipt can still have missing evidence. Record the readiness review run, then each pending lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
             "rotating_seat": null,
             "rotating_seat_reason": "Bound to the current review-policy receipt.",
             "verdict_format": "wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)",
@@ -2170,6 +2422,7 @@
             "code-reviewer"
           ],
           "readied": false,
+          "readiness_coverage_stage": "published",
           "readiness_receipts": 1,
           "repaired": 0,
           "repairs_needed": 0,
@@ -2183,6 +2436,41 @@
             ],
             "delivery_only_lanes": [],
             "policy_input_digest": "e628465a35e2df99659c4cc1ef8b5bb966675b97c02a9c81dca40be870a2dac9",
+            "readiness_coverage": {
+              "current_receipt_id": "review-policy-6addbd18fbb6c07e14a2",
+              "obligations": [
+                {
+                  "approval_current": false,
+                  "approval_phase": "readiness",
+                  "approval_recorded": false,
+                  "approval_state": "absent",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "code-reviewer",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "record approval evidence for code-reviewer",
+                  "signoff_key": "code-reviewer",
+                  "state": "pending",
+                  "unresolved_required_lanes": [],
+                  "why": "no current executed approval"
+                },
+                {
+                  "approval_current": true,
+                  "approval_phase": "readiness",
+                  "approval_recorded": true,
+                  "approval_state": "approved",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "council-chair",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "none",
+                  "signoff_key": "council-readiness",
+                  "state": "approved",
+                  "unresolved_required_lanes": [],
+                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                }
+              ],
+              "prior_receipt_id": null,
+              "removed_lanes": []
+            },
             "reasons": {
               "code-reviewer": [
                 "required by project policy"
@@ -2273,7 +2561,7 @@
               "red-team (fixed)"
             ],
             "fixed_seat": "red-team",
-            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger, so record the outcome there: first the readiness review run, then each required lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
+            "instructions": "Run each council seat in isolation against the admitted specs and wave record. Verification must be code-grounded: verify each plan's load-bearing claims against the actual tree, not against the plan's own prose — cited file:line sites and symbols must resolve, 'X already does Y' claims must hold in the code, and 'no other caller/site' censuses must be complete. Do not approve a plan whose claims were checked only against its own text. When a seat writes a finding that cites code, cite a resolvable anchor — a function, class, method, constant, test name, or distinguishing expression — rather than a bare file:line, because a symbol anchor resolves to today's text while a line anchor drifts hardest when a sibling wave edits the target concurrently. A line number is still correct for a module-level constant block, data file, specific line in a generated artifact, prose in a hand-authored markdown document, or deliberately historical citation; name that case inline so a reviewer can tell a deliberate line anchor from a lapsed one. Have council-chair synthesize findings. This wave's review authority is the typed ledger. When Prepare selects a new receipt, call wf_prepare_wave(mode='ready') to publish it before recording approvals. If preflight refuses publication, repair the reported cause and retry. A published receipt can still have missing evidence. Record the readiness review run, then each pending lane's readiness approval, then the council verdict as a typed approval, wf_review_event(event='approval', signoff_key='council-readiness', approval_phase='readiness', mode='create', ...), whose evidence names the seats actually run, each at most once, with per-seat evidence or an explicit no-findings note, and whose `intent_fit` is the worst intent verdict across every admitted change and the wave Objective (establishes, partially; a plan that will not establish its intent is a finding, not an approval) (e.g. `wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)`). A ## Review Checkpoints narrative is optional and is not authority: the gate reads only the typed approval. Then call wf_prepare_wave(mode='ready'), or mode='create' to also open the wave.",
             "rotating_seat": null,
             "rotating_seat_reason": "Bound to the current review-policy receipt.",
             "verdict_format": "wf_review_event(wave_id=<wave id>, event='approval', signoff_key='council-readiness', approval_phase='readiness', actor='council-chair', context_id=<fresh context id>, mode='create', evidence={'observed': 'Prepare-phase Wave Council PASS (moderator: council-chair; primer-depth: standard; seats: <replace with the seats actually run, each at most once, e.g. red-team, architecture-reviewer, security-reviewer, qa-reviewer, reality-checker>; rotating-seat: none; strongest-challenge: <summary>; strongest-alternative: <summary>)', 'artifact_or_test_id': <per-seat evidence reference>, 'intent_fit': <establishes|partially>}, ...)",
@@ -2292,6 +2580,7 @@
             "code-reviewer"
           ],
           "readied": true,
+          "readiness_coverage_stage": "published",
           "readiness_receipts": 1,
           "repaired": 0,
           "repairs_needed": 0,
@@ -2305,6 +2594,41 @@
             ],
             "delivery_only_lanes": [],
             "policy_input_digest": "e628465a35e2df99659c4cc1ef8b5bb966675b97c02a9c81dca40be870a2dac9",
+            "readiness_coverage": {
+              "current_receipt_id": "review-policy-6addbd18fbb6c07e14a2",
+              "obligations": [
+                {
+                  "approval_current": false,
+                  "approval_phase": "readiness",
+                  "approval_recorded": false,
+                  "approval_state": "absent",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "code-reviewer",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "record approval evidence for code-reviewer",
+                  "signoff_key": "code-reviewer",
+                  "state": "pending",
+                  "unresolved_required_lanes": [],
+                  "why": "no current executed approval"
+                },
+                {
+                  "approval_current": true,
+                  "approval_phase": "readiness",
+                  "approval_recorded": true,
+                  "approval_state": "approved",
+                  "blocking_finding_ids": [],
+                  "expected_actor": "council-chair",
+                  "has_unresolved_blocking_findings": false,
+                  "next_action": "none",
+                  "signoff_key": "council-readiness",
+                  "state": "approved",
+                  "unresolved_required_lanes": [],
+                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                }
+              ],
+              "prior_receipt_id": null,
+              "removed_lanes": []
+            },
             "reasons": {
               "code-reviewer": [
                 "required by project policy"

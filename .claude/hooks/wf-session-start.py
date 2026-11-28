@@ -6,10 +6,12 @@ import sys
 sys.dont_write_bytecode = True
 
 import os
+import time
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[2]
 _SCRIPTS = _ROOT / ".wavefoundry" / "framework" / "scripts"
+DEADLINE = time.monotonic() + 15
 MAX_REASONS = 8
 MAX_LINE = 240
 HEADER = "Wavefoundry setup readiness (tool output from the session-start hook):"
@@ -41,9 +43,11 @@ def render(result, format_command):
         command = recovery_command("--check", "--json")
         if len(command) > MAX_LINE or _clean(command) != command:
             command = "Run the repository's setup --check --json to display the full assessment."
-        return [_clean("Wavefoundry setup readiness could not be determined ("
-                       + str(first.get("code")) + ": " + str(first.get("message")) + ")."),
-                _clean(command)]
+        lines = [_clean("Wavefoundry setup readiness could not be determined ("
+                       + str(first.get("code")) + ": " + str(first.get("message")) + ").")]
+        lines.extend(_clean("- " + str(item.get("code")) + ": " + str(item.get("message")))
+                     for item in reasons[1:MAX_REASONS])
+        return [*lines, _clean(command)]
     lines = [HEADER]
     for item in reasons[:MAX_REASONS]:
         lines.append(_clean("- " + str(item.get("code")) + ": " + str(item.get("message"))))
@@ -94,9 +98,10 @@ def main():
     import setup_readiness
 
     result = setup_readiness.assess_setup(root)
-    if [item.get("code") for item in result.get("reasons") or []] == ["inputs_changed"]:
-        # State changed while assessing (the MCP server starts concurrently); once.
-        result = setup_readiness.assess_setup(root)
+    remaining = DEADLINE - time.monotonic()
+    if setup_readiness.is_transient(result) and remaining > 0:
+        # Retry either transient assessment once within the host hook timeout.
+        result = setup_readiness.assess_setup(root, timeout_seconds=min(2.0, remaining))
     return render(result, setup_readiness.format_command)
 
 

@@ -7,7 +7,7 @@ subcommand routes to an existing entry script, forwarding the remaining ``argv``
 target's own argument parsing — ``wf_cli`` only dispatches, it re-homes no logic.
 
 Three-tier bootstrap (1p7pb-adr / 1p802): every subcommand activates the shared tool venv in-process
-first — **except** ``setup``, which must stay on the system interpreter pre-symlink so a fresh
+first except ``upgrade --status`` and ``setup``, which must stay on the system interpreter so a fresh
 bootstrap is never blocked (``setup_wavefoundry`` owns venv + ``python`` symlink creation; its own
 import-time ``activate_tool_venv`` no-ops when the venv does not exist yet).
 """
@@ -31,7 +31,7 @@ import bytecode_cache  # noqa: E402
 if __name__ == "__main__":
     # Statistics and setup checks read the cache without writing bytecode.
     bytecode_cache.configure(read_only=len(sys.argv) > 1 and (
-        sys.argv[1] == "stats" or (
+        sys.argv[1] == "stats" or (sys.argv[1] == "upgrade" and "--status" in sys.argv[2:]) or (
             sys.argv[1] == "setup" and any(
                 arg == "--check" or arg.startswith("--check=") for arg in sys.argv[2:]
             )
@@ -106,8 +106,8 @@ _SUBCOMMANDS: dict[str, dict] = {
 
 # ``setup`` must NOT trigger the dispatcher's up-front venv activation: it runs on a fresh box BEFORE
 # the ``python`` symlink / venv exists, so it stays on the system interpreter (``setup_wavefoundry``
-# owns venv creation, and its import-time ``activate_tool_venv`` no-ops pre-venv). Every other
-# subcommand activates the venv in-process first.
+# owns venv creation, and its import-time ``activate_tool_venv`` no-ops pre-venv). The other bootstrap
+# exception is the standard-library upgrade status command.
 _SETUP_SUBCOMMAND = "setup"
 
 
@@ -210,8 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     rest = args[1:]
 
     # Three-tier bootstrap: activate the tool venv in-process up-front for every subcommand EXCEPT
-    # setup (which must stay on the system interpreter pre-symlink — see _SETUP_SUBCOMMAND).
-    if subcommand != _SETUP_SUBCOMMAND:
+    # setup and the read-only upgrade status route, both usable with a broken environment.
+    if subcommand != _SETUP_SUBCOMMAND and not (subcommand == "upgrade" and "--status" in rest):
         venv_bootstrap.activate_tool_venv()
 
     return _dispatch(subcommand, rest)

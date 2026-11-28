@@ -149,7 +149,6 @@ SPLIT_THREE_ROSTERS = {'wf_server.context_efficiency_handlers': ['_read_ce_proje
                       '_parse_upgrade_summary',
                       '_install_artifact_display',
                       '_install_audit_row_brief',
-                      '_project_retired_model_cleanup_fields',
                       '_cutover_restart_required',
                       'UPGRADE_OUTPUT_CAP_CHARS',
                       'UPGRADE_SUMMARY_CAP_CHARS',
@@ -160,8 +159,6 @@ SPLIT_THREE_ROSTERS = {'wf_server.context_efficiency_handlers': ['_read_ce_proje
                       'UPGRADE_SUMMARY_KEY_CAP_CHARS',
                       'UPGRADE_SUMMARY_METADATA_CAP_CHARS',
                       'UPGRADE_SUMMARY_TERMINAL_KEYS',
-                      'RETIRED_MODEL_CLEANUP_KEYS',
-                      '_RETIRED_MODEL_CLEANUP_ITEM_RE',
                       '_CUTOVER_RESTART_INSTRUCTION'],
  'wf_server.index_handlers': ['_index_layer_readiness',
                     '_index_readiness_overview',
@@ -331,6 +328,12 @@ class HandlerStructureTests(unittest.TestCase):
             # Include function-local imports; sibling handler imports are forbidden.
             imports = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
             self.assertFalse(_imported_modules(imports) & (set(FAMILIES) - {owner}))
+        # Offline inspection and the MCP envelope share the same path-free projection.
+        import upgrade_lib
+        for name in ("_project_retired_model_cleanup_fields", "RETIRED_MODEL_CLEANUP_KEYS",
+                     "_RETIRED_MODEL_CLEANUP_ITEM_RE"):
+            self.assertIs(getattr(server, name), getattr(upgrade_lib, name))
+            self.assertNotIn(name, root_owned)
         self.assertTrue({'register_mcp_surface', 'ImplHandler', '_maybe_refresh_if_stale',
                          '_read_monitor_config', '_wrap_upgrade_publication_guard',
                          '_indexer_module', '_run_post_write_lint', 'wf_audit_response'} <= root_owned)

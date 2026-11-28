@@ -158,7 +158,11 @@ def fixed_limit_remedy(row: dict) -> str | None:
     return _remedy(entry)
 
 
-def incomplete_guidance(rows: list[dict], retry: str = "inspect completion details and retry.") -> str:
+RETRY_GUIDANCE = ("Inspect the incomplete paths, then run `wf secrets-scan --root . --mode incremental` "
+                  "to retry them. Successful reevaluation or confirmed removal clears a retained failure.")
+
+
+def incomplete_guidance(rows: list[dict], retry: str = RETRY_GUIDANCE) -> str:
     """Closing guidance for a ``[scan-incomplete]`` summary of *rows*.
 
     Without a fixed-limit row the producer's own *retry* text is unchanged.
@@ -178,7 +182,7 @@ def incomplete_guidance(rows: list[dict], retry: str = "inspect completion detai
     if work:
         parts.append(f"{len(work)} of them reached a fixed scanner work limit, which rescanning "
                      "alone will not clear; each file's completion details give its remedy and exact entry.")
-    rest = " Inspect completion details and retry the other file(s)." if other else ""
+    rest = " For other incomplete files: " + retry if other else ""
     return " ".join(parts) + rest
 
 
@@ -376,7 +380,7 @@ def scanner_completion_failures(root: Path) -> list[str]:
         return ["[scan-incomplete] Scanner coverage history is malformed or unreadable; restore it and rerun the scan."]
     if coverage["incomplete_files"]:
         rows = scanner_skip_notice(root).get("scanner_skips", [])
-        guidance = incomplete_guidance(rows, "inspect scanner completion details and retry.")
+        guidance = incomplete_guidance(rows)
         return [f"[scan-incomplete] {coverage['incomplete_files']} eligible file(s) have unresolved incomplete scans; {guidance}"]
     return []
 

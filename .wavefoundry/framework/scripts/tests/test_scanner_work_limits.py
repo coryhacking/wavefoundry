@@ -46,7 +46,7 @@ TIMEOUT_GUIDANCE = (
 PATH_CHECK_GUIDANCE = (
     "The path-exclusion check for this file timed out. Retry the scan; a path entry cannot clear "
     "this, because the same check evaluates it.")
-RETRY = "inspect scanner completion details and retry."
+RETRY = scanner_skips.RETRY_GUIDANCE
 
 
 def _live_worker():
@@ -208,7 +208,7 @@ class WorkLimitRemedyTests(unittest.TestCase):
         guidance = scanner_skips.incomplete_guidance(rows, RETRY)
         self.assertIn("1 of them exceed a fixed scanner input limit.", guidance)
         self.assertIn("1 of them reached a fixed scanner work limit", guidance)
-        self.assertTrue(guidance.endswith("Inspect completion details and retry the other file(s)."), guidance)
+        self.assertTrue(guidance.endswith(RETRY), guidance)
 
 
 if __name__ == "__main__":

@@ -124,7 +124,7 @@ def assess(*args, **kwargs):
             'reasons': [{'code': 'independent', 'message': 'independent readiness issue'}],
             'advisories': [runtime_advisory.python_runtime_advisory()]}
 setup_readiness.assess_setup = assess
-venv_bootstrap.activate_tool_venv = lambda: None
+venv_bootstrap.activate_tool_venv = lambda **kwargs: None
 venv_bootstrap.tool_venv_python = lambda: pathlib.Path(sys.executable)
 sys.modules['server_impl'] = types.ModuleType('server_impl')
 def trace(frame, event, arg):

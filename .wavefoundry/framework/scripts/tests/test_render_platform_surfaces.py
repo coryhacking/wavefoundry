@@ -2967,6 +2967,51 @@ class RenderGitignoreBlockTests(unittest.TestCase):
         self.assertEqual(text.count(".wavefoundry/logs/"), 1)
         self.assertIn("node_modules/", text)
 
+    def test_annotated_rule_keeps_comment_and_git_precedence_through_repair(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            path = root / ".gitignore"
+            archive = b"/wavefoundry-*.zip"
+            comments = b"# Local packs\r\n# Kept for testing\n"
+            other = b"scratch/\r\n!wavefoundry-keep.zip\n"
+            # This is the previous render's operator section, with the loose copy folded.
+            path.write_bytes(comments + other)
+            self.mod.render_gitignore_block(root)
+            probes = ["wavefoundry-test.zip", "wavefoundry-keep.zip", "scratch/a", "tracked.txt"]
+
+            def decisions():
+                return [subprocess.run(["git", "check-ignore", "-q", "--no-index", name],
+                                       cwd=root).returncode for name in probes]
+
+            before = decisions()
+            self.assertEqual(before, [0, 0, 0, 1])
+            custom = comments + archive + b"\r\n" + other
+            path.write_bytes(custom)
+            self.mod.render_gitignore_block(root)
+            rendered = path.read_bytes()
+            self.assertTrue(rendered.startswith(custom))
+            self.assertEqual(rendered.count(archive), 2)
+            self.assertEqual(decisions(), before)
+            self.mod.render_gitignore_block(root)
+            self.assertEqual(path.read_bytes(), rendered)
+            block = rendered[len(custom):].splitlines(keepends=True)
+            path.write_bytes(custom + b"".join(line for line in block if line.rstrip(b"\r\n") != archive))
+            self.mod.render_gitignore_block(root)
+            self.assertEqual(path.read_bytes(), rendered)
+
+    def test_only_immediately_adjacent_custom_comments_preserve_loose_patterns(self):
+        archive = "/wavefoundry-*.zip"
+        within_block = f"{self.mod._GITIGNORE_BEGIN}\n# generated slot\n{self.mod._GITIGNORE_END}\n"
+        for prefix in ("# explanatory\n\n", self.mod._GITIGNORE_BLOCK[0] + "\n",
+                       next(iter(self.mod._GITIGNORE_LEGACY_LINES)) + "\n", within_block):
+            with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as d:
+                root = Path(d).resolve()
+                path = root / ".gitignore"
+                path.write_bytes((prefix + archive + "\n").encode())
+                self.mod.render_gitignore_block(root)
+                self.assertEqual(path.read_text(encoding="utf-8").count(archive), 1)
+
     def test_seed_050_canonical_block_matches_the_renderer_constant(self):
         # Wave 1xny6 AC-10: seed 050 reproduces `_GITIGNORE_BLOCK` verbatim and calls itself the
         # source of truth for `render_gitignore_block`, but nothing bound the two. It had already
@@ -3233,7 +3278,7 @@ class RenderGitattributesBlockTests(unittest.TestCase):
         for pin in self._PINS:
             self.assertIn(pin, text, f"managed block must contain {pin!r}")
         # AC-scope: the narrow block must NOT overreach into the target's own sources.
-        self.assertNotIn("* text=auto", text, "must not force a global text policy on a target repo")
+        self.assertNotIn("* text=auto", text.splitlines(), "must not force a global text policy on a target repo")
         self.assertNotIn("*.py text eol=lf", text, "must not force all target Python to LF")
 
     def test_appends_block_and_is_idempotent(self):
@@ -3325,6 +3370,63 @@ class RenderGitattributesBlockTests(unittest.TestCase):
             text = (root / ".gitattributes").read_text(encoding="utf-8")
         self.assertEqual(text.count(".wavefoundry/bin/* text eol=lf"), 1)
         self.assertIn("*.bin -text", text)
+
+    @unittest.skipUnless(shutil.which("git"), "git not available")
+    def test_framework_checkout_preserves_bytes_in_both_distribution_layouts(self):
+        import runpy
+
+        source = SCRIPT_PATH.read_text(encoding="utf-8")
+        framework = SCRIPT_PATH.parents[1]
+        for private, folder in ((".wavefoundry", "framework"), (".test-harness", "tooling")):
+            with self.subTest(folder=folder), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / "consumer"
+                root.mkdir()
+                prefix = f"{private}/{folder}"
+                # A downstream distribution rewrites the shipped source's finite path vocabulary.
+                script = Path(directory) / "renderer.py"
+                script.write_bytes(source.replace(".wavefoundry/framework", prefix)
+                                   .replace(".wavefoundry", private).encode())
+                render = runpy.run_path(str(script))
+                attrs = root / ".gitattributes"
+                attrs.write_bytes(f"{prefix}/exception.md text eol=crlf\n".encode())
+                render["render_gitattributes_block"](root)
+                before = attrs.read_bytes()
+                render["render_gitattributes_block"](root)
+                self.assertEqual(attrs.read_bytes(), before)
+                render["render_bin_launchers"](root)
+
+                fixture_paths = ("VERSION", "scripts/wave_gate.py", "install/install-log.template.md",
+                                 "seeds/040-docs-structure-bootstrap.prompt.md", "scan/words.txt.gz",
+                                 "dashboard/vendor/react/react.production.min.js")
+                inputs = {f"{prefix}/{name}": (framework / name).read_bytes() for name in fixture_paths}
+                # This license deliberately contains CRLF, so an accidental LF conversion is visible.
+                inputs[f"{prefix}/dashboard/vendor/component/LICENSE"] = b"license\r\nterms\r\n"
+                inputs[f"{prefix}/exception.md"] = b"project override\n"
+                inputs["outside.md"] = b"project default\n"
+                for rel, data in inputs.items():
+                    path = root / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(data)
+                shim = f"{private}/bin/wf.cmd"
+                inputs[shim] = (root / shim).read_bytes()
+                self.assertIn(b"\r\n", inputs[shim])
+                git = ["git", "-C", str(root), "-c", "core.autocrlf=true"]
+                subprocess.run([*git, "init", "-q"], check=True)
+                subprocess.run([*git, "add", "--", ".gitattributes", *inputs], check=True, capture_output=True)
+                export = Path(directory) / "checkout"
+                subprocess.run([*git, "checkout-index", "-a", f"--prefix={export.as_posix()}/"], check=True)
+                resolved = subprocess.check_output([*git, "check-attr", "text", "eol", "--", *inputs]).decode()
+                for rel, data in inputs.items():
+                    if rel in ("outside.md", f"{prefix}/exception.md"):
+                        data = data.replace(b"\n", b"\r\n")
+                    self.assertEqual((export / rel).read_bytes(), data, rel)
+                for name in ("scan/words.txt.gz", "dashboard/vendor/component/LICENSE"):
+                    self.assertIn(f"{prefix}/{name}: text: unset\n", resolved)
+                for name in fixture_paths[:4]:
+                    self.assertIn(f"{prefix}/{name}: eol: lf\n", resolved)
+                self.assertIn(f"{shim}: eol: crlf\n", resolved)
+                self.assertIn(f"{prefix}/exception.md: eol: crlf\n", resolved)
+                self.assertIn("outside.md: eol: unspecified\n", resolved)
 
     def test_main_wires_gitattributes_render(self):
         # render_platform_surfaces.main() must call render_gitattributes_block so it self-heals.

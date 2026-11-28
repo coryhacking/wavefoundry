@@ -706,6 +706,23 @@ class DocsLintFixtureTests(_DocsLintFixture, unittest.TestCase):
             shutil.rmtree(root)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_adr_template_requires_a_real_verification_date(self) -> None:
+        from datetime import date
+
+        root = self.copy_fixture()
+        self.addCleanup(shutil.rmtree, root)
+        doc = root / "docs/architecture/decisions/template.md"
+        doc.parent.mkdir(parents=True, exist_ok=True)
+        skeleton = "# ADR template\n\nOwner: Engineering\nStatus: active\nLast verified: {}\n\n## Decision\n\nDescribe the decision.\n"
+        doc.write_text(skeleton.format(date.today().isoformat()), encoding="utf-8")
+        result = self.run_docs_lint(root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        doc.write_text(skeleton.format("YYYY-MM-DD"), encoding="utf-8")
+        result = self.run_docs_lint(root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("docs/architecture/decisions/template.md: missing or invalid `Last verified`",
+                      result.stdout + result.stderr)
+
     def test_verification_stamp_valid_forms_pass(self) -> None:
         # 1ro43 AC-11: the stamp is optional and accepted when well-formed
         # (full or abbreviated hex) — no registration or whitelist needed.

@@ -369,10 +369,31 @@ def status_snapshot() -> dict:
                 "stats_reason": _stats_reason}
 
 
+def _role_summary(record: dict) -> str:
+    selection, attempt = record["selection"], record["last_attempt"]
+    if attempt and (not selection or attempt["sequence"] >= selection["sequence"]):
+        provider = attempt["provider"]
+        detail = "last attempt " + attempt["caller_outcome"]
+    elif selection:
+        provider = selection["provider"]
+        detail = "last selection"
+    else:
+        return "unassessed"
+    name = "in-process model" if provider == "in_process" else provider or "unavailable"
+    return f"{name} ({detail})"
+
+
 def status_bundle_snapshot() -> dict:
     """Keep availability and inference in the same process/reload snapshot."""
     with _lock:
-        return {"tensorwell": status_snapshot(), "inference": inference_status_snapshot()}
+        service, inference = status_snapshot(), inference_status_snapshot()
+        service["supported_hosts"] = ["macOS on Apple Silicon (arm64)"]
+        routes = [f"{role.replace('_', ' ')} — {_role_summary(record)}"
+                  for role, record in inference["roles"].items()]
+        service["retrieval_summary"] = (
+            "Retrieval can use in-process models when TensorWell is unavailable. "
+            "Observations in this process include " + ", ".join(routes) + ".")
+        return {"tensorwell": service, "inference": inference}
 
 
 def _truthy(name: str) -> bool:

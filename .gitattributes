@@ -2,6 +2,10 @@
 # LF checkout defaults; project rules below may override these attributes.
 docs/**/*.md text eol=lf
 docs/**/*.json* text eol=lf
+# Packaged framework text checks out as LF. Keep compressed and vendored bytes verbatim.
+.wavefoundry/framework/** text=auto eol=lf
+.wavefoundry/framework/**/*.gz -text !eol
+.wavefoundry/framework/dashboard/vendor/** -text !eol
 # <<< wavefoundry docs line-endings <<<
 # Wavefoundry line-ending policy (wave 1p7pn, 1p7pb-adr gap L-1).
 #

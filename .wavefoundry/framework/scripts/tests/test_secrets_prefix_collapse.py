@@ -470,7 +470,7 @@ keywords = ["zztoken-"]
         calls = re.findall(r'_record_scan_skip\(\s*rel,\s*"([^"]+)"', src)
         self.assertTrue(calls)
         self.assertEqual(self.PRE_EXISTING_SKIP_REASONS | {
-            "upstream scan incomplete", "input unreadable",
+            "upstream scan incomplete", "input unreadable", "packaged asset verification failed",
         }, set(calls))
 
     def test_unreadable_input_remains_incomplete_not_policy_excluded(self):

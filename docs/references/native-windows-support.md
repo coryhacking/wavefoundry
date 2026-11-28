@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: supported
-Last verified: 2026-11-27
+Last verified: 2026-11-28
 
 ## SQLite conversion qualification (1xjmm)
 
@@ -17,6 +17,33 @@ The launcher recognizes the selected `python3.exe` by a case-insensitive `\Windo
 Native Windows lacks the descriptor-safe operations required by the disposable work area. Work areas and snapshots report unavailable, and focused re-review uses full review. This limitation does not block the lifecycle.
 
 Recovery responses provide argv and label Windows display strings as PowerShell. Git Bash callers must translate the argv for their shell instead of copying the PowerShell `&` invocation.
+
+## Capture Windows console output for a release
+
+Use an open Command Prompt (`cmd.exe`) in the installed project root. During the planned upgrade, record the starting version and the name of the release pack. Run the normal upgrade command with the arguments supplied for that release. Append the following redirection to that command to save both output streams. The console will be quiet while the command runs.
+
+```bat
+> "%TEMP%\wavefoundry-upgrade.log" 2>&1
+```
+
+On the **next line**, immediately after the upgrade returns, record its exit status. Running another command first can change the status.
+
+```bat
+echo Launcher exit code: %ERRORLEVEL% >> "%TEMP%\wavefoundry-upgrade.log"
+```
+
+After installing the release, run its shipped Python diagnostic from the same Command Prompt. Use each available PowerShell engine. These commands print the diagnostic JSON and each process exit code to the console.
+
+```bat
+powershell.exe -NoProfile -File ".\.wavefoundry\framework\scripts\diagnose_python.ps1" -Json
+echo Windows PowerShell exit code: %ERRORLEVEL%
+pwsh.exe -NoProfile -File ".\.wavefoundry\framework\scripts\diagnose_python.ps1" -Json
+echo PowerShell 7 exit code: %ERRORLEVEL%
+```
+
+Return the upgrade log, the diagnostic output with its exit codes, and the release versions. If an engine is unavailable or local policy prevents execution, report that message. The diagnostic reports the resolved interpreter, version and readiness. Exit 0 means the required `python3` passed its probe. The diagnostic returns 2 when the probe fails.
+
+The upgrade log captures garbled or repeated output if it appears. A clean transcript alone cannot establish that the upgrade replaced the running shim or count dispatcher invocations. The controlled replacement replay and malformed interpreter cases remain maintainer checks in the source repository.
 
 ## Line endings on native Windows (244in)
 
@@ -101,7 +128,7 @@ After any repair, use those verification commands from the repository root, reco
 
 | ID | Gap | Evidence | Note |
 | --- | --- | --- | --- |
-| ~~L-1~~ | ~~No `.gitattributes` for line-ending control~~ — **RESOLVED (wave 1p9hm):** `.gitattributes` now pins `*.py`, launchers, and text assets to `eol=lf`, guarding against `core.autocrlf` shebang corruption on git-for-Windows. | `.gitattributes` | No action. |
+| ~~L-1~~ | ~~No `.gitattributes` for line-ending control~~ — **Resolved.** Target repositories get LF defaults for packaged framework text, verbatim compressed assets and dashboard vendor files, and CRLF for `wf.cmd`. Project attributes can override the managed framework defaults. The self-host repository also has a project-wide Python LF rule. | `.gitattributes` | No action. |
 | ~~L-2~~ | ~~Secrets scan is a no-op off macOS~~ — **CORRECTED (wave 1p6d5): not a bug.** The `if sys.platform != "darwin": return` at the cited lines is inside `_physical_perf_core_count()` (a perf-core-count helper that gracefully returns `None` off macOS so the scan uses a default core count). The **secrets scan itself runs on Linux, WSL2, and Windows** — it is not gated by platform. | `scan_secrets.py:40-45`, `run_secrets_scan.py:32-33` (the helper, verified) | No action — the original claim misread the perf helper as a scan gate. |
 | ~~L-3~~ | ~~DirectML accepted but never auto-detected~~ — **RESOLVED:** `DmlExecutionProvider` is in `PROVIDER_PRIORITY` (`provider_policy.py:26`) and is auto-selected when available in the ONNX Runtime install. No manual `WAVEFOUNDRY_EMBED_PROVIDER=dml` override needed. | `provider_policy.py:26` | No action. |
 | L-4 | `PurePosixPath` used on real filesystem path strings | `chunker.py:10` and call sites | Safe in practice — every call site routes through `_normalize_path` (backslash → forward slash) first. Theoretical fragility if a raw Windows path bypasses normalization, but no known path does. |

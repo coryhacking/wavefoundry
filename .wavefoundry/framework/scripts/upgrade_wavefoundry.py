@@ -70,7 +70,7 @@ if __name__ == "__main__" or sys.pycache_prefix is None:
 import bytecode_cache  # noqa: E402
 
 if __name__ == "__main__":
-    bytecode_cache.configure()
+    bytecode_cache.configure(read_only="--status" in sys.argv[1:])
 
 # Change 22qoy: framework imports follow the bytecode guard, or a direct run writes
 # ``setup_commands`` bytecode beside the sources.
@@ -5999,8 +5999,7 @@ def _pending_upgrade(root: Path, *, explicit_pack: Path | None = None,
     if isinstance(lock, dict) and lock.get("entry_path") == "setup":
         raise ValueError(migration.setup_resume_refusal(root, "preserve its checkpoint"))
     if lock is None:
-        # The canonical reader also returns JSON null as None. Only an absent
-        # path may authorize a fresh run.
+        # Recheck absence before admitting a fresh run if a lock appeared after inspection.
         try:
             upgrade_lib.upgrade_lock_path(root).stat()
         except (FileNotFoundError, NotADirectoryError):
@@ -6125,7 +6124,13 @@ def _pending_upgrade(root: Path, *, explicit_pack: Path | None = None,
                     raise ValueError("index_guard_package_changed: continue with the recorded byte-identical --pack")
                 return None
     if guidance is None:
-        raise ValueError("upgrade_checkpoint_ambiguous: retained run has no recognized continuation; preserve checkpoint and original package and inspect wf_upgrade_status before retrying")
+        from setup_commands import format_command, repository_launcher_argv
+        inspect = format_command(repository_launcher_argv(root, "upgrade", "--status", "--root", str(root)))
+        raise ValueError(
+            "upgrade_checkpoint_ambiguous: retained run has no recognized continuation; "
+            f"preserve the checkpoint and original package. Inspect the recorded phase and action "
+            f"with {inspect} or wf_upgrade_status before choosing recovery."
+        )
     state = "terminal_cleanup" if terminal else (
         (action.get("state") if isinstance(action, dict) and action.get("kind") == "historical_memory" else None)
         or lock.get("current_phase") or lock.get("failed_phase"))
@@ -6267,6 +6272,8 @@ def main(argv: list[str] | None = None) -> int:
             "and SHA-256; save its exact bytes and full seed diffs in named review logs."
         ),
     )
+    parser.add_argument("--status", action="store_true",
+                        help="Print retained upgrade checkpoint status as JSON and exit without running an upgrade.")
     parser.add_argument(
         "--detect-zip",
         action="store_true",
@@ -6326,6 +6333,10 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     args = parser.parse_args(argv)
+    if args.status:
+        from upgrade_lib import upgrade_status
+        print(json.dumps(upgrade_status(Path(args.root).resolve()), sort_keys=True))
+        return 0
     if args.resume_after_memory:
         args.update_index = True
     root = Path(args.root).resolve()

@@ -14236,7 +14236,7 @@ class TestMcpWrapperParameterExposure(unittest.TestCase):
         for anchor in (
             "missing_log", "unparseable_log", "lint_errors",
             "checked_but_missing", "next_step", "phase_complete", "complete",
-            "Only the last five carry ``pending_lint``",
+            "These carry ``pending_lint``",
             "parsed before lint",
         ):
             self.assertIn(anchor, description)
@@ -14254,8 +14254,8 @@ class TestMcpWrapperParameterExposure(unittest.TestCase):
         for anchor in (
             "missing_log", "unparseable_log", "lint_errors",
             "checked_but_missing", "next_step", "phase_complete", "complete",
-            "absent on `missing_log` and `unparseable_log`",
-            "present on `lint_errors`, `checked_but_missing`, `next_step`, `phase_complete`, and `complete`",
+            "absent on `missing_log`, `unreadable_log`, and `unparseable_log`",
+            "present on `lint_errors`, `checked_but_missing`, `install_prerequisite`, `next_step`, `phase_complete`, and `complete`",
             # Wave 1wybs (1wybr; delivery review DOCS-DEL-4): the repo-relative render.
             "`checked_but_missing` renders the artifact path relative to the repository root",
             "rendered with leading `..` segments rather than failing the audit",
@@ -14263,11 +14263,11 @@ class TestMcpWrapperParameterExposure(unittest.TestCase):
             self.assertIn(anchor, detail)
 
         for broken, anchor in (
-            (description.replace("Only the last five carry ``pending_lint``", "", 1),
-             "Only the last five carry ``pending_lint``"),
+            (description.replace("These carry ``pending_lint``", "", 1),
+             "These carry ``pending_lint``"),
             (phase_two.replace("pending_lint", "", 1), "pending_lint"),
-            (detail.replace("absent on `missing_log` and `unparseable_log`", "", 1),
-             "absent on `missing_log` and `unparseable_log`"),
+            (detail.replace("absent on `missing_log`, `unreadable_log`, and `unparseable_log`", "", 1),
+             "absent on `missing_log`, `unreadable_log`, and `unparseable_log`"),
         ):
             with self.assertRaises(AssertionError):
                 self.assertIn(anchor, broken)

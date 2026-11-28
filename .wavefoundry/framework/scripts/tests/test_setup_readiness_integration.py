@@ -110,6 +110,77 @@ class PublicBootstrapTests(unittest.TestCase):
         self.assertIn('"action_required"', completed.stderr)
         self.assertEqual(completed.stdout, "")
 
+    def test_mcp_minor_mismatch_retains_only_one_private_complete_line_for_the_target(self):
+        from concurrent.futures import ThreadPoolExecutor
+        for name in ("venv_bootstrap.py", "setup_commands.py", "contained_files.py"):
+            shutil.copy2(SCRIPTS / name, self.scripts / name)
+        target = self.root / "target"
+        (target / "docs").mkdir(parents=True)
+        (target / "docs/workflow-config.json").write_text("{}")
+        venv = self.root / "other minor"
+        launcher = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        launcher.parent.mkdir(parents=True)
+        launcher.touch()
+        old = f"{sys.version_info.major}.{sys.version_info.minor + 1}"
+        (venv / "pyvenv.cfg").write_text(f"version = {old}.0")
+        cache = target / ".wavefoundry/cache"
+        trace = cache / "last-startup-failure.log"
+        with patch.dict(os.environ, {"WAVEFOUNDRY_TOOL_VENV": str(venv)}):
+            def launch(*extra, blocked=False):
+                return self.invoke("server.py", "--root", str(target), *extra, blocked=blocked)
+            def verify(result, exit_code=2):
+                self.assertEqual(result.returncode, exit_code, result.stderr)
+                self.assertEqual(result.stdout, "")
+                line = next(line for line in result.stderr.splitlines() if "was built for Python" in line)
+                for value in (old, f"{sys.version_info.major}.{sys.version_info.minor}", sys.executable,
+                              str(venv), str(target), "setup"):
+                    self.assertIn(value, line)
+                return line + "\n"
+            verify(launch("--dry-run"))
+            self.assertFalse(trace.exists())
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                lines = [verify(result) for result in pool.map(lambda _: launch(), range(2))]
+            self.assertIn(trace.read_text(), lines)
+            self.assertLessEqual(trace.stat().st_size, 8192)
+            self.assertEqual(list(cache.iterdir()), [trace])
+            if os.name != "nt":
+                self.assertEqual(trace.stat().st_mode & 0o777, 0o600)
+            # The real startup can refuse before activation when it assessed the mismatch first.
+            assessor = self.scripts / "setup_readiness.py"
+            assessor.write_text(assessor.read_text().replace("'reasons': []",
+                                "'reasons': [{'code':'environment_incompatible'}]"))
+            trace.unlink()
+            self.assertEqual(verify(launch(blocked=True), 1), trace.read_text())
+            outside = self.root / "outside"
+            outside.write_bytes(b"preserve")
+            trace.unlink()
+            os.link(outside, trace)
+            verify(launch())
+            self.assertTrue(trace.samefile(outside))
+            self.assertEqual(outside.read_bytes(), b"preserve")
+            trace.unlink()
+            if os.name != "nt":
+                trace.symlink_to(outside)
+                verify(launch())
+                self.assertTrue(trace.is_symlink())
+                self.assertEqual(outside.read_bytes(), b"preserve")
+                trace.unlink()
+                sibling = target / "user-owned.txt"
+                sibling.write_bytes(b"inside")
+                trace.symlink_to(sibling)
+                verify(launch())
+                self.assertTrue(trace.is_symlink())
+                self.assertEqual(sibling.read_bytes(), b"inside")
+                trace.unlink()
+                cache.rmdir()
+                cache.symlink_to(self.root, target_is_directory=True)
+                verify(launch())
+                self.assertFalse((self.root / trace.name).exists())
+                cache.unlink()
+            (target / "docs/workflow-config.json").unlink()
+            verify(launch())
+            self.assertFalse(trace.exists())
+
     def test_known_bad_activation_before_check_is_detected(self):
         path = self.scripts / "setup_wavefoundry.py"
         path.write_text(path.read_text().replace(

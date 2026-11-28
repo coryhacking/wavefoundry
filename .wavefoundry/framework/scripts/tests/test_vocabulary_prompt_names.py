@@ -400,6 +400,8 @@ class DefaultNamePinTests(unittest.TestCase):
         self.assertEqual(ras.CONTEXT_EFFICIENCY_DESTINATION, "docs/prompts/create-wave.prompt.md")
         self.assertEqual(ras.LIFECYCLE_PROMPT_BASELINES, (
             ("docs/prompts/create-wave.prompt.md", "create-wave.prompt.md"),
+            ("docs/prompts/add-spec-to-wave.prompt.md", "add-change-to-wave.prompt.md"),
+            ("docs/prompts/remove-spec-from-wave.prompt.md", "remove-change-from-wave.prompt.md"),
             ("docs/prompts/implement-wave.prompt.md", "implement-wave.prompt.md"),
             ("docs/prompts/memory-review.prompt.md", "memory-review.prompt.md"),
             ("docs/prompts/prepare-wave.prompt.md", "prepare-wave.prompt.md"),
@@ -723,6 +725,26 @@ class ProfileConsumerTests(unittest.TestCase):
 
 @default_profile_only("materializes the shipped templates with the shipped names")
 class DefaultTemplateIdentityTests(unittest.TestCase):
+    def test_membership_prompts_preserve_mixed_and_local_copies(self) -> None:
+        import render_agent_surfaces as ras
+
+        for first, second in (("add-change-to-wave", "remove-change-from-wave"),
+                              ("remove-change-from-wave", "add-change-to-wave")):
+            with self.subTest(first=first), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                local, missing = (root / vocabulary_profile.prompt_doc(key) for key in (first, second))
+                local.parent.mkdir(parents=True)
+                custom = b"# Operator procedure\r\nKeep this exact ending."
+                local.write_bytes(custom)
+                ras.render_agent_surfaces(root)
+                self.assertEqual(local.read_bytes(), custom)
+                self.assertTrue(missing.is_file())
+                missing.write_bytes(b"# Other local procedure\n")
+                for _ in range(2):
+                    ras.render_agent_surfaces(root)
+                    self.assertEqual(local.read_bytes(), custom)
+                    self.assertEqual(missing.read_bytes(), b"# Other local procedure\n")
+
     def test_each_lifecycle_template_materializes_byte_identical(self) -> None:
         import time
 
@@ -1102,6 +1124,12 @@ class FreshProfiledInstallTests(unittest.TestCase):
         for key in ("create-wave", "implement-wave", "prepare-wave", "review-wave", "close-wave",
                     "close-change"):
             self.assertIn(_prompt_pair(OVERRIDES[key]["slug"])[0], destinations)
+        for key in ("add-change-to-wave", "remove-change-from-wave"):
+            name = OVERRIDES[key]
+            prompt = root / _prompt_pair(name["slug"])[0]
+            body = prompt.read_text(encoding="utf-8")
+            self.assertIn(f'Shortcut: **`{name["shortcut"]}`**', body)
+            self.assertNotIn("{{generated_at}}", body)
         for destination in destinations:
             self.assertTrue((root / destination).is_file(), destination)
         self.assertTrue((root / "docs/prompts/agents/review-batch.prompt.md").is_file())
@@ -1593,7 +1621,8 @@ class DefaultSpecRenameMigrationTests(unittest.TestCase):
                 self.assertIn("were not materialized in this render", migrated["diagnostics"][0])
                 self.assertNotIn("error", rendered)
                 self.assertIn("repair or create it", stderr)
-                self.assertFalse(os.path.lexists(root / "docs/prompts/close-spec.prompt.md"))
+                for key in ("add-change-to-wave", "remove-change-from-wave", "close-change"):
+                    self.assertFalse(os.path.lexists(root / vocabulary_profile.prompt_doc(key)))
                 self.assertEqual((root / "docs/prompts/close-change.prompt.md").read_bytes(), close_before)
 
     def test_a_declared_skill_may_take_an_earlier_default_name(self) -> None:

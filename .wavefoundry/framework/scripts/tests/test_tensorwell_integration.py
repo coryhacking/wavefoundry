@@ -217,6 +217,40 @@ class IntegrationTests(unittest.TestCase):
         for private in ("private-query", "private-document", fixtures.TOKEN, str(self.fixture.state)):
             self.assertNotIn(private, encoded)
 
+    def test_server_info_explains_host_policy_and_independent_role_observations(self):
+        obj = self.memory_index()
+        for system, machine, disabled, expected in (
+            ("Linux", "aarch64", "0", "unsupported_host"),
+            ("Windows", "AMD64", "0", "unsupported_host"),
+            ("Darwin", "x86_64", "0", "unsupported_host"),
+            ("Darwin", "arm64", "1", "disabled"),
+            ("Darwin", "arm64", "0", None),
+        ):
+            with self.subTest(system=system, machine=machine, disabled=disabled), \
+                 patch.object(tc.platform, "system", return_value=system), \
+                 patch.object(tc.platform, "machine", return_value=machine), \
+                 patch.dict(os.environ, {"WAVEFOUNDRY_DISABLE_TENSORWELL": disabled}):
+                selected = tc.select_embedder(tc.EMBEDDING_MODEL)
+                self.assertEqual(selected is None, expected is not None)
+                with patch.object(tc, "_discovery", side_effect=AssertionError("status performed discovery")):
+                    status = self.srv.wf_server_info_response(obj.root)["data"]["tensorwell"]
+                self.assertEqual(status["supported_hosts"], ["macOS on Apple Silicon (arm64)"])
+                self.assertEqual(status["availability"]["reason"], expected or "qualified_pair")
+                self.assertIn("query embedding — unassessed", status["retrieval_summary"])
+
+        local = SimpleNamespace(provider="CPUExecutionProvider")
+        tc.observe_selection("query_embedding", local, "index_precision_mismatch")
+        tc.observe_selection("search_reranking", None, "local_model_unavailable")
+        attempt = tc.attempt("memory_reranking", selected)
+        tc.finish_attempt(attempt, returned=False, accepted=False, reason="inference_failed")
+        summary = self.srv.wf_server_info_response(obj.root)["data"]["tensorwell"]["retrieval_summary"]
+        self.assertIn("query embedding — in-process model (last selection)", summary)
+        self.assertIn("search reranking — unavailable (last selection)", summary)
+        self.assertIn("memory reranking — tensorwell (last attempt degraded)", summary)
+        tc.observe_selection("memory_reranking", local, "disabled")
+        summary = self.srv.wf_server_info_response(obj.root)["data"]["tensorwell"]["retrieval_summary"]
+        self.assertIn("memory reranking — in-process model (last selection)", summary)
+
     def test_local_status_preserves_compatible_service_and_shared_owned_models(self):
         import numpy as np
         class Local:

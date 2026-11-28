@@ -12,11 +12,20 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
+from .constants import SCAN_RULES_FRAMEWORK_PATH
+from contained_files import ContainedFileRefused, read_contained_bytes
+
 ASSET_ROOT = Path(__file__).resolve().parents[2] / "scan"
 UPSTREAM_COMMIT = "8f376ff9c31ed5309ac448fe601c5dd21b376155"
 _EXPECTED = {
     "cl100k_base.tiktoken.gz": ("4414e3fb432aa5c4a9a19d5b91fe5ab27fecb8f5347208696a01bc507e093696", "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7", 100256),
     "words.txt.gz": ("d4dd5530d98f4ff343864ed71cfc0064abeae34e4f078edc0b46590c2da8fb47", "e811a9be4d82bef94c0134d66ab7de8c7f656b160b2f0e9d033c528b613905c8", 33775),
+}
+_TARGET_ASSET_DIR = Path(SCAN_RULES_FRAMEWORK_PATH).parent / "scan"
+TARGET_ASSET_PATHS = frozenset((_TARGET_ASSET_DIR / name).as_posix() for name in _EXPECTED)
+TARGET_SCAN_DATA_LIMITS = {
+    **{rel: 1_048_576 for rel in TARGET_ASSET_PATHS},
+    **{(_TARGET_ASSET_DIR / name).as_posix(): 16384 for name in ("manifest.json", "NOTICE.md")},
 }
 MAX_TOKEN_BYTES = 65536
 MAX_MERGE_WORK = 2_000_000
@@ -46,6 +55,57 @@ def _read_bounded(path: Path, limit: int) -> bytes:
     return data
 
 
+def _asset_manifest(data: bytes, notice_digest: str) -> dict:
+    manifest = json.loads(data)
+    if manifest.get("schema") != 1 or manifest.get("upstream_commit") != UPSTREAM_COMMIT:
+        raise AssetError("scanner asset manifest version mismatch")
+    if manifest.get("notice_sha256") != notice_digest:
+        raise AssetError("scanner asset notice digest mismatch")
+    return manifest
+
+
+def _decode_asset(name: str, blob: bytes, digest: str, manifest: dict) -> bytes:
+    compressed_hash, raw_hash, lines = _EXPECTED[name]
+    meta = manifest["assets"][name]
+    if digest != compressed_hash or meta.get("sha256") != compressed_hash:
+        raise AssetError("scanner asset digest mismatch")
+    with gzip.GzipFile(fileobj=io.BytesIO(blob)) as stream:
+        raw = stream.read(2_097_153)
+    if len(raw) > 2_097_152 or hashlib.sha256(raw).hexdigest() != raw_hash:
+        raise AssetError("scanner decompressed asset digest mismatch")
+    if meta.get("uncompressed_sha256") != raw_hash or meta.get("uncompressed_bytes") != len(raw):
+        raise AssetError("scanner asset manifest length mismatch")
+    if meta.get("compressed_bytes") != len(blob) or meta.get("lines") != lines or len(raw.splitlines()) != lines:
+        raise AssetError("scanner asset manifest count mismatch")
+    return raw
+
+
+def verify_target_asset(file_path: Path, rel: str) -> bool:
+    """Verify one designated target file without consulting the runtime tokenizer cache."""
+    if rel not in TARGET_ASSET_PATHS:
+        return False
+    name = Path(rel).name
+    rel_parts = Path(rel).parts
+    if file_path.parts[-len(rel_parts):] != rel_parts:
+        raise AssetError("scanner asset path mismatch")
+    root = file_path.parents[len(rel_parts) - 1]
+    def read_member(member: str) -> bytes:
+        path = (_TARGET_ASSET_DIR / member).as_posix()
+        return read_contained_bytes(root, path, max_bytes=TARGET_SCAN_DATA_LIMITS[path], follow_links=False)
+
+    try:
+        manifest = _asset_manifest(read_member("manifest.json"), hashlib.sha256(read_member("NOTICE.md")).hexdigest())
+        blob = read_member(name)
+        _decode_asset(name, blob, hashlib.sha256(blob).hexdigest(), manifest)
+    except ContainedFileRefused as exc:
+        raise AssetError(f"scanner asset read refused ({exc.cause})") from exc
+    except AssetError:
+        raise
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, EOFError) as exc:
+        raise AssetError("scanner assets are unavailable or malformed") from exc
+    return True
+
+
 def verify_assets() -> dict[str, str]:
     """Verify every asset before scanning, caching decoded data by content digest."""
     global _asset_key, _ranks, _words, _word_lengths
@@ -56,25 +116,8 @@ def verify_assets() -> dict[str, str]:
         key = tuple(hashes[name] for name in names)
         if key == _asset_key:
             return hashes
-        manifest = json.loads(blobs["manifest.json"])
-        if manifest.get("schema") != 1 or manifest.get("upstream_commit") != UPSTREAM_COMMIT:
-            raise AssetError("scanner asset manifest version mismatch")
-        if manifest.get("notice_sha256") != hashes["NOTICE.md"]:
-            raise AssetError("scanner asset notice digest mismatch")
-        decoded = {}
-        for name, (compressed_hash, raw_hash, lines) in _EXPECTED.items():
-            meta = manifest["assets"][name]
-            if hashes[name] != compressed_hash or meta.get("sha256") != compressed_hash:
-                raise AssetError("scanner asset digest mismatch")
-            with gzip.GzipFile(fileobj=io.BytesIO(blobs[name])) as stream:
-                raw = stream.read(2_097_153)
-            if len(raw) > 2_097_152 or hashlib.sha256(raw).hexdigest() != raw_hash:
-                raise AssetError("scanner decompressed asset digest mismatch")
-            if meta.get("uncompressed_sha256") != raw_hash or meta.get("uncompressed_bytes") != len(raw):
-                raise AssetError("scanner asset manifest length mismatch")
-            if meta.get("compressed_bytes") != len(blobs[name]) or meta.get("lines") != lines or len(raw.splitlines()) != lines:
-                raise AssetError("scanner asset manifest count mismatch")
-            decoded[name] = raw
+        manifest = _asset_manifest(blobs["manifest.json"], hashes["NOTICE.md"])
+        decoded = {name: _decode_asset(name, blobs[name], hashes[name], manifest) for name in _EXPECTED}
         ranks = {base64.b64decode(token, validate=True): int(rank) for token, rank in (line.split() for line in decoded["cl100k_base.tiktoken.gz"].splitlines())}
         if len(ranks) != 100256 or set(ranks.values()) != set(range(100256)):
             raise AssetError("scanner token ranks are invalid")

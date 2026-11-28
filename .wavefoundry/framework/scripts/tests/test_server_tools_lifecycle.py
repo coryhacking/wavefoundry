@@ -10871,6 +10871,141 @@ class WaveCouncilPolicyTests(unittest.TestCase):
         return [record for record in records if record.get("run_kind") == "readiness"
                 or record.get("approval_phase") == "readiness"]
 
+    def _preview_then_publish(self, wave_id, wave_md):
+        ledger = wave_md.parent / "events.jsonl"
+        before = wave_md.read_bytes(), ledger.read_bytes()
+        preview = self._run_prepare(wave_id=wave_id, mode="dry_run")
+        repeat = self._run_prepare(wave_id=wave_id, mode="evaluate")
+        predicted = preview["data"]
+        self.assertEqual(predicted["readiness_coverage_stage"], "prospective")
+        self.assertEqual(predicted["pending_readiness_lanes"], repeat["data"]["pending_readiness_lanes"])
+        self.assertEqual((wave_md.read_bytes(), ledger.read_bytes()), before)
+
+        published = self._run_prepare(wave_id=wave_id, mode="ready")
+        actual = published["data"]
+        self.assertEqual(actual["readiness_coverage_stage"], "published")
+        self.assertEqual(actual["readiness_receipts"], predicted["readiness_receipts"] + 1)
+        self.assertNotEqual(ledger.read_bytes(), before[1])
+        for key in ("pending_readiness_lanes", "required_council_signoffs"):
+            self.assertEqual(predicted[key], actual[key], key)
+        prediction, policy = predicted["review_policy"], actual["review_policy"]
+        self.assertEqual(prediction["receipt"]["receipt_id"], policy["receipt"]["receipt_id"])
+        self.assertNotEqual(policy["receipt"]["receipt_id"], policy["receipt"].get("supersedes_receipt_id"))
+        self.assertEqual(prediction["required_lanes"], policy["required_lanes"])
+        proposed = prediction["readiness_coverage"]
+        confirmed = policy["readiness_coverage"]
+        self.assertNotIn("current_receipt_id", proposed)
+        self.assertEqual(proposed["prospective_receipt_id"], confirmed["current_receipt_id"])
+        self.assertEqual(len(proposed["obligations"]), len(confirmed["obligations"]))
+        for candidate, current in zip(proposed["obligations"], confirmed["obligations"]):
+            # Currency must match publication. Advice before publication has its own prerequisite.
+            for key in current.keys() - {"next_action"}:
+                self.assertEqual(candidate[key], current[key], key)
+            if not candidate["approval_current"]:
+                self.assertIn("ready", candidate["next_action"])
+                self.assertNotIn("wf_prepare_wave", current["next_action"])
+        return preview, published
+
+    def test_coverage_and_count_share_one_snapshot_across_a_late_ledger_failure(self):
+        self._write_config()
+        wave_id, wave_md, _ = self._prepared_wave_with_change("snapshot-observation", ready=False)
+        ledger = wave_md.parent / "events.jsonl"
+        attach = self.srv._attach_prepare_readiness_advisories
+        for mode, stage, count in (("evaluate", "prospective", 0), ("ready", "published", 1)):
+            with self.subTest(mode=mode):
+                saved = []
+                def corrupt_after_assessment(*args, **kwargs):
+                    saved.append(ledger.read_bytes())
+                    ledger.write_bytes(b"{broken JSON\n")
+                    return attach(*args, **kwargs)
+                with patch.object(self.srv, "_attach_prepare_readiness_advisories", side_effect=corrupt_after_assessment):
+                    result = self._run_prepare(wave_id=wave_id, mode=mode)
+                data = result["data"]
+                self.assertEqual(len(saved), 1)
+                self.assertEqual((data["readiness_coverage_stage"], data["readiness_receipts"]), (stage, count))
+                self.assertEqual(data["pending_readiness_lanes"], ["qa-reviewer"])
+                self.assertTrue(data["review_policy"]["readiness_coverage"]["obligations"])
+                refused = self._run_prepare(wave_id=wave_id, mode="evaluate")
+                self.assertEqual(refused["data"]["readiness_coverage_stage"], "unavailable")
+                self.assertIsNone(refused["data"]["pending_readiness_lanes"])
+                self.assertIsNone(refused["data"]["readiness_receipts"])
+                self.assertNotIn("wf_review_event", refused["next_tools"])
+                self.assertTrue(any("invalid JSON" in row["message"] for row in refused["diagnostics"]))
+                ledger.write_bytes(saved[0])
+
+    def test_fresh_preview_and_published_receipt_guide_typed_approvals(self):
+        self._write_config()
+        wave_id, wave_md, _ = self._prepared_wave_with_change("preview-only", ready=False)
+        preview, published = self._preview_then_publish(wave_id, wave_md)
+        self.assertEqual(preview["data"]["readiness_receipts"], 0)
+        self.assertEqual(preview["data"]["pending_readiness_lanes"], ["qa-reviewer"])
+        self.assertEqual(preview["data"]["required_council_signoffs"], ["council-readiness"])
+        instructions = preview["data"]["council_brief"]["instructions"]
+        publish = instructions.index("wf_prepare_wave(mode='ready')")
+        approval = instructions.index("wf_review_event(event='approval'")
+        self.assertLess(publish, approval)
+        self.assertIn("wf_prepare_wave(mode='ready')", instructions[approval:])
+        self.assertIn("wf_prepare_wave", preview["usage"])
+        self.assertNotIn("wf_review_event", preview["next_tools"])
+        self.assertEqual(published["status"], "error")
+        self.assertIn("wf_review_wave", published["next_tools"])
+        for lane in ("qa-reviewer", "council-readiness"):
+            approval = self._record_readiness_approval(wave_id, lane, "published-" + lane)
+            self.assertEqual(approval["status"], "ok", approval["diagnostics"])
+        ready = self._run_prepare(wave_id=wave_id, mode="ready")
+        self.assertEqual(ready["status"], "ok", ready["diagnostics"])
+        self.assertEqual(ready["data"]["pending_readiness_lanes"], [])
+        self.assertEqual(ready["data"]["readiness_receipts"], 1)
+        self.assertIn("Status: planned", wave_md.read_text())
+
+    def test_unpublished_receipt_refusal_keeps_the_repair_action(self):
+        self._write_config()
+        wave_id, wave_md, _ = self._prepared_wave_with_change("preflight-refusal", ready=False)
+        ledger = wave_md.parent / "events.jsonl"
+        before = ledger.read_bytes()
+        with patch.object(self.srv, "run_validate", return_value=LifecycleHintGapTests.LINT_BAD), \
+             patch.object(self.srv, "run_garden", return_value=self.GARDEN_OK):
+            response = self.srv.wf_prepare_wave_response(self.root, wave_id, mode="ready")
+        self.assertEqual(response["status"], "error")
+        self.assertEqual(response["data"]["readiness_coverage_stage"], "unavailable")
+        self.assertIsNone(response["data"]["pending_readiness_lanes"])
+        self.assertEqual(response["data"]["readiness_receipts"], 0)
+        self.assertEqual(ledger.read_bytes(), before)
+        self.assertEqual(response["usage"], "wf_validate_docs()")
+        self.assertNotIn("wf_review_event", response["next_tools"])
+        self.assertNotIn("readiness_lane_approvals_missing", [d["code"] for d in response["diagnostics"]])
+
+    def test_stale_projection_refuses_coverage_before_publication(self):
+        wave_id, wave_md, _, path, config, _ = self._reuse_fixture("stale-projection")
+        config["required_review_lanes"] = ["architecture-reviewer"]
+        path.write_text(json.dumps(config))
+        ledger = wave_md.parent / "events.jsonl"
+        before = ledger.read_bytes()
+        for mode in ("evaluate", "ready"):
+            refused = self._run_prepare(wave_id=wave_id, mode=mode)
+            self.assertEqual(refused["status"], "error")
+            self.assertEqual(refused["data"]["readiness_coverage_stage"], "unavailable")
+            self.assertIsNone(refused["data"]["pending_readiness_lanes"])
+            self.assertEqual(refused["data"]["readiness_receipts"], 1)
+            diagnostics = {d["code"]: d["message"] for d in refused["diagnostics"]}
+            self.assertIn("Review Status", diagnostics["review_evidence_invalid"])
+            self.assertNotIn("readiness_lane_approvals_missing", diagnostics)
+            self.assertEqual(ledger.read_bytes(), before)
+
+    def test_expanded_roster_preview_rechecks_previously_approved_lane(self):
+        wave_id, wave_md, spec, _, _, original = self._reuse_fixture("preview-amendment")
+        self.assertEqual(original["required_lanes"], ["qa-reviewer"])
+        spec.write_text(spec.read_text() + "\n## Serialization Points\n\n"
+                        "- `tests/decision.txt`\n- `docs/architecture/decision.md`\n")
+        preview, _ = self._preview_then_publish(wave_id, wave_md)
+        data = preview["data"]
+        pending = set(data["pending_readiness_lanes"])
+        self.assertEqual(pending, {"qa-reviewer", "architecture-reviewer"})
+        facts = {fact["signoff_key"]: fact for fact in data["review_policy"]["readiness_coverage"]["obligations"]}
+        self.assertTrue(facts["qa-reviewer"]["approval_recorded"])
+        self.assertFalse(facts["qa-reviewer"]["approval_current"])
+        self.assertFalse(facts["architecture-reviewer"]["approval_recorded"])
+
     def test_delivery_narrowing_reuses_original_approvals_through_activation(self):
         wave_id, wave_md, _, path, config, original = self._reuse_fixture("delivery-narrowing")
         self.assertEqual(set(original["required_lanes"]), {"qa-reviewer"})
@@ -10933,7 +11068,8 @@ class WaveCouncilPolicyTests(unittest.TestCase):
         config["phase_gates"]["prepare"]["required_lanes"].remove("architecture-reviewer")
         config["phase_gates"]["prepare"]["required_sensors"].clear()
         path.write_text(json.dumps(config))
-        middle = self._run_prepare(wave_id=wave_id, mode="ready")["data"]
+        _, published = self._preview_then_publish(wave_id, wave_md)
+        middle = published["data"]
         policy = middle["review_policy"]
         self.assertEqual(set(policy["required_lanes"]), {"security-reviewer", "qa-reviewer"})
         self.assertEqual(set(policy["readiness_coverage"]["removed_lanes"]),
@@ -18602,8 +18738,10 @@ class LifecycleHintGapTests(unittest.TestCase):
                 resp = self._prepare(root, wave_id, "dry_run", validate=lambda *a, **k: dict(self.LINT_BAD))
                 self.assertEqual(resp["status"], "error")
                 self.assertIn("docs_lint_error", self._codes(resp))
-                if "council-readiness" not in approvals:
-                    self.assertIn("missing_wave_council_signoff", self._codes(resp))
+                self.assertEqual(resp["data"]["readiness_coverage_stage"], "unavailable")
+                self.assertIsNone(resp["data"]["pending_readiness_lanes"])
+                self.assertNotIn("readiness_lane_approvals_missing", self._codes(resp))
+                self.assertNotIn("wf_review_event", resp["next_tools"])
                 self.assertEqual(resp["usage"], "wf_validate_docs()")
                 self.assertEqual(resp["next_tools"], ["wf_validate_docs", "wf_current_wave"])
 
@@ -18674,8 +18812,12 @@ class LifecycleHintGapTests(unittest.TestCase):
         root, wave_md, wave_id = self._wave(())
         (wave_md.parent / "events.jsonl").write_text("{not json\n", encoding="utf-8")
         resp = self._prepare(root, wave_id, "dry_run")
-        self.assertIn("pending_readiness_lanes", resp["data"])
+        self.assertEqual(resp["data"]["readiness_coverage_stage"], "unavailable")
         self.assertIsNone(resp["data"]["pending_readiness_lanes"])
+        self.assertNotIn("wf_review_event", resp["next_tools"])
+        invalid = self._diag(resp, "review_evidence_invalid")
+        self.assertIn("events.jsonl", invalid["message"])
+        self.assertIn("invalid JSON", invalid["message"])
         self.assertIsNone(self._diag(resp, "readiness_lane_approvals_missing"))
 
     # AC-3

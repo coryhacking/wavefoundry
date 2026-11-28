@@ -6,6 +6,24 @@ Last verified: 2026-11-28
 
 ## Current state
 
+**Done.** Waves `24l51` through `24l55` closed on 2026-11-28 after implementation review. Their specialist approvals are recorded. The delivery councils for `24l52`, `24l54` and `24l55` recorded their verdicts. The Windows council recorded partial intent. The other four deliveries achieved their intended outcomes in the exercised fixtures.
+
+| Wave | Delivery | Verification |
+| --- | --- | --- |
+| `24l51` | Install audit requires policy and full secrets-baseline evidence. Scan recovery and packaged-asset messages give the operator a concrete next action. | Interrupted evidence writes, missing artifacts and modified asset controls ran through the install and scan paths. |
+| `24l52` | Setup explains interpreter and storage mismatches, retryable states and inference availability. Offline upgrade status shares the server's checkpoint interpretation. | Six specialists and the delivery council reviewed the recovery instructions. The 151-test inventory rerun passed. |
+| `24l53` | Authoring diagnostics, annotated ignore rules and two missing-only membership prompts are available to installed projects. | All 87 prompt and upgrade checks passed. The old overwrite record preserved customized prompts. |
+| `24l54` | Managed Git attributes preserve packaged bytes, and the PowerShell probe accepts Int32 and Int64. The installed release supplies the Python diagnostic for field reporting. | All 287 packaged members matched in a Git checkout. Source review retained the released dispatcher. The 5.0 control failed qualification as required. |
+| `24l55` | Prepare distinguishes proposed, published and unavailable readiness coverage, with one receipt snapshot for the count and pending approvals. | Public fresh, amended and narrowed cases matched publication. The corrupt-ledger and premature-approval controls held. |
+
+The five closed wave records retain the findings, approvals and scope decisions.
+
+**Test state.** Focused suites and full docs validation passed. Final review reconciled the stored Prepare responses with the published contract. All six lifecycle golden tests passed, and the historical comparison detected an incorrect approval. A vendor integrity fixture failed once when independently generated gzip timestamps differed, then passed all 65 module tests. The final cumulative framework suite passed 13,726 tests across 262 modules with 17 skips, including the five native Windows cases. The runner wrote the green receipt for the reviewed framework tree.
+
+**Release follow-up.** The operator selected 1.56.0 for release qualification. The offline changelog includes the Windows field-reporting commands. After publication, the end user can return the actual upgrade transcript, installed Python diagnostic output and exit codes.
+
+**Deferred Windows verification.** Wave `24l54` closed with three native acceptance criteria and two tasks marked deferred. The maintainer still needs a Windows runner for controlled launcher replacement and exit propagation. The dispatcher decision depends on that reproduction.
+
 Wave `24l50` closed after delivering spec `24l4z`. Prepare can reuse independent readiness evidence when a policy narrows and the recorded review still covers the obligation. The delivery-only replay reached activation with zero repeat reviewer actions.
 
 Open questions / deferred decisions:

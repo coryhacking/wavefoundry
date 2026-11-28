@@ -6345,6 +6345,69 @@ class WaveUpgradeStatusTests(unittest.TestCase):
             "memory_backfill_run_id": memory_run_id,
         }), encoding="utf-8")
 
+    def test_offline_dispatcher_matches_mcp_status_without_activating_or_mutating(self):
+        lock = self._lock_path()
+        lock.parent.mkdir(exist_ok=True)
+        env_dir = Path(self.tmp.name) / "incompatible tool env"
+        python = env_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        python.parent.mkdir(parents=True)
+        python.touch()
+        (env_dir / "pyvenv.cfg").write_text("version = 3.1.0\n")
+        env = dict(os.environ, WAVEFOUNDRY_TOOL_VENV=str(env_dir))
+        manifest = self.root / ".wavefoundry/framework/MANIFEST"
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_bytes(b"untouched baseline")
+        command = [sys.executable, "-S", str(SCRIPTS_ROOT / "wf_cli.py"),
+                   "upgrade", "--root", str(self.root)]
+        retained = json.dumps({"pid": 9876543, "started_at": "2026-11-28T00:00:00Z",
+                               "from_version": "1.0", "to_version": "2.0",
+                               "current_phase": "extract"}).encode()
+        for label, payload, state in (
+            ("absent", None, "absent"), ("retained", retained, "retained"),
+            ("bad JSON", b"{", "malformed"), ("JSON null", b"null", "malformed"),
+            ("non-object", b"[]", "malformed"), ("invalid UTF-8", b"\xff", "malformed"),
+            ("invalid identity", b'{"pid":12}', "malformed"), ("directory", None, "unreadable"),
+        ):
+            with self.subTest(label=label):
+                lock.unlink(missing_ok=True)
+                if label == "directory":
+                    lock.mkdir()
+                elif payload is not None:
+                    lock.write_bytes(payload)
+                result = subprocess.run([*command, "--status", "--cleanup"], env=env,
+                                        capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                data = json.loads(result.stdout)
+                self.assertEqual(data, self.srv.wf_upgrade_status_response(self.root)["data"])
+                self.assertEqual(data["in_progress"], state != "absent")
+                self.assertEqual(data["lock_state"], state)
+                self.assertEqual(manifest.read_bytes(), b"untouched baseline")
+                if payload is not None:
+                    self.assertEqual(lock.read_bytes(), payload)
+                elif label == "absent":
+                    self.assertFalse(lock.exists())
+                else:
+                    self.assertTrue(lock.is_dir())
+        # The pre-activation exception is limited to status.
+        normal = subprocess.run([*command, "--list-zips"], env=env, capture_output=True,
+                                text=True, timeout=30)
+        self.assertEqual(normal.returncode, 2, normal.stderr)
+        self.assertIn("built for Python", normal.stderr)
+
+    def test_ambiguous_checkpoint_names_shell_correct_read_only_inspection(self):
+        import upgrade_wavefoundry
+        from setup_commands import format_command, repository_launcher_argv
+
+        self._write_lock(pid=9876543)
+        before = self._lock_path().read_bytes()
+        expected = format_command(repository_launcher_argv(
+            self.root, "upgrade", "--status", "--root", str(self.root)))
+        with self.assertRaisesRegex(ValueError, "upgrade_checkpoint_ambiguous") as error:
+            upgrade_wavefoundry._pending_upgrade(self.root)
+        self.assertIn(expected, str(error.exception))
+        self.assertIn("recorded phase and action", str(error.exception))
+        self.assertEqual(self._lock_path().read_bytes(), before)
+
     def test_no_lock_returns_not_in_progress(self):
         result = self.srv.wf_upgrade_status_response(self.root)
         self.assertEqual(result["status"], "ok")
@@ -9337,10 +9400,11 @@ class TechdocsBaselineToolTests(unittest.TestCase):
             self.assertEqual(before.get(rel), None)
         cache.invalidate.assert_called_once()
         self._last_refresh.assert_called_once_with(self.root, ["docs/index.md"])
-        # Envelope shape: the CLI's six keys plus mode/absent_paths (and the attached lint).
+        self.assertIn("techdocs_link_outside_boundary", data["authoring_guidance"])
+        self.assertIn("engineering", data["authoring_guidance"])
         self.assertEqual(
             sorted(k for k in data if k != "lint"),
-            ["absent_paths", "generated_paths", "missing_targets", "mode", "partial", "preserved_paths", "refusal", "written_paths"],
+            ["absent_paths", "authoring_guidance", "generated_paths", "missing_targets", "mode", "partial", "preserved_paths", "refusal", "written_paths"],
         )
         # A marker-preserving user edit survives the rerun (missing-only, not overwrite).
         marked = self.root / "mkdocs.yml"
@@ -9353,6 +9417,7 @@ class TechdocsBaselineToolTests(unittest.TestCase):
         self.assertEqual(rerun["data"]["absent_paths"], [])
         self.assertEqual(rerun["data"]["preserved_paths"], list(self.TRIO))
         self.assertIsNone(rerun["data"]["partial"])
+        self.assertNotIn("authoring_guidance", rerun["data"])
         self.assertEqual({rel: (self.root / rel).read_bytes() for rel in self.TRIO}, snapshot)
         cache2.invalidate.assert_not_called()
 
@@ -9481,6 +9546,17 @@ class TechdocsBaselineToolTests(unittest.TestCase):
             (self.root / rel).unlink()
         clean = self._call(mode="run")
         self.assertEqual(clean["diagnostics"], [])
+
+    def test_authoring_guidance_preserves_custom_catalog_owner(self):
+        self._targets()
+        catalog = self.root / "catalog-info.yaml"
+        custom = b"spec:\n  owner: product-docs\n"
+        catalog.write_bytes(custom)
+        self.assertNotIn("authoring_guidance", self._call()["data"])
+        data = self._call(mode="run")["data"]
+        self.assertIn("wf techdocs-audit", data["authoring_guidance"])
+        self.assertNotIn("engineering", data["authoring_guidance"])
+        self.assertEqual(catalog.read_bytes(), custom)
 
     def test_invalid_mode_is_rejected_without_writes(self):
         self._targets()

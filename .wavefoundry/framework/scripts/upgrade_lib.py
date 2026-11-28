@@ -12,6 +12,9 @@ import datetime
 import hashlib
 import json
 import os
+import re
+import stat
+from collections.abc import Mapping
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -67,14 +70,14 @@ def upgrade_lock_unreadable_cause(root: Path) -> str | None:
     """
     p = upgrade_lock_path(root)
     try:
-        os.stat(p)
+        if not stat.S_ISREG(os.stat(p).st_mode):
+            return "not a regular file"
         with open(p, "rb"):
             pass
     except (FileNotFoundError, NotADirectoryError):
         return None
     except OSError as exc:
-        code = exc.errno
-        return os.strerror(code) if isinstance(code, int) and code > 0 else type(exc).__name__
+        return _lock_error_cause(exc)
     return None
 
 
@@ -87,29 +90,120 @@ def upgrade_lock_unreadable_message(cause: str) -> str:
     )
 
 
-def read_upgrade_lock(root: Path) -> dict[str, Any] | None:
-    """Return the lock file contents, or None if no lock is present.
-
-    Returns an empty dict on read/parse errors and when the lock cannot be
-    inspected. The empty dict is falsy, so callers test ``is not None`` for
-    "lock present" and treat it conservatively: assume an upgrade is in
-    progress. :func:`upgrade_lock_unreadable_cause` tells an uninspectable
-    lock from a corrupt one.
-    """
-    p = upgrade_lock_path(root)
-    # ``os.stat`` rather than ``Path.exists``, which reads any ``OSError`` as
-    # absent from Python 3.14 (wave 1zrak): only not-found and
-    # ``NotADirectoryError`` mean no lock; an undetermined lock is present.
+def _inspect_upgrade_lock(root: Path) -> tuple[str, dict[str, Any], str | None]:
+    path = upgrade_lock_path(root)
     try:
-        os.stat(p)
+        info = os.stat(path)
     except (FileNotFoundError, NotADirectoryError):
-        return None
-    except OSError:
-        return {}
+        try:
+            path.lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            return "absent", {}, None
+        except OSError as exc:
+            return "unreadable", {}, _lock_error_cause(exc)
+        return "unreadable", {}, "missing lock target"
+    except OSError as exc:
+        return "unreadable", {}, _lock_error_cause(exc)
+    if not stat.S_ISREG(info.st_mode):
+        return "unreadable", {}, "not a regular file"
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}  # Corrupt but present — treat as locked.
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        return "unreadable", {}, _lock_error_cause(exc)
+    except (ValueError, RecursionError):
+        return "malformed", {}, None
+    if not isinstance(value, dict) or not value:
+        return "malformed", {}, None
+    return "retained", value, None
+
+
+def _lock_error_cause(exc: OSError) -> str:
+    return os.strerror(exc.errno) if exc.errno and exc.errno > 0 else type(exc).__name__
+
+
+def read_upgrade_lock(root: Path) -> dict[str, Any] | None:
+    """Read the lock, returning None for absence and {} for indeterminate contents."""
+    state, value, _cause = _inspect_upgrade_lock(root)
+    return None if state == "absent" else value
+
+
+RETIRED_MODEL_CLEANUP_KEYS = (
+    "retired_model_cleanup_status",
+    "retired_model_cleanup_removed",
+    "retired_model_cleanup_absent",
+    "retired_model_cleanup_unowned",
+    "retired_model_cleanup_failed",
+)
+
+
+_RETIRED_MODEL_CLEANUP_ITEM_RE = re.compile(
+    r"^(?:fastembed|clean-onnx|static-onnx|coreml):"
+    r"(?:default|custom):[A-Za-z0-9][A-Za-z0-9_.-]{0,159}$"
+)
+
+
+def _project_retired_model_cleanup_fields(value: object) -> dict[str, Any]:
+    """Keep path-free cleanup results and any dry-run plan."""
+    projected: dict[str, Any] = {
+        "retired_model_cleanup_status": "not_applicable",
+        "retired_model_cleanup_removed": [],
+        "retired_model_cleanup_absent": [],
+        "retired_model_cleanup_unowned": [],
+        "retired_model_cleanup_failed": [],
+    }
+    if not isinstance(value, Mapping):
+        return projected
+    status = value.get("retired_model_cleanup_status")
+    if status in ("not_applicable", "dry_run", "complete", "failed"):
+        projected["retired_model_cleanup_status"] = status
+    if status == "dry_run" and "retired_model_cleanup_planned" in value:
+        planned = value["retired_model_cleanup_planned"]
+        projected["retired_model_cleanup_planned"] = sorted({
+            item for item in planned
+            if isinstance(item, str) and _RETIRED_MODEL_CLEANUP_ITEM_RE.fullmatch(item)
+        }) if isinstance(planned, list) else []
+    for key in RETIRED_MODEL_CLEANUP_KEYS[1:]:
+        items = value.get(key)
+        if not isinstance(items, list):
+            continue
+        accepted: set[str] = set()
+        for item in items:
+            if not isinstance(item, str):
+                continue
+            base, separator, suffix = item.partition("|")
+            expected_failure = key == "retired_model_cleanup_failed"
+            if expected_failure != (separator == "|" and suffix == "remove_failed"):
+                continue
+            if _RETIRED_MODEL_CLEANUP_ITEM_RE.fullmatch(base):
+                accepted.add(item)
+        projected[key] = sorted(accepted)
+    return projected
+
+
+def upgrade_status(root: Path) -> dict[str, Any]:
+    """Project a retained checkpoint without checking PID liveness or choosing a continuation."""
+    state, lock, cause = _inspect_upgrade_lock(root)
+    if state == "retained" and not (isinstance(lock.get("to_version"), str)
+                                    and lock["to_version"] and lock.get("started_at")):
+        state = "malformed"
+    data = {
+        "lock_state": state,
+        "in_progress": state != "absent",
+        "started_at": lock.get("started_at"),
+        "from_version": lock.get("from_version"),
+        "to_version": lock.get("to_version"),
+        "pid": lock.get("pid"),
+        **_project_retired_model_cleanup_fields(lock),
+    }
+    if state != "absent":
+        action = lock.get("action_required")
+        data.update(current_phase=lock.get("current_phase"),
+                    failed_phase=None if isinstance(action, dict) else lock.get("failed_phase"),
+                    failed_at=None if isinstance(action, dict) else lock.get("failed_at"),
+                    action_required=action)
+    if cause is not None:
+        data["lock_unreadable"] = upgrade_lock_unreadable_message(cause)
+    return data
 
 
 def write_upgrade_lock(

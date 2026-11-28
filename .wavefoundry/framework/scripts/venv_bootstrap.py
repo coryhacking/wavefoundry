@@ -154,7 +154,7 @@ def _venv_python_version(venv_base: Path) -> "tuple[int, int] | None":
     cfg = venv_base / "pyvenv.cfg"
     try:
         text = cfg.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeError):
         return None
     for raw in text.splitlines():
         key, sep, value = raw.partition("=")
@@ -190,7 +190,19 @@ def reset_activation_deferral() -> None:
     _ACTIVATION_DEFERRED = None
 
 
-def activate_tool_venv(*, allow_version_mismatch: bool = False) -> None:
+def report_version_mismatch(venv_base: Path, built_for: tuple[int, int], *,
+                            diagnostic_root: Path | None = None) -> str:
+    root = diagnostic_root if diagnostic_root is not None else Path(__file__).resolve().parents[3]
+    running = sys.version_info[:2]
+    message = (
+        f"wavefoundry: the tool venv was built for Python {built_for[0]}.{built_for[1]} ({str(venv_base)!r}) "
+        f"but this is {running[0]}.{running[1]} ({sys.executable!r}) — run `{_setup_command(root)}` to rebuild it."
+    )
+    print(message, file=sys.stderr)
+    return message
+
+
+def activate_tool_venv(*, allow_version_mismatch: bool = False, report_mismatch=None) -> None:
     """Activate the shared tool venv IN-PROCESS (wave 1p802) — no re-exec, no child process.
 
     Prepends the venv's ``site-packages`` to ``sys.path`` via ``site.addsitedir`` (so its
@@ -242,11 +254,7 @@ def activate_tool_venv(*, allow_version_mismatch: bool = False) -> None:
             return
         if _ACTIVATION_DEFERRED == "version_mismatch":
             return  # Setup deferred activation in this process; it rebuilds the venv next.
-        print(
-            f"wavefoundry: the tool venv was built for Python {built_for[0]}.{built_for[1]} "
-            f"but this is {running[0]}.{running[1]} — run `{_setup_command(Path(__file__).resolve().parents[3])}` to rebuild it.",
-            file=sys.stderr,
-        )
+        (report_mismatch or report_version_mismatch)(venv_base, built_for)
         sys.exit(2)
 
     site_packages = _venv_site_packages(venv_base)

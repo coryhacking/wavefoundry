@@ -37,6 +37,10 @@ class PartialPromptInstallIntegrationTests(unittest.TestCase):
         shutil.copy2(FRAMEWORK / "VERSION", target / "VERSION")
         # Handlers resolve retained scripts through server_impl.SCRIPTS_DIR (wave 1yzd0).
         self.scripts_dir = target / "scripts"
+        # The retained-script loader imports dependencies from this disposable
+        # install. Release those imports before the copied framework disappears.
+        self.enterContext(patch.object(sys, "path", sys.path.copy()))
+        self.enterContext(patch.dict(sys.modules))
 
     def _sync(self):
         with patch.object(server_impl, "SCRIPTS_DIR", self.scripts_dir):

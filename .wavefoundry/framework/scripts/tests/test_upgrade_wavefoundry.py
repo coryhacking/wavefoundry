@@ -8747,6 +8747,13 @@ class TrackedRuntimeUpgradeWarningTests(unittest.TestCase):
         subprocess.run(["git", "-C", str(self.root), "add", "--", "."], check=True)
 
     def test_real_upgrade_render_output_and_summary_preserve_tracking(self):
+        attributes = self.root / ".gitattributes"
+        attributes.write_bytes(b"# Target policy\nother.txt text eol=crlf\n")
+        unrelated = self.root / "other.txt"
+        unrelated.write_bytes(b"staged\r\n")
+        git = ["git", "-C", str(self.root)]
+        subprocess.run([*git, "add", "--", ".gitattributes", "other.txt"], check=True)
+        unrelated.write_bytes(b"unstaged edit\r\n")
         before = (self.root / ".git/index").read_bytes()
         code = ('import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); '
                 'import upgrade_wavefoundry as u; u.phase_surface_rendering(Path(sys.argv[2]))')
@@ -8765,6 +8772,11 @@ class TrackedRuntimeUpgradeWarningTests(unittest.TestCase):
         self.assertIsNone(summary["failed_phase"])
         self.assertIn("operator approval", "\n".join(lines))
         self.assertEqual((self.root / ".git/index").read_bytes(), before)
+        self.assertEqual(unrelated.read_bytes(), b"unstaged edit\r\n")
+        self.assertIn(b"# Target policy\nother.txt text eol=crlf\n", attributes.read_bytes())
+        self.assertEqual(subprocess.check_output([
+            *git, "check-attr", "eol", "--", ".wavefoundry/framework/VERSION",
+        ]).decode().strip(), ".wavefoundry/framework/VERSION: eol: lf")
         self.assertEqual(self.guard.read_bytes(), b'{"framework_edit_allowed":false}')
         self.assertEqual(self.installer.read_bytes(), b"project-owned installer")
 

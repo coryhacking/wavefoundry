@@ -531,6 +531,10 @@ class FreshInstallContractParityTests(unittest.TestCase):
         expected_numbers = {
             *(f"2.{number}" for number in range(1, 12)),
             "2.1.5",
+            "2.4.1",
+            "2.4.2",
+            "2.4.3",
+            "2.4.4",
             "2.13",
             "2.13.5",
             "2.13.7",
@@ -800,6 +804,96 @@ class FreshInstallContractParityTests(unittest.TestCase):
         self.assertIn(".wavefoundry/install-log.md", docstring)
         self.assertIn("install-log.template.md", docstring)
         self.assertNotIn("wavefoundry-install-log.md", docstring)
+
+
+class InstallCoverageAuditTests(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+        import server_impl
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.log = self.root / install_log_lib.INSTALL_LOG_REL_PATH
+        self.log.parent.mkdir()
+        self.audit = lambda phase=None: server_impl.wf_audit_install_response(self.root, phase=phase)["data"]
+        lint = patch.object(server_impl, "run_validate",
+                            return_value={"passed": True, "errors": [], "warnings": [], "output": ""})
+        lint.start()
+        self.addCleanup(lint.stop)
+        self.template = TEMPLATE_PATH.read_text(encoding="utf-8")
+        self.rows = [line for line in self.template.splitlines() if line.startswith("- [ ] 2.4.")]
+        self.assertEqual(len(self.rows), 4)
+        self.refs = self.root / "docs/references"
+        self.refs.mkdir(parents=True)
+        self.policy = self.root / "docs/scan-rules.toml"
+
+    def write_checked_artifacts(self):
+        lines = [line.replace("[ ]", "[x]", 1) for line in self.rows[:3]] + self.rows[3:]
+        self.log.write_text("## Phase 2\n" + "\n".join(lines) + "\n", encoding="utf-8")
+
+    def test_audit_requires_each_reference_and_both_operator_policy_values(self):
+        self.write_checked_artifacts()
+        for file, number in (("install-log-format.md", "2.4.1"), ("scan-findings-format.md", "2.4.2")):
+            missing = self.audit()
+            self.assertEqual((missing["status"], missing["row"]["number"]), ("checked_but_missing", number))
+            (self.refs / file).write_text("Reference\n")
+        self.assertEqual(self.audit()["row"]["number"], "2.4.3")
+        for content in ("bad toml?", '[policy]\nconfirmation_valid_days = 0',
+                        '[policy]\nfalse_positive_confirmations_required = 4',
+                        '[policy]\nconfirmation_valid_days = []\nfalse_positive_confirmations_required = 4'):
+            with self.subTest(content=content):
+                self.policy.write_text(content)
+                result = self.audit()
+                self.assertEqual((result["status"], result["row"]["number"]), ("install_prerequisite", "2.4.3"))
+        custom = "[policy]\nconfirmation_valid_days = 0\nfalse_positive_confirmations_required = 4\n"
+        self.policy.write_text(custom)
+        (self.refs / "install-log-format.md").unlink()
+        (self.refs / "install-log-format.md").mkdir()
+        self.assertEqual(self.audit()["row"]["number"], "2.4.1", "directory cannot stand in for reference")
+        (self.refs / "install-log-format.md").rmdir()
+        (self.refs / "install-log-format.md").touch()
+        self.assertEqual(self.audit()["row"]["number"], "2.4.4")
+        self.assertEqual(self.policy.read_text(), custom)
+
+    def test_required_rows_refuse_not_applicable_and_phase_one_keeps_its_scope(self):
+        for idx, line in enumerate(self.rows):
+            with self.subTest(line=line):
+                marked = self.rows.copy()
+                marked[idx] = line.replace("[ ]", "[~]", 1)
+                self.log.write_text("## Phase 1\n- [x] 1.3 — Restart (instruction)\n## Phase 2\n"
+                                    + "\n".join(marked) + "\n")
+                self.assertEqual(self.audit(phase=1)["status"], "phase_complete")
+                result = self.audit()
+                self.assertEqual(result["status"], "install_prerequisite")
+                self.assertIn("Restore [ ]", result["next_action"])
+        self.log.write_text("Schema version: 1.3\n## Phase 2\n- [x] 2.4 — Structure (instruction)\n")
+        self.assertEqual(self.audit()["status"], "install_prerequisite")
+        self.assertEqual(self.audit(phase=1)["status"], "phase_complete")
+
+    def test_gate_reminder_only_at_owned_framework_closure_step(self):
+        import json
+
+        opening = "- [x] 2.1.5 — Permission (instruction)\n"
+        pending = "- [ ] 2.13.5 — Build (instruction)\n"
+        closure = "- [ ] 2.13.7 — Check closure (verify) — expects: gate closed\n"
+        overrides = self.log.parent / "guard-overrides.json"
+        for allowed, gate, earlier, expected in [
+            (True, "framework_edit_allowed", pending, False),
+            (True, "seed_edit_allowed", "", False),
+            (False, "framework_edit_allowed", "", False),
+            (True, "framework_edit_allowed", "", True),
+        ]:
+            state = json.dumps({gate: {"enabled": allowed}})
+            overrides.write_text(state)
+            self.log.write_text("## Phase 2\n" + opening + earlier + closure)
+            result = self.audit()
+            self.assertEqual("gate_reminder" in result, expected)
+            if expected:
+                self.assertIn("row 2.1.5", result["gate_reminder"])
+            self.assertEqual(overrides.read_text(), state)
+        self.log.write_text("## Phase 2\n" + opening.replace("[x]", "[~]") + closure)
+        self.assertNotIn("gate_reminder", self.audit())
 
 
 class InstallPendingLintClassifierTests(unittest.TestCase):

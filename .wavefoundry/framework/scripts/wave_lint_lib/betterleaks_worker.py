@@ -41,10 +41,19 @@ DETECTION_RELPATHS = tuple(".wavefoundry/framework/" + name for name in (
 
 def rules_fingerprint(root: Path, rule_paths=(".wavefoundry/framework/scan-rules.toml", "docs/scan-rules.toml")) -> str:
     """Shared cache/execution identity; imports remain in the reloaded package."""
+    from contained_files import read_contained_bytes
+    from wave_lint_lib.secret_tokenizer import TARGET_SCAN_DATA_LIMITS
+
     digest = hashlib.sha256()
     for rel in (*rule_paths, *DETECTION_RELPATHS):
         path = root / rel
-        if path.exists():
+        if rel in TARGET_SCAN_DATA_LIMITS:
+            # A symlink to identical bytes must invalidate an earlier verified scan.
+            try:
+                digest.update(read_contained_bytes(root, rel, max_bytes=TARGET_SCAN_DATA_LIMITS[rel], follow_links=False))
+            except OSError:
+                pass  # A missing or refused input matches no valid shipped digest.
+        elif path.exists():
             with path.open("rb") as stream:
                 for chunk in iter(lambda: stream.read(65536), b""):
                     digest.update(chunk)

@@ -6,6 +6,12 @@ Last verified: {{generated_at}}
 
 Shortcut: **`Prepare wave`** | Alias: **`Ready wave`**
 
+## Publish the readiness receipt
+
+On a typed wave, call `wf_prepare_wave(mode='ready')` before recording readiness approvals. If Prepare refuses before publication, follow the reported repair and retry. If it publishes a receipt and reports missing approvals, record the readiness run, review the pending specialist obligations and obtain any required council verdict against that receipt. Call `ready` again to confirm readiness. Use `create` only when you intend to open the wave.
+
+Use `dry_run` or `evaluate` to preview the work without publishing. `review_policy.required_lanes` lists the selected specialists. `pending_readiness_lanes` lists those who still need to act. Council signoffs appear separately. When `readiness_coverage_stage` is `prospective`, publish the receipt before recording the predicted approvals. An unavailable result leaves the pending list null.
+
 ## Operator-selected small changes
 
 Check the effective lane returned by Prepare. If the operator selected the small-change lane at admission and the change qualifies, obtain an independent code-reviewer readiness approval on the current receipt. The reviewer must inspect the intended effect, including whether an internal helper changes public behavior. Request ordinary review if that effect is public or uncertain. Follow the council steps below for ordinary review.

@@ -337,6 +337,135 @@ def classify_lint_errors(
     return blocking, expected_pending
 
 
+# Numeric extensions preserve every row ID in historical install logs.
+_INSTALL_ARTIFACTS = {
+    "2.4.1": "docs/references/install-log-format.md",
+    "2.4.2": "docs/references/scan-findings-format.md",
+    "2.4.3": "docs/scan-rules.toml",
+}
+_BASELINE_ROW = "2.4.4"
+_BASELINE_RE = re.compile(
+    r"^Install baseline: full complete; scanned_at=(\S+); requested_files=([1-9]\d*); "
+    r"scanner_version=(\d{1,10}); rules_current=true$", re.MULTILINE
+)
+
+
+def _baseline_step(root: Path, row: Row, log_text: str) -> dict:
+    from datetime import datetime
+    from scanner_skips import scan_history
+
+    # The write of the record and the change to the checkbox are separate
+    # operator actions. Interpret the saved record before consulting local state.
+    records = {line for line in log_text.splitlines() if line.startswith("Install baseline:")}
+    if records:
+        match = _BASELINE_RE.fullmatch(next(iter(records))) if len(records) == 1 else None
+        if match:
+            try:
+                valid = datetime.fromisoformat(match[1]).tzinfo is not None
+            except ValueError:
+                valid = False
+            if valid:
+                if row.is_done:
+                    return {}
+                return {"instructions": "The baseline record is saved. Mark 2.4.4 [x] and call wf_audit_install again."}
+        return {"status": "install_prerequisite", "row": {"number": row.number}, "next_action": (
+            "Remove all lines beginning with 'Install baseline:' from the live log and restore "
+            "row 2.4.4 to [ ]. Call wf_audit_install again and follow its instructions to save "
+            "one valid record."
+        )}
+
+    observation = scan_history(root).get("last_full") or {}
+    if observation.get("complete") is True and observation.get("rules_current") is True:
+        record = (
+            f"Install baseline: full complete; scanned_at={observation['scanned_at']}; "
+            f"requested_files={observation['requested_files']}; "
+            f"scanner_version={observation['scanner_version']}; rules_current=true"
+        )
+        step = {"baseline_record": record, "instructions": (
+            "Copy baseline_record verbatim onto its own line in .wavefoundry/install-log.md, "
+            "mark 2.4.4 [x], and call wf_audit_install again."
+        )}
+    else:
+        step = {"instructions": (
+            'Run wf_scan_secrets(mode="full") or wf secrets-scan --mode full under the installed '
+            'policy. Resolve incomplete coverage and call wf_audit_install again to obtain the '
+            'baseline record. A clean scan may have no findings file.'
+        )}
+    if row.is_done:
+        step.update(status="install_prerequisite", row={"number": row.number},
+                    next_action=step.pop("instructions"))
+    return step
+
+
+def _install_artifact_problem(root: Path, number: str) -> str | None:
+    import contained_files
+
+    path = _INSTALL_ARTIFACTS[number]
+    if number != "2.4.3":
+        try:
+            contained_files.judge_contained_file(root, root / path)
+        except OSError:
+            return f"Provision {path} as the reference file required by seed 012."
+        return None
+
+    from wave_lint_lib.betterleaks_worker import MAX_CONFIG_BYTES, WorkerError, worker_request
+
+    try:
+        data = contained_files.read_contained_bytes(root, root / path, max_bytes=MAX_CONFIG_BYTES)
+        table = worker_request("parse_toml", {"text": data.decode("utf-8")}).get("policy")
+        # The scanner converts both explicitly configured settings with int().
+        int(table["false_positive_confirmations_required"])
+        int(table["confirmation_valid_days"])
+    except (OSError, KeyError, TypeError, ValueError, OverflowError, WorkerError):
+        return (
+            f"Provision valid {path} with explicit [policy] settings "
+            "false_positive_confirmations_required and confirmation_valid_days."
+        )
+    return None
+
+
+def install_prerequisites(
+    root: Path, log_text: str, rows: list[Row], next_row: Row | None, phase: int | None
+) -> dict:
+    """Return phase-two baseline fields or the action needed to advance this audit."""
+    if phase == 1 or (next_row is not None and next_row.phase == 1):
+        return {}
+    by_number = {row.number: row for row in rows if row.phase == 2}
+    required = (*_INSTALL_ARTIFACTS, _BASELINE_ROW)
+    schema = re.search(r"^Schema version: (\d{1,8})\.(\d{1,8})[ \t]*$", log_text, re.MULTILINE)
+    modern = schema is not None and tuple(map(int, schema.groups())) >= (1, 3)
+    if not (modern or "2.4" in by_number or any(number in by_number for number in required)):
+        return {}
+    missing = [number for number in required if number not in by_number]
+    if missing:
+        if not modern and len(missing) == len(required) and is_complete(rows):
+            return {"baseline_coverage": "historical_unverified"}
+        if next_row and next_row.number.split(".")[:2] in (["2", "1"], ["2", "2"], ["2", "3"]):
+            return {}
+        if next_row and next_row.number == "2.4":
+            return {}
+        return {"status": "install_prerequisite", "row": {"number": missing[0]}, "next_action": (
+            f"Insert the missing rows {', '.join(missing)} after row 2.4 in the live install log "
+            "from .wavefoundry/framework/install/install-log.template.md. Preserve all existing "
+            "markers, then call wf_audit_install again."
+        )}
+
+    for number in required:
+        row = by_number[number]
+        if row.is_not_applicable:
+            problem = f"Row {number} is required. Restore [ ] and execute the step in seed 012."
+        elif number == _BASELINE_ROW and (row.is_done or row == next_row):
+            return _baseline_step(root, row, log_text)
+        elif row.is_pending:
+            continue
+        else:
+            problem = _install_artifact_problem(root, number)
+        if problem:
+            return {"status": "install_prerequisite", "row": {"number": number},
+                    "next_action": problem}
+    return {}
+
+
 def is_complete(rows: list[Row]) -> bool:
     """True iff there is at least one row AND every row is terminal (``[x]`` or ``[~]``).
 

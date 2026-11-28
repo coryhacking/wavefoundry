@@ -322,6 +322,8 @@ CLAUDE_EDIT_TOOL_NAMES: tuple[str, ...] = ("Edit", "Write", "MultiEdit", "Notebo
 CLAUDE_EDIT_MATCHER = "|".join(CLAUDE_EDIT_TOOL_NAMES)
 CLAUDE_MODERNIZATION_MATCHER = r"^code-modernization:[A-Za-z0-9][A-Za-z0-9_-]*$"
 
+SESSION_START_TIMEOUT = 15
+
 CLAUDE_HOOKS: tuple[dict[str, object], ...] = (
     {
         "name": "wf-modernization-briefing",
@@ -365,7 +367,7 @@ CLAUDE_HOOKS: tuple[dict[str, object], ...] = (
         "event": "SessionStart",
         "matcher": "startup|resume",
         "status_message": "Checking Wavefoundry setup readiness...",
-        "timeout": 15,
+        "timeout": SESSION_START_TIMEOUT,
     },
 )
 
@@ -955,10 +957,12 @@ def claude_session_start_source() -> str:
         sys.dont_write_bytecode = True
 
         import os
+        import time
         from pathlib import Path
 
         _ROOT = Path(__file__).resolve().parents[2]
         _SCRIPTS = _ROOT / ".wavefoundry" / "framework" / "scripts"
+        DEADLINE = time.monotonic() + __HOOK_TIMEOUT__
         MAX_REASONS = 8
         MAX_LINE = 240
         HEADER = "Wavefoundry setup readiness (tool output from the session-start hook):"
@@ -990,9 +994,11 @@ def claude_session_start_source() -> str:
                 command = recovery_command("--check", "--json")
                 if len(command) > MAX_LINE or _clean(command) != command:
                     command = "Run the repository's setup --check --json to display the full assessment."
-                return [_clean("Wavefoundry setup readiness could not be determined ("
-                               + str(first.get("code")) + ": " + str(first.get("message")) + ")."),
-                        _clean(command)]
+                lines = [_clean("Wavefoundry setup readiness could not be determined ("
+                               + str(first.get("code")) + ": " + str(first.get("message")) + ").")]
+                lines.extend(_clean("- " + str(item.get("code")) + ": " + str(item.get("message")))
+                             for item in reasons[1:MAX_REASONS])
+                return [*lines, _clean(command)]
             lines = [HEADER]
             for item in reasons[:MAX_REASONS]:
                 lines.append(_clean("- " + str(item.get("code")) + ": " + str(item.get("message"))))
@@ -1043,9 +1049,10 @@ def claude_session_start_source() -> str:
             import setup_readiness
 
             result = setup_readiness.assess_setup(root)
-            if [item.get("code") for item in result.get("reasons") or []] == ["inputs_changed"]:
-                # State changed while assessing (the MCP server starts concurrently); once.
-                result = setup_readiness.assess_setup(root)
+            remaining = DEADLINE - time.monotonic()
+            if setup_readiness.is_transient(result) and remaining > 0:
+                # Retry either transient assessment once within the host hook timeout.
+                result = setup_readiness.assess_setup(root, timeout_seconds=min(2.0, remaining))
             return render(result, setup_readiness.format_command)
 
 
@@ -1060,7 +1067,7 @@ def claude_session_start_source() -> str:
                 except BaseException:
                     pass
             raise SystemExit(0)
-        """
+        """.replace("__HOOK_TIMEOUT__", str(SESSION_START_TIMEOUT))
     )
 
 
@@ -3065,9 +3072,9 @@ def render_gitignore_block(repo_root: Path) -> None:
     Programmatic + idempotent (the same idea as :func:`render_aiignore`, with sentinel markers): the
     framework-managed block is delimited by ``_GITIGNORE_BEGIN``/``_GITIGNORE_END``; on every render
     the region between the markers is rewritten while ALL operator-authored lines are preserved
-    verbatim. Loose copies of managed entries left outside the markers (e.g. an older hand-seeded
-    block) are folded into the managed region so re-runs never duplicate. Creates ``.gitignore`` when
-    absent.
+    verbatim. Loose managed patterns fold into the block unless an adjacent operator comment
+    describes the exact pattern. In that case the operator's copy stays beside the comment.
+    Creates ``.gitignore`` when absent.
 
     This is the AUTHORITATIVE writer for the runtime block — it runs on every ``wf setup`` /
     ``wf render-surfaces`` / upgrade (``main`` calls it unconditionally), so the block is enforced and
@@ -3082,7 +3089,8 @@ def render_gitignore_block(repo_root: Path) -> None:
 
     preserved: list[str] = []
     in_block = False
-    for line in existing:
+    last_custom_comment = None
+    for index, line in enumerate(existing):
         stripped = line.strip()
         if stripped == _GITIGNORE_BEGIN:
             in_block = True
@@ -3091,10 +3099,11 @@ def render_gitignore_block(repo_root: Path) -> None:
             if stripped == _GITIGNORE_END:
                 in_block = False
             continue
-        # Drop loose copies of managed lines (patterns + our comment headers) so we don't duplicate
-        # them alongside the managed block; everything else is operator content — keep it verbatim.
         if stripped in _GITIGNORE_MANAGED_LINES or stripped in _GITIGNORE_LEGACY_LINES:
-            continue
+            if last_custom_comment != index - 1 or line != stripped or stripped.startswith("#"):
+                continue
+        elif line.startswith("#"):
+            last_custom_comment = index
         preserved.append(line)
     while preserved and preserved[-1] == "":
         preserved.pop()
@@ -3139,6 +3148,10 @@ _DOC_GITATTRIBUTES_BLOCK = [
     "# LF checkout defaults; project rules below may override these attributes.",
     "docs/**/*.md text eol=lf",
     "docs/**/*.json* text eol=lf",
+    "# Packaged framework text checks out as LF. Keep compressed and vendored bytes verbatim.",
+    ".wavefoundry/framework/** text=auto eol=lf",
+    ".wavefoundry/framework/**/*.gz -text !eol",
+    ".wavefoundry/framework/dashboard/vendor/** -text !eol",
 ]
 
 

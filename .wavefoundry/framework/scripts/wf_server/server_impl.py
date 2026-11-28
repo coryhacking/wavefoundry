@@ -4746,7 +4746,7 @@ def _ensure_no_extra_args(tool_name: str, kwargs: dict[str, Any]) -> Optional[di
     kwargs = real_extras
     response = _response(
         "error",
-        {"tool": tool_name, "rejected_arguments": sorted(kwargs.keys()), **({"readiness_receipts": None} if tool_name == "wf_prepare_wave" else {})},
+        {"tool": tool_name, "rejected_arguments": sorted(kwargs.keys()), **(_PREPARE_COVERAGE_UNAVAILABLE if tool_name == "wf_prepare_wave" else {})},
         diagnostics=[
             _diagnostic(
                 "unknown_arguments",
@@ -11520,8 +11520,10 @@ def _bind_prepare_council_brief_to_receipt(
     if (receipt or {}).get("small_change", {}).get("effective_lane") == "small":
         bound.update(
             fixed_seat=None, rotating_seat=None, council_seats=[], rotating_seat_reason=None,
-            instructions=["Run the independent code-reviewer readiness review. Trace the effect to its "
-                          "consumers and check an existing-state compatibility case when applicable."],
+            instructions=["Publish any prospective receipt with wf_prepare_wave(mode='ready') first. "
+                          "Run the independent code-reviewer readiness review. Trace the effect to its "
+                          "consumers and check an existing-state compatibility case when applicable. "
+                          "Record the readiness run and required approval, then call wf_prepare_wave(mode='ready') again."],
             verdict_format="Record code-reviewer readiness approval with small_change_impact='internal'.",
         )
         return bound
@@ -13031,20 +13033,31 @@ def _prepare_lane_review_state(root: Path, wave_md: Path, wave_text: str):
     return authority, missing_lanes
 
 
-def _attach_prepare_readiness_advisories(root: Path, wave_id: str, response: dict[str, Any]) -> dict[str, Any]:
-    """Observe the final ledger, including this call's publication; never gate."""
+_PREPARE_COVERAGE_UNAVAILABLE = {
+    "readiness_receipts": None,
+    "pending_readiness_lanes": None,
+    "readiness_coverage_stage": "unavailable",
+}
+
+
+def _attach_prepare_readiness_advisories(
+    root: Path, wave_id: str, response: dict[str, Any], *, snapshot=None,
+) -> dict[str, Any]:
+    """Use the coverage snapshot for all receipt-based advice and counting."""
     data = response.setdefault("data", {})
-    data["readiness_receipts"] = None
-    # Wave 1zime (1ziml): the pending readiness lanes, or None when they
-    # cannot be computed (the cases where the advisory below is skipped).
-    data["pending_readiness_lanes"] = None
+    stage = data.get("readiness_coverage_stage")
+    data.update(_PREPARE_COVERAGE_UNAVAILABLE)
     if data.get("record_layout_valid") is False or "ambiguous_wave_ids" in data:
         return response
     try:
-        wave_md, _, _ = _find_wave_md_detailed(root, wave_id)
-        if wave_md is None:
-            return response
-        records, errors = read_review_event_ledger(wave_md)
+        if snapshot is None:
+            wave_md, _, _ = _find_wave_md_detailed(root, wave_id)
+            if wave_md is None:
+                return response
+            records, errors = read_review_event_ledger(wave_md)
+            wave_text, _ = _read_wave_record_text(wave_md)
+        else:
+            wave_md, wave_text, records, errors = snapshot
         if not errors:
             count = 0
             for record in records:
@@ -13064,7 +13077,6 @@ def _attach_prepare_readiness_advisories(root: Path, wave_id: str, response: dic
                     recovery_tools=["wf_review_wave"],
                     recovery_usage="wf_review_wave(wave_id=..., phase='prepare')",
                 ))
-        wave_text, _ = _read_wave_record_text(wave_md)
         if wave_text is None:
             return response
         if _wave_objective_unpopulated(wave_text):
@@ -13076,20 +13088,42 @@ def _attach_prepare_readiness_advisories(root: Path, wave_id: str, response: dic
                 "readiness council reviews the wave against it and the dashboard wave card shows it.",
                 advisory=True,
             ))
-        authority, missing_lanes = _prepare_lane_review_state(root, wave_md, wave_text)
-        if not authority.ledger_errors:
-            data["pending_readiness_lanes"] = list(missing_lanes)
-        if not authority.ledger_errors and missing_lanes:
+        if stage == "unavailable" or errors:
+            return response
+        if stage in {"prospective", "published"}:
+            policy = data["review_policy"]
+            facts = {row["signoff_key"]: row for row in policy["readiness_coverage"]["obligations"]}
+            lane_results = [
+                dict(facts[lane], lane=lane, recorded_signoff=False)
+                for lane in policy["required_lanes"] if not facts[lane]["approval_current"]
+            ]
+            missing_lanes = [row["lane"] for row in lane_results]
+            data["readiness_coverage_stage"] = stage
+            typed = True
+        else:
+            # Preserve the legacy roster and its text-based approval rules.
+            authority, missing_lanes = _prepare_lane_review_state(root, wave_md, wave_text)
+            if authority.ledger_errors:
+                return response
+            data.pop("readiness_coverage_stage", None)
+            typed = authority.typed
             lane_results = lifecycle_gates.review_lane_results(
                 authority, missing_lanes, approval_phase="readiness"
             )
-            # Wave 1zime (1ziml): a lane with no readiness approval at all is a
-            # first pass; a lane whose approval lapsed with a superseded
-            # receipt keeps the re-review wording.
-            lapsed = [
-                lane for lane in missing_lanes
-                if authority.signoff_recorded(lane, section="prepare", approval_phase="readiness")
-            ]
+        data["pending_readiness_lanes"] = missing_lanes
+        if not missing_lanes:
+            return response
+        tool = "wf_review_wave"
+        usage = f"wf_review_wave(wave_id={wave_id!r}, phase='prepare')"
+        if stage == "prospective":
+            message = "After publication, readiness approvals would be needed from: " + ", ".join(missing_lanes)
+            tool = "wf_prepare_wave"
+            usage = f"wf_prepare_wave(wave_id={wave_id!r}, mode='ready')"
+        elif typed:
+            message = "Readiness lanes without a current typed approval: " + lifecycle_gates.review_lane_failure_message(lane_results)
+        else:
+            lapsed = [lane for lane in missing_lanes
+                      if authority.signoff_recorded(lane, section="prepare", approval_phase="readiness")]
             first_pass = [lane for lane in missing_lanes if lane not in lapsed]
             parts = []
             if first_pass:
@@ -13102,19 +13136,15 @@ def _attach_prepare_readiness_advisories(root: Path, wave_id: str, response: dic
                     "Implementation still requires current readiness approvals from: "
                     + ", ".join(lapsed) + ". Re-review the repaired packet and record approvals against the current receipt."
                 )
-            diagnostic = _diagnostic(
-                "readiness_lane_approvals_missing",
-                ("Readiness lanes without a current typed approval: "
-                 + lifecycle_gates.review_lane_failure_message(lane_results)
-                 if authority.typed else " ".join(parts)),
-                recovery_tools=["wf_review_wave"],
-                recovery_usage=f"wf_review_wave(wave_id={wave_id!r}, phase='prepare')",
-                advisory=True,
-            )
-            diagnostic["missing_lanes"] = missing_lanes
-            if authority.typed:
-                diagnostic["lane_results"] = lane_results
-            response.setdefault("diagnostics", []).append(diagnostic)
+            message = " ".join(parts)
+        diagnostic = _diagnostic(
+            "readiness_lane_approvals_missing", message, recovery_tools=[tool], recovery_usage=usage,
+            advisory=True,
+        )
+        diagnostic["missing_lanes"] = missing_lanes
+        if typed:
+            diagnostic["lane_results"] = lane_results
+        response.setdefault("diagnostics", []).append(diagnostic)
     except (OSError, ValueError, record_paths.RecordLayoutInvalid, record_paths.AmbiguousWaveId):
         # Observation must not replace an existing refusal or change success.
         pass
@@ -13161,7 +13191,10 @@ def _prepare_readiness_envelope(handler):
     @functools.wraps(handler)
     def wrapped(root, wave_id, *args, **kwargs):
         response = handler(root, wave_id, *args, **kwargs)
-        return _attach_prepare_readiness_advisories(root, wave_id, response)
+        # Layout and other decorator refusals can bypass the handler entirely.
+        if "readiness_receipts" not in response["data"]:
+            response["data"].update(_PREPARE_COVERAGE_UNAVAILABLE)
+        return response
     return wrapped
 
 
@@ -13174,6 +13207,9 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
     wave_md = None
     headings_fixed: list[str] = []
     small_change_status = None
+    coverage_stage = "unavailable"
+    coverage_snapshot = None
+    policy_response = None
 
     def _prepare_envelope(
         status: str,
@@ -13182,6 +13218,10 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
         next_tools: list[str] | None = None,
         usage: str = "",
     ) -> dict[str, Any]:
+        if coverage_stage is not None:
+            data["readiness_coverage_stage"] = coverage_stage
+        if policy_response is not None:
+            data["review_policy"] = policy_response
         if small_change_status is not None:
             data["small_change"] = small_change_status
         if headings_fixed:
@@ -13191,13 +13231,14 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
             data = {**data, "work_area": _wave_work_area(
                 root, wave_md, create=status == "ok" and mode_s in {"ready", "create"},
             )}
-        return _response(
+        response = _response(
             status,
             {**data, "configured_gates": configured_gates},
             diagnostics=diagnostics or None,
             next_tools=next_tools,
             usage=usage,
         )
+        return _attach_prepare_readiness_advisories(root, wave_id, response, snapshot=coverage_snapshot)
 
     def _has_blocking_diagnostics() -> bool:
         return lifecycle_gates.has_blocking_diagnostics(diagnostics)
@@ -13366,6 +13407,7 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
         )
     else:
         policy_state, policy_state_errors = None, ()
+        coverage_stage = None  # no receipt-based policy on this wave
     policy_response = (
         {
             key: value
@@ -13429,31 +13471,70 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
                 )
             )
     gate_ctx.wave_text = text
-    council_result = lifecycle_gates.PREPARE_ACTIVATION_GATES[0](gate_ctx)
-    diagnostics.extend(council_result.diagnostics)
+    prepublication_blocked = coverage_stage is not None and _has_blocking_diagnostics()
+    prospective_records = None
+    if policy_state is not None and not prepublication_blocked:
+        coverage_stage = "published"
+        if not _mutating and policy_state["receipt_append_required"]:
+            # Include the complete candidate (including its reuse basis) only in this projection.
+            prospective_records = (*policy_state["records"], policy_state["receipt"])
+            coverage_stage = "prospective"
+    council_result = lifecycle_gates.PREPARE_ACTIVATION_GATES[0](
+        gate_ctx, prospective_records=prospective_records, publication_blocked=prepublication_blocked,
+    )
     _prepare_authority = council_result.data["authority"]
     required_council_signoffs = council_result.data["required_council_signoffs"]
-    if policy_response and _prepare_authority.typed and not _prepare_authority.ledger_errors:
+    if coverage_stage is not None:
+        # Prospective authority includes an uncommitted candidate. The count
+        # observes only the already-published rows of the same validated view.
+        published_records = policy_state["records"] if prospective_records is not None else _prepare_authority.records
+        coverage_snapshot = (wave_md, text, published_records, _prepare_authority.ledger_errors)
+    if policy_response and coverage_stage in {"published", "prospective"}:
         receipts = [row for row in _prepare_authority.records if row.get("record_type") == "review_policy_receipt"]
-        if len(receipts) >= 2 and receipts[-1]["receipt_id"] == policy_response["receipt"]["receipt_id"]:
-            previous, current = receipts[-2:]
+        if _prepare_authority.ledger_errors or not receipts or receipts[-1]["receipt_id"] != policy_state["receipt"]["receipt_id"]:
+            coverage_stage = "unavailable"
+            diagnostics.append(_diagnostic(
+                "review_policy_receipt_stale",
+                "The validated receipt could not be confirmed while assessing readiness. Retry Prepare.",
+                recovery_tools=["wf_prepare_wave"], recovery_usage=f"wf_prepare_wave(wave_id={wave_id!r}, mode='ready')",
+            ))
+        else:
+            current = receipts[-1]
+            previous = receipts[-2] if len(receipts) > 1 else {}
             projection = review_authority_projection(
                 _prepare_authority.records, [*current["required_lanes"], *required_council_signoffs],
-                approval_phase="readiness",
+                approval_phase="readiness", wave_closed=_prepare_authority.wave_closed,
             )
-            policy_response["readiness_coverage"] = {
-                "prior_receipt_id": previous["receipt_id"],
-                "current_receipt_id": current["receipt_id"],
-                "removed_lanes": [lane for lane in previous["required_lanes"] if lane not in current["required_lanes"]],
-                "obligations": list(projection["approval_facts"]),
+            obligations = list(projection["approval_facts"])
+            receipt_field = "current_receipt_id"
+            if prospective_records is not None:
+                receipt_field = "prospective_receipt_id"
+                obligations = [
+                    row if row["approval_current"] else {
+                        **row, "next_action": f"Publish the receipt with wf_prepare_wave(mode='ready'), then {row['next_action']}."
+                    }
+                    for row in obligations
+                ]
+            coverage = {
+                "prior_receipt_id": previous.get("receipt_id"),
+                receipt_field: current["receipt_id"],
+                "removed_lanes": [lane for lane in previous.get("required_lanes", []) if lane not in current["required_lanes"]],
+                "obligations": obligations,
             }
             if "readiness_basis" in previous and "readiness_basis" in current:
                 old_checks = previous["readiness_basis"]["removable"].get("prepare.required_sensors", [])
                 new_checks = current["readiness_basis"]["removable"].get("prepare.required_sensors", [])
-                policy_response["readiness_coverage"]["removed_prepare_sensors"] = [
-                    name for name in old_checks if name not in new_checks
-                ]
+                coverage["removed_prepare_sensors"] = [name for name in old_checks if name not in new_checks]
+            policy_response["readiness_coverage"] = coverage
 
+    if coverage_stage == "unavailable":
+        remedy = "Resolve the reported failure, then retry wf_prepare_wave(mode='ready')."
+        council_brief["instructions"] = [remedy] if isinstance(council_brief["instructions"], list) else remedy
+        council_brief["verdict_format"] = ""
+    else:
+        diagnostics.extend(council_result.diagnostics)
+        if prospective_records is not None and council_brief["rotating_seat_reason"]:
+            council_brief["rotating_seat_reason"] = "Selected for the prospective review-policy receipt."
 
     def _append_verdict_location_advisory() -> None:
         # Wave 1zls7 (1zltv): advisory only; appended after the status and
@@ -13656,7 +13737,16 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
     )
     if _mem_advisories:
         resp_data["memory_advisories"] = _mem_advisories
-    envelope = _prepare_envelope("dry_run" if mode_s == "dry_run" else "ok", resp_data, next_tools=["wf_current_wave"], usage="wf_current_wave()")
+    if prospective_records is not None:
+        envelope = _prepare_envelope(
+            "dry_run", resp_data, next_tools=["wf_prepare_wave"],
+            usage=f"wf_prepare_wave(wave_id={wave_id!r}, mode='ready')",
+        )
+    else:
+        envelope = _prepare_envelope(
+            "dry_run" if mode_s == "dry_run" else "ok", resp_data,
+            next_tools=["wf_current_wave"], usage="wf_current_wave()",
+        )
     return _attach_lint_to_response(envelope, root, mode_s)
 
 
@@ -15624,10 +15714,9 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
             "secret_scan_incomplete",
             "Eligible content has outstanding incomplete scans or unavailable coverage evidence. "
             # Every outstanding row, not the display-truncated coverage list (wave 22u26, 22qr7).
-            + incomplete_guidance(scanner_skip_notice(root).get("scanner_skips", []),
-                                  "Resolve the reported scan failures and rerun scanning before closing."),
+            + incomplete_guidance(scanner_skip_notice(root).get("scanner_skips", [])),
             recovery_tools=["wf_scan_secrets"],
-            recovery_usage="wf_scan_secrets(mode='full')",
+            recovery_usage="wf_scan_secrets(mode='incremental')",
         ))
     # Wave 1t3ek (1t230): retrieval-posture sensor at close — surfaced in DATA
     # (the secrets_notice pattern), never a diagnostic, because close hard-blocks
@@ -21890,7 +21979,7 @@ def _lifecycle_mutation_lock(root: Path):
 def _lifecycle_refusal_data(tool_name: str, **extra: Any) -> dict[str, Any]:
     return {
         "tool": tool_name, "lock": _LIFECYCLE_MUTATION_LOCK_NAME, **extra,
-        **({"readiness_receipts": None} if tool_name == "wf_prepare_wave" else {}),
+        **(_PREPARE_COVERAGE_UNAVAILABLE if tool_name == "wf_prepare_wave" else {}),
     }
 
 
@@ -22051,7 +22140,7 @@ def _wrap_lifecycle_mutation_lock(
                     # Wave 1zls7: the class only; the text may carry a path.
                     return _response(
                         "error",
-                        {"tool": tool_name, "mutation_applied": False, **({"readiness_receipts": None} if tool_name == "wf_prepare_wave" else {})},
+                        {"tool": tool_name, "mutation_applied": False, **(_PREPARE_COVERAGE_UNAVAILABLE if tool_name == "wf_prepare_wave" else {})},
                         diagnostics=[
                             _diagnostic(
                                 "lifecycle_lock_unavailable",
@@ -22230,7 +22319,7 @@ def _wrap_upgrade_publication_guard(
                             _UPGRADE_READ_ONLY_PREVIEW.reset(token)
                     if eligible:
                         return _response("error", {"tool": tool_name, "upgrade_in_progress": True,
-                            **({"readiness_receipts": None} if tool_name == "wf_prepare_wave" else {})},
+                            **(_PREPARE_COVERAGE_UNAVAILABLE if tool_name == "wf_prepare_wave" else {})},
                             diagnostics=[_diagnostic("upgrade_preview_unavailable",
                                 "Read-only preview requires a readable compatible checkpoint and current loaded code. "
                                 "Keep the checkpoint; inspect wf_upgrade_status and reload or restart stale MCP code before retrying. "
@@ -22239,7 +22328,7 @@ def _wrap_upgrade_publication_guard(
                             next_tools=["wf_upgrade_status", "wf_server_info"])
                     return _response(
                         "error",
-                        {"tool": tool_name, "upgrade_in_progress": True, **({"readiness_receipts": None} if tool_name == "wf_prepare_wave" else {})},
+                        {"tool": tool_name, "upgrade_in_progress": True, **(_PREPARE_COVERAGE_UNAVAILABLE if tool_name == "wf_prepare_wave" else {})},
                         diagnostics=[
                             _diagnostic(
                                 "upgrade_in_progress",
@@ -22255,7 +22344,7 @@ def _wrap_upgrade_publication_guard(
                 except ProjectPublicationUnavailable as exc:
                     return _response(
                         "error",
-                        {"tool": tool_name, "publication_applied": False, **({"readiness_receipts": None} if tool_name == "wf_prepare_wave" else {})},
+                        {"tool": tool_name, "publication_applied": False, **(_PREPARE_COVERAGE_UNAVAILABLE if tool_name == "wf_prepare_wave" else {})},
                         diagnostics=[
                             _diagnostic(
                                 "project_publication_busy",
@@ -27385,12 +27474,13 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
     def wf_upgrade_status(**kwargs: Any) -> dict[str, Any]:
         """Return the current upgrade lock state.
 
-        Reads ``.wavefoundry/upgrade-in-progress.json`` and reports whether a
-        framework upgrade is currently in progress.
+        Reads retained evidence from ``.wavefoundry/upgrade-in-progress.json``.
+        The offline equivalent is ``wf upgrade --status``.
 
         Response fields:
-          - ``in_progress`` (bool): True if the upgrade lock file exists and the
-            recorded PID is still running.
+          - ``in_progress`` (bool): False only when the lock is absent. A retained or
+            uninspectable lock does not establish process liveness or permission to resume.
+          - ``lock_state``: absent, retained, malformed or unreadable.
           - ``started_at`` (str | null): ISO-8601 timestamp when the upgrade started.
           - ``from_version`` (str | null): Framework revision being upgraded from.
           - ``to_version`` (str | null): Pack version being upgraded to.
@@ -27425,14 +27515,16 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
         lint and without ``pending_lint``. A valid log is linted, checked artifacts are
         validated, and the first unchecked row is returned.
 
-        Statuses are ``missing_log``, ``unparseable_log``, ``lint_errors``,
-        ``checked_but_missing``, ``next_step``, ``phase_complete``, and ``complete``.
-        Only the last five carry ``pending_lint``. ``lint_errors.errors`` contains
+        Missing, unreadable or unparseable logs return before lint. The statuses
+        after lint are ``lint_errors``, ``checked_but_missing``, ``install_prerequisite``,
+        ``next_step``, ``phase_complete``, and ``complete``. These carry ``pending_lint``.
+        At the full-baseline step, save the returned ``baseline_record`` in the live
+        install log before marking the row done. ``lint_errors.errors`` contains
         blocking findings only; expected absences while seed rows remain pending are
         carried separately and become blocking at the final gate. While the seed-050
         row is pending, the "no factor reviews are switched on" warning is carried in
         ``pending_lint.warnings`` instead of as a diagnostic. When all rows are
-        ``[x]`` or ``[~]`` and lint passes, returns ``complete``.
+        ``[x]`` or ``[~]`` and all required artifacts, baseline and lint checks pass, returns ``complete``.
 
         Distinct from ``wf_audit`` (post-install repo health). Do NOT use
         ``wf_audit`` to check install state — see ``docs/references/install-log-format.md``

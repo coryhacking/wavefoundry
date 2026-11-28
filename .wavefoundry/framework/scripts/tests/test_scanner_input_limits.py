@@ -234,7 +234,7 @@ class RemedyProjectionTests(unittest.TestCase):
         for reason in ("upstream scan incomplete", "input unreadable", "scan incomplete", "binary file"):
             self.assertIsNone(scanner_skips.fixed_limit_remedy({"file": "a.txt", "reason": reason}))
         rows = [{"file": "a.txt", "reason": "upstream scan incomplete", "detail": "worker_timeout"}]
-        self.assertEqual(scanner_skips.incomplete_guidance(rows), "inspect completion details and retry.")
+        self.assertIn("wf secrets-scan --root . --mode incremental", scanner_skips.incomplete_guidance(rows))
 
 
 @unittest.skipUnless(hasattr(signal, "setitimer"), "SIGALRM bounds exist only on POSIX")

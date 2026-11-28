@@ -18,7 +18,8 @@ envelope's ``written_paths`` names what this run wrote before failing and
 ``techdocs-baseline: preserved <path>`` on stdout and ``techdocs-baseline: WARNING ...`` /
 ``techdocs-baseline: ERROR ...`` on stderr; ``--json`` prints one envelope on stdout on every exit
 (``written_paths``, ``preserved_paths``, ``generated_paths``, ``missing_targets``, ``partial``,
-``refusal``) and keeps the WARNING/ERROR line on stderr.
+``refusal``) and keeps the WARNING/ERROR line on stderr. A successful write also reports
+``authoring_guidance`` for the next authoring and audit steps.
 """
 from __future__ import annotations
 
@@ -72,7 +73,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         "--json",
         action="store_true",
         help="Print one JSON envelope on stdout (written_paths, preserved_paths, generated_paths, "
-        "missing_targets, partial, refusal) instead of the text summary.",
+        "missing_targets, partial, refusal, and authoring_guidance on successful writes).",
     )
     return parser.parse_args(argv)
 
@@ -86,6 +87,7 @@ def _emit(
     missing_targets: list[str],
     partial: dict | None,
     refusal: str | None,
+    authoring_guidance: str | None = None,
 ) -> None:
     if missing_targets:
         print(
@@ -109,6 +111,7 @@ def _emit(
                     "missing_targets": list(missing_targets),
                     "partial": partial,
                     "refusal": refusal,
+                    **({"authoring_guidance": authoring_guidance} if authoring_guidance else {}),
                 },
                 indent=2,
                 sort_keys=True,
@@ -119,6 +122,8 @@ def _emit(
         print(f"{_PREFIX}: generated {path}")
     for path in preserved:
         print(f"{_PREFIX}: preserved {path}")
+    if authoring_guidance:
+        print(f"{_PREFIX}: {authoring_guidance}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -193,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         missing_targets=list(result.missing_targets),
         partial=result.partial,
         refusal=None,
+        authoring_guidance=result.authoring_guidance,
     )
     return 1 if result.missing_targets else 0
 

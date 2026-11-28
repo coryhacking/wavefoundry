@@ -24,6 +24,7 @@ Tasks:
 6. Ensure `docs/agents/session-handoff.md` exists as the paused-work snapshot artifact.
 7. Ensure `docs/agents/personas/` exists for synthesized persona docs.
 8. Ensure `docs/references/project-overview.md` exists as the seeded project-orientation doc.
+   Preserve the managed review-policy section when writing the overview. If it was removed, run `wf render-surfaces` to restore it. The policy check recognizes `delivery_mode`, `review policy` or `review-policy`.
 8a. Do **not** create `docs/index.md` here. The Backstage/TechDocs landing page is generated missing-only by `wf_techdocs_baseline` (CLI fallback `wf techdocs-baseline`, invoked by **Refresh TechDocs** at install row 2.13.5, and on demand afterwards) once `docs/references/project-overview.md`, `docs/ARCHITECTURE.md`, and `docs/prompts/index.md` exist, together with the root `catalog-info.yaml` and `mkdocs.yml`; each generated file carries a one-line generated-by stamp. A project-authored `docs/index.md` is legitimate and is preserved byte-for-byte by that command.
 9. Ensure `docs/references/roles.md` exists and defines how canonical docs use metadata fields such as `Owner:`, `Status:`, and `Last verified:` (so `AGENTS.md` **Start Here** and `docs/contributing/docs-maintenance.md`, when seeded, can point at one definition).
 10. Ensure `docs/references/project-context-memory.md` and other refreshable docs live in topical homes with clear regeneration semantics.
@@ -45,6 +46,7 @@ Tasks:
     - `## Risks` — risk and mitigation list
     - do NOT include a `## Spec Refs` section pointing at a separate `docs/specs/changes/` package
 12. Ensure `docs/architecture/decisions/template.md` exists as a copy-paste skeleton for new ADR files, with sections aligned to `docs/architecture/decisions/README.md`; link the template from README when README is seeded or refreshed. ADR files use the naming convention `<id>-adr <slug>.md` where `<id>` is a lifecycle ID from the same base-36 system as wave and change IDs (generate with `wf lifecycle-id`).
+    Set the skeleton's `Last verified` field to the actual date you checked it. A literal `YYYY-MM-DD` fails the metadata check.
 13. Seed `docs/design-system/design-language.md` when `docs/repo-profile.json` `design_system.design_evidence.detected` is `true`. The file must use the following stack-neutral canonical structure:
    - **Title and metadata** — `# Design Language` header; `Owner:`, `Status:`, `Last verified:` metadata fields
    - **Overview** — one-paragraph project design philosophy statement; note the HIG fallback rule: when the project design language is silent on a decision, the platform's authoritative standard governs (Apple HIG for macOS/iOS, Material Design for Android, Material Design 3 for Flutter, for web: WCAG 2.1 AA + the detected component library's own design principles when a library is detected, or the project's own Component Patterns conventions documented in this file when no library is detected; platform-specific accessibility guidelines otherwise); intentional departures from the platform standard must be documented in the Platform/Framework Conventions section with explicit rationale

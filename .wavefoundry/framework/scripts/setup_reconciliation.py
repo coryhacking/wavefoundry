@@ -88,6 +88,29 @@ def _foreign_upgrade_guidance(root: Path, checkpoint: object, fallback: str) -> 
     return fallback + (". " + result["guidance"] if result else "")
 
 
+def _publication_reason(state: dict, receipt, checkpoint, hosts) -> str:
+    target = migration.index_paths.INDEX_DATABASE_FILENAME
+    reasons = []
+    if state.get("kind_required") and state.get("authority_path") is not None:
+        source = Path(state["authority_path"]).name
+        schema = state.get("sqlite_schema")
+        version = schema if schema in migration.LEGACY_SCHEMA_VERSIONS | {migration.SCHEMA_VERSION} else "unknown"
+        if state.get("fence_required"):
+            reasons.append(f"publish the migration fence for {source} schema {version}")
+        else:
+            reasons.append(f"reconcile {source} (schema {version}) into {target} (schema {migration.SCHEMA_VERSION})")
+    if state.get("legacy"):
+        reasons.append(f"convert legacy storage {', '.join(state['legacy'])} (source version unknown) "
+                       f"and publish {target} schema {migration.SCHEMA_VERSION}")
+    if receipt and receipt["state"] != "complete":
+        reasons.append(f"resume the storage receipt in state {receipt['state']} and complete publication")
+    if checkpoint:
+        reasons.append("finish the recorded setup checkpoint and publish the reconciled layers")
+    if hosts:
+        reasons.append("reconcile repository hosts observed before the index is available")
+    return "; ".join(reasons) or "reconcile pending storage publication (source details unavailable)"
+
+
 class session:
     """Hold setup ownership across provisioning, conversion and publication."""
 
@@ -191,7 +214,9 @@ class session:
                 raise MigrationRequired("storage_rebuild_not_applicable: no pending storage conversion")
             if self.requires_index:
                 if any(arg in self.args for arg in {"--deps-only", "--prewarm-only"}):
-                    raise MigrationRequired(f"storage_setup_publication_required: rerun {setup_command(self.root)} to reconcile all layers")
+                    reason = _publication_reason(state, receipt, checkpoint, self._hosts)
+                    raise MigrationRequired(f"storage_setup_publication_required: {reason}. "
+                                            f"Rerun {setup_command(self.root)} to reconcile all layers.")
                 self._fingerprint = framework_fingerprint(self.root)
                 version_file = self.root / ".wavefoundry/framework/VERSION"
                 version = version_file.read_text().strip() if version_file.exists() else "installed"

@@ -633,10 +633,11 @@ def assess_setup(root: Path, *, loaded_identity: dict | None = None,
             try:
                 stamp = _json(stamp_path)
                 if stamp.get('schema_version') == SCHEMA_VERSION and isinstance(stamp.get('sources'), dict):
-                    if (stamp.get('configuration') != _configuration_identity(root)
-                            or projected_environment(stamp.get('environment'))
-                            != projected_environment(_environment_identity())):
-                        needs_setup = True; reason('setup_inputs_changed', 'Installed setup inputs changed since successful setup.')
+                    changed = _changed_stamp_fields(stamp, root)
+                    if changed:
+                        needs_setup = True
+                        reason('setup_inputs_changed', 'Installed setup inputs changed since successful setup: '
+                               + ', '.join(changed) + '.', changed_fields=changed)
                     elif stamp['sources'] != identity['sources']:
                         # Wave 212yk: script edits at an unchanged framework VERSION
                         # (which the configuration identity hashes) leave setup nothing
@@ -720,14 +721,19 @@ def assess_setup(root: Path, *, loaded_identity: dict | None = None,
         # WAL changes invalidate cached publication observations. First-time SQLite
         # coordination creation may require one conservative reassessment; SHM read marks do not.
         if after != before:
-            unknown = True; reason('inputs_changed', 'Setup-relevant inputs changed during assessment; retry.')
+            unknown = True
+            changed = _changed_observations(before['inputs'], after['inputs'])
+            reason('inputs_changed', 'Setup inputs changed during assessment: '
+                   + ', '.join(changed) + '.', changed_fields=changed)
     except subprocess.TimeoutExpired:
-        unknown = True; reason('probe_timeout', 'Database assessment timed out; retry when its owner is idle.')
+        unknown = True; reason('probe_timeout', 'Database assessment timed out. Retry when its owner is idle.')
     except (OSError, ValueError, SyntaxError, KeyError, TypeError) as exc:
         unknown = True; reason('assessment_unproven', str(exc))
     if needs_setup and not pending and not preserve and not any(r['code'] == 'loaded_code_stale' for r in result['reasons']):
         result['actions'].append({'kind': 'setup', 'argv': repository_launcher_argv(root, 'setup', '--root', str(root))})
     result['status'] = 'indeterminate' if unknown else 'action_required' if result['actions'] or pending else 'ready'
+    if is_transient(result):
+        result['reasons'][0]['message'] += ' Run the check again. This result alone requires no setup.'
     result['timings_ms']['total'] = round((time.monotonic() - started) * 1000, 3)
     return result
 
@@ -829,6 +835,45 @@ def projected_environment(environment) -> dict | None:
     return {'tool_venv': environment.get('tool_venv'),
             'python': match.group(0) if match else version,
             'variables': {key: variables.get(key) for key in COMPARED_ENV_KEYS}}
+
+
+def _changed_stamp_fields(stamp: dict, root: Path) -> list[str]:
+    """Compare only the existing stamp projections. Never display stored values or keys."""
+    changed = []
+    previous = stamp.get('configuration')
+    current = _configuration_identity(root)
+    if previous != current:
+        if isinstance(previous, dict):
+            changed.extend(path for path in current if path not in previous or previous[path] != current[path])
+        if not changed:
+            changed.append('configuration (field unavailable)')
+    old = projected_environment(stamp.get('environment'))
+    new = projected_environment(_environment_identity())
+    if old != new:
+        if old is None or new is None:
+            changed.append('environment (field unavailable)')
+        else:
+            for key, label in (('tool_venv', 'tool environment path'), ('python', 'Python major/minor')):
+                if old[key] != new[key]:
+                    changed.append(label)
+            changed.extend(key for key in COMPARED_ENV_KEYS if old['variables'][key] != new['variables'][key])
+    return changed
+
+
+def _changed_observations(before: dict, after: dict) -> list[str]:
+    """The signature producer owns these keys. Avoid exposing discovered package names."""
+    changed = set()
+    for key in before.keys() | after.keys():
+        if before.get(key) == after.get(key):
+            continue
+        if key.startswith('distribution:'):
+            changed.add('installed package metadata')
+        elif key == 'environment':
+            old, new = before.get(key, {}), after.get(key, {})
+            changed.update(name for name in ENV_KEYS if old.get(name) != new.get(name))
+        else:
+            changed.add(key)
+    return sorted(changed) or ['input detail unavailable']
 
 
 def read_setup_stamp(root: Path) -> dict | None:

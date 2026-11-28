@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-27
+Last verified: 2026-11-28
 
 ## Repository Summary
 
@@ -35,29 +35,29 @@ between the markers is machine-maintained; the surrounding narrative is not.
 
 | Area | Path | Kind | Size (nodes) |
 | ---- | ---- | ---- | ------------ |
-| tests | `.wavefoundry/framework/scripts/tests` | code | 24741 |
-| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1974 |
-| setup | `.wavefoundry/framework/scripts` | code | 608 |
-| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 596 |
-| store | `.wavefoundry/framework/scripts` | code | 524 |
+| tests | `.wavefoundry/framework/scripts/tests` | code | 24806 |
+| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1565 |
+| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 602 |
+| 1ywls-mem decision-the-server-package-is-wf-server-reached-through-fla | `.wavefoundry/framework/scripts` | code | 562 |
+| framework/scripts — format_command | `.wavefoundry/framework/scripts` | code | 499 |
+| upgrade | `.wavefoundry/framework/scripts` | code | 490 |
+| workflow-config | `.wavefoundry/framework/scripts` | code | 468 |
 | graph | `.wavefoundry/framework/scripts` | code | 423 |
-| workflow-config | `.wavefoundry/framework/scripts` | code | 330 |
-| 1xny3 sqlite-graph-consolidation-evaluation | `docs/waves/1xny3 sqlite-graph-consolidation-evaluation` | code | 330 |
-| scripts/wave_lint_lib — check_wave_docs | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 261 |
-| run_tests | `.wavefoundry/framework/scripts` | code | 251 |
+| wave_validators | `.wavefoundry/framework/scripts` | code | 362 |
+| indexer | `.wavefoundry/framework/scripts` | code | 276 |
+| wave_lint_lib | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 249 |
 | dashboard | `.wavefoundry/framework/dashboard` | code | 235 |
 | chunker | `.wavefoundry/framework/scripts` | code | 229 |
-| scripts/wave_lint_lib — check_hardcoded_secrets | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 203 |
-| upgrade_extensions | `.wavefoundry/framework/scripts` | code | 150 |
-| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 105 |
-| memory_eval | `.wavefoundry/framework/scripts` | code | 86 |
+| context_efficiency | `.wavefoundry/framework/scripts` | code | 169 |
+| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 147 |
 | contained_files | `.wavefoundry/framework/scripts` | code | 76 |
-| scripts/wave_lint_lib — compile_regex | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 65 |
+| tensorwell_client | `.wavefoundry/framework/scripts` | code | 68 |
+| gen_codebase_map | `.wavefoundry/framework/scripts` | code | 66 |
 | oracle | `.wavefoundry/framework/scripts/tests/oracle` | code | 52 |
-| gen_codebase_map | `.wavefoundry/framework/scripts` | code | 50 |
 | graph_cluster | `.wavefoundry/framework/scripts` | code | 47 |
 | graph_di_signals | `.wavefoundry/framework/scripts` | code | 44 |
-| docs/workflow-config | `.wavefoundry/framework/scripts` | code | 31 |
+| framework/scripts — offline_problems | `.wavefoundry/framework/scripts` | code | 30 |
+| 1yd24 fixture-fidelity | `docs/waves/1yd24 fixture-fidelity` | code | 7 |
 | configuration | `(root)` | config | 15 |
 <!-- wave:repo-index-modules end -->
 

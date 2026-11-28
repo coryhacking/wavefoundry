@@ -3,6 +3,8 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import shutil
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -15,6 +17,7 @@ import run_secrets_scan
 import scan_secrets
 import scanner_skips
 from wave_lint_lib import secrets_validators as scanner
+from wave_lint_lib import secret_tokenizer
 from wave_lint_lib import betterleaks_worker as worker
 from wave_lint_lib import betterleaks_engine as engine
 
@@ -105,6 +108,107 @@ class ScanCompletionTests(unittest.TestCase):
         self.assertTrue(self.scan(files=[]))
         self.assertEqual(self.scan(), [])
         self.assertTrue(scanner_skips.scanner_completion(self.root)['complete'])
+
+    def test_retryable_ledger_diagnostic_names_working_incremental_cli(self):
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        subprocess.run(["git", "-C", self.root, "add", "."], check=True)
+        scanner_skips.update_scanner_skips(self.root, {"candidate.txt": {
+            "complete": False, "skips": [{"file": "candidate.txt", "reason": "line too long", "detail": "legacy"}]}})
+        message, = scanner_skips.scanner_completion_failures(self.root)
+        self.assertIn("wf secrets-scan --root . --mode incremental", message)
+        cli = Path(scanner.__file__).resolve().parents[1] / "wf_cli.py"
+        result = subprocess.run([sys.executable, "-B", cli, "secrets-scan", "--root", ".", "--mode", "incremental"],
+                                cwd=self.root, capture_output=True, text=True, check=True)
+        self.assertTrue(json.loads(result.stdout.splitlines()[-1])["complete"])
+        self.assertEqual(scanner_skips.scanner_completion_failures(self.root), [])
+
+    def test_verified_target_assets_keep_binary_coverage_and_lookalike_warning(self):
+        data = self.rules.parent / "scan"
+        shutil.copytree(secret_tokenizer.ASSET_ROOT, data)
+        assets = sorted(data.glob("*.gz"))
+        other = self.root / assets[0].name
+        shutil.copyfile(assets[0], other)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(scanner.check_hardcoded_secrets(self.root, files=[*assets, other]), [])
+        self.assertEqual(stderr.getvalue().count("verified against the manifest"), 2)
+        self.assertIn(f"SKIPPED {other.name} ", stderr.getvalue())
+        self.assertEqual(scanner_skips.scanner_completion(self.root)["policy_excluded_files"], 3)
+
+    def test_unverifiable_target_asset_after_verification_blocks_coverage(self):
+        data = self.rules.parent / "scan"
+        shutil.copytree(secret_tokenizer.ASSET_ROOT, data)
+        asset = data / "words.txt.gz"
+        manifest = data / "manifest.json"
+        actual = asset.read_bytes()
+        manifest_bytes = manifest.read_bytes()
+        for cause in ("tampered", "missing manifest", "wrong raw pin", "oversize", "link"):
+            with self.subTest(cause=cause):
+                self.assertEqual(self.scan(files=[asset]), [])
+                if cause == "tampered":
+                    asset.write_bytes(actual[:-1])
+                elif cause == "missing manifest":
+                    manifest.unlink()
+                elif cause == "wrong raw pin":
+                    meta = json.loads(manifest_bytes)
+                    meta["assets"][asset.name]["uncompressed_sha256"] = "0" * 64
+                    manifest.write_text(json.dumps(meta))
+                elif cause == "oversize":
+                    asset.write_bytes(b"x" * 1048577)
+                else:
+                    asset.unlink()
+                    internal_copy = self.root / "operator-copy.gz"
+                    internal_copy.write_bytes(actual)
+                    asset.symlink_to(internal_copy)
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    failures = scanner.check_hardcoded_secrets(self.root, files=[asset])
+                self.assertTrue(any("[scan-incomplete]" in item for item in failures), failures)
+                self.assertNotIn("verified against the manifest", stderr.getvalue())
+                row, = scanner_skips.scanner_completion(self.root)["incomplete"]
+                self.assertIn("restore", row["detail"])
+                if cause == "oversize":
+                    self.assertIn("size cap", row["detail"])
+                if asset.is_symlink():
+                    asset.unlink()
+                asset.write_bytes(actual)
+                manifest.write_bytes(manifest_bytes)
+
+    def test_incremental_cli_rechecks_warm_target_replaced_with_identical_symlink(self):
+        data = self.rules.parent / "scan"
+        shutil.copytree(secret_tokenizer.ASSET_ROOT, data)
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        subprocess.run(["git", "-C", self.root, "add", "."], check=True)
+        cli = Path(scanner.__file__).resolve().parents[1] / "wf_cli.py"
+        args = [sys.executable, "-B", cli, "secrets-scan", "--root", ".", "--mode"]
+        before = subprocess.run([*args, "full"], cwd=self.root, capture_output=True, text=True, check=True)
+        self.assertIn("verified against the manifest", before.stderr)
+        asset = data / "words.txt.gz"
+        asset.unlink()
+        asset.symlink_to(secret_tokenizer.ASSET_ROOT / asset.name)
+        after = subprocess.run([*args, "incremental"], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(after.returncode, 2, after.stdout)
+        result = json.loads(after.stdout.splitlines()[-1])
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["incomplete"][0]["file"], asset.relative_to(self.root).as_posix())
+        self.assertIn("restore", result["incomplete"][0]["detail"])
+
+    def test_spawn_worker_preserves_target_asset_outcome(self):
+        if scanner.subprocess_util.windowless_mp_context("spawn") is None:
+            self.skipTest("windowless spawn workers are unavailable on this host")
+        data = self.rules.parent / "scan"
+        shutil.copytree(secret_tokenizer.ASSET_ROOT, data)
+        good = data / "cl100k_base.tiktoken.gz"
+        bad = data / "words.txt.gz"
+        bad.write_bytes(b"corrupt")
+        # A serial fallback would otherwise produce the same verdict.
+        with patch.object(scanner, "_PARALLEL_SCAN_THRESHOLD", 2), patch.object(
+                scanner, "_scan_with_outcome", side_effect=AssertionError("unexpected serial fallback")):
+            failures = self.scan(files=[good, bad], max_workers=2)
+        self.assertTrue(any("[scan-incomplete]" in item for item in failures), failures)
+        result = scanner_skips.scanner_completion(self.root)
+        self.assertEqual(result["policy_excluded_files"], 1)
+        self.assertEqual([row["file"] for row in result["incomplete"]], [bad.relative_to(self.root).as_posix()])
 
     def test_record_only_does_not_hide_incomplete_work(self):
         with patch.object(scanner, 'MAX_FILE_BYTES', 3):

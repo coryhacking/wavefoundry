@@ -390,6 +390,10 @@ class WrapperFailClosedTests(_RepoCase):
                 self.assertIsInstance(result, dict, (tool, result))
                 self.assertEqual(result["status"], "error", (tool, result))
                 self.assertEqual(result["diagnostics"][0]["code"], code, (tool, result))
+                if tool == "wf_prepare_wave":
+                    self.assertEqual(result["data"]["readiness_coverage_stage"], "unavailable")
+                    self.assertIsNone(result["data"]["pending_readiness_lanes"])
+                    self.assertNotIn("wf_review_event", result["next_tools"])
         self.assertEqual(before, self._snapshot(), "a refusal must write nothing under the record tree")
 
     def test_invalid_layout_is_refused_by_every_registered_wrapper(self):

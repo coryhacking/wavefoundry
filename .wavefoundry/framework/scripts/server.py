@@ -255,6 +255,43 @@ def _run_background_install(root: Path) -> None:
         _set_startup_install(**final)
 
 
+import venv_bootstrap
+
+_diagnostic_root: Path | None = None
+
+
+def _save_startup_failure(root: Path, message: str) -> None:
+    """Keep one private observation if a real, locally owned project cache is available."""
+    from contained_files import judge_contained_file, write_contained_bytes
+
+    if bytecode_cache.is_linked(root):
+        return
+    judge_contained_file(root, root / "docs/workflow-config.json")
+    target = root / ".wavefoundry/cache/last-startup-failure.log"
+    try:
+        entry = target.lstat()
+    except FileNotFoundError:
+        identity = None
+    else:
+        if entry.st_nlink != 1:
+            return
+        identity = (entry.st_dev, entry.st_ino)
+    data = message.encode("utf-8", errors="backslashreplace")
+    if len(data) > 8191:
+        data = data[:8188].decode("utf-8", errors="ignore").encode("utf-8") + b"..."
+    write_contained_bytes(root, target, data + b"\n", mode=0o600,
+                          no_links=True, expected_identity=identity)
+
+
+def _report_startup_mismatch(base, built_for) -> None:
+    message = venv_bootstrap.report_version_mismatch(base, built_for, diagnostic_root=_STARTUP_ROOT)
+    if _diagnostic_root is not None:
+        try:
+            _save_startup_failure(_diagnostic_root, message)
+        except (OSError, ValueError, ImportError, RuntimeError):
+            pass  # A cache failure must preserve the original exit and diagnostic.
+
+
 # The supported executable entry assesses before activation (including .pth)
 # and before importing the heavyweight implementation. Legacy import callers
 # intentionally retain their existing facade behavior.
@@ -265,19 +302,27 @@ if __name__ == "__main__":
         if _runtime_advisory is not None:
             print(runtime_advisory.format_advisory(_runtime_advisory), file=sys.stderr)
     _STARTUP_ROOT = repo_root.discover_root(_startup_args.root)
+    if not _startup_args.dry_run:
+        _diagnostic_root = Path(_startup_args.root).expanduser().absolute() if _startup_args.root else _STARTUP_ROOT
     _STARTUP_ASSESSMENT = _startup_install_gate(
         _STARTUP_ROOT, _assess_startup(_STARTUP_ROOT, report=False), dry_run=_startup_args.dry_run
     )
     if _STARTUP_ASSESSMENT["status"] != "ready":
         print(setup_readiness.format_text(_STARTUP_ASSESSMENT), file=sys.stderr)
     if _STARTUP_ASSESSMENT.get("startup_blocked") and not _BACKGROUND_INSTALL_SPECS:
+        if _diagnostic_root is not None and any(
+            reason.get("code") in {"environment_missing", "environment_incompatible"}
+            for reason in _STARTUP_ASSESSMENT.get("reasons", [])
+        ):
+            base = venv_bootstrap.tool_venv_base()
+            built_for = venv_bootstrap._venv_python_version(base)
+            if built_for is not None and built_for != sys.version_info[:2]:
+                _report_startup_mismatch(base, built_for)
         raise SystemExit(setup_readiness.exit_code(_STARTUP_ASSESSMENT))
 
 # Activate the shared tool venv IN-PROCESS before any heavy import (wave 1p7pl/1p802). Stdlib-only;
 # no-op when already in the venv or when it does not exist yet (fresh bootstrap). No re-exec/child process.
-import venv_bootstrap
-
-venv_bootstrap.activate_tool_venv()
+venv_bootstrap.activate_tool_venv(report_mismatch=_report_startup_mismatch)
 
 # wave 1p9i7: fail fast with an actionable message when the venv is missing or broken, rather than
 # producing an opaque -32000 JSON-RPC error from an unhandled ImportError during the MCP handshake.

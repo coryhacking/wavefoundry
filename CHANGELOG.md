@@ -8,6 +8,39 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.56.0] - 2026-11-28
+
+### Added
+
+- Prepare can reuse valid specialist and council readiness approvals after a policy-only narrowing. Follow each reused obligation to the original approval. A changed required check still requires fresh evidence. Wave 24l50 / 24l4z.
+- Run `wf upgrade --status` to inspect a retained checkpoint from the terminal when MCP is unavailable. Upgrade guidance now follows the pack selector's version ordering. Wave 24l52 / 24kw2.
+- Setup supplies missing admission and removal prompts in the project's vocabulary. Rendering and upgrading preserve customized copies. Wave 24l53 / 24kjg.
+
+### Changed
+
+- Prepare previews the roster and outstanding approvals against the receipt it would publish. On a typed wave, call `ready` to publish, record missing approvals, then call `ready` again. A preflight refusal identifies the repair. Wave 24l55 / 24l9c.
+- Install audit verifies scan policy, format references and a completed full secrets baseline. The recorded owner receives a reminder when the guarded-edit gate is ready to close. Wave 24l51 / 24kri.
+- Scanner recovery identifies the incremental rescan for outstanding paths. Packaged tokenizer assets receive an integrity notice after digest verification and retain their binary-skip coverage status. Wave 24l51 / 24lft.
+- Setup identifies interpreter and environment paths on mismatch, retains a bounded startup failure trace and reports preflight details before mutation. Partial setup explains pending storage work. Readiness reports known input changes and retryable assessments. Server info describes the active retrieval path. Wave 24l52 / 24jhx, 24k8d.
+
+### Fixed
+
+- Overview validation names the accepted anchors and repair command. Authoring guidance calls for real ADR verification dates and explains TechDocs audit findings and catalog ownership. Rerendering preserves an operator's comment beside its ignore rule. Wave 24l53 / 24jti, 24kjf.
+- Managed Git attributes preserve framework checkout bytes with `core.autocrlf=true`. The installed Python diagnostic accepts both PowerShell JSON integer widths. Native launcher replacement behavior remains unverified. Wave 24l54 / 24lpp, 24l9d.
+
+### Windows field reporting
+
+For an upgrade from an open Command Prompt, append `> "%TEMP%\wavefoundry-upgrade.log" 2>&1` to the normal upgrade command. On the next line run `echo Launcher exit code: %ERRORLEVEL% >> "%TEMP%\wavefoundry-upgrade.log"`. After the upgrade, run the installed diagnostic from the project root under each available engine:
+
+```bat
+powershell.exe -NoProfile -File ".\.wavefoundry\framework\scripts\diagnose_python.ps1" -Json
+echo Windows PowerShell exit code: %ERRORLEVEL%
+pwsh.exe -NoProfile -File ".\.wavefoundry\framework\scripts\diagnose_python.ps1" -Json
+echo PowerShell 7 exit code: %ERRORLEVEL%
+```
+
+Return the upgrade log, diagnostic output, exit codes and starting and target versions. A controlled launcher replacement replay remains a maintainer qualification step. Wave 24l54 / 24l9d.
+
 ## [1.55.0] - 2026-11-27
 
 ### Changed

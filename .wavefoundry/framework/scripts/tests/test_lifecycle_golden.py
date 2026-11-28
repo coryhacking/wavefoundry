@@ -248,7 +248,12 @@ def build_fixtures(base: Path, srv) -> dict[str, tuple[Path, str]]:
     # fixture batch, then restore it so this suite cannot affect other tests.
     clock = datetime(2026, 9, 18, 16, 40, tzinfo=timezone.utc)
     ids = srv._lifecycle_module()
-    with patch.object(ids, "current_utc_time", return_value=clock), \
+    # Coverage reports the local account attached to each seeded approval.
+    # Supply fixture provenance at the producer so the full response stays portable.
+    from operator_identity import LOCAL_USER_SOURCE
+    fixture_identity = {"name": "fixtureuser", "source": LOCAL_USER_SOURCE}
+    with patch.object(srv, "resolve_local_user", return_value=(fixture_identity, "")), \
+         patch.object(ids, "current_utc_time", return_value=clock), \
          patch.object(ids, "_last_assigned_prefix", None), \
          patch.object(ids, "_last_assigned_policy", None):
         fixtures: dict[str, tuple[Path, str]] = {}
@@ -508,8 +513,37 @@ class LifecycleGoldenTests(unittest.TestCase):
                                 'why', 'next_action'):
                         row.pop(key)
                 if route.startswith('prepare:'):
-                    self.assertIn('pending_readiness_lanes', response['data'])
-                    response['data'].pop('pending_readiness_lanes')
+                    # All nine Prepare captures begin with the first receipt already published.
+                    data = response["data"]
+                    self.assertEqual(data.pop("readiness_coverage_stage"), "published", (name, route))
+                    self.assertEqual(data.pop("pending_readiness_lanes"),
+                                     [] if name == "active_typed_approvals" else ["code-reviewer"])
+                    policy = data["review_policy"]
+                    coverage = policy.pop("readiness_coverage")
+                    rows = coverage.pop("obligations")
+                    self.assertEqual(coverage, {"current_receipt_id": policy["receipt"]["receipt_id"],
+                                                "prior_receipt_id": None, "removed_lanes": []})
+                    self.assertEqual([row["signoff_key"] for row in rows],
+                                     ["code-reviewer", "council-readiness"])
+                    for row in rows:
+                        key = row["signoff_key"]
+                        approved = (name == "active_typed_approvals" or
+                                    (name == "planned_with_verdict" and key == "council-readiness"))
+                        self.assertEqual(row, {
+                            "signoff_key": key, "approval_phase": "readiness",
+                            "expected_actor": "council-chair" if key == "council-readiness" else key,
+                            "approval_current": approved, "approval_recorded": approved,
+                            "approval_state": "approved" if approved else "absent",
+                            "state": "approved" if approved else "pending",
+                            "blocking_finding_ids": [], "unresolved_required_lanes": [],
+                            "has_unresolved_blocking_findings": False,
+                            "next_action": "none" if approved else f"record approval evidence for {key}",
+                            "why": ("current executed approval follows every affected repair "
+                                    "(local account: fixtureuser)" if approved else "no current executed approval"),
+                        }, (name, route))
+                    instructions = data["council_brief"]["instructions"]
+                    self.assertLess(instructions.index("wf_prepare_wave(mode='ready')"),
+                                    instructions.index("wf_review_event(event='approval'"))
                     # Wave 1zlu1 (1zlu4): Prepare reports the delivery roster.
                     # These fixtures declare no phase lanes, so it equals the
                     # readiness roster and nothing applies at delivery only.

@@ -1144,6 +1144,37 @@ class LifecyclePolicyStepZeroTests(unittest.TestCase):
         render_agent_surfaces.render_agent_surfaces(self.root)
         self.assertEqual(check_review_policy_carriers(self.root), [])
 
+    def test_render_repairs_overview_rewritten_after_setup(self):
+        from review_policy import REVIEW_POLICY_OBLIGATION_ANCHORS
+        from wave_lint_lib.core_validators import check_review_policy_carriers
+
+        self.assertEqual(self.mod._provision_workflow_defaults_if_absent(self.root), 0)
+        _stage_review_protocol_seeds(self.root)
+        overview = self.root / "docs/references/project-overview.md"
+        overview.parent.mkdir(parents=True)
+        prose = "# Project overview\n\nProject orientation.\n"
+        overview.write_text(prose, encoding="utf-8")
+        command = [sys.executable, "-B", str(SCRIPTS_ROOT / "wf_cli.py"),
+                   "render-surfaces", "--repo-root", str(self.root)]
+
+        def render():
+            result = subprocess.run(command, capture_output=True, text=True,
+                                    env={**os.environ, "WAVEFOUNDRY_SKIP_PYTHON_HEAL": "1"})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        render()
+        self.assertIn("delivery_mode", overview.read_text(encoding="utf-8"))
+        overview.write_text(prose, encoding="utf-8")
+        failures = check_review_policy_carriers(self.root)
+        diagnostic, = [line for line in failures if line.startswith("docs/references/project-overview.md:")]
+        for anchor in REVIEW_POLICY_OBLIGATION_ANCHORS["policy"]:
+            self.assertIn(repr(anchor), diagnostic)
+        self.assertIn("wf render-surfaces", diagnostic)
+        render()
+        self.assertFalse(any(line.startswith("docs/references/project-overview.md:")
+                             for line in check_review_policy_carriers(self.root)))
+        self.assertIn(prose.strip(), overview.read_text(encoding="utf-8"))
+
     def test_workflow_defaults_refuse_corrupt_config_without_write(self):
         self.cfg.write_text("{corrupt", encoding="utf-8")
         before = self.cfg.read_bytes()

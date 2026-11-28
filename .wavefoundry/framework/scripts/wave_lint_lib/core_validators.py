@@ -457,9 +457,15 @@ def check_review_policy_carriers(root: Path) -> list[str]:
         for obligation in carrier.obligations:
             anchors = REVIEW_POLICY_OBLIGATION_ANCHORS.get(obligation, ())
             if not anchors or not any(anchor in lowered for anchor in anchors):
+                repair = ""
+                if carrier.destination == "docs/references/project-overview.md" and obligation == "policy":
+                    repair = (
+                        f". Include one of {', '.join(repr(anchor) for anchor in anchors)} "
+                        "or run `wf render-surfaces` to restore the managed section."
+                    )
                 failures.append(
                     f"{carrier.destination}: registered review-policy obligation "
-                    f"is missing: {obligation}"
+                    f"is missing: {obligation}{repair}"
                 )
         if (
             carrier.destination == "docs/prompts/upgrade-wavefoundry.prompt.md"

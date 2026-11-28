@@ -179,6 +179,23 @@ class SetupReadinessTests(unittest.TestCase):
         self.assertEqual(result['status'], 'indeterminate')
         self.assertIn('probe_timeout', [r['code'] for r in result['reasons']])
 
+    def test_probe_timeout_guidance_retains_a_persistent_cause(self):
+        error = subprocess.TimeoutExpired('probe', .01)
+        with patch.object(readiness, '_storage_probe', side_effect=error):
+            pure = self.assess()
+            readiness.write_setup_stamp(self.root)
+            (self.root / 'docs/workflow-config.json').write_text('{"indexing":{"include_tests":true}}')
+            mixed = self.assess()
+        self.assertIn('Run the check again', readiness.format_text(pure))
+        self.assertIn('requires no setup', readiness.format_text(pure))
+        self.assertFalse(pure['actions'])
+        self.assertFalse(readiness.is_transient(mixed))
+        self.assertEqual({r['code'] for r in mixed['reasons']}, {'setup_inputs_changed', 'probe_timeout'})
+        self.assertNotIn('requires no setup', readiness.format_text(mixed))
+        # An unproven database suppresses mutation advice until a settled check.
+        self.assertFalse(mixed['actions'])
+        self.assertEqual(self.assess()['actions'][0]['kind'], 'setup')
+
     def test_real_child_deadline_and_isolation_flags(self):
         with patch.object(readiness, '_SQL_PROBE', 'import time; time.sleep(10)'):
             result = self.assess(timeout_seconds=.05)
@@ -408,6 +425,31 @@ class SetupReadinessTests(unittest.TestCase):
         self.assertEqual(result['status'], 'action_required', result)
         self.assertIn('setup_inputs_changed', [r['code'] for r in result['reasons']])
 
+    def test_changed_stamp_fields_are_specific_and_omit_untrusted_values(self):
+        readiness.write_setup_stamp(self.root)
+        original = self._stamp()
+        stamp_path = self.index / 'setup-state.json'
+        for label, change in (
+            ('tool environment path', lambda s: s['environment'].update(tool_venv='private-path')),
+            ('Python major/minor', lambda s: s['environment']['python'].__setitem__(1, '2.7.private')),
+            (readiness.REQUESTED_PROVIDER_ENV, lambda s: s['environment']['variables'].update(
+                {readiness.REQUESTED_PROVIDER_ENV: 'private-setting'})),
+            ('docs/workflow-config.json', lambda s: s['configuration'].update({'docs/workflow-config.json': 'private-config'})),
+            ('environment (field unavailable)', lambda s: s.pop('environment')),
+            ('configuration (field unavailable)', lambda s: s['configuration'].update({'private-key': 'private-value'})),
+        ):
+            with self.subTest(field=label):
+                stamp = json.loads(json.dumps(original))
+                stamp.pop('provenance', None)  # Existing supported stamps predate provenance.
+                change(stamp)
+                stamp_path.write_text(json.dumps(stamp))
+                result = self.assess()
+                reason = next(r for r in result['reasons'] if r['code'] == 'setup_inputs_changed')
+                self.assertEqual(reason['changed_fields'], [label])
+                self.assertIn(label, reason['message'])
+                self.assertNotIn('private', json.dumps(reason))
+                self.assertEqual(result['actions'][0]['kind'], 'setup')
+
     def test_pre_projection_stamp_compares_by_the_same_rule(self):
         readiness.write_setup_stamp(self.root)
         stamp = self._stamp()
@@ -570,7 +612,9 @@ class SetupReadinessTests(unittest.TestCase):
         with patch.object(readiness, '_storage_probe', side_effect=changing_probe):
             result = self.assess()
         self.assertEqual(result['status'], 'indeterminate')
-        self.assertIn('inputs_changed', [r['code'] for r in result['reasons']])
+        reason = next(r for r in result['reasons'] if r['code'] == 'inputs_changed')
+        self.assertIn('.wavefoundry/upgrade-in-progress.json', reason['changed_fields'])
+        self.assertIn('Run the check again', reason['message'])
         self.assertEqual(result['actions'], [])
 
     def test_malformed_database_preserved(self):

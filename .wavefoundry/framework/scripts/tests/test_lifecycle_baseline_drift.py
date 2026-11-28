@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import hashlib
 import json
 import os
 import re
@@ -122,6 +123,19 @@ class BaselineDriftTests(unittest.TestCase):
             self.put(destination, "B\n")
             self.put(".wavefoundry/framework/install/lifecycle-prompts/" + template, "B\n")
         self.assertEqual(renderer.lifecycle_baseline_drift(self.root, incoming), [])
+
+    def test_upgrade_preserves_membership_prompts_even_with_an_old_overwrite_record(self):
+        keys = ("add-change-to-wave", "remove-change-from-wave")
+        paths = [renderer.vocabulary_profile.prompt_doc(key) for key in keys]
+        for path in paths:
+            self.put(path, "A\r\n")
+        for key in keys:
+            self.put(f".wavefoundry/framework/install/lifecycle-prompts/{key}.prompt.md", "B\n")
+        self.save_comparison([{"file": path, "detail": "upstream_changed_local_matches_previous: match",
+                               "local_sha256": hashlib.sha256(b"A\n").hexdigest()} for path in paths])
+        self.assertEqual(renderer.replace_upgrade_baselines(self.root), ([], set()))
+        for path in paths:
+            self.assertEqual((self.root / path).read_bytes(), b"A\r\n")
 
     def test_real_render_preserves_owned_regions_and_distinguishes_project_edits(self):
         for part in ("install", "seeds"):

@@ -177,6 +177,57 @@ class SetupReceiptTests(unittest.TestCase):
         self.assertIsNone(migration.read_receipt(self.index))
         self.assertIsNone(upgrade_lib.read_upgrade_lock(self.root))
 
+    def test_preflight_precedes_setup_work_and_names_known_or_unavailable_observations(self):
+        import setup_index
+        import setup_wavefoundry
+        import venv_bootstrap
+        from contextlib import ExitStack
+
+        for observed in (True, False):
+            with self.subTest(observed=observed), ExitStack() as stack:
+                stderr = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+                stack.enter_context(patch.object(venv_bootstrap, "ensure_python_resolves"))
+                stack.enter_context(patch.object(venv_bootstrap, "activate_tool_venv"))
+                stack.enter_context(patch.object(venv_bootstrap, "_venv_python_version",
+                                                 return_value=(3, 12) if observed else None))
+                stack.enter_context(patch.object(setup_index, "_uv_bin",
+                                                 return_value=Path(sys.executable) if observed else None))
+                stack.enter_context(patch.object(setup_index, "_uv_version", return_value=(1, 2, 3)))
+                stack.enter_context(patch.dict(os.environ, {"CODEX_THREAD_ID": "fixture-private-value"}))
+                hosts = ([{"kind": "mcp", "pid": 1234}], []) if observed else ([], ["Process discovery failed"])
+                stack.enter_context(patch.object(migration, "discover_hosts", return_value=hosts))
+                def before_mutation(*args):
+                    text = stderr.getvalue()
+                    for value in ("Setup preflight", "Codex", "external terminal", "hidden processes"):
+                        self.assertIn(value, text)
+                    self.assertNotIn("fixture-private-value", text)
+                    for value in (("uv version 1.2.3", "mcp PID 1234", "Python 3.12") if observed
+                                  else ("uv version unknown", "unavailable", "Python unknown")):
+                        self.assertIn(value, text)
+                    raise setup.MigrationRequired("end fixture before setup writes")
+                stack.enter_context(patch.object(setup, "session", side_effect=before_mutation))
+                self.assertEqual(setup_wavefoundry.main(["--root", str(self.root)]), 1)
+
+    def test_partial_refusals_name_the_storage_owner_without_publishing(self):
+        self.legacy()
+        def refuse(*expected):
+            before = [p for p in (self.index / "sqlite-migration.json",
+                                  self.root / ".wavefoundry/upgrade-in-progress.json")]
+            saved = {p: p.read_bytes() if p.exists() else None for p in before}
+            with self.assertRaises(setup.MigrationRequired) as refusal:
+                with setup.session(self.root, ["--deps-only"]):
+                    self.fail("partial setup acquired publication authority")
+            for value in ("storage_setup_publication_required", "reconcile all layers", "setup", *expected):
+                self.assertIn(value, str(refusal.exception))
+            self.assertEqual(saved, {p: p.read_bytes() if p.exists() else None for p in before})
+        refuse("docs.lance", "source version unknown", "schema 8")
+        shutil.rmtree(self.index / "docs.lance")
+        with patch.object(migration, "discover_hosts", return_value=([{"kind":"mcp", "pid":100}], [])):
+            refuse("hosts observed")
+        # Enter through the real checkpoint validation with no current conversion.
+        with patch.object(setup.session, "_inspect", return_value=(None, {"entry_path":"setup"})):
+            refuse("recorded setup checkpoint")
+
     def test_pause_binds_source_and_setup_continuation(self):
         self.legacy()
         receipt = self.pause()
@@ -534,6 +585,17 @@ class NativeSetupTests(unittest.TestCase):
         (framework / "VERSION").write_text("1.24.0")
         self.addCleanup(patch.stopall)
         patch.object(migration, "discover_hosts", return_value=([], [])).start()
+
+    def test_schema_seven_partial_refusal_names_both_formats_and_preserves_source(self):
+        source = self.fixture._seed("7")
+        before = source.read_bytes()
+        with self.assertRaises(setup.MigrationRequired) as refusal:
+            with setup.session(self.root, ["--prewarm-only"]):
+                self.fail("prewarm must not convert the database")
+        for value in (source.name, "schema 7", "index.sqlite", "schema 8", "storage_setup_publication_required"):
+            self.assertIn(value, str(refusal.exception))
+        self.assertEqual(source.read_bytes(), before)
+        self.assertIsNone(migration.read_receipt(self.index))
 
     def test_schema_seven_cutover_verifies_in_child_and_preserves_auxiliary(self):
         # Two installed checkouts: A supplies pulled framework bytes; B retains

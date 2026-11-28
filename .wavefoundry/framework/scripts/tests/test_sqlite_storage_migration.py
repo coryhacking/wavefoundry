@@ -256,8 +256,6 @@ class ReceiptTests(unittest.TestCase):
           '(named.st_dev, named.st_ino) == (held.st_dev, held.st_ino)'),
          ('retrieval_eval', 'run_evaluation', "end_identity['digest'] == production_identity['digest']"),
          ('setup_readiness', 'assess_setup', 'loaded_identity != identity'),
-         ('setup_readiness', 'assess_setup', "stamp.get('configuration') != _configuration_identity(root)"),
-         ('setup_readiness', 'assess_setup', "projected_environment(stamp.get('environment')) != projected_environment(_environment_identity())"),
          ('setup_readiness', 'write_setup_stamp', "identity.get('sources') != current['sources']"),
          ('setup_readiness', 'assess_setup', "stamp['sources'] != identity['sources']"),
          ('sqlite_storage_migration',

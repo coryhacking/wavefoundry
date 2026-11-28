@@ -4,6 +4,12 @@ from __future__ import annotations
 from lifecycle_gate_support import _diagnostic
 from lifecycle_gate_support import _docs_lint_warning_diagnostics
 from lifecycle_gate_support import _repo_rel
+from upgrade_lib import (
+    RETIRED_MODEL_CLEANUP_KEYS,
+    _RETIRED_MODEL_CLEANUP_ITEM_RE,
+    _project_retired_model_cleanup_fields,
+    upgrade_status,
+)
 from pathlib import Path
 from typing import Any
 from typing import Mapping
@@ -37,59 +43,6 @@ UPGRADE_SUMMARY_KEY_CAP_CHARS = 128
 
 
 UPGRADE_SUMMARY_METADATA_CAP_CHARS = 4_000
-
-
-RETIRED_MODEL_CLEANUP_KEYS = (
-    "retired_model_cleanup_status",
-    "retired_model_cleanup_removed",
-    "retired_model_cleanup_absent",
-    "retired_model_cleanup_unowned",
-    "retired_model_cleanup_failed",
-)
-
-
-_RETIRED_MODEL_CLEANUP_ITEM_RE = re.compile(
-    r"^(?:fastembed|clean-onnx|static-onnx|coreml):"
-    r"(?:default|custom):[A-Za-z0-9][A-Za-z0-9_.-]{0,159}$"
-)
-
-
-def _project_retired_model_cleanup_fields(value: object) -> dict[str, Any]:
-    """Keep path-free cleanup results and any dry-run plan."""
-    projected: dict[str, Any] = {
-        "retired_model_cleanup_status": "not_applicable",
-        "retired_model_cleanup_removed": [],
-        "retired_model_cleanup_absent": [],
-        "retired_model_cleanup_unowned": [],
-        "retired_model_cleanup_failed": [],
-    }
-    if not isinstance(value, Mapping):
-        return projected
-    status = value.get("retired_model_cleanup_status")
-    if status in {"not_applicable", "dry_run", "complete", "failed"}:
-        projected["retired_model_cleanup_status"] = status
-    if status == "dry_run" and "retired_model_cleanup_planned" in value:
-        planned = value["retired_model_cleanup_planned"]
-        projected["retired_model_cleanup_planned"] = sorted({
-            item for item in planned
-            if isinstance(item, str) and _RETIRED_MODEL_CLEANUP_ITEM_RE.fullmatch(item)
-        }) if isinstance(planned, list) else []
-    for key in RETIRED_MODEL_CLEANUP_KEYS[1:]:
-        items = value.get(key)
-        if not isinstance(items, list):
-            continue
-        accepted: set[str] = set()
-        for item in items:
-            if not isinstance(item, str):
-                continue
-            base, separator, suffix = item.partition("|")
-            expected_failure = key == "retired_model_cleanup_failed"
-            if expected_failure != (separator == "|" and suffix == "remove_failed"):
-                continue
-            if _RETIRED_MODEL_CLEANUP_ITEM_RE.fullmatch(base):
-                accepted.add(item)
-        projected[key] = sorted(accepted)
-    return projected
 
 
 UPGRADE_SUMMARY_TERMINAL_KEYS = {
@@ -387,18 +340,27 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None) -> dict[s
 
     # CHECK 3 — first unchecked row, or complete.
     next_row = install_log_lib.first_unchecked_row(scope_rows)
+    baseline = install_log_lib.install_prerequisites(root, log_text, rows, next_row, phase)
+    if baseline.get("status") == "install_prerequisite":
+        return server_impl._response(
+            "error", {**baseline, "phase": phase, "pending_lint": pending_lint},
+            diagnostics=[_diagnostic("install_prerequisite", baseline["next_action"],
+                                     recovery_tools=["wf_audit_install"])] + lint_warning_diagnostics,
+            next_tools=["wf_audit_install"], usage="wf_audit_install()",
+        )
     if next_row is None:
         # All rows in scope are terminal.
-        complete_overall = install_log_lib.is_complete(rows)
+        complete_overall = phase != 1 and install_log_lib.is_complete(rows)
         return server_impl._response(
             "ok",
             {
+                **baseline,
                 "status": "complete" if complete_overall else "phase_complete",
                 "phase": phase,
                 "message": (
                     "Install complete: every row is [x] or [~]."
                     if complete_overall
-                    else f"Phase {phase} complete; other phases still have pending rows."
+                    else f"Phase {phase} complete. Run wf_audit_install() to check the whole install."
                 ),
                 "pending_lint": pending_lint,
             },
@@ -407,6 +369,13 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None) -> dict[s
             usage="wf_audit_install()",
         )
 
+    if next_row.number == "2.13.7" and any(r.number == "2.1.5" and r.is_done for r in scope_rows):
+        gates = server_impl.wf_gate_status_response(root)["data"]["gates"]
+        if gates.get("framework_edit_allowed"):
+            baseline["gate_reminder"] = (
+                "Consult the ownership note at row 2.1.5. The designated owner should close "
+                "framework_edit_allowed if it was opened for this install, then verify its state."
+            )
     return server_impl._response(
         "ok",
         {
@@ -419,6 +388,7 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None) -> dict[s
                 f"reached, mark this row [x] in .wavefoundry/install-log.md and call "
                 f"wf_audit_install again."
             ),
+            **baseline,
             "pending_lint": pending_lint,
         },
         diagnostics=lint_warning_diagnostics or None,
@@ -1775,43 +1745,4 @@ def _reload_live_runner(resp: dict[str, Any], root: Optional[Path] = None) -> No
 def wf_upgrade_status_response(root: Path) -> dict[str, Any]:
     """Return the current upgrade lock state (R5 — 12r08)."""
     from wf_server import server_impl
-    _ulib = _load_upgrade_lib()
-    if _ulib is not None:
-        lock = _ulib.read_upgrade_lock(root)
-    else:
-        lock = None
-
-    if lock is None:
-        data: dict[str, Any] = {
-            "in_progress": False,
-            "started_at": None,
-            "from_version": None,
-            "to_version": None,
-            "pid": None,
-            "retired_model_cleanup_status": "not_applicable",
-            "retired_model_cleanup_removed": [],
-            "retired_model_cleanup_absent": [],
-            "retired_model_cleanup_unowned": [],
-            "retired_model_cleanup_failed": [],
-        }
-    else:
-        cleanup_projection = _project_retired_model_cleanup_fields(lock)
-        data = {
-            "in_progress": True,
-            "started_at": lock.get("started_at"),
-            "from_version": lock.get("from_version"),
-            "to_version": lock.get("to_version"),
-            "pid": lock.get("pid"),
-            "current_phase": lock.get("current_phase"),
-            "failed_phase": None if isinstance(lock.get("action_required"), dict) else lock.get("failed_phase"),
-            "failed_at": None if isinstance(lock.get("action_required"), dict) else lock.get("failed_at"),
-            "action_required": lock.get("action_required"),
-            **cleanup_projection,
-        }
-        # Wave 1zrak: an uninspectable lock reads as in progress (``{}``);
-        # name why, path-free, so the empty fields are not mistaken for data.
-        unreadable_cause = getattr(_ulib, "upgrade_lock_unreadable_cause", None)
-        unreadable = unreadable_cause(root) if unreadable_cause and not lock else None
-        if unreadable is not None:
-            data["lock_unreadable"] = _ulib.upgrade_lock_unreadable_message(unreadable)
-    return server_impl._response("ok", data, usage="wf_upgrade_status()")
+    return server_impl._response("ok", upgrade_status(root), usage="wf_upgrade_status()")

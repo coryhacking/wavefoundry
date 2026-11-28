@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-27
+Last verified: 2026-11-28
 
 The canonical schema for the **Wavefoundry install log**, the markdown-native state machine that gates Wavefoundry's two-phase install.
 
@@ -53,7 +53,9 @@ The log is divided into two sections by H2 headings: `## Phase 1 — Harness (no
 - **Phase 1** rows must not depend on MCP. The agent reads seeds from disk, runs shell + Python, edits files. `wf_audit_install` is NOT callable during Phase 1 (it lives in the MCP server). Phase 1 row kinds are limited to seed-driven (read seed from disk), script-driven, and instruction.
 - The **last row of Phase 1** is an `(instruction)` row marked STOP — restart agent. After it is marked `[x]`, the operator restarts their agent. The MCP server becomes available.
 - **Phase 2** rows may use any MCP tool. The **first row of Phase 2** is a `(verify)` row calling `wf_audit_install(phase=1)` to confirm Phase 1 actually produced its artifacts before Phase 2 begins.
-- Row 2.1.5 records the operator’s decision and who will close each install gate, or why no gate applies. Row 2.13.7 verifies the gates opened for the install are closed. If the session stops between those rows, have the designated owner close the gate. Request fresh permission before a resumed guarded edit, even if the opening row already shows `[x]`. Existing live logs keep their original rows.
+- Row 2.1.5 records the operator’s decision and who will close each install gate, or why no gate applies. Row 2.13.7 verifies the gates opened for the install are closed. If the session stops between those rows, have the designated owner close the gate. Request fresh permission before a resumed guarded edit, even if the opening row already shows `[x]`. The audit can remind the designated owner when 2.13.7 becomes the next action.
+- In schema 1.3, rows 2.4.1 through 2.4.4 are required. The first three cover both format references and the project scan policy. At 2.4.4 the audit checks the scanner's full-run observation under the installed rules. Save the returned `baseline_record` as its own line, then mark the row complete. On resume, one valid saved record, including identical copies, suffices. If records conflict or contain invalid data, remove every line beginning with `Install baseline:`, restore row 2.4.4 to `[ ]`, and call the audit again. A complete run may have zero findings. The retained record documents acceptance at install time.
+- When an older install is still in progress, follow the audit instructions to add the required rows while preserving existing markers. A terminal historical log reports `baseline_coverage: historical_unverified` for the scope of its original schema. Upgrade preserves the live log.
 - The final two Phase 2 rows are executable `(instruction)` rows: 2.14 removes the consumed bootstrap and 2.15 prepares the structured operator summary. After 2.15 is prepared and marked terminal, `wf_audit_install()` performs the end-to-end completion check; the prepared summary is delivered only after the audit returns `complete`.
 - The observable final-tail transitions are `next_step` for 2.14, then `next_step` for 2.15, then `complete`. A pending verification row must never expect its own terminal result, because it would return itself as `next_step` until marked.
 
@@ -78,19 +80,22 @@ If a future change adds a Phase 1 row that needs MCP, the install is broken by c
 
 On each call, the tool:
 
-1. **Resolves and parses the live log before lint.** A missing log returns `missing_log`; an unreadable or unparseable log returns `unparseable_log`. These two statuses take precedence over docs lint and never carry `pending_lint`.
+1. **Resolves and parses the live log before lint.** A missing log returns `missing_log`, a refused read returns `unreadable_log` and a log without parseable rows returns `unparseable_log`. All three statuses take precedence over docs lint and never carry `pending_lint`.
 2. **Runs `docs-lint` and classifies its findings.** Missing-path findings that are expected while at least one Phase 2 seed row is pending are separated into `pending_lint`; all other findings are blocking. Blocking findings return `lint_errors`, whose `errors` list contains only the blocking findings. Expected absences become blocking at the final gate, when no seed row remains pending.
 3. **Validates artifacts for each `[x]` row.** For every checked row, the tool parses the `artifact: <path>` field and verifies the file/directory exists. Missing artifact → `{status: "checked_but_missing", phase, row, expected_artifact, all_missing, next_action, pending_lint}`; `expected_artifact` and each `all_missing[].expected_artifact` are paths relative to the repository root (an artifact that resolves outside the repository is rendered with leading `..` segments).
-4. **Returns install state.** Skipping `[~]` rows, a no-argument call returns the first `[ ]` row as `{status: "next_step", row, seed, instructions, pending_lint}`. If a requested phase has no pending row, it returns `{status: "phase_complete", phase, pending_lint}`. If no row remains anywhere, it returns `{status: "complete", pending_lint}`.
+4. **Checks install prerequisites in Phase 2.** A required row that was skipped, a missing prerequisite or an invalid policy can return `install_prerequisite` with `phase`, `row.number`, `next_action` and `pending_lint`. When full-run evidence is available at row 2.4.4, copy the supplied `baseline_record` as directed. At 2.13.7, a `gate_reminder` refers the installer to the owner recorded at 2.1.5.
+5. **Returns install state.** Skipping `[~]` rows, a no-argument call returns the first `[ ]` row as `{status: "next_step", row, seed, instructions, pending_lint}`. If a requested phase has no pending row, it returns `{status: "phase_complete", phase, pending_lint}`. If no row remains anywhere, it returns `{status: "complete", pending_lint}`.
 
 The complete status/field matrix is:
 
 | Status | Carries `pending_lint`? |
 |---|---|
 | `missing_log` | No |
+| `unreadable_log` | No |
 | `unparseable_log` | No |
 | `lint_errors` | Yes |
 | `checked_but_missing` | Yes |
+| `install_prerequisite` | Yes |
 | `next_step` | Yes |
 | `phase_complete` | Yes |
 | `complete` | Yes |

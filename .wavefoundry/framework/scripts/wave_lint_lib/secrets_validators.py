@@ -57,6 +57,16 @@ def _fileset_admits(root: Path, p: Path, rel: str) -> bool:
     shows a regular file (a link or special file is never followed; it is
     recorded in ``_FILESET_REFUSED``); any other path keeps the following
     ``exists()``/``is_file()`` check."""
+    from .secret_tokenizer import TARGET_ASSET_PATHS
+    if rel in TARGET_ASSET_PATHS:
+        # Keep dangling links and special files visible to the no-follow verifier.
+        try:
+            p.lstat()
+        except FileNotFoundError:
+            return False
+        except OSError:
+            pass  # Verification will report the refusal.
+        return True
     if is_record_document(root, p):
         try:
             st = os.lstat(p)
@@ -1249,10 +1259,13 @@ def most_expensive_rules(top_n: int = COST_REPORT_TOP_N) -> list[dict]:
     return sorted(_SCANNER_COSTS, key=lambda d: -d["seconds"])[:top_n]
 
 
-def _record_scan_skip(rel: str, reason: str, detail: str) -> None:
+def _record_scan_skip(rel: str, reason: str, detail: str, *, verified_asset: bool = False) -> None:
     """Record and surface a guard skip (wave 1p44s AC-9)."""
     _SCANNER_SKIPS.append({"file": rel, "reason": reason, "detail": detail})
     try:
+        if verified_asset:
+            print(f"secrets-scan: {rel} verified against the manifest (binary asset)", file=sys.stderr, flush=True)
+            return
         print(
             f"secrets-scan: SKIPPED {rel} ({reason}: {detail}) "
             f"— NOT scanned for secrets",
@@ -1611,7 +1624,14 @@ def scan_file_raw(
     # never reach the per-file NUL-byte sniff. Field report 091yo: the 8 KB sniff
     # over ~300 such files made docs-lint / wave_* tools spin (~54s).
     if _is_binary_path(file_path):
-        _record_scan_skip(rel, "binary file (extension)", "".join(file_path.suffixes).lower() or file_path.name)
+        from .secret_tokenizer import AssetError, verify_target_asset
+        try:
+            verified = verify_target_asset(file_path, rel)
+        except AssetError as exc:
+            _record_scan_skip(rel, "packaged asset verification failed", f"{exc}; restore the shipped scan asset and manifest")
+            return [], None, []
+        _record_scan_skip(rel, "binary file (extension)", "".join(file_path.suffixes).lower() or file_path.name,
+                          verified_asset=verified)
         hits = _scan_upstream_raw("", rel, [], policy, global_regexes, global_stopwords, metadata_only=True, outcome=_outcome) if upstream and file_path.is_file() else []
         return [], None, hits
     # Wave 1p44s — input guards BEFORE reading the file. Each returns the same

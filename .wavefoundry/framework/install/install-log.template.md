@@ -2,7 +2,7 @@
 
 Owner: operator
 Status: in-progress
-Schema version: 1.2
+Schema version: 1.3
 Initial MCP vocabulary: spec-tools-v1
 Last verified: {{generated_at}}
 
@@ -19,9 +19,9 @@ Each row is one of four kinds, distinguished by the parenthesized source:
 - **Verification:** `(verify)` — call the named tool/check; expected return shape follows `expects:`
 - **Instruction:** `(instruction)` — operator/agent action with no on-disk artifact (e.g., restart the agent)
 
-Mark a row `[~]` (not applicable) when the step genuinely doesn't fit this project. `wf_audit_install` treats `[~]` as terminal.
+Mark a row `[~]` (not applicable) when the step genuinely doesn't fit this project. `wf_audit_install` treats optional `[~]` rows as terminal. Rows 2.4.1 through 2.4.4 are required for every new installation.
 
-For full schema (row format, trustworthy-invariant rule, parser semantics), see `docs/references/install-log-format.md` (created during Phase 2 step 2.4).
+For full schema (row format, trustworthy-invariant rule, parser semantics), see `docs/references/install-log-format.md` (created during Phase 2 step 2.4.1).
 
 ---
 
@@ -42,6 +42,10 @@ After every step, call `wf_audit_install` — it reports expected missing artifa
 - [ ] 2.2 — Capture legacy baseline wave if applicable (seed-110 / conditional) — artifact: `docs/waves/00000 wave-zero-plans-and-specs/wave.md` (or mark `[~]` if no legacy corpora detected)
 - [ ] 2.3 — Bootstrap evidence base (seed-030) — artifact: `docs/repo-profile.json`
 - [ ] 2.4 — Create canonical docs structure and topical artifact homes (seed-040) — artifact: `docs/README.md`
+- [ ] 2.4.1 — Provision the install-log format reference (seed-012) — artifact: `docs/references/install-log-format.md`
+- [ ] 2.4.2 — Provision the scan-findings format reference (seed-012) — artifact: `docs/references/scan-findings-format.md`
+- [ ] 2.4.3 — Provision the project scan policy (seed-012) — artifact: `docs/scan-rules.toml`
+- [ ] 2.4.4 — Record the full secrets baseline (verify) — expects: `wf_audit_install()` supplies the baseline record for this log
 - [ ] 2.5 — Generate per-role agent docs INCLUDING the three councils as specialists (seed-050) — artifact: `docs/agents/specialists/council-chair.md`
 - [ ] 2.6 — Map architecture, boundaries, and integration contracts (seed-060) — artifact: `docs/ARCHITECTURE.md`
 - [ ] 2.7 — Establish quality, reliability, security, performance posture (seed-070) — artifact: `docs/QUALITY_SCORE.md`

@@ -64,7 +64,8 @@ function Get-PythonProbe([string]$Name) {
         try {
             $identity = $stdout | ConvertFrom-Json
             if ($identity.version.Count -ne 2 -or
-                $identity.version[0] -isnot [int] -or $identity.version[1] -isnot [int] -or
+                ($identity.version[0] -isnot [int] -and $identity.version[0] -isnot [long]) -or
+                ($identity.version[1] -isnot [int] -and $identity.version[1] -isnot [long]) -or
                 $identity.version[0] -lt 0 -or $identity.version[1] -lt 0 -or
                 $identity.executable -isnot [string] -or [string]::IsNullOrWhiteSpace($identity.executable)) {
                 throw 'Invalid interpreter identity'

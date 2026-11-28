@@ -387,10 +387,9 @@ def wf_scan_secrets_response(root: Path, mode: str = "incremental") -> dict[str,
         ] if completion["complete"] and failures else ([
             _diagnostic("scan_incomplete", "The scan did not establish complete coverage of eligible content; " + incomplete_guidance(
                 # Every outstanding row, not the display-truncated list (wave 22u26, 22qr7).
-                scanner_skip_notice(root).get("scanner_skips", []),
-                "inspect incomplete paths or coverage_error and retry."),
-                        recovery_tools=["wf_scan_secrets"], recovery_usage="wf_scan_secrets(mode='full')")
+                scanner_skip_notice(root).get("scanner_skips", [])),
+                        recovery_tools=["wf_scan_secrets"], recovery_usage="wf_scan_secrets(mode='incremental')")
         ] if not completion["complete"] else []),
         next_tools=["wf_audit"] if all_ok else ["wf_scan_secrets"],
-        usage="wf_audit()" if all_ok else "wf_scan_secrets(mode='full')",
+        usage="wf_audit()" if all_ok else "wf_scan_secrets(mode='incremental')",
     )

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-27
+Last verified: 2026-11-28
 
 ## Verification Commands
 
@@ -355,6 +355,7 @@ setup-relevant environment; an edit to framework scripts alone, at the same `VER
 is reported as a limitation and does not request `wf setup` (wave `212yk`). Ordinary source edits belong
 to normal incremental indexing. Pending historical memory validation remains a
 separate advisory and does not invalidate an otherwise usable core index.
+Persistent input drift names the changed configuration path, interpreter major/minor, shared environment path or compared policy key when available. The report omits field values. When the only cause is a changing input or a database probe timeout, run the check again. The session-start hook retries once within its existing timeout; `setup --check` retains its bounded retry schedule. A mixed result reports the persistent cause. If the database assessment is still indeterminate, run the check again when the database is available. A settled check identifies the required action.
 MCP startup and its existing staleness monitor use the same assessment; startup
 notices use stderr so they cannot corrupt MCP protocol output.
 
@@ -553,6 +554,11 @@ Install/setup/render/upgrade put LF checkout defaults for `docs/**/*.md` and
 rules below it can override these defaults, including explicit CRLF or binary
 exceptions. Loose docs rules stay project-owned; the separate trailing launcher
 region keeps its existing LF hooks/launchers and CRLF Windows batch policy.
+The same leading region sets LF checkout for text under the packaged framework
+folder. Git preserves compressed archives and dashboard vendor files verbatim.
+A project rule below the region can override these defaults. A fresh checkout
+uses the new attributes once the target tracks them. Rendering leaves staged
+content and the bytes of existing framework files alone.
 Repeated rendering adds no rewrite when the bytes are unchanged. Attributes
 control Git checkout, not an editor's or Python's writes; upgrades do not change
 Git configuration, renormalize the index or add a conversion pass. An operator
@@ -765,6 +771,11 @@ documented protocol bridge boundary.
 **Wavefoundry tooling Python runtime:** this policy applies to Wavefoundry’s CLI, MCP server and indexing tools. It does not change the host project’s application language or runtime requirements (for example, Java and its JDK). Python 3.14 is recommended. Python 3.11 to 3.13 remain supported and receive security fixes only; python.org publishes no installers for those fixes, so a copy installed from python.org stops receiving them, while package-manager builds may continue. The minimum is still 3.11, and no removal release is scheduled. Dependencies must support the selected interpreter; this recommendation does not qualify every future Python release.
 
 The notice appears once per `wf` invocation or direct MCP serving startup, on stderr. Inspect `setup_readiness.advisories` through index health when host logs are hidden. It does not request repair or change command success. Follow the [runtime transition procedure](../../.wavefoundry/framework/README.md#python-runtime-advisory-and-transition): select PATH `python3` for setup and the restarted host, stop shared-environment consumers or propagate an isolated environment override, and retain pending recovery ownership. Ordinary setup may replace an incompatible tool environment; the advisory never does.
+
+Before setup changes the checkout, its stderr preflight lists the shared environment's Python minor, the available uv version, detected host markers and visible Wavefoundry processes for this repository. Other repositories can share that environment. Stop its consumers and run setup in an external terminal before rebuilding it. An unavailable observation means setup could not establish that fact.
+
+When a serving MCP process detects a Python minor mismatch, stderr identifies the running interpreter, the shared environment and the checkout-local repair command. In an identified project it also attempts to retain the latest line in `.wavefoundry/cache/last-startup-failure.log`. A read-only check skips this snapshot. A partial setup refused with `storage_setup_publication_required` describes the known store conversion or retained checkpoint and gives the full setup command for that repository.
+
 
 ## Compact wave evidence and close work
 

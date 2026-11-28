@@ -262,6 +262,7 @@ def wf_techdocs_baseline_response(
             recovery_usage="wf_techdocs_baseline(mode='run')",
         ))
     if not dry and result.written_paths:
+        payload["authoring_guidance"] = result.authoring_guidance
         if cache:
             cache.invalidate()
         if "docs/index.md" in result.written_paths:

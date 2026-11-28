@@ -232,6 +232,16 @@ class SmallChangeLifecycleTests(unittest.TestCase):
         self.assertEqual([r["small_change_content_digest"] for r in approvals if r.get("small_change_content_digest")],
                          [first, current])
 
+    def test_small_preview_and_publication_require_only_code_review(self):
+        self.admit()
+        projected = self.wave("wf_prepare_wave", mode="evaluate")["data"]
+        self.assertEqual(projected["pending_readiness_lanes"], ["code-reviewer"])
+        self.assertEqual(projected["required_council_signoffs"], [])
+        before = self.wave("wf_prepare_wave", mode="ready")
+        self.assertEqual(before["status"], "error")
+        self.assertEqual(projected["pending_readiness_lanes"], before["data"]["pending_readiness_lanes"])
+        self.assertEqual(projected["required_council_signoffs"], before["data"]["required_council_signoffs"])
+
     def test_unselected_admission_keeps_the_ordinary_readiness_council(self):
         self.admit(selected=False)
         prepared = self.wave("wf_prepare_wave", mode="ready")

@@ -1353,35 +1353,63 @@ def policy_advisory_gate(ctx: GateContext, *, policy_state=None) -> GateResult:
 PREPARE_POLICY_GATES = (policy_errors_gate, policy_advisory_gate)
 
 
-def council_signoff_gate(ctx: GateContext) -> GateResult:
+def council_signoff_gate(ctx: GateContext, *, prospective_records=None, publication_blocked=False) -> GateResult:
     diagnostics = []
-    _prepare_authority = resolve_review_authority(ctx.root, ctx.wave_md, wave_text=ctx.wave_text)
-    required_council_signoffs = lifecycle_gate_support._required_wave_council_signoffs(ctx.root, "prepare", wave_text=ctx.wave_text, wave_md=ctx.wave_md)
+    if prospective_records is None:
+        published = resolve_review_authority(ctx.root, ctx.wave_md, wave_text=ctx.wave_text)
+        _prepare_authority = published
+    else:
+        # The candidate occupies the final row. Both the current gate and the
+        # predicted obligations use the same validated prefix.
+        published = review_evidence.ReviewAuthority(True, ctx.wave_text, prospective_records[:-1])
+        _prepare_authority = review_evidence.ReviewAuthority(True, ctx.wave_text, prospective_records)
+    required_council_signoffs = lifecycle_gate_support._required_wave_council_signoffs(
+        ctx.root, "prepare", wave_text=ctx.wave_text, wave_md=ctx.wave_md, records=_prepare_authority.records,
+    )
     if (
         _prepare_authority.typed
         and not required_council_signoffs
         and lifecycle_gate_support._read_workflow_config(ctx.root).get("wave_review") is None
     ):
         required_council_signoffs = [review_evidence.COUNCIL_READINESS_SIGNOFF_KEY]
+    result = GateResult(diagnostics, {"authority": _prepare_authority,
+                                      "required_council_signoffs": required_council_signoffs})
+    if publication_blocked:
+        return result
+    publish_usage = f"wf_prepare_wave(wave_id={ctx.wave_md.parent.name!r}, mode='ready')"
+    publish_remedy = f"Publish the prospective receipt with {publish_usage} before recording readiness evidence."
     selected = lifecycle_gate_support.selected_review_state(ctx.root, ctx.wave_md, ctx.wave_text, _prepare_authority.records)
     if selected:
         diagnostics.extend(small_change_clearance(selected, _prepare_authority, ("readiness",)))
+        if prospective_records is not None:
+            for diagnostic in diagnostics:
+                diagnostic["message"] = publish_remedy
+                diagnostic["recovery_tools"] = ["wf_prepare_wave"]
+                diagnostic["recovery_usage"] = publish_usage
     if required_council_signoffs:
         # Wave 1to78: council-signoff currency is review-evidence content —
         # typed-exclusive on declared waves, prose on legacy waves.
+        # The preview describes what would lapse. Only an already missing
+        # approval can block the read-only operation. Publication checks the
+        # live authority after writing the receipt.
         missing_council = [
             signoff_key
             for signoff_key in required_council_signoffs
-            if not _prepare_authority.signoff_current(
+            if not published.signoff_current(signoff_key, approval_phase="readiness")
+            and (prospective_records is None or not _prepare_authority.signoff_current(
                 signoff_key, approval_phase="readiness"
-            )
+            ))
         ]
         if missing_council:
             # Wave 1to78 delivery repair (DF2, message-only): remediation text
             # branches on the resolved authority; the gate predicate is
             # unchanged. Declared waves need typed approval events; legacy
             # waves keep the exact prose-line instruction.
-            if _prepare_authority.typed:
+            if prospective_records is not None:
+                _council_remedy = publish_remedy
+                _council_recovery_tools = ["wf_prepare_wave"]
+                _council_recovery_usage = publish_usage
+            elif _prepare_authority.typed:
                 # Wave 1zime (1ziml): the readiness path, not a status read.
                 _council_remedy = (
                     "Run the readiness review (wf_review_wave(phase='prepare') lists the pending "
@@ -1408,8 +1436,7 @@ def council_signoff_gate(ctx: GateContext) -> GateResult:
                     recovery_usage=_council_recovery_usage,
                 )
             )
-    return GateResult(diagnostics, {"authority": _prepare_authority,
-                                   "required_council_signoffs": required_council_signoffs})
+    return result
 
 
 def single_open_gate(ctx: GateContext, *, other_active=None,

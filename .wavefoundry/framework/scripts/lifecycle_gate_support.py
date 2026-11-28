@@ -1636,8 +1636,11 @@ def _prepare_council_instructions(rotating_seat: str | None, *, typed: bool = Fa
     )
     if typed:
         return grounding + (
-            f"This {_vocab.tier_noun('container')}'s review authority is the typed ledger, so record the outcome there: first "
-            "the readiness review run, then each required lane's readiness approval, then the "
+            f"This {_vocab.tier_noun('container')}'s review authority is the typed ledger. "
+            "When Prepare selects a new receipt, call wf_prepare_wave(mode='ready') to publish it before "
+            "recording approvals. If preflight refuses publication, repair the reported cause and retry. "
+            "A published receipt can still have missing evidence. Record "
+            "the readiness review run, then each pending lane's readiness approval, then the "
             "council verdict as a typed approval, "
             "wf_review_event(event='approval', signoff_key='council-readiness', "
             "approval_phase='readiness', mode='create', ...), whose evidence names the seats "

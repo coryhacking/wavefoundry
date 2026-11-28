@@ -589,10 +589,13 @@ class TechdocsBaselineSubcommandTests(unittest.TestCase):
             envelope = json.loads(out)
             self.assertEqual(
                 sorted(envelope),
-                ["generated_paths", "missing_targets", "partial", "preserved_paths", "refusal", "written_paths"],
+                ["authoring_guidance", "generated_paths", "missing_targets", "partial", "preserved_paths", "refusal", "written_paths"],
             )
             self.assertEqual(envelope["written_paths"], ["catalog-info.yaml", "mkdocs.yml", "docs/index.md"])
             self.assertEqual(envelope["generated_paths"], envelope["written_paths"])
+            self.assertIn("techdocs_link_outside_boundary", envelope["authoring_guidance"])
+            self.assertIn("engineering", envelope["authoring_guidance"])
+            self.assertIn("  owner: engineering", (root / "catalog-info.yaml").read_text(encoding="utf-8"))
             self.assertEqual(envelope["preserved_paths"], [])
             self.assertEqual(envelope["missing_targets"], [])
             self.assertIsNone(envelope["partial"])
