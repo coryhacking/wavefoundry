@@ -14899,6 +14899,73 @@ def _confirmed_secret_notice(root: Path) -> dict[str, Any] | None:
     return {"confirmed_secrets": items, "secrets_reminder": reminder}
 
 
+class _AmbiguousDeliveryAssessment(ValueError):
+    """The authored close verdict needs a unique designation."""
+
+
+def _close_section_ranges(visible: list[str], heading: str):
+    """Find bodies of a named ATX section, up to the next peer or parent."""
+    level = len(heading.split(" ", 1)[0])
+    start = None
+    for i, line in enumerate(visible):
+        match = re.match(r"^ {0,3}(#{1,6})(?:[ \t]+|$)", line.rstrip("\r"))
+        if not match or len(match[1]) > level:
+            continue
+        if start is not None:
+            yield start, i
+            start = None
+        if line.strip() == heading:
+            start = i + 1
+    if start is not None:
+        yield start, len(visible)
+
+
+def _publishable_delivery_assessment(lines: list[str]) -> str:
+    """Check the excerpt itself: moving it must leave the following section visible."""
+    following = "## Following section"
+    visible = change_doc_checklist.comment_visible_lines(
+        [*lines, "", following], mask_literals_to_eof=True,
+    )
+    if visible[-1] != following:
+        raise _AmbiguousDeliveryAssessment(
+            "The selected Intent outcome: assessment contains an unclosed Markdown fence "
+            "or HTML comment. Close the literal within the assessment and retry Close."
+        )
+    return "\n".join(lines).strip("\r\n")
+
+
+def _close_delivery_assessment(text: str) -> str:
+    raw = text.split("\n")
+    visible = change_doc_checklist.comment_visible_lines(text.split("\n"), mask_literals_to_eof=True)
+    checkpoints = list(_close_section_ranges(visible, "## Review Checkpoints"))
+    marker = "### Current delivery assessment"
+    designated = [(start + a, start + b) for start, end in checkpoints
+                  for a, b in _close_section_ranges(visible[start:end], marker)]
+    outcome = re.compile(r"^(?:- )?(?:\d{4}-\d{2}-\d{2}: )?(Intent outcome:)")
+    candidates = [(i, match) for start, end in designated or checkpoints
+                  for i in range(start, end) if (match := outcome.match(visible[i]))]
+    if not designated and not candidates:
+        return ""
+    if len(designated) <= 1 and len(candidates) == 1:
+        i, match = candidates[0]
+        raw[i] = raw[i][match.start(1):]
+        if not designated:
+            # Preserve the historical single paragraph or wrapped list item.
+            end = i + 1
+            while (end < len(raw) and visible[end].strip()
+                   and not re.match(r"^ {0,3}(?:- |#{1,6}(?:[ \t]+|$))", visible[end])):
+                end += 1
+            return _publishable_delivery_assessment(raw[i:end])
+        start, end = designated[0]
+        if visible[i][match.end():].strip() or any(line.strip() for line in visible[i + 1:end]):
+            return _publishable_delivery_assessment(raw[start:end])
+    raise _AmbiguousDeliveryAssessment(
+        "Under ## Review Checkpoints, designate exactly one ### Current delivery assessment "
+        "containing one Intent outcome: verdict and its evidence and qualifications. "
+        "Keep earlier assessments under a separate heading."
+    )
+
+
 def _generate_wf_close_wave_summary(
     wave_id: str, wave_text: str, wave_md: Path, root: Optional[Path] = None,
 ) -> str:
@@ -14988,20 +15055,7 @@ def _generate_wf_close_wave_summary(
     else:
         para = f"Wave `{wave_id}` ({wave_title}) closed with no admitted changes."
 
-    # Only the exact H2 is the authored assessment carrier. Older records,
-    # including the lowercase legacy heading, retain byte-identical output.
-    checkpoints = re.search(
-        r"^## Review Checkpoints\r?\n(.*?)(?=^## |\Z)",
-        wave_text, re.MULTILINE | re.DOTALL,
-    )
-    intent_outcome = ""
-    if checkpoints:
-        # A paragraph or list item can wrap; retain its authored qualification
-        # and references rather than deriving an outcome from titles or ACs.
-        for block in re.split(r"\r?\n[ \t]*\r?\n|\r?\n(?=- )", checkpoints.group(1)):
-            candidate = re.sub(r"^(?:- )?(?:\d{4}-\d{2}-\d{2}: )?", "", block.strip("\r\n"), count=1)
-            if candidate.startswith("Intent outcome:"):
-                intent_outcome = candidate
+    intent_outcome = _close_delivery_assessment(wave_text)
 
     lines = [para, ""]
     if intent_outcome:
@@ -15108,25 +15162,18 @@ def _close_summary_criteria(document: str) -> tuple[list[str], list[tuple[str, s
     return completed, deferred
 
 
-def _replace_wave_summary_section(text: str, summary: str) -> str:
-    """Replace the content of the summary heading's section with the generated summary."""
-    marker = _vocab.SUMMARY_HEADING
-    idx = text.find(marker)
-    if idx == -1:
+def _replace_wave_summary_section(text: str, summary: str, completed_at: str | None = None) -> str:
+    """Publish at the visible summary heading, preserving examples and later sections."""
+    lines = text.split("\n")
+    visible = change_doc_checklist.comment_visible_lines(lines, mask_literals_to_eof=True)
+    section = next(_close_section_ranges(visible, _vocab.SUMMARY_HEADING), None)
+    if section is None:
         return text
-    # Find end of section (next ## heading or end of file)
-    tail_start = idx + len(marker)
-    nl = text.find("\n", tail_start)
-    if nl != -1:
-        body_start = nl + 1
-    else:
-        body_start = tail_start
-    tail = text[body_start:]
-    m_end = re.search(r"\n(?=## )", tail)
-    body_end = body_start + (m_end.start() + 1 if m_end else len(tail))
-    # Change 22y1k: one empty line between the summary and the next heading.
-    following = text[body_end:]
-    return text[:body_start] + "\n" + summary.rstrip("\n") + "\n" + ("\n" + following if following else "")
+    start, end = section
+    following = lines[end:]
+    if completed_at and not any(line.startswith("Completed At:") for line in visible):
+        lines[start - 1] = f"Completed At: {completed_at}\n\n" + lines[start - 1]
+    return "\n".join([*lines[:start], "", summary.rstrip("\n"), "", *following])
 
 
 def _auto_populate_memory_for_wave(root: Path, wave_id: str) -> dict[str, Any]:
@@ -15790,8 +15837,34 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
         )
         return _close_envelope("error", {"wave_id": wave_id, "mode": mode_s, "lint_passed": lint_result["passed"], "garden_passed": garden_passed, "required_council_signoffs": required_council_signoffs, "framework_test_receipt": framework_test_receipt, **secrets_notice, **scanner_skip_notice(root)}, diagnostics=diagnostics + ([empty_roster_advisory] if empty_roster_advisory else []) + _close_record_extras(root, wave_md, text) + gate_diagnostics, next_tools=_close_next_tools, usage=_close_usage)
     # Generate the wave summary from structured spec fields (12sq4).
+    status_match = wave_status_match(text, allow_backticks=True)
+    _already_closed = bool(status_match and status_match.group(1) == "closed")
+    stored_summary = ""
+    if _already_closed:
+        visible = change_doc_checklist.comment_visible_lines(text.split("\n"), mask_literals_to_eof=True)
+        for start, end in _close_section_ranges(visible, _vocab.SUMMARY_HEADING):
+            body = "\n".join(text.split("\n")[start:end]).strip("\r\n")
+            if ("".join(visible[start:end]).strip() and body.strip() != "*(Populated at closure.)*"
+                    and not re.fullmatch(r"<[^<>]*>", body.strip())):
+                stored_summary = body
+            break
     try:
-        wave_summary = _generate_wf_close_wave_summary(wave_id, text, wave_md, root)
+        generated = _generate_wf_close_wave_summary(wave_id, text, wave_md, root)
+        wave_summary = stored_summary or generated
+    except _AmbiguousDeliveryAssessment as exc:
+        diagnostic = _diagnostic("ambiguous_delivery_assessment", str(exc))
+        if not stored_summary:
+            return _close_envelope(
+                "error", {"wave_id": wave_id, "mode": mode_s, "lint_passed": lint_result["passed"],
+                          "garden_passed": garden_passed},
+                diagnostics=[*advisory_diagnostics, diagnostic, *gate_diagnostics],
+                next_tools=["wf_close_wave"],
+            )
+        wave_summary = stored_summary
+        advisory_diagnostics.append(_diagnostic(
+            "ambiguous_delivery_assessment",
+            "Historical delivery assessments are ambiguous. The published summary is preserved.",
+        ) | {"advisory": True})
     except (OSError, UnicodeError, ValueError) as exc:
         return _close_envelope(
             "error",
@@ -15811,19 +15884,11 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
     close_optimize: Optional[dict[str, Any]] = None
     memory_summary: dict[str, Any] = {}
     if mode_s == "create":
-        status_match = wave_status_match(text, allow_backticks=True)
-        _already_closed = bool(status_match and status_match.group(1) == "closed")
-        if status_match and status_match.group(1) != "closed":
+        if status_match and not _already_closed:
             import time
             # Summary write precedes status checkpoint (per 12sq4 AC risk note).
-            text = _replace_wave_summary_section(text, wave_summary)
+            text = _replace_wave_summary_section(text, wave_summary, time.strftime("%Y-%m-%d"))
             text = text[:status_match.start(1)] + "closed" + text[status_match.end(1):]
-            if "Completed At:" not in text:
-                text = text.replace(
-                    _vocab.SUMMARY_HEADING,
-                    f"Completed At: {time.strftime('%Y-%m-%d')}\n\n{_vocab.SUMMARY_HEADING}",
-                    1,
-                )
             try:
                 text = _project_current_review_status(root, wave_md, text)
             except ValueError as exc:

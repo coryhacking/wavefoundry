@@ -824,6 +824,7 @@ class EfficacyCheckCarrierTests(unittest.TestCase):
         for relative in source_carriers(self, self.CLOSE_CARRIERS, root=self.ROOT):
             with self.subTest(carrier=relative):
                 self.assertIn(self.MEASURE_CLAUSE, self._read(relative))
+                self.assertIn("### Current delivery assessment", self._read(relative))
 
 
 class IntentFitCarrierTests(unittest.TestCase):
@@ -889,6 +890,7 @@ class IntentFitCarrierTests(unittest.TestCase):
         draft = drafts[0]
         for clause in (
             "On every delivery review, the coordinator first drafts",
+            "### Current delivery assessment",
             "Assign the independent check to `qa-reviewer` when it is in the current required delivery roster",
             "otherwise assign one reviewer already in that roster",
             "If the roster is empty, record `No independent delivery-lane intent check ran`",

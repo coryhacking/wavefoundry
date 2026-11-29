@@ -5414,21 +5414,41 @@ class OperatorReviewEvidenceTests(unittest.TestCase):
                     self.assertIn(expected, "\n".join(errors))
                     self.assertIn("verification_context.operator", "\n".join(errors))
 
+    def test_shared_recording_account_preserves_distinct_approval_actors(self):
+        records = []
+        keys = ["qa-reviewer", "operator-signoff"]
+        for key, actor in zip(keys, ("qa-reviewer", "operator")):
+            event = dict(self.event("approval"), signoff_key=key, actor=actor, context_id=key)
+            additions, errors = subject.build_identified_review_event(
+                records, "24onj fixture", event,
+                operator={"handle": "coordinator", "source": "git_email"},
+                local_user={"name": "shared", "source": "local_os_account"})
+            self.assertEqual(errors, ())
+            records.extend(additions)
+        before = subject.canonical_review_events_bytes(records)
+        rows = subject.review_status_rows(records, keys)
+        for row, decision in zip(rows, ("qa-reviewer approved delivery", "operator authorized closure")):
+            self.assertEqual(row["state"], "approved")
+            self.assertEqual(row["why"], decision + " after every affected repair (not receipt-bound)"
+                             " (recording handle (Git email): coordinator) (local account: shared)")
+        self.assertEqual(subject.canonical_review_events_bytes(records), before)
+
     def test_approval_why_uses_stored_handle_only(self) -> None:
         rows, errors = subject.build_compact_review_event([], self.event("approval"))
         self.assertEqual(errors, ())
         plain = subject.review_status_rows(rows, ["qa-reviewer"])[0]
-        self.assertEqual(plain["why"], "current executed approval, not receipt-bound, follows every affected repair")
+        self.assertEqual(plain["why"], "qa-reviewer approved delivery after every affected repair (not receipt-bound)")
         rows[0]["verification_context"]["operator"] = {"handle": "alice", "source": "explicit"}
         attributed = subject.review_status_rows(rows, ["qa-reviewer"])[0]
-        self.assertEqual(attributed["why"], "current executed approval by alice, not receipt-bound, follows every affected repair")
+        self.assertEqual(attributed["why"], "qa-reviewer approved delivery after every affected repair (not receipt-bound) (recording handle (explicit): alice)")
         self.assertEqual(attributed["state"], plain["state"])
         historical = copy.deepcopy(rows)
         historical[0].pop("approval_phase", None)
         historical[0]["claim_id"] = "approval:wave-council-readiness"
         historical[0]["verification_context"]["actor"] = "wave-council"
         readiness = subject.review_status_rows(historical, ["wave-council-readiness"])[0]
-        self.assertEqual(readiness["why"], "current executed approval by alice follows every affected repair")
+        recorded_actor = historical[0]["verification_context"]["actor"]
+        self.assertEqual(readiness["why"], f"{recorded_actor} approved readiness after every affected repair (recording handle (explicit): alice)")
 
 
 
@@ -5524,7 +5544,7 @@ class LocalUserReviewEvidenceTests(unittest.TestCase):
         before = json.dumps(rows, sort_keys=True)
         row = subject.review_status_rows(rows, ["qa-reviewer"])[0]
         self.assertEqual(row["state"], "approved")
-        self.assertIn("by Ada (self-attested) (alice)", row["why"])
+        self.assertIn("(recording handle (explicit): alice) (self-attested name: Ada)", row["why"])
         self.assertIn("local account: a&#91;link&#93;&#40;x&#41;&#124;&#60;b&#62;&#42;&#95;&#38;&#65288;user&#65289;", row["why"])
         self.assertEqual(json.dumps(rows, sort_keys=True), before)
         plain = copy.deepcopy(rows)
@@ -5657,17 +5677,17 @@ class AttestedByReviewEvidenceTests(unittest.TestCase):
         self.assertFalse(subject.validate_review_evidence_records(rows))
 
     def test_approval_why_renders_name_and_handle(self) -> None:
-        suffix = ", not receipt-bound, follows every affected repair"
+        action = "qa-reviewer approved delivery after every affected repair (not receipt-bound)"
         rows, errors = subject.build_compact_review_event([], self.event("approval"))
         self.assertEqual(errors, ())
         cases = (
-            ({}, "current executed approval" + suffix),
+            ({}, action),
             ({"operator": {"handle": "alice", "source": "explicit"}},
-             "current executed approval by alice" + suffix),
+             action + " (recording handle (explicit): alice)"),
             ({"attested_by": "Ada Lovelace"},
-             "current executed approval by Ada Lovelace (self-attested)" + suffix),
-            ({"attested_by": "Ada Lovelace", "operator": {"handle": "alice", "source": "explicit"}},
-             "current executed approval by Ada Lovelace (self-attested) (alice)" + suffix),
+             action + " (self-attested name: Ada Lovelace)"),
+            ({"attested_by": "Ada Lovelace", "operator": {"handle": "alice", "source": "git_email"}},
+             action + " (recording handle (Git email): alice) (self-attested name: Ada Lovelace)"),
         )
         for extra, expected in cases:
             with self.subTest(extra=extra):
@@ -5686,7 +5706,7 @@ class AttestedByReviewEvidenceTests(unittest.TestCase):
         before = json.dumps(rows, sort_keys=True)
         row = subject.review_status_rows(rows, ["qa-reviewer"])[0]
         self.assertEqual(row["state"], "approved")
-        self.assertIn("by bob (self-attested)", row["why"])
+        self.assertIn("(self-attested name: bob)", row["why"])
         self.assertNotIn("by bob,", row["why"])
         self.assertEqual(json.dumps(rows, sort_keys=True), before)
         plain, errors = subject.build_identified_review_event(
@@ -5712,17 +5732,15 @@ class AttestedByReviewEvidenceTests(unittest.TestCase):
         self.assertEqual(rows[0]["verification_context"]["attested_by"], name)
         shown = ("Ada �mallory� �eve� �x� "
                  "�y� �z� �w�")
-        suffix = ", not receipt-bound, follows every affected repair"
+        action = "qa-reviewer approved delivery after every affected repair (not receipt-bound)"
         row = subject.review_status_rows(rows, ["qa-reviewer"])[0]
-        self.assertEqual(row["why"], f"current executed approval by {shown} (self-attested) (alice){suffix}")
+        self.assertEqual(row["why"], f"{action} (recording handle (explicit): alice) (self-attested name: {shown})")
         self.assertEqual(rows[0]["verification_context"]["attested_by"], name)
         name_only = copy.deepcopy(rows)
         del name_only[0]["verification_context"]["operator"]
         self.assertFalse(subject.validate_review_evidence_records(name_only))
         row = subject.review_status_rows(name_only, ["qa-reviewer"])[0]
-        self.assertEqual(row["why"], f"current executed approval by {shown} (self-attested){suffix}")
-        for char in "()（）❨❩{}":
-            self.assertNotIn(char, row["why"].removesuffix(suffix).removesuffix(" (self-attested)").removeprefix("current executed approval by "))
+        self.assertEqual(row["why"], f"{action} (self-attested name: {shown})")
 
 
 class EphemeralArtifactTokensTests(unittest.TestCase):

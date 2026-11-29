@@ -978,6 +978,38 @@ def _display_attested_by(name: str) -> str:
     )
 
 
+def _review_identity_text(value: str) -> str:
+    """Keep free-form identity values inside their Markdown table cell."""
+    parts = []
+    for char in value:
+        category = unicodedata.category(char)
+        if category in _ATTESTED_BY_FORBIDDEN_CATEGORIES:
+            parts.append("�")
+        elif char in "\\`*_{}[]()#+-.!|<>&~" or category in {"Ps", "Pe"}:
+            parts.append(f"&#{ord(char)};")
+        else:
+            parts.append(char)
+    return "".join(parts)
+
+
+def _recorder_provenance(context: Mapping[str, Any]) -> str:
+    labels = []
+    operator = context.get("operator")
+    if isinstance(operator, Mapping) and _nonempty_string(operator.get("handle")):
+        source = operator.get("source")
+        if source in ("explicit", "git_email"):
+            origin = "explicit" if source == "explicit" else "Git email"
+            labels.append(f"recording handle ({origin}): {_review_identity_text(operator['handle'])}")
+    attested = context.get("attested_by")
+    if _nonempty_string(attested):
+        labels.append(f"self-attested name: {_review_identity_text(_display_attested_by(attested))}")
+    local = context.get("local_user")
+    if (isinstance(local, Mapping) and local.get("source") == LOCAL_USER_SOURCE
+            and local_user_name_problem(local.get("name")) is None):
+        labels.append(f"local account: {_review_identity_text(local['name'])}")
+    return "".join(f" ({label})" for label in labels)
+
+
 def _identity_context(
     operator: Mapping[str, Any] | None, attested_by: str | None,
     local_user: Mapping[str, Any] | None,
@@ -2942,43 +2974,19 @@ def review_authority_projection(
             state = "withheld"
         elif approval_valid:
             state = "approved"
-            operator = context.get("operator")
-            handle = (
-                operator["handle"]
-                if isinstance(operator, Mapping) and _nonempty_string(operator.get("handle"))
-                else None
-            )
-            attested = context.get("attested_by")
-            attested = _display_attested_by(attested) if _nonempty_string(attested) else None
-            if attested and handle:
-                attribution = f" by {attested} (self-attested) ({handle})"
-            elif attested:
-                attribution = f" by {attested} (self-attested)"
-            elif handle:
-                attribution = f" by {handle}"
-            else:
-                attribution = ""
-            why = (
-                f"current executed approval{attribution} follows every affected repair"
-                if receipt_binding_applies or selected_phase == "readiness"
-                else f"current executed approval{attribution}, not receipt-bound, follows every affected repair"
-            )
+            actor = context["actor"]
+            action = ("operator authorized closure" if actor == "operator"
+                      else f"{actor} approved {selected_phase}")
+            why = f"{action} after every affected repair"
+            if selected_phase == "delivery" and not receipt_binding_applies:
+                why += " (not receipt-bound)"
             if reused:
                 why = (
-                    f"reused independent approval `{approval_record['evidence_record_id']}`{attribution} "
-                    f"from `{approval_record['policy_receipt_id']}` on `{current_receipt['receipt_id']}`: "
-                    "the original review covers this obligation through each policy narrowing"
+                    f"{action} on `{approval_record['policy_receipt_id']}`. "
+                    f"Reused evidence `{approval_record['evidence_record_id']}` covers "
+                    f"this obligation on `{current_receipt['receipt_id']}` through each policy narrowing"
                 )
-            local_user = context.get("local_user")
-            if isinstance(local_user, Mapping) and local_user_name_problem(local_user.get("name")) is None:
-                # Character references protect Markdown/table syntax without
-                # changing the persisted OS account name.
-                name = "".join(
-                    f"&#{ord(char)};" if char in "\\`*_{}[]()#+-.!|<>&~"
-                    or unicodedata.category(char) in {"Ps", "Pe"} else char
-                    for char in local_user["name"]
-                )
-                why += f" (local account: {name})"
+            why += _recorder_provenance(context)
             next_action = "none"
         else:
             state = "pending"

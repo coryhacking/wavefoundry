@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-11-28
 
 Shortcut: **`Close wave`**
 
@@ -84,7 +84,7 @@ Before finalizing evidence, promote unique long-term proof out of disposable wor
 
 ## What Goes in Wave Summary
 
-Before closure, explicitly author one concise `Intent outcome:` paragraph in the existing exact `## Review Checkpoints` section: state achieved, partial or not established, cite evidence, and retain material limitations. When the plan states a measure of success, cite it and say whether it can be read yet. It may cover changes sharing an outcome. The close-summary composer carries the last such paragraph or list item (optionally dated `YYYY-MM-DD: `) into Wave Summary, preserving its text and qualification; do not infer achievement from titles or checked ACs. Legacy records without this assessment remain closable under existing gates and retain their existing summary behavior; this adds no schema or blocking gate. When the current `council-delivery` approval records `intent_fit: does_not`, Review and Close report the `delivery_intent_not_established` advisory; it does not block, and the operator's sign-off accepts that outcome.
+Before closure, explicitly author one concise `Intent outcome:` paragraph under `### Current delivery assessment` inside the existing exact `## Review Checkpoints` section. State achieved, partial or not established, cite evidence, and retain material limitations. When the plan states a measure of success, cite it and say whether it can be read yet. Put supporting paragraphs in that subsection and historical assessments under a sibling heading. Close carries the designated assessment and its qualifications into Wave Summary. A legacy record with one assessment keeps it. Close any unterminated Markdown fence or HTML comment in the selected assessment before publishing it. Legacy records without this assessment remain closable under the existing gates. For an active wave with competing verdicts, designate the current assessment before retrying. An already closed wave with a populated summary preserves that summary. When the current `council-delivery` approval records `intent_fit: does_not`, Review and Close report the `delivery_intent_not_established` advisory; it does not block, and the operator's sign-off accepts that outcome.
 
 `## Wave Summary` is populated at closure. Include:
 - What was delivered

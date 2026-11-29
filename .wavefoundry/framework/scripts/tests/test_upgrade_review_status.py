@@ -108,11 +108,13 @@ class InstallingReviewStatusTests(unittest.TestCase):
         del receipt["receipt_id"]
         receipt, _ = review_policy.build_policy_receipt(
             {**receipt, "evaluator_version": review_policy.REVIEW_POLICY_EVALUATOR_VERSION}, None)
+        approval = evidence_fixtures.LapsedApprovalReasonTests._readiness_approval(receipt["receipt_id"])
+        approval["verification_context"]["operator"] = {"handle": "coordinator", "source": "git_email"}
         for key, status, members, rows in (
             ("0a001 ready", "ready", [("0a004-enh checked", "ready")],
-             [receipt, evidence_fixtures.LapsedApprovalReasonTests._readiness_approval(receipt["receipt_id"])]),
+             [receipt, approval]),
             ("0a002 planned", "planned", [], []),
-            ("0a003 closed", "closed", [("0a005-bug done", "complete")], []),
+            ("0a003 closed", "closed", [("0a005-bug done", "complete")], [receipt, approval]),
             ("0a006 completed", "completed", [("0a007-bug prior", "complete")], []),
         ):
             folder = builder.container(key, key, status=status, members=members)
@@ -123,8 +125,17 @@ class InstallingReviewStatusTests(unittest.TestCase):
             text = text.replace("\n## Objective", "\nreview-policy-reprepare-required: false\n\n## Objective", 1)
             text = review_evidence.render_review_evidence_projection(text, rows)
             keys = review_evidence.required_review_status_keys(self.root, text, rows)
-            with patch.object(review_evidence, "review_status_human_table", namespace["review_status_human_table"]):
+            if status in {"ready", "closed"}:
+                # Freeze the v1.56.1 explanation in a five-column status table.
+                # A live record must refresh it; historical bytes must survive.
                 text = review_evidence.render_review_status_projection(text, rows, keys)
+                [current] = review_evidence.review_status_rows(rows, ["wave-council-readiness"])
+                self.assertEqual(current["state"], "approved")
+                text = text.replace(current["why"], "current executed approval by coordinator follows every affected repair")
+                self.assertIn("current executed approval by coordinator", text)
+            else:
+                with patch.object(review_evidence, "review_status_human_table", namespace["review_status_human_table"]):
+                    text = review_evidence.render_review_status_projection(text, rows, keys)
             if status == "ready":
                 start = review_evidence.REVIEW_STATUS_MARKER_BEGIN
                 end = review_evidence.REVIEW_STATUS_MARKER_END
@@ -160,6 +171,9 @@ class InstallingReviewStatusTests(unittest.TestCase):
                 self.assertIn(b"| Signoff | Phase | State |", after)
                 self.assertIn(b"review-policy-reprepare-required: false", after)
                 if status == "ready":
+                    self.assertIn(b"council-chair approved readiness", after)
+                    self.assertIn(b"recording handle (Git email): coordinator", after)
+                    self.assertNotIn(b"current executed approval by coordinator", after)
                     self.assertEqual(after.count(b"\n"), after.count(b"\r\n"))
                 else:
                     self.assertNotIn(b"\r", after)

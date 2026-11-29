@@ -73,7 +73,7 @@ Brief each lane using seed 209's **Briefing Packet**, including
   across repeated calls or routine steps, or records deferral and residual risk.
 - On every delivery review, the coordinator first drafts one `Intent outcome:`
   paragraph, prefixed `YYYY-MM-DD: `, in the existing exact `## Review Checkpoints`
-  section (never a second such section): achieved, partial or not established, citing
+  section under `### Current delivery assessment` (never a second such section): achieved, partial or not established, citing
   the delivery evidence, the plan's measure of success when one exists, and material
   limitations. Assign the independent check to `qa-reviewer` when it is in the current
   required delivery roster; otherwise assign one reviewer already in that roster. If the

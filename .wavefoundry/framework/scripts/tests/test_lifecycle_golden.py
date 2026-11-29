@@ -538,7 +538,8 @@ class LifecycleGoldenTests(unittest.TestCase):
                             "blocking_finding_ids": [], "unresolved_required_lanes": [],
                             "has_unresolved_blocking_findings": False,
                             "next_action": "none" if approved else f"record approval evidence for {key}",
-                            "why": ("current executed approval follows every affected repair "
+                            "why": (f"{'council-chair' if key == 'council-readiness' else key} "
+                                    "approved readiness after every affected repair "
                                     "(local account: fixtureuser)" if approved else "no current executed approval"),
                         }, (name, route))
                     instructions = data["council_brief"]["instructions"]

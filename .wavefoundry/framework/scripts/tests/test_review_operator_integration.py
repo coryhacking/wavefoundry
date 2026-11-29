@@ -99,7 +99,7 @@ class ReviewOperatorIntegrationTests(unittest.TestCase):
                 self.assertTrue(self.contexts(actual))
                 for context in self.contexts(actual):
                     self.assertEqual(context['operator'], {'handle': 'alice', 'source': 'explicit'})
-        self.assertIn('current executed approval by alice, not receipt-bound, follows every affected repair',
+        self.assertIn('qa-reviewer approved delivery after every affected repair (not receipt-bound) (recording handle (explicit): alice)',
                       self.wave_md.read_text())
 
     def assertEmailLookupFaked(self, run):
@@ -220,7 +220,7 @@ class AttestedByIntegrationTests(unittest.TestCase):
         first = self.call(context='named', operator_handle='alice', attested_by='  Ada Lovelace ')
         self.assertEqual(first['status'], 'ok', first)
         self.assertEqual(self.contexts(first)[0]['attested_by'], 'Ada Lovelace')
-        self.assertIn('by Ada Lovelace (self-attested) (alice)', self.review_row())
+        self.assertIn('(recording handle (explicit): alice) (self-attested name: Ada Lovelace)', self.review_row())
         before = self.ledger.read_bytes()
         replay = self.call(context='named', operator_handle='bob', attested_by='Grace Hopper')
         self.assertEqual(replay['status'], 'ok', replay)
@@ -239,7 +239,7 @@ class AttestedByIntegrationTests(unittest.TestCase):
     def test_bracketed_name_is_recorded_as_today_and_shown_without_brackets(self):
         """Wave 200ey (200ev) AC-3: an ASCII, a fullwidth and an ornamental
         bracket are recorded and replayed as stated; the review row shows
-        U+FFFD for each, then the real handle in parentheses."""
+        U+FFFD for each and labels the recording handle separately."""
         name = 'Ada (bob) （carol） ❨dave❩'
         first = self.call(context='bracketed', operator_handle='alice', attested_by=name)
         self.assertEqual(first['status'], 'ok', first)
@@ -251,7 +251,7 @@ class AttestedByIntegrationTests(unittest.TestCase):
         self.assertIn(name, stored)
         shown = 'Ada �bob� �carol� �dave�'
         row = self.review_row()
-        self.assertIn(f'by {shown} (self-attested) (alice)', row)
+        self.assertIn(f'(recording handle (explicit): alice) (self-attested name: {shown})', row)
         for char in '（）❨❩':
             self.assertNotIn(char, row)
         self.assertNotIn('(bob)', row)
@@ -268,7 +268,7 @@ class AttestedByIntegrationTests(unittest.TestCase):
         result = self.call(context='name-only', attested_by='Ada Lovelace')
         self.assertEqual(result['status'], 'ok', result)
         self.assertNotIn('operator', self.contexts(result)[0])
-        self.assertIn('current executed approval by Ada Lovelace (self-attested), not receipt-bound', self.review_row())
+        self.assertIn('qa-reviewer approved delivery after every affected repair (not receipt-bound) (self-attested name: Ada Lovelace)', self.review_row())
 
     def test_registered_name_only_label_preserves_ledger_on_replay(self):
         self.map.unlink()
@@ -281,7 +281,7 @@ class AttestedByIntegrationTests(unittest.TestCase):
         first = tool.fn(**args)
         self.assertEqual(first['status'], 'ok', first)
         self.assertNotIn('operator', self.contexts(first)[0])
-        self.assertIn('by bob (self-attested)', self.review_row())
+        self.assertIn('(self-attested name: bob)', self.review_row())
         self.assertNotIn('by bob,', self.review_row())
         before = self.ledger.read_bytes()
         replay = tool.fn(**dict(args, attested_by='different name'))
@@ -289,7 +289,7 @@ class AttestedByIntegrationTests(unittest.TestCase):
         self.assertTrue(replay['data']['replayed'])
         self.assertEqual(replay['data']['appended_records'], first['data']['appended_records'])
         self.assertEqual(self.ledger.read_bytes(), before)
-        self.assertIn('by bob (self-attested)', self.review_row())
+        self.assertIn('(self-attested name: bob)', self.review_row())
 
     def test_no_name_records_nothing_and_renders_as_before(self):
         for event in ('approval', 'finding', 'run'):
@@ -298,7 +298,7 @@ class AttestedByIntegrationTests(unittest.TestCase):
                 self.assertEqual(result['status'], 'ok', result)
                 for context in self.contexts(result):
                     self.assertNotIn('attested_by', context)
-        self.assertIn('current executed approval by alice, not receipt-bound, follows every',
+        self.assertIn('qa-reviewer approved delivery after every affected repair (not receipt-bound) (recording handle (explicit): alice)',
                       self.review_row())
 
     def test_invalid_names_refused_before_any_write_or_replay(self):

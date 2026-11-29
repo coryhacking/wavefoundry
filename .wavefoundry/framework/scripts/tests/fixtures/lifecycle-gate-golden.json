@@ -232,7 +232,7 @@
                   "signoff_key": "code-reviewer",
                   "state": "approved",
                   "unresolved_required_lanes": [],
-                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                  "why": "code-reviewer approved readiness after every affected repair (local account: fixtureuser)"
                 },
                 {
                   "approval_current": true,
@@ -246,7 +246,7 @@
                   "signoff_key": "council-readiness",
                   "state": "approved",
                   "unresolved_required_lanes": [],
-                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                  "why": "council-chair approved readiness after every affected repair (local account: fixtureuser)"
                 }
               ],
               "prior_receipt_id": null,
@@ -355,7 +355,7 @@
                   "signoff_key": "code-reviewer",
                   "state": "approved",
                   "unresolved_required_lanes": [],
-                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                  "why": "code-reviewer approved readiness after every affected repair (local account: fixtureuser)"
                 },
                 {
                   "approval_current": true,
@@ -369,7 +369,7 @@
                   "signoff_key": "council-readiness",
                   "state": "approved",
                   "unresolved_required_lanes": [],
-                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                  "why": "council-chair approved readiness after every affected repair (local account: fixtureuser)"
                 }
               ],
               "prior_receipt_id": null,
@@ -481,7 +481,7 @@
                   "signoff_key": "code-reviewer",
                   "state": "approved",
                   "unresolved_required_lanes": [],
-                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                  "why": "code-reviewer approved readiness after every affected repair (local account: fixtureuser)"
                 },
                 {
                   "approval_current": true,
@@ -495,7 +495,7 @@
                   "signoff_key": "council-readiness",
                   "state": "approved",
                   "unresolved_required_lanes": [],
-                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                  "why": "council-chair approved readiness after every affected repair (local account: fixtureuser)"
                 }
               ],
               "prior_receipt_id": null,
@@ -2310,7 +2310,7 @@
                   "signoff_key": "council-readiness",
                   "state": "approved",
                   "unresolved_required_lanes": [],
-                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                  "why": "council-chair approved readiness after every affected repair (local account: fixtureuser)"
                 }
               ],
               "prior_receipt_id": null,
@@ -2465,7 +2465,7 @@
                   "signoff_key": "council-readiness",
                   "state": "approved",
                   "unresolved_required_lanes": [],
-                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                  "why": "council-chair approved readiness after every affected repair (local account: fixtureuser)"
                 }
               ],
               "prior_receipt_id": null,
@@ -2623,7 +2623,7 @@
                   "signoff_key": "council-readiness",
                   "state": "approved",
                   "unresolved_required_lanes": [],
-                  "why": "current executed approval follows every affected repair (local account: fixtureuser)"
+                  "why": "council-chair approved readiness after every affected repair (local account: fixtureuser)"
                 }
               ],
               "prior_receipt_id": null,

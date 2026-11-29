@@ -2158,7 +2158,7 @@ class WaveLifecycleMutationTests(unittest.TestCase):
         wave_md = _waves_dir(self.root) / wave_id / vocabulary_profile.RECORD_FILENAME
         text = wave_md.read_text(encoding="utf-8")
         self.assertIn(
-            "| qa-reviewer | delivery | approved | current executed approval, not receipt-bound, follows every affected repair (local account: fixtureaccount) | none |",
+            "| qa-reviewer | delivery | approved | qa-reviewer approved delivery after every affected repair (not receipt-bound) (local account: fixtureaccount) | none |",
             text,
         )
         self.assertNotIn("- qa-reviewer: approved —", text)
@@ -11095,6 +11095,9 @@ class WaveCouncilPolicyTests(unittest.TestCase):
                 "prior_receipt_id": original["receipt_id"],
                 "current_receipt_id": new_id,
             })
+            self.assertIn(record["verification_context"]["actor"] + " approved readiness", row["why"])
+            for reference in (record["evidence_record_id"], original["receipt_id"], new_id):
+                self.assertIn(reference, row["why"])
             self.assertIn("covers", row["why"])
 
     def test_combined_narrowings_show_removed_obligations_and_missing_survivor(self):
@@ -14094,7 +14097,7 @@ class WaveCloseSummaryGenerationTests(unittest.TestCase):
         wave_summary_body = closed_text.split(_loc("## Wave Summary"))[1].split("## ")[0] if _loc("## Wave Summary") in closed_text else ""
         self.assertTrue(len(wave_summary_body.strip()) > 0, "Wave Summary section must be populated")
 
-    def test_public_close_preserves_last_authored_intent_and_qualification(self):
+    def test_public_close_preserves_designated_intent_and_qualification(self):
         """2124l: summary publication retains evidence and uncertainty, not AC-derived success."""
         for prefix in ("", "- ", "2026-10-18: ", "- 2026-10-18: "):
             with self.subTest(prefix=prefix):
@@ -14105,6 +14108,7 @@ class WaveCloseSummaryGenerationTests(unittest.TestCase):
                 wave_md.write_text(wave_md.read_text(encoding="utf-8") +
                     "\n## Review Checkpoints\n\n"
                     "Intent outcome: achieved in an earlier, superseded assessment.\n\n"
+                    "### Current delivery assessment\n\n"
                     + prefix + outcome + "\n\n"
                     "## Handoff\n\nIntent outcome: achieved outside the carrier.\n",
                     encoding="utf-8")
@@ -14122,6 +14126,150 @@ class WaveCloseSummaryGenerationTests(unittest.TestCase):
                 self.assertIn(outcome, published)
                 self.assertEqual(summary.count("Intent outcome:"), 1)
 
+    def _close(self, wave_id, mode):
+        with patch.object(self.srv, "run_garden", return_value={"passed": True, "files_updated": 0, "updated": [], "output": ""}), \
+             patch.object(self.srv, "run_validate", return_value={"passed": True, "errors": [], "warnings": [], "output": ""}):
+            return self.srv.wf_close_wave_response(self.root, wave_id, mode=mode)
+
+    def test_public_close_selects_expanded_scope_in_either_order(self):
+        original = "### Original scope\n\n- 2026-11-03: Intent outcome: achieved for continuation alone.\n"
+        outcome = ("Intent outcome: partial for expanded scope. See `arc-delivery-evidence.json`.\n\n"
+                   "#### Limitations\n\nHuman coordination savings and native Windows remain unmeasured.")
+        current = "### Current delivery assessment\n\n- 2026-11-03: " + outcome + "\n"
+        for i, assessments in enumerate((current + original, original + current)):
+            wave_id = f"1200{i}-scope"
+            wave_md = self._make_closeable_wave(wave_id, "1200a-enh scope")
+            wave_md.write_text(wave_md.read_text() + "\n## Review Checkpoints\n\n" + assessments)
+            preview = self._close(wave_id, "dry_run")
+            self.assertEqual(preview["status"], "dry_run", preview)
+            summary = preview["data"]["wave_summary"]
+            self.assertIn(outcome, summary)
+            self.assertNotIn("continuation alone", summary)
+            publication = self._close(wave_id, "create")
+            self.assertEqual(publication["status"], "ok", publication)
+            self.assertEqual(publication["data"]["wave_summary"], summary)
+            self.assertIn(outcome, wave_md.read_text().split(vocabulary_profile.SUMMARY_HEADING)[1].split("\n## ")[0])
+
+    def test_close_ignores_literal_carriers_designations_and_boundaries(self):
+        wave_id = "1200a-literals"
+        wave_md = self._make_closeable_wave(wave_id, "1200a-enh scope")
+        outcome = "Intent outcome: partial for tested scope."
+        literal = "### Current delivery assessment\nIntent outcome: counterfeit."
+        wave_md.write_text(wave_md.read_text() +
+                           "\n```md\n## Review Checkpoints\n" + literal + "\n```\n" +
+                           "\n## Review Checkpoints\n\n<!--\n" + literal + "\n-->\n" +
+                           "### Current delivery assessment\n\n" + outcome + "\n\n" +
+                           "```md\n### Historical\n```\n\nQualification after a literal heading.\n" +
+                           "# Appendix\n\n" + literal + "\n")
+        preview = self._close(wave_id, "dry_run")
+        self.assertEqual(preview["status"], "dry_run", preview)
+        summary = preview["data"]["wave_summary"]
+        self.assertIn(outcome, summary)
+        self.assertIn("Qualification after a literal heading.", summary)
+        self.assertNotIn("counterfeit", summary)
+
+    def test_close_does_not_publish_verdicts_in_unclosed_literals(self):
+        false_verdict = "### Current delivery assessment\n\nIntent outcome: counterfeit.\n"
+        real_verdict = "Intent outcome: partial for tested scope."
+        for i, literal in enumerate(("```md", "<!--")):
+            wave_id = f"1200{i}-unclosed"
+            wave_md = self._make_closeable_wave(wave_id, "1200a-enh scope")
+            # A quote delimiter inside a fence and a fence inside a comment
+            # are both examples. A visible assessment still follows those blocks.
+            body = ("\n## Review Checkpoints\n\n```md\n<!--\n```\n"
+                    "<!--\n```md\n-->\n" + real_verdict + "\n\n" + literal + "\n" + false_verdict)
+            wave_md.write_text(wave_md.read_text() + body)
+            for mode in ("dry_run", "create"):
+                result = self._close(wave_id, mode)
+                self.assertEqual(result["status"], "dry_run" if mode == "dry_run" else "ok", result)
+                self.assertIn(real_verdict, result["data"]["wave_summary"])
+                self.assertNotIn("counterfeit", result["data"]["wave_summary"])
+            stored = wave_md.read_text().split(vocabulary_profile.SUMMARY_HEADING)[1].split("\n## ")[0]
+            self.assertIn(real_verdict, stored)
+            self.assertNotIn("counterfeit", stored)
+
+    def test_published_assessment_cannot_hide_following_sections(self):
+        marker = "### Current delivery assessment\n\n"
+        verdict = "Intent outcome: partial for tested scope."
+        for i, (designation, opening, closing) in enumerate((
+            (marker, "\n\n```md\nexample", "\n```"),
+            (marker, "\n\n<!-- example", " -->"),
+            ("", " <!-- example", " -->"),
+        )):
+            wave_id = f"1200{i}-tail"
+            wave_md = self._make_closeable_wave(wave_id, "1200a-enh scope")
+            text = wave_md.read_text() + "\n## Review Checkpoints\n\n" + designation + verdict + opening
+            wave_md.write_text(text + "\n")
+            original = wave_md.read_bytes()
+            for mode in ("dry_run", "create"):
+                refused = self._close(wave_id, mode)
+                self.assertEqual(refused["status"], "error", refused)
+                self.assertTrue(any("Close the literal" in d["message"] for d in refused["diagnostics"]))
+                self.assertEqual(wave_md.read_bytes(), original)
+            wave_md.write_text(text + closing + "\n")
+            preview = self._close(wave_id, "dry_run")
+            self.assertEqual(preview["status"], "dry_run", preview)
+            published = self._close(wave_id, "create")
+            self.assertEqual(published["status"], "ok", published)
+            summary = published["data"]["wave_summary"]
+            self.assertIn(verdict + opening + closing, summary)
+            self.assertEqual(summary, preview["data"]["wave_summary"])
+            closed = wave_md.read_bytes()
+            archived = self._close(wave_id, "dry_run")
+            self.assertEqual(archived["data"]["wave_summary"], summary)
+            self.assertEqual(wave_md.read_bytes(), closed)
+
+    def test_public_close_writes_only_at_visible_summary_heading(self):
+        wave_id = "1200a-real-summary"
+        wave_md = self._make_closeable_wave(wave_id, "1200a-enh scope")
+        marker = vocabulary_profile.SUMMARY_HEADING
+        example = f"```md\n{marker}\nCompleted At: example\n\nExample summary.\n```\n\n"
+        record = wave_md.read_text().replace(marker, example + marker)
+        wave_md.write_text(record + "\n## Review Checkpoints\n\nIntent outcome: partial for tested scope.\n")
+        original = wave_md.read_bytes()
+        preview = self._close(wave_id, "dry_run")
+        self.assertEqual(preview["status"], "dry_run", preview)
+        self.assertEqual(original, wave_md.read_bytes())
+        published = self._close(wave_id, "create")
+        self.assertEqual(published["status"], "ok", published)
+        summary = published["data"]["wave_summary"]
+        self.assertEqual(summary, preview["data"]["wave_summary"])
+        closed = wave_md.read_text()
+        self.assertIn(example, closed)
+        self.assertRegex(closed.split(example, 1)[1], r"^Completed At: \d{4}-\d{2}-\d{2}\n\n" + re.escape(marker))
+        self.assertIn(marker + "\n\n" + summary + "\n", closed.split(example, 1)[1])
+        self.assertEqual(self._close(wave_id, "dry_run")["data"]["wave_summary"], summary)
+
+    def test_ambiguous_close_is_actionable_retryable_and_preserves_historical_summary(self):
+        wave_id = "1200a-ambiguous"
+        wave_md = self._make_closeable_wave(wave_id, "1200a-enh scope")
+        record = wave_md.read_text() + "\n## Review Checkpoints\n\n"
+        marker = "### Current delivery assessment\n\n"
+        old = "Intent outcome: achieved for original scope.\n\n"
+        new = "Intent outcome: partial for expanded scope.\n"
+        for body in (old + new, marker + old + new, marker + old + marker + new, marker,
+                     marker + "<!-- Intent outcome: counterfeit. -->\n```\nIntent outcome: example.\n```\n"):
+            with self.subTest(body=body):
+                wave_md.write_text(record + body)
+                for mode in ("dry_run", "create"):
+                    refused = self._close(wave_id, mode)
+                    self.assertEqual(refused["status"], "error", refused)
+                    diagnostic = next(d for d in refused["diagnostics"] if d["code"] == "ambiguous_delivery_assessment")
+                    self.assertIn(marker.strip(), diagnostic["message"])
+                    self.assertEqual(wave_md.read_text(), record + body)
+        wave_md.write_text(record + old + marker + new)
+        closed = self._close(wave_id, "create")
+        self.assertEqual(closed["status"], "ok", closed)
+        historical = wave_md.read_text().replace(marker, "")
+        wave_md.write_text(historical)
+        for mode in ("dry_run", "create"):
+            result = self._close(wave_id, mode)
+            self.assertEqual(result["status"], "dry_run" if mode == "dry_run" else "ok", result)
+            self.assertEqual(result["data"]["wave_summary"], closed["data"]["wave_summary"])
+            self.assertTrue(any(d["code"] == "ambiguous_delivery_assessment" and d.get("advisory")
+                                for d in result["diagnostics"]))
+            self.assertEqual(wave_md.read_text(), historical)
+
     def test_intent_composer_preserves_crlf_wrapping_and_legacy_output(self):
         wave_md = self._make_closeable_wave("1200a-legacy", "1200a-enh guidance")
         original = wave_md.read_text(encoding="utf-8")
@@ -14138,7 +14286,6 @@ class WaveCloseSummaryGenerationTests(unittest.TestCase):
                     "  Delivery passed; behavioral benefit remains unobserved.  ")
         crlf = original.replace("\n", "\r\n") + (
             "\r\n## Review Checkpoints\r\n\r\n"
-            "- Intent outcome: achieved; superseded.\r\n"
             "- 2026-10-18: " + authored + "\r\n"
             "- Ordinary checkpoint: preserved outside summary.\r\n\r\n"
             "## Handoff\r\n\r\nIntent outcome: achieved; excluded.\r\n")

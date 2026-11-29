@@ -206,18 +206,22 @@ _COMMENT_OR_TICKS = re.compile(r"<!--|`+")
 _INLINE_BLOCK_START = re.compile(r"^ {0,3}(?:<!--|#{1,6}(?:[ \t]|$)|(?:[-*+]|[0-9]{1,9}[.)])[ \t])")
 
 
-def comment_visible_lines(lines: list[str], *, tracking_fences: bool = False) -> list[str]:
+def comment_visible_lines(
+    lines: list[str], *, tracking_fences: bool = False, mask_literals_to_eof: bool = False,
+) -> list[str]:
     """Mask closed HTML comments with spaces, retaining line and character offsets.
 
     Consume literal code before looking for comment delimiters. Conversely, a
     fence inside a comment is just comment text. The tracking readers retain
     their historical three-character fence toggles; checklist readers require
     a closed fence. An unterminated comment cannot discard later obligations.
+    For affirmative evidence, mask_literals_to_eof also blanks fenced lines
+    and keeps unclosed literals hidden through the end of their container.
     """
-    if not any("<!--" in line for line in lines):
+    if not mask_literals_to_eof and not any("<!--" in line for line in lines):
         return lines
     last_close = next((i for i in range(len(lines) - 1, -1, -1) if "-->" in lines[i]), -1)
-    if last_close < 0:
+    if not mask_literals_to_eof and last_close < 0:
         return lines
     visible = lines.copy()
     split = [split_blockquote(line) for line in lines]
@@ -248,13 +252,29 @@ def comment_visible_lines(lines: list[str], *, tracking_fences: bool = False) ->
     fence_end = -1
     tracking_marker = ""
     failed_until = {}
+    open_fence = None
     for i, line in enumerate(lines):
-        if i > last_close:
+        if not mask_literals_to_eof and i > last_close:
             break
         if i <= fence_end:
             continue
         if not in_comment:
-            if tracking_fences:
+            if mask_literals_to_eof:
+                depth, rest = split[i]
+                if open_fence and depth < open_fence[0]:
+                    open_fence = None
+                if open_fence:
+                    if depth == open_fence[0] and _closes_fence(rest, *open_fence[1:]):
+                        open_fence = None
+                    visible[i] = ""
+                    continue
+                opener = _fence_opener(rest)
+                if opener:
+                    open_fence = (depth, *opener)
+                    visible[i] = ""
+                    code_end = None
+                    continue
+            elif tracking_fences:
                 start = line.lstrip()[:3]
                 if start in ("```", "~~~"):
                     tracking_marker = "" if tracking_marker == start else tracking_marker or start
@@ -294,7 +314,7 @@ def comment_visible_lines(lines: list[str], *, tracking_fences: bool = False) ->
             else:
                 start = pos
             close = line.find("-->", pos)
-            if close < 0 and i == last_close:
+            if not mask_literals_to_eof and close < 0 and i == last_close:
                 break
             in_comment = close < 0
             pos = len(line) if in_comment else close + 3
