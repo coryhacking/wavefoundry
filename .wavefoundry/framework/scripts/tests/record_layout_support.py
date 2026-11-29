@@ -158,13 +158,13 @@ _PROFILE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _SHIPPED_VOCABULARY = {
     "CONTAINER_NAME": "Wave",
     "CONTAINER_NAME_PLURAL": "Waves",
-    "ITEM_NAME": "Change",
-    "ITEM_NAME_PLURAL": "Changes",
+    "ITEM_NAME": "Spec",
+    "ITEM_NAME_PLURAL": "Specs",
     "RECORD_FILENAME": "wave.md",
     "ID_KEY": "wave-id",
     "RECORD_TITLE": "# Wave Record",
     "SUMMARY_HEADING": "## Wave Summary",
-    "MEMBER_HEADING": "## Changes",
+    "MEMBER_HEADING": "## Specs",
     "MEMBER_ID_LABEL": "Spec ID",
     "MEMBER_STATUS_LABEL": "Spec Status",
     "BACKREF_LABEL": "Wave",
@@ -866,6 +866,8 @@ def localize_record_text(text: str, *, vocabulary: "dict[str, Any] | None" = Non
     ):
         text = text.replace(old, new)
     # Many input fixtures intentionally exercise the original stock layout.
+    if live.MEMBER_HEADING != shipped.MEMBER_HEADING:
+        text = re.sub(r"(?m)^## Changes$", lambda _: live.MEMBER_HEADING, text)
     if live.MEMBER_ID_LABEL != shipped.MEMBER_ID_LABEL:
         text = text.replace("Change ID", live.MEMBER_ID_LABEL)
     if live.MEMBER_STATUS_LABEL != shipped.MEMBER_STATUS_LABEL:

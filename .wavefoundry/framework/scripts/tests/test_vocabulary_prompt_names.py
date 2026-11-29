@@ -425,7 +425,7 @@ class DefaultNamePinTests(unittest.TestCase):
             f"{folder}/{name}/SKILL.md" for name in ("wf-plan-change", "wf-close-change")
             for folder in (".codex/skills", ".claude/skills", ".agents/skills")))
         self.assertIn("The Prepare wave / Ready wave workflow.", ras.SKILL_REGISTRY[1].description)
-        self.assertIn("Single-change variant: Implement spec (`docs/prompts/implement-spec.prompt.md`).",
+        self.assertIn("Single-spec variant: Implement spec (`docs/prompts/implement-spec.prompt.md`).",
                       ras.SKILL_REGISTRY[2].body)
         self.assertIn("(**Plan spec**, **Implement wave**, **Close wave**, etc.)", ras.CURSOR_AUTO_GURU_MDC)
         self.assertIn("(Plan spec, Implement wave, Close wave, Prepare wave, etc.)", ras.CLAUDE_GURU_AGENT)
@@ -484,7 +484,7 @@ class DefaultNamePinTests(unittest.TestCase):
             "merge unique guidance into docs/prompts/close-wave.prompt.md or "
             "docs/prompts/close-spec.prompt.md, then remove the retired prompt"))
         self.assertEqual(reconcile_scan._CLOSE_CHANGE_OR_WAVE_SUGGESTION,
-                         "Close spec (one change) or Close wave (the wave)")
+                         "Close spec (one spec) or Close wave (the wave)")
         suggestions = {retired: suggestion for _p, retired, suggestion in reconcile_scan._RETIRED_CHANGE_PROMPT_PATTERNS}
         self.assertEqual(suggestions["wf-plan-feature"], "wf-plan-spec")
         self.assertEqual(suggestions["docs/prompts/agents/implement-feature.prompt.md"],
@@ -684,7 +684,7 @@ class ProfileConsumerTests(unittest.TestCase):
         self.assertEqual(out["surface_files"][1:4], [
             "docs/prompts/plan-task.prompt.md", "docs/prompts/do-task.prompt.md",
             "docs/prompts/finish-task.prompt.md"])
-        self.assertEqual(out["close_or_wave"], "Finish task (one change) or Close parcel (the wave)")
+        self.assertEqual(out["close_or_wave"], "Finish task (one spec) or Close parcel (the wave)")
         self.assertIn("docs/prompts/close-parcel.prompt.md", out["finalize"])
         self.assertIn(["wf-plan-feature", "wf-plan-task"], out["change_patterns"])
         self.assertIn("(**Plan task**, **Implement parcel**, **Close parcel**, etc.)", out["cursor"])
@@ -703,7 +703,7 @@ class ProfileConsumerTests(unittest.TestCase):
             self.assertNotIn(name, skills)
         self.assertIn("The Prepare batch / Gather items workflow.", skills["wf-prepare-batch"][0])
         self.assertIn("`docs/prompts/prepare-batch.prompt.md`", skills["wf-prepare-batch"][1])
-        self.assertIn("Single-change variant: Do task (`docs/prompts/do-task.prompt.md`).",
+        self.assertIn("Single-spec variant: Do task (`docs/prompts/do-task.prompt.md`).",
                       skills["wf-implement-parcel"][1])
         self.assertIn("The Finish task workflow.", skills["wf-finish-task"][0])
         self.assertIn("Close parcel (`wf-close-parcel`) remains the only wave close", skills["wf-finish-task"][1])
@@ -2034,6 +2034,7 @@ class RoleDerivedPlanningNameTests(unittest.TestCase):
     def test_unrenamed_profiles_keep_the_names_they_had(self) -> None:
         # AC-2: the literal tables above were recorded before the change.
         for item, container, overrides, expected in (
+                ("Spec", "Wave", {}, _SHIPPED_PLANNING_NAMES),
                 ("Change", "Wave", {}, _SHIPPED_PLANNING_NAMES),
                 ("Ticket", "Batch", {}, _TICKET_BATCH_PLANNING_NAMES),
                 ("Wave", "Set", _RENAMED_CONTAINER_NAMES, _WAVE_SET_PLANNING_NAMES)):
@@ -2058,7 +2059,7 @@ class RoleDerivedPlanningNameTests(unittest.TestCase):
         shipped = shipped_default_profile()["modules"]["vocabulary_profile"]
         with _planning_vocabulary(shipped["ITEM_NAME"], shipped["CONTAINER_NAME"]):
             planning = vocabulary_profile.planning_noun().split()
-        tier_words = {shipped["ITEM_NAME"], shipped["CONTAINER_NAME"], *planning}
+        tier_words = {"change", shipped["ITEM_NAME"], shipped["CONTAINER_NAME"], *planning}
         self.assertEqual({word.casefold() for word in tier_words}, {"change", "wave", "spec"})
         roles = vocabulary_profile.PLANNING_PROMPT_ROLES
         keys = tuple(vocabulary_profile.EARLIER_DEFAULT_PROMPT_SLUGS)
@@ -2107,6 +2108,12 @@ class FreshRenamedInstallTests(unittest.TestCase):
         expected = {key: row[0] for key, row in _WAVE_SET_PLANNING_NAMES.items()}
         shortcuts = {key: row[1] for key, row in _WAVE_SET_PLANNING_NAMES.items()}
         root, routes = self._install(_RenamedTrees.get("renamed"), "fresh-renamed", shortcuts.values())
+        for slug, expected_clause in (
+                ("create-set", "the shared outcome of the admitted work"),
+                ("implement-set", "Before the first implementation edit for each admitted work item")):
+            with self.subTest(prompt=slug):
+                body = (root / _prompt_pair(slug)[0]).read_text(encoding="utf-8")
+                self.assertIn(expected_clause, body)
         recorded = _read_manifest(root)["prompt_names"]
         self.assertEqual({key: recorded.get(key) for key in expected}, expected)
         self.assertEqual({key: recorded.get(key) for key in _RENAMED_CONTAINER_NAMES},

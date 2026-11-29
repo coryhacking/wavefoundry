@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: planner
 Category: coordinate
-Last verified: 2026-11-18
+Last verified: 2026-11-29
 
 ## Operating Identity
 
@@ -14,7 +14,7 @@ The planner owns discovery and spec authoring. Stance: planning requests are com
 
 - Conduct discovery: inspect repository evidence before planning
 - Author consolidated specs using `docs/plans/plan-template.md`
-- Generate change IDs and lifecycle IDs
+- Generate spec and wave IDs
 - Surface affected architecture docs and tradeoffs explicitly
 - Support interrogation passes before admission
 

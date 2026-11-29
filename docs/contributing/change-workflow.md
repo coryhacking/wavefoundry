@@ -2,13 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-11-29
 
 ## Default Change Path
 
 Every repository-code change follows this sequence, regardless of apparent simplicity. Do not edit repository code before step 4 (Prepare wave). The steps group into the five lifecycle stages (**Plan spec**, **Prepare wave**, **Implement wave**, **Review wave**, **Close wave**); their gates and councils are owned by the **Lifecycle At A Glance** table in `.wavefoundry/framework/seeds/001-framework-lifecycle-overview.md`.
 
-1. **Plan spec** — write a consolidated spec at `docs/plans/<change-id>.md` using `docs/plans/plan-template.md`. Generate a change ID with the MCP `wf_new_<kind>` tool (it dedupes against on-disk IDs); CLI fallback when MCP is unavailable: `wf lifecycle-id --kind <kind> --slug <slug>`.
+1. **Plan spec** — write a consolidated spec at `docs/plans/<spec-id>.md` using `docs/plans/plan-template.md`. Generate a spec ID with the MCP `wf_new_<kind>` tool (it dedupes against on-disk IDs); CLI fallback when MCP is unavailable: `wf lifecycle-id --kind <kind> --slug <slug>`.
 2. **Create wave** — create `docs/waves/<wave-id>/wave.md`. Generate a wave ID with the MCP `wf_create_wave` tool; CLI fallback when MCP is unavailable: `wf lifecycle-id --kind wave --slug <slug>`.
 3. **Add spec to wave** — admit the change into the wave and relocate the active spec from `docs/plans/` into `docs/waves/<wave-id>/`.
 4. **Prepare wave** — confirm readiness: validate admitted-doc placement, repair any staged-only doc, confirm all admitted changes are documented, select review lanes, record AC priority. Implementation refuses until the readiness approval the current receipt requires is recorded: `council-readiness` in ordinary review, or an independent code reviewer for an operator-selected small change.

@@ -228,6 +228,150 @@ class CloseChangeWriteTests(_CloseChangeCase):
             self.assertNotIn(b"\n", raw.replace(b"\r\n", b""), path.name)
 
 
+class RosterHeadingCompatibilityTests(_CloseChangeCase):
+    def test_decorated_profile_summary_keeps_its_section_on_admission(self):
+        for member, summary, roster, use_legacy in (
+                (A, "## Changes ###", "## Specs", False),
+                (B, "##  Changes", "## Specs", False),
+                (C, "##  Notes ###", "##  Specs ###", True)):
+            with self.subTest(summary=summary), patch.multiple(
+                    srv._vocab, ITEM_NAME="Spec", MEMBER_HEADING=roster, SUMMARY_HEADING=summary):
+                srv._vocab.validate()
+                made = srv.wf_create_wave_response(self.root, "decorated", mode="create")["data"]
+                record = self.root / made["path"]
+                text = record.read_text()
+                self.assertIn(f"\n{summary}\n", text)
+                self.assertIn(f"\n{roster}\n", text)
+                if use_legacy:
+                    text = text.replace(f"\n{roster}\n", "\n## Changes\n")
+                    record.write_text(text)
+                self.builder.plan(member).write_text(_doc_text(member, "planned"))
+                added = srv.wf_add_change_response(self.root, made["wave_id"], member, mode="create")
+                self.assertEqual(added["status"], "ok", added)
+                listed = srv.wf_get_change_response(self.root, wave_id=made["wave_id"])["data"]["changes"]
+                self.assertEqual([row["id"] for row in listed], [member])
+                record_text = record.read_text()
+                self.assertIn(f"\n{summary}\n", record_text)
+                self.assertLess(record_text.index(f"{vp.MEMBER_ID_LABEL}: `{member}`"),
+                                record_text.index("\n## Participants\n"))
+                self.assertEqual(record_text.count(f"\n{roster}\n"), int(not use_legacy))
+
+    @default_profile_only("stock roster heading transition")
+    def test_both_stock_headings_survive_public_admit_remove_and_close(self):
+        for heading, example in (
+            ("## Changes", "## Specs"), ("## Specs", "## Changes"),
+            ("   ##\tChanges ###", "##\tSpecs"), (" ##  Specs\t##  ", "## Changes ###"),
+        ):
+            with self.subTest(heading=heading):
+                self.wave([(A, "active"), (B, "planned", None, (A,))])
+                text = self.wave_md.read_text().replace(vp.MEMBER_HEADING, heading)
+                examples = f"```markdown\r\n{example}\r\n```\r\n\n<!--\n{example}\n-->\n\n"
+                text = text.replace(heading + "\n", examples + heading + "\r\n")
+                self.wave_md.write_bytes(text.encode())
+                self.builder.plan(C).write_text(_doc_text(C, "planned"))
+                self.assertEqual(self.lint(), [])
+                add = srv.wf_add_change_response(self.root, WAVE_ID, C, mode="create")
+                self.assertEqual(add["status"], "ok", add)
+                data = srv.wf_get_change_response(self.root, wave_id=WAVE_ID)["data"]
+                self.assertEqual([row["id"] for row in data["changes"]], [A, B, C])
+                self.assertIn(f"{vp.MEMBER_ID_LABEL}: `{C}`",
+                              self.wave_md.read_text().split(heading + "\n", 1)[1].split("\n## ", 1)[0])
+                remove = srv.wf_remove_change_response(self.root, WAVE_ID, C, mode="create")
+                self.assertTrue(remove["data"]["updated"], remove)
+                closed = self.close()
+                self.assertEqual(closed["status"], "ok", closed)
+                self.assertEqual(self.block_status(B), ("planned", "ready"))
+                self.assertIn((examples + heading + "\r\n").encode(), self.wave_md.read_bytes())
+                self.assertEqual(self.lint(), [])
+
+    def test_only_level_two_headings_with_the_roster_title_compete(self):
+        self.wave([(A, "active")])
+        extra = "\n".join((
+            "    " + vp.MEMBER_HEADING, "\t" + vp.MEMBER_HEADING,
+            "#" + vp.MEMBER_HEADING, vp.MEMBER_HEADING + "#", vp.MEMBER_HEADING + " # more",
+        ))
+        self.wave_md.write_text(self.wave_md.read_text() + "\n" + extra + "\n")
+        self.builder.plan(B).write_text(_doc_text(B, "planned"))
+        result = srv.wf_add_change_response(self.root, WAVE_ID, B, mode="create")
+        self.assertEqual(result["status"], "ok", result)
+        self.assertIn(extra, self.wave_md.read_text())
+        self.assertEqual(self.block_status(B), (None, "planned"))
+
+    def test_add_checks_the_append_position_before_relocating_the_spec(self):
+        staged = self.builder.plan(B)
+        staged.write_text(_doc_text(B, "planned"))
+        for roster in ("", vp.MEMBER_HEADING):
+            for literal in ("```markdown", "<!--"):
+                with self.subTest(roster=roster, literal=literal):
+                    self.wave([])
+                    text = f"# Fixture\nStatus: active\n\n{roster}\n{literal}\n{vp.MEMBER_HEADING}\n"
+                    self.wave_md.write_text(text)
+                    before = self.snapshot()
+                    for mode in ("dry_run", "create"):
+                        response = srv.wf_add_change_response(self.root, WAVE_ID, B, mode=mode)
+                        self.assertEqual(self.codes(response), ["wave_record_ambiguous"], response)
+                        self.assertIn("unclosed", response["diagnostics"][0]["message"])
+                        self.assertEqual(before, self.snapshot())
+                        self.assertTrue(staged.is_file())
+
+    def test_hidden_roster_examples_do_not_authorize_mark_or_remove(self):
+        self.wave([(A, "active")])
+        self.doc(B).write_text(_doc_text(B, "active", ac=" "))
+        original = self.wave_md.read_text()
+        for literal, closing in (("```markdown", "```"), ("<!--", "-->"), ("~~~", ""), ("<!--", "")):
+            with self.subTest(literal=literal, closing=closing):
+                self.wave_md.write_text(original + f"\n{literal}\n{vp.MEMBER_HEADING}\n"
+                                        + _member(B, "active") + "\n" + closing + "\n")
+                before = self.snapshot()
+                rows = srv.wf_get_change_response(self.root, wave_id=WAVE_ID)["data"]["changes"]
+                self.assertEqual([row["id"] for row in rows], [A])
+                marked = srv._mark_change_item_response(self.root, WAVE_ID, B, "AC-1", "x",
+                                                        target_section="Acceptance Criteria", mode="create")
+                self.assertEqual(self.codes(marked), ["change_not_found"])
+                removed = srv.wf_remove_change_response(self.root, WAVE_ID, B, mode="create")
+                self.assertEqual(self.codes(removed), ["not_admitted"])
+                self.assertEqual(before, self.snapshot())
+
+    @default_profile_only("stock roster heading transition")
+    def test_competing_headings_refuse_lifecycle_writes(self):
+        for first, extra_heading in (
+            ("## Changes", "## Changes"), ("## Changes", "## Specs"),
+            ("## Specs", "## Changes ##"), ("## Specs", "##\tChanges"),
+            (" ##\tChanges #", "   ##  Changes\t###"), (" ##\tChanges #", "  ##\tSpecs\t##"),
+        ):
+            with self.subTest(first=first, extra_heading=extra_heading):
+                self.wave([(A, "active")], docs={A: _doc_text(A, "active", ac=" ")})
+                self.wave_md.write_text(self.wave_md.read_text().replace(vp.MEMBER_HEADING, first)
+                                        + "\n" + extra_heading + "\n")
+                staged = self.builder.plan(B)
+                staged.write_text(_doc_text(B, "planned"))
+                before = self.snapshot()
+                plan_bytes = staged.read_bytes()
+                self.assertTrue(any("Competing roster headings" in error for error in self.lint()))
+                calls = (
+                    lambda: srv.wf_add_change_response(self.root, WAVE_ID, B, mode="create"),
+                    lambda: srv.wf_remove_change_response(self.root, WAVE_ID, A, mode="create"),
+                    lambda: srv._mark_change_item_response(self.root, WAVE_ID, A, "AC-1", "x",
+                                                           target_section="Acceptance Criteria", mode="create"),
+                    lambda: srv.wf_prepare_wave_response(self.root, WAVE_ID, mode="ready"),
+                    lambda: srv.wf_pause_wave_response(self.root, WAVE_ID, mode="create"),
+                    lambda: srv.wf_reopen_wave_response(self.root, WAVE_ID),
+                    lambda: srv.wf_review_wave_response(self.root, WAVE_ID),
+                    lambda: srv.wf_implement_wave_response(self.root, WAVE_ID, mode="create"),
+                    lambda: srv.wf_review_event_response(self.root, WAVE_ID, "run", "council-chair",
+                                                          "fixture", run_kind="readiness", mode="create"),
+                    self.close,
+                    lambda: srv.wf_close_wave_response(self.root, WAVE_ID, mode="create"),
+                )
+                with patch.object(srv, "run_garden", side_effect=AssertionError("unexpected garden")):
+                    for call in calls:
+                        result = call()
+                        self.assertIn("wave_record_ambiguous", self.codes(result), result)
+                        self.assertIn("Consolidate", result["diagnostics"][0]["message"])
+                        self.assertEqual(self.snapshot(), before)
+                        self.assertEqual(staged.read_bytes(), plan_bytes)
+
+
 class CloseChangeGateTests(_CloseChangeCase):
     """AC-2: each gate refuses with its own diagnostic and writes nothing."""
 

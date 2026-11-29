@@ -27,7 +27,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import vocabulary_profile as vp  # noqa: E402
 
-SHIPPED_NOUNS = {"wave": "wave", "waves": "waves", "change": "change", "changes": "changes"}
+SHIPPED_NOUNS = {"wave": "wave", "waves": "waves", "change": "spec", "changes": "specs"}
 
 
 @contextmanager

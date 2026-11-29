@@ -277,8 +277,8 @@ def _retired_change_prompt_tables():
         f"{vocabulary_profile.prompt_doc('close-change')}, then remove the retired prompt"
     )
     close = (
-        f"{vocabulary_profile.shortcut('close-change')} (one change) or "
-        f"{vocabulary_profile.shortcut('close-wave')} (the wave)"
+        f"{vocabulary_profile.shortcut('close-change')} (one {vocabulary_profile.tier_noun('item')}) or "
+        f"{vocabulary_profile.shortcut('close-wave')} (the {vocabulary_profile.tier_noun('container')})"
     )
     patterns = (
         (

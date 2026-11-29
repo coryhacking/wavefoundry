@@ -11,7 +11,7 @@ Last verified: 2026-06-16
 
 Audit the agent operating surface — the configuration that steers how agents work in this repository — and recommend what to **keep**, **revise**, or **retire**. Agent config accretes over time: duplicate-of-default blocks, orphaned primitives, constraints tied to a superseded model era or a one-off incident, oversized context files, and docs that have drifted from the code. Left unattended it wastes tokens and degrades agent decisions. This review is the standing, removal-biased pass that keeps the surface lean and current.
 
-> **Note:** This review **recommends**; it never auto-deletes. Findings feed a normal reviewed change/wave. It does not record any lifecycle signoff.
+> **Note:** This review **recommends**; it never auto-deletes. Findings feed a spec for admission to a wave. It does not record any lifecycle signoff.
 
 ---
 

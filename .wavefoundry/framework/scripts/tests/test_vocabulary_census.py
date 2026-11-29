@@ -38,7 +38,7 @@ _E = r"\\?"  # an optional escaping backslash
 MARKER_RE = re.compile(
     rf"(?<![\w.-])wave{_E}\.md\b"
     rf"|(?<![\w-])wave{_E}-id(?![\w])"
-    rf"|{_E}#{_E}#{_E} Changes\b"
+    rf"|{_E}#{_E}#{_E} (?:Specs|Changes)\b"
     rf"|{_E}#{_E}#{_E} Wave{_E} Summary\b"
     rf"|{_E}#{_E} Wave{_E} Record\b"
     rf"|\bChange{_E} ID\b"
@@ -119,9 +119,6 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ('wf_server/server_impl.py', '_LEGACY_BACKREF_PLACEHOLDERS = r"\\[wave-id or TBD\\]|`?<wave-id>`?|TBD"'): 'retired_name',
     ('wf_server/server_impl.py', '# wave-id prefix like "12ecs"'): 'comment',
     ('wf_server/server_impl.py', '# Merge lanes from wave.md Participants table and project-declared required_review_lanes'): 'comment',
-    ('wf_server/server_impl.py', 'change_id: Change ID or prefix for single lookup, e.g. "12926" or "12926-feat".'): 'docstring',
-    ('wf_server/server_impl.py', 'change_id: Change ID or unique prefix.'): 'docstring',
-    ('wf_server/server_impl.py', 'change_id: Change ID or unique prefix to remove.'): 'docstring',
     ('wf_server/server_impl.py', '"""Return the current active wave.md as markdown text."""'): 'docstring',
     ('wf_server/server_impl.py', 'description="Read a wave record (wave.md) by ID or prefix. Returns the raw markdown conten'): 'message',
     ('wf_server/server_impl.py', '"""Return the wave.md for the given wave ID or prefix."""'): 'docstring',

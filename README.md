@@ -217,7 +217,7 @@ If you use Spec Kit to specify, clarify, plan, and break work into tasks, you ca
 
 ## What you get
 
-**A path from vision to delivery.** `Envision project` establishes the product destination and an adaptable roadmap. Optional `Plan arc` records a bounded outcome that can span multiple waves. `Plan spec` defines the individual changes, and waves carry those changes through implementation and review. Horizons describe progress toward the vision; arcs connect useful outcomes to the waves that advance them. These records support planning today; autonomous coordination of a program remains part of the roadmap.
+**Arc → Wave → Spec.** An Arc is optional. A Wave admits Specs, and each Spec defines a scoped change. `Envision project` establishes the product destination and an adaptable roadmap. Optional `Plan arc` records a bounded outcome that can span multiple waves. `Plan spec` defines the individual changes, and waves carry those changes through implementation and review. Horizons describe progress toward the vision; arcs connect useful outcomes to the waves that advance them. These records support planning today; autonomous coordination of a program remains part of the roadmap.
 
 **A structured delivery lifecycle**: Plan spec, Prepare wave, Implement wave, Review wave, Close wave. Implementation refuses until readiness is approved, by default only one wave is open at a time, and `Close wave` refuses without operator signoff. See [the five stages](#the-lifecycle-in-five-stages).
 

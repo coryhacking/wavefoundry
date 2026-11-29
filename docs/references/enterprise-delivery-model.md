@@ -4,9 +4,11 @@
 
 Owner: Engineering
 Status: draft
-Last verified: 2026-11-24
+Last verified: 2026-11-29
 
 ---
+
+Wavefoundry uses **Arc → Wave → Spec**. The wave record lists its admitted Specs. Cycle, Swell and Jira issue types are organizational mappings in this enterprise example. An Arc is optional.
 
 ## How the Industry Is Changing
 
@@ -23,7 +25,7 @@ The organizations achieving durable results share these characteristics:
 - **Keep governance** — stage gates, reviewer lanes, documented acceptance criteria — because governance becomes more important when teams ship faster, not less important
 - **Cut the ceremonies** that were compensating for slow execution; they are now the bottleneck
 
-The specific model described in this document — Cycle → Swell → Wave → Change — does not exist as a named industry standard. That is the point. The enterprises achieving durable AI-native velocity gains are the ones that designed their own delivery model rather than waiting for someone to publish one. This document proposes that approach for our organization.
+The specific model described in this document — Cycle → Swell → Wave → Spec — does not exist as a named industry standard. That is the point. The enterprises achieving durable AI-native velocity gains are the ones that designed their own delivery model rather than waiting for someone to publish one. This document proposes that approach for our organization.
 
 ---
 
@@ -67,19 +69,19 @@ This document describes how to apply Wavefoundry inside a four-tier delivery hie
                          │
                          ▼
   ┌─────────────────────────────────────────────────────┐
-  │  CHANGE                       JIRA: Story/Sub-task  │
+  │  SPEC                         JIRA: Story/Sub-task  │
   │  · enh · bug · maint · doc · debt · ref · and more  │
   │  · spec · acceptance criteria · tasks         │
   └─────────────────────────────────────────────────────┘
 ```
 
-The Wave and Change tiers are fully handled by the existing Wave Framework. The Swell and Cycle tiers are lightweight coordination constructs layered above it. None of the tiers are calendar-driven; all close against their declared outcome.
+The Wave and Spec tiers are fully handled by the existing Wave Framework. The Swell and Cycle tiers are lightweight coordination constructs layered above it. None of the tiers are calendar-driven; all close against their declared outcome.
 
 ---
 
 ## A Note on Terminology
 
-The four tiers in this model — Cycle, Swell, Wave, Change — are named deliberately. How they relate to our existing JIRA hierarchy:
+The four tiers in this model — Cycle, Swell, Wave, Spec — are named deliberately. How they relate to our existing JIRA hierarchy:
 
 | This model | Our JIRA hierarchy | Status |
 |---|---|---|
@@ -87,7 +89,7 @@ The four tiers in this model — Cycle, Swell, Wave, Change — are named delibe
 | **Cycle** | *(none)* | **New** — outcome-driven strategic rhythm; no existing JIRA analogue |
 | **Swell** | Epic | Existing artifact, new governance behavior |
 | Wave | Feature | Existing artifact, maps to Wave execution layer |
-| Change | Story | Existing artifact, maps to Change execution layer |
+| Spec | Story | Existing artifact, maps to Spec execution layer |
 
 **Investment Themes and Cycle**
 
@@ -172,11 +174,11 @@ In practice, most Cycles run 2–4 months because strategic objectives tend to h
 
 ### Wave
 
-**What it is:** The core governance and delivery unit. A Wave admits one or more Changes, enforces reviewer lanes, and closes with a documented record of what was done, what was deferred, and what was learned.
+**What it is:** The core governance and delivery unit. A Wave admits one or more Specs, enforces reviewer lanes, and closes with a documented record of what was done, what was deferred, and what was learned.
 
 **Duration:** Variable. Sized to the coherence of the objective, not the calendar. A Wave can close in days (a single-change bug fix) or span two weeks (a multi-change capability). If a Wave is growing beyond 8–10 changes, consider whether it should be two Waves under a Swell instead.
 
-**JIRA analogue:** Feature *or* Story, depending on scope. A Wave containing multiple Changes maps to a JIRA Feature; a Wave containing a single Change maps to a JIRA Story.
+**JIRA analogue:** Feature *or* Story, depending on scope. A Wave containing multiple Specs maps to a JIRA Feature; a Wave containing a single Spec maps to a JIRA Story.
 
 **Artifacts:** Fully defined by the Wave Framework. See `docs/contributing/lifecycle-overview.md`.
 
@@ -184,7 +186,7 @@ In practice, most Cycles run 2–4 months because strategic objectives tend to h
 
 **Wave sizing heuristics from practice:**
 
-| Wave Size | Change Count | JIRA Fit | Appropriate When |
+| Wave Size | Spec Count | JIRA Fit | Appropriate When |
 |---|---|---|---|
 | Focused | 1 | Story | Single tight objective; no cross-change serialization |
 | Standard | 2–4 | Feature | Related changes that share watchpoints or reviewer lanes |
@@ -193,15 +195,15 @@ In practice, most Cycles run 2–4 months because strategic objectives tend to h
 
 ---
 
-### Change
+### Spec
 
-**What it is:** A sub-wave work item. A Change is the unit of implementation — a scoped piece of work with a spec, acceptance criteria, and a defined kind (`bug`, `enh`, `maint`, `doc`, `debt`, `ref`, `task`, `ops`, `change`). The `feat` kind is retired for new changes and stays valid for existing ids: a feature usually spans several changes, possibly across waves.
+**What it is:** A sub-wave work item. A Spec defines one scoped change, its acceptance criteria and its kind (`bug`, `enh`, `maint`, `doc`, `debt`, `ref`, `task`, `ops`, `change`). The `feat` kind is retired for new changes and stays valid for existing ids: a feature usually spans several changes, possibly across waves.
 
 **JIRA analogue:** Story or Sub-task, depending on the parent Wave's JIRA level.
 
-**Artifacts:** Fully defined by the Wave Framework — spec at `docs/plans/<change-id>.md`, admission into a Wave, progress tracking via tasks.
+**Artifacts:** Fully defined by the Wave Framework — spec at `docs/plans/<spec-id>.md`, admission into a Wave, progress tracking via tasks.
 
-**Decision changes:** A Change of kind `change` is used for binding decisions that produce no immediate code — selecting a design direction, adopting a policy, recording a constraint. These are first-class Changes that can anchor a Wave, producing binding decisions that subsequent implementation Waves inherit.
+**Decision changes:** A Spec of kind `change` is used for binding decisions that produce no immediate code — selecting a design direction, adopting a policy, recording a constraint. These are first-class Specs that can anchor a Wave, producing binding decisions that subsequent implementation Waves inherit.
 
 ---
 
@@ -214,10 +216,10 @@ JIRA is the system of record for stakeholder-facing tracking. The Wave Framework
 | *(above model)* | Investment Theme | Unchanged; Cycles declare which Theme(s) they serve |
 | Cycle | Fix Version or labeled group | New concept; no native JIRA tier — use Fix Version or custom field to represent Cycle scope |
 | Swell | Epic | Maps to existing Epic artifact; the term "Swell" will be renamed to "Epic" once governance behaviors are established |
-| Wave | Feature *or* Story | Feature when multi-Change; Story when single-Change |
-| Change | Story *or* Sub-task | Sub-unit of the Wave's objective |
+| Wave | Feature *or* Story | Feature when multi-Spec; Story when single-Spec |
+| Spec | Story *or* Sub-task | Sub-unit of the Wave's objective |
 
-**Linking rule:** Every Wave has a JIRA Feature or Story ID as its anchor, recorded in `wave.md`. Every Change has a JIRA Story or Sub-task ID in its spec. Swells reference JIRA Epics. Cycles reference the Investment Theme(s) they serve and are represented in JIRA as a Fix Version or labeled grouping.
+**Linking rule:** Every Wave has a JIRA Feature or Story ID as its anchor, recorded in `wave.md`. Every Spec has a JIRA Story or Sub-task ID in its record. Swells reference JIRA Epics. Cycles reference the Investment Theme(s) they serve and are represented in JIRA as a Fix Version or labeled grouping.
 
 **What lives where:**
 - *Status and stakeholder visibility* — JIRA
@@ -276,7 +278,7 @@ Cycle Close
 
 ## Decision Waves
 
-A recurring pattern in practice: a Wave whose sole purpose is to produce binding decisions — selecting a design approach, adopting a policy, making a scope call — with no implementation. These "decision waves" use Change kind `change` and close when the decisions are recorded and approved.
+A recurring pattern in practice: a Wave whose sole purpose is to produce binding decisions — selecting a design approach, adopting a policy, making a scope call — with no implementation. These "decision waves" use Spec kind `change` and close when the decisions are recorded and approved.
 
 Decision waves often open a Swell before any implementation waves begin. The decisions become the contract that implementation waves inherit. This prevents mid-wave discovery of conflicting direction and avoids the common failure mode of implementing before alignment is achieved.
 
@@ -336,7 +338,7 @@ Brief language. No hedging. The date is firm.
 - Map PI objectives → Cycle objective declarations; PI feature clusters → Swells
 - Create Wave stubs for all in-progress features
 - Draft one `cycle.md` per Cycle objective; one `swell.md` per thematic cluster (outcome statement, success criteria, wave list, designated coordinator)
-- JIRA admin: add a Cycle representation (Fix Version or custom label); confirm Swell=Epic, Wave=Feature/Story, Change=Story/Sub-task. Allow 2–3 days — do not underestimate this step.
+- JIRA admin: add a Cycle representation (Fix Version or custom label); confirm Swell=Epic, Wave=Feature/Story, Spec=Story/Sub-task. Allow 2–3 days — do not underestimate this step.
 
 **AI assist:** Have an AI agent ingest the current PI board and produce a first-pass mapping (PI Features → Swells, sprint stories → Wave stubs). Human leads review and correct. This step should take 2–3 hours per team, not 2 days.
 
@@ -434,15 +436,15 @@ The SDLC transformations achieving durable results share three characteristics:
 | Cycle | Manual artifact (`cycle.md`); `wave-dashboard` for portfolio visibility | No dedicated MCP tools yet; managed as a docs-tier artifact |
 | Swell | Manual artifact (`swell.md`); `wf_list_waves` to survey in-scope waves | Swell acts as a grouping label on wave docs |
 | Wave | Full MCP surface — `wf_create_wave`, `wf_current_wave`, `wf_prepare_wave`, `wf_implement_wave`, `wf_review_wave`, `wf_close_wave`, `wf_garden_docs`, `wf_audit`, `wf_validate_docs` | See `docs/prompts/index.md` for full command catalog |
-| Change | `wf_add_spec`, `wf_get_spec`, `wf_new_*` tools for each change kind | Specs authored at `docs/plans/`; admitted into waves |
+| Spec | `wf_add_spec`, `wf_get_spec`, `wf_new_*` tools for each change kind | Specs authored at `docs/plans/`; admitted into waves |
 
-The Wave Framework's full lifecycle governance — stage gates, reviewer lanes, Wave Council (when enabled), progress logs, journal watchpoints — applies at the Wave and Change tiers. Swell and Cycle tiers are lighter-weight: they govern narrative and outcome alignment, not implementation mechanics.
+The Wave Framework's full lifecycle governance — stage gates, reviewer lanes, Wave Council (when enabled), progress logs, journal watchpoints — applies at the Wave and Spec tiers. Swell and Cycle tiers are lighter-weight: they govern narrative and outcome alignment, not implementation mechanics.
 
 ---
 
 ## Related Documents
 
-- `docs/contributing/change-workflow.md` — the Wave and Change lifecycle in detail
+- `docs/contributing/change-workflow.md` — the Wave and Spec lifecycle in detail
 - `docs/contributing/lifecycle-overview.md` — Wave lifecycle with reviewer lanes and Wave Council
 - `docs/references/project-overview.md` — Wavefoundry's own workflow
 - `docs/prompts/index.md` — full MCP and CLI command catalog

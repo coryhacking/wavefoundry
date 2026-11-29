@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-18
+Last verified: 2026-11-29
 
 Reference doc for how target repositories declare custom data sources, port preferences, terminology, and file-activity scope for the local dashboard. The dashboard is a generic Wave Framework feature; this doc defines the knobs available to any seeded repo without forking the core UI or server.
 
@@ -26,7 +26,7 @@ All dashboard configuration lives in `docs/workflow-config.json` under the `dash
     "auto_index_delay_seconds": 30,
     "terminology": {
       "wave": "wave",
-      "change": "change",
+      "change": "spec",
       "task": "task"
     }
   }
@@ -49,7 +49,7 @@ All dashboard configuration lives in `docs/workflow-config.json` under the `dash
 | `auto_index` | bool | `true` | When `true`, the dashboard server schedules background index rebuilds for stale index layers; set to `false` to opt out |
 | `auto_index_delay_seconds` | int | `30` | Debounce/settling delay before a scheduled auto-index rebuild starts; values below `10` are clamped up |
 | `terminology.wave` | string | `"wave"` | Singular display label for a wave-level work item |
-| `terminology.change` | string | `"change"` | Singular display label for a change-level work item |
+| `terminology.change` | string | `"spec"` | Singular display label for a spec |
 | `terminology.task` | string | `"task"` | Singular display label for a task-level work item |
 
 ## Data Sources
@@ -138,7 +138,7 @@ For example:
 }
 ```
 
-Missing keys use the tier names in `vocabulary_profile` (`CONTAINER_NAME` and `ITEM_NAME`, lowercased; `task` is fixed), which are `wave` and `change` unless a fork edited the profile (wave 1z8mm). `dashboard.terminology` is superseded by the profile's tier names: it keeps working as a display-label override for one more release, and a fork should set the tier names in `vocabulary_profile.py` instead, which also renames the record markers. The reader retains non-empty string values for known keys and reports dropped keys, including invalid values, in the sorted `config.terminology_ignored` list. An absent or non-object terminology block uses the default register. When ignored keys exist, one advisory pill in the dashboard header names them; an empty list produces no pill.
+Missing keys use the tier names in `vocabulary_profile` (`CONTAINER_NAME` and `ITEM_NAME`, lowercased; `task` is fixed), which are `wave` and `spec` in the stock profile (wave 1z8mm). `dashboard.terminology` is superseded by the profile's tier names: it keeps working as a display-label override for one more release, and a fork should set the tier names in `vocabulary_profile.py` instead, which also renames the record markers. The reader retains non-empty string values for known keys and reports dropped keys, including invalid values, in the sorted `config.terminology_ignored` list. An absent or non-object terminology block uses the default register. When ignored keys exist, one advisory pill in the dashboard header names them; an empty list produces no pill.
 
 The label helper lowercases values for running text and capitalizes the first letter for headings and titles, so values such as `"Set"` and `"Wave"` are accepted. Plurals append `s`; there is no irregular-plural handling or plural override (for example, `story` becomes `storys`). Labels apply to tier headings, counts, table labels, lifecycle step labels, and associated accessibility labels. They do not rename URL keys, CSS classes, internal identifiers, explanatory lifecycle paragraphs, the git activity heading "Recent changes", server messages, or seed prose.
 

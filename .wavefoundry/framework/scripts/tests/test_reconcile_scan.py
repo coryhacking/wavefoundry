@@ -704,7 +704,7 @@ class RetiredFeaturePromptNameTests(unittest.TestCase):
                 (9, "Plan feature", vp.shortcut("plan-change")),
                 (10, "Implement feature", vp.shortcut("implement-change")),
                 (11, "Finalize feature",
-                 f"{vp.shortcut('close-change')} (one change) or {vp.shortcut('close-wave')} (the wave)"),
+                 f"{vp.shortcut('close-change')} (one {vp.tier_noun('item')}) or {vp.shortcut('close-wave')} (the {vp.tier_noun('container')})"),
             ],
         )
 

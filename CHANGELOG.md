@@ -8,6 +8,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The stock workflow uses Arc → Wave → Spec. New waves write a `## Specs` roster. Existing waves keep `## Changes`, and customized distributions keep their tier names and dashboard labels. Competing visible rosters now block edits before files move. Wave 24p4v.
+- Close publishes the designated delivery assessment with its evidence and limitations. Review tables distinguish reviewer approval and operator authorization from the account that recorded them. Waves with competing historical verdicts can designate the current one before closure. Wave 24onj.
+
 ## [1.56.1] - 2026-11-28
 
 ### Fixed

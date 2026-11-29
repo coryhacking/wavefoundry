@@ -1,9 +1,9 @@
 ---
 name: wf-plan-spec
-description: Plan a change of any kind (feature, bug fix, enhancement, refactor, documentation, tech debt, task, maintenance, operations) and produce a consolidated spec ready for wave admission. The Plan spec workflow.
+description: Plan a spec of any kind (feature, bug fix, enhancement, refactor, documentation, tech debt, task, maintenance, operations) and produce a consolidated spec ready for wave admission. The Plan spec workflow.
 ---
 
-# Plan a change (Wavefoundry skill)
+# Plan a spec (Wavefoundry skill)
 
 This skill is a thin pointer: the workflow lives in `docs/prompts/plan-spec.prompt.md`. Read that document and follow it; do not improvise the steps from this summary.
 

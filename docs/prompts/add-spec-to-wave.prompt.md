@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-11-29
 
 Shortcut: **`Add spec to wave`** | Alias: **`Add change to wave`**
 
@@ -12,9 +12,9 @@ Admit a consolidated spec into the active wave. Admission is a hard stage gate â
 
 ## Steps
 
-1. Confirm the spec exists at `docs/plans/<change-id>.md` or is already located at `docs/waves/<wave-id>/<change-id>.md`, and that only one active copy exists.
-2. Update the wave record (`docs/waves/<wave-id>/wave.md`) to add a new admission entry under `## Changes` with the spec ID and a planned status. New stock entries use `Spec ID:` and `Spec Status:`.
-3. Relocate the admitted spec into `docs/waves/<wave-id>/<change-id>.md` immediately. If the doc is already in that location, keep it there; if duplicate staged and wave copies exist, stop and resolve the conflict instead of silently choosing one.
+1. Confirm the spec exists at `docs/plans/<spec-id>.md` or is already located at `docs/waves/<wave-id>/<spec-id>.md`, and that only one active copy exists.
+2. Preview admission with `wf_add_spec(wave_id=..., spec_id=..., mode="dry_run")`. Check the destination and repeat with `mode="create"`. The tool preserves an existing `## Changes` roster. New stock waves use `## Specs`. Resolve competing visible roster headings before retrying.
+3. Verify that the admitted spec is at `docs/waves/<wave-id>/<spec-id>.md` and that only one active copy exists.
 4. Record product-owner review of the admission delta when the admitted work is a feature or otherwise shifts product behavior, UX, or acceptance expectations â€” or record `product-owner: N/A` with rationale for non-product admissions.
 5. Note that the next **Prepare wave** must validate admitted-doc placement, reconcile the expanded admit set per `docs/contributing/agent-team-workflow.md`, and repair placement if drift somehow remains.
 

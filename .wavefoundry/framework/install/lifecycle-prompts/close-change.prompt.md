@@ -35,7 +35,7 @@ Move fenced examples out of the record lines and retry.
 `wf_close_spec` reports every failing gate, in `dry_run` and `create`:
 
 1. The wave is OPEN (`active` or `implementing`).
-2. The change is admitted to that wave (pass the FULL change id).
+2. Confirm the record is admitted to that wave. Pass its full ID.
 3. Its spec exists and is readable.
 4. Its status is closable (`ready`, `active`, `review` or `implemented`) and
    agrees between the wave record and the spec.

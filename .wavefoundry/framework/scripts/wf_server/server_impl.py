@@ -4118,6 +4118,7 @@ def _member_id_status_pairs(text: str) -> list[dict[str, str]]:
     member line is omitted. Nothing is paired by position, so a malformed or
     missing status line never shifts a later member's status.
     """
+    text = lifecycle_gate_support.visible_member_text(text)
     lines = text.splitlines()
     id_line_re = re.compile(rf"^{_vocab.MEMBER_ID_LABEL_RE}:")
     status_line_re = re.compile(rf"^(?:{_vocab.MEMBER_STATUS_LABEL_RE}|Item Status):\s+`([^`]+)`")
@@ -7190,7 +7191,7 @@ def wf_get_change_response(root: Path, change_id: str = "", wave_id: str = "") -
         diagnostics = [
             _diagnostic(
                 "change_doc_unreadable",
-                f"Could not read admitted change '{change['id']}' at {change['path']}: "
+                f"Could not read admitted {_vocab.tier_noun('item')} '{change['id']}' at {change['path']}: "
                 f"{change['read_error']}",
                 recovery_tools=["wf_validate_docs"],
                 recovery_usage="wf_validate_docs()",
@@ -7233,7 +7234,7 @@ def wf_get_change_response(root: Path, change_id: str = "", wave_id: str = "") -
             diagnostics=[
                 _diagnostic(
                     "ambiguous_change_id",
-                    f"Multiple {_vocab.planning_noun('docs')} match '{change_id_s}': {candidates}. Use a more specific change ID.",
+                    f"Multiple {_vocab.planning_noun('docs')} match '{change_id_s}': {candidates}. Use a more specific {_vocab.tier_noun('item')} ID.",
                     recovery_tools=["wf_list_plans", "wf_current_wave"],
                     recovery_usage="wf_list_plans()",
                 )
@@ -8003,9 +8004,20 @@ def _refuse_if_archived(root: Path, token: str, kind: str) -> Optional[dict[str,
 # (imported above) beside the change-id allow-list.
 
 
+def _roster_diagnostic(text: str) -> dict | None:
+    from wave_lint_lib.wave_validators import competing_roster_message
+
+    if message := competing_roster_message(text):
+        return _diagnostic("wave_record_ambiguous", message, recovery_tools=["wf_validate_docs"],
+                           recovery_usage="wf_validate_docs()")
+    return None
+
+
 def _record_label_conflict(wave_text: str, spec_text: str = "") -> dict | None:
     from wave_lint_lib.wave_validators import conflicting_spec_labels
 
+    if diagnostic := _roster_diagnostic(wave_text):
+        return _response("error", {}, diagnostics=[diagnostic])
     if conflicting_spec_labels(wave_text, roster=True) or conflicting_spec_labels(spec_text):
         return _response("error", {}, diagnostics=[_diagnostic(
             "conflicting_spec_fields",
@@ -8048,13 +8060,13 @@ def _superseded_wave_diagnostic(text: str) -> dict[str, Any] | None:
 def _mark_history_status(wave_text: str, change_id: str, change_text: str) -> str | None:
     """Return the closed wave or terminal member status that protects the checklist."""
     from wave_lint_lib.constants import TERMINAL_CHANGE_STATUSES
-    from wave_lint_lib.wave_validators import _parse_change_records
+    from wave_lint_lib.wave_validators import _parse_change_records, member_roster_bodies
 
     wave_status = wave_status_match(wave_text, allow_backticks=True)
     if wave_status and wave_status.group(1).lower() in HISTORICAL_CONTAINER_STATUSES:
         return wave_status.group(1)
     visible_wave = change_doc_checklist.unfenced_text(wave_text)
-    sections = change_doc_checklist.section_bodies(visible_wave, _vocab.MEMBER_HEADING.removeprefix("## "))
+    sections = member_roster_bodies(visible_wave)
     records = _parse_change_records("\n".join(sections) if sections else visible_wave, "")
     for record in records:
         if record.record_id == change_id:
@@ -8149,7 +8161,7 @@ def _mark_change_item_response(
             {},
             diagnostics=[_diagnostic(
                 "change_not_found",
-                f"No admitted change `{change_id}` in this wave. Read the wave's admitted changes, then retry with an exact change ID.",
+                f"This wave does not list `{change_id}`. Retry with the full {_vocab.tier_noun('item')} ID from its roster.",
                 recovery_tools=["wf_get_spec"],
                 recovery_usage=f"wf_get_spec(spec_id='{change_id}')",
             )],
@@ -8165,7 +8177,7 @@ def _mark_change_item_response(
             {"wave_id": wave_md.parent.name, "change_id": change_id, "path": _repo_rel(root, path)},
             diagnostics=[_diagnostic(
                 "change_doc_unreadable",
-                f"Could not read admitted change '{change_id}' at {_repo_rel(root, path)}: {_read_error_detail(exc)}",
+                f"Could not read admitted {_vocab.tier_noun('item')} '{change_id}' at {_repo_rel(root, path)}: {_read_error_detail(exc)}",
                 recovery_tools=["wf_validate_docs"],
                 recovery_usage="wf_validate_docs()",
             )],
@@ -8241,14 +8253,14 @@ def _mark_change_item_response(
             candidate_labels = [match.group("text").strip() for _, match, _ in candidates]
             message = (
                 f"Expected exactly one {target_section} item matching `{item_label}`; found {len(candidates)}. "
-                "Do not choose arbitrarily. Read the admitted change and retry with the exact full label; "
+                f"Do not choose arbitrarily. Read the admitted {_vocab.tier_noun('item')} and retry with the exact full label; "
                 f"if the labels are identical, make them distinct in the {_vocab.planning_noun()} before retrying."
             )
         else:
             candidate_labels = all_labels
             message = (
                 f"Expected exactly one {target_section} item matching `{item_label}`; found 0. "
-                "Read the admitted change and retry with its current exact label."
+                f"Read the admitted {_vocab.tier_noun('item')} and retry with its current exact label."
             )
         return _response(
             "error",
@@ -8854,7 +8866,7 @@ def _publish_prepare_policy_state(
         for path, expected, *_updated in normalized_updates:
             if path.read_text(encoding="utf-8") != expected:
                 raise ValueError(
-                    f"admitted change `{path.name}` changed during receipt publication; retry"
+                    f"admitted {_vocab.tier_noun('item')} `{path.name}` changed during receipt publication; retry"
                 )
 
         records = tuple(state["records"])
@@ -9126,8 +9138,8 @@ def create_wave(root: Path, slug: str, mode: str = "dry_run", parent: Optional[s
             "- operator-signoff: <approved when operator confirms closure>\n\n"
             "## Dependencies\n\n"
             "- No external wave dependencies. Declare intra-wave dependencies with a "
-            "`Depends On:` line containing full backticked change ids in each change's "
-            f"block under `{_vocab.MEMBER_HEADING}`.\n\n"
+            f"`Depends On:` line containing full backticked {_vocab.tier_noun('item')} IDs in each roster "
+            f"entry under `{_vocab.MEMBER_HEADING}`.\n\n"
             # Wave 21j63: the exact heading the close-summary composer reads.
             # It stays last; tests cut records at the first occurrence.
             "## Review Checkpoints\n"
@@ -9279,38 +9291,33 @@ def _insert_change_block_into_changes_section(text: str, change_id: str) -> str:
     first existing ``## `` heading, or appended to the end of the file if none
     exist. Admission order is preserved by tail-appending within the section.
     """
+    from wave_lint_lib.wave_validators import normalized_roster_headings, visible_wave_headings
+
     block = f"{_vocab.MEMBER_ID_LABEL}: `{change_id}`\n{_vocab.MEMBER_STATUS_LABEL}: `planned`\n"
-    # Wave 1zoju (1zogm repair F1): headings inside a closed fenced block are
-    # examples, so neither the member heading nor the section end is read there.
-    lines = change_doc_checklist.comment_visible_lines(text.split("\n"))
-    fenced = change_doc_checklist.fenced_line_flags([line.rstrip("\r") for line in lines])
+    lines = text.split("\n")
+    following = "## Following section"
+    visible = change_doc_checklist.comment_visible_lines([*lines, "", following], mask_literals_to_eof=True)
     offsets = [0]
     for line in lines[:-1]:
         offsets.append(offsets[-1] + len(line) + 1)
-    heading = re.compile(rf"{_vocab.MEMBER_HEADING_RE}[ \t]*\r?")
-    member_index = next(
-        (index for index in range(len(lines) - 1)
-         if not fenced[index] and heading.fullmatch(lines[index])),
-        None,
-    )
-
-    def next_heading_offset(first: int) -> Optional[int]:
-        for index in range(first, len(lines)):
-            if not fenced[index] and lines[index].startswith("## "):
-                return offsets[index]
-        return None
-
+    headings = visible_wave_headings(visible[:len(lines)])
+    member_headings = normalized_roster_headings()
+    member_index = next((index for index, heading in headings if heading in member_headings), None)
+    next_index = next((index for index, _ in headings if member_index is None or index > member_index), None)
+    if next_index is None and visible[-1] != following:
+        raise ValueError("Close the unclosed Markdown fence or HTML comment before appending a roster entry.")
     if member_index is None:
-        next_heading = next_heading_offset(0)
         section = _vocab.MEMBER_HEADING + "\n\n" + block + "\n"
-        if next_heading is None:
+        if next_index is None:
             if text and not text.endswith("\n"):
                 text += "\n"
             return text + "\n" + section
-        return text[:next_heading] + section + text[next_heading:]
+        offset = offsets[next_index]
+        return text[:offset] + section + text[offset:]
+    if member_index + 1 == len(lines):
+        return text + "\n\n" + block + "\n"
     section_start = offsets[member_index + 1]
-    next_heading = next_heading_offset(member_index + 1)
-    section_end = next_heading if next_heading is not None else len(text)
+    section_end = offsets[next_index] if next_index is not None else len(text)
     section_body = text[section_start:section_end]
     body_stripped = section_body.rstrip()
     if body_stripped:
@@ -9377,7 +9384,7 @@ def wf_add_change_response(
             {"wave_id": wave_id, "change_id": change_id, "mode": mode_s},
             diagnostics=[_diagnostic(
                 "change_id_invalid",
-                f"The member-id header of {_repo_rel(root, source_path)} is not a change id "
+                f"The member-id header of {_repo_rel(root, source_path)} is not a valid {_vocab.tier_noun('item')} ID "
                 f"({reason}). Edit that header by hand, then run wf_validate_docs. "
                 "Nothing was moved or admitted.",
                 recovery_tools=["wf_validate_docs"],
@@ -9436,7 +9443,7 @@ def wf_add_change_response(
             diagnostics=[
                 _diagnostic(
                     "change_already_in_other_wave",
-                    f"Change '{canonical_change_id}' already lives in another wave folder at {_repo_rel(root, source_path)}.",
+                    f"{_vocab.tier_noun('item', title=True)} '{canonical_change_id}' already lives in another wave folder at {_repo_rel(root, source_path)}.",
                     recovery_tools=["wf_current_wave", "wf_get_spec"],
                     recovery_usage=f"wf_get_spec(spec_id={canonical_change_id!r})",
                 )
@@ -9445,12 +9452,12 @@ def wf_add_change_response(
             usage=f"wf_get_spec(spec_id={canonical_change_id!r})",
         )
     if canonical_change_id in existing:
-        diagnostics = [_diagnostic("already_admitted", f"Change '{canonical_change_id}' is already admitted.")]
+        diagnostics = [_diagnostic("already_admitted", f"{_vocab.tier_noun('item', title=True)} '{canonical_change_id}' is already admitted.")]
         if location["staged_exists"] and location["wave_exists"]:
             diagnostics.append(
                 _diagnostic(
                     "duplicate_change_doc_locations",
-                    f"Change '{canonical_change_id}' exists in both {_repo_rel(root, location['staged_path'])} and {_repo_rel(root, location['wave_path'])}.",
+                    f"{_vocab.tier_noun('item', title=True)} '{canonical_change_id}' exists in both {_repo_rel(root, location['staged_path'])} and {_repo_rel(root, location['wave_path'])}.",
                     recovery_tools=["wf_prepare_wave", "wf_get_spec"],
                     recovery_usage=f"wf_prepare_wave(wave_id={wave_md.parent.name!r}, mode='create')",
                 )
@@ -9518,6 +9525,11 @@ def wf_add_change_response(
         text = small_change_lane.add_header(text, small_change_lane.selection_line(selection, marker=marker))
     elif selection is not None and small_change_lane.EXPANDED not in text.splitlines():
         text = small_change_lane.add_header(text, small_change_lane.EXPANDED)
+    try:
+        updated_wave = _insert_change_block_into_changes_section(text, canonical_change_id)
+    except ValueError as exc:
+        return _response("error", {"wave_id": wave_id, "change_id": canonical_change_id},
+                         diagnostics=[_diagnostic("wave_record_ambiguous", str(exc))])
     if mode_s == "create":
         if os.path.lexists(target_path) and source_path != target_path:
             return _response(
@@ -9577,10 +9589,9 @@ def wf_add_change_response(
             return _response(
                 "error",
                 {"wave_id": wave_id, "change_id": canonical_change_id, "mode": mode_s},
-                diagnostics=[_diagnostic("change_metadata_repair_failed", f"Failed to update admitted change metadata: {_read_error_detail(exc)}")],
+                diagnostics=[_diagnostic("change_metadata_repair_failed", f"Failed to update admitted {_vocab.tier_noun('item')} metadata: {_read_error_detail(exc)}")],
             )
-        text = _insert_change_block_into_changes_section(text, canonical_change_id)
-        wave_md.write_text(line_endings.merge(wave_original, text), encoding="utf-8", newline="")
+        wave_md.write_text(line_endings.merge(wave_original, updated_wave), encoding="utf-8", newline="")
         if cache:
             cache.invalidate()
         _trigger_background_index_refresh_for_paths(root, [wave_md, target_path])
@@ -9658,9 +9669,9 @@ def wf_remove_change_response(
         return _response("error", {"wave_id": wave_id, "mode": mode_s, "change_id": change_id}, diagnostics=[diagnostic])
     if conflict := _record_label_conflict(text):
         return conflict
-    target = _change_block_pattern(change_id)
-    if not target.search(text):
-        return _response("ok", {"wave_id": wave_id, "change_id": change_id, "mode": mode_s, "updated": False}, diagnostics=[_diagnostic("not_admitted", f"Change '{change_id}' is not admitted to wave.")], next_tools=["wf_current_wave"], usage="wf_current_wave()")
+    target = _change_block_pattern(change_id).search(lifecycle_gate_support.visible_member_text(text))
+    if target is None:
+        return _response("ok", {"wave_id": wave_id, "change_id": change_id, "mode": mode_s, "updated": False}, diagnostics=[_diagnostic("not_admitted", f"{_vocab.tier_noun('item', title=True)} '{change_id}' is not admitted to wave.")], next_tools=["wf_current_wave"], usage="wf_current_wave()")
     location = _change_location_state(root, wave_md, change_id)
     if location["staged_exists"] and location["wave_exists"]:
         return _response(
@@ -9669,7 +9680,7 @@ def wf_remove_change_response(
             diagnostics=[
                 _diagnostic(
                     "duplicate_change_doc_locations",
-                    f"Change '{change_id}' exists in both {_repo_rel(root, location['staged_path'])} and {_repo_rel(root, location['wave_path'])}.",
+                    f"{_vocab.tier_noun('item', title=True)} '{change_id}' exists in both {_repo_rel(root, location['staged_path'])} and {_repo_rel(root, location['wave_path'])}.",
                     recovery_tools=["wf_prepare_wave", "wf_get_spec"],
                     recovery_usage=f"wf_prepare_wave(wave_id={wave_md.parent.name!r}, mode='create')",
                 )
@@ -9685,7 +9696,7 @@ def wf_remove_change_response(
         if conflict := _record_label_conflict(text, member):
             return conflict
     if mode_s == "create":
-        text = target.sub("\n", text, count=1)
+        text = text[:target.start()] + "\n" + text[target.end():]
         if location["wave_exists"]:
             try:
                 _move_change_doc(location["wave_path"], location["staged_path"])
@@ -12176,6 +12187,9 @@ def _planning_description(fn):
     """Resolve explicit planning nouns before the MCP tool captures its description."""
     if fn.__doc__:
         terms = {
+            "{item}": _vocab.tier_noun("item"),
+            "{items}": _vocab.tier_noun("item", plural=True),
+            "{item_label}": _vocab.tier_noun("item", title=True),
             "{planning_doc}": _vocab.planning_noun(),
             "{planning_docs}": _vocab.planning_noun("docs"),
             "{planning_article}": _vocab.planning_noun("article"),
@@ -12310,6 +12324,8 @@ def wf_review_event_response(
             root, wave_md, wave_read_error,
             data={"wave_id": wave_id, "mode": mode_s, "event": event},
         )
+    if diagnostic := _roster_diagnostic(wave_text_for_phase):
+        return _response("error", {"wave_id": wave_id, "mode": mode_s, "event": event}, diagnostics=[diagnostic])
     if diagnostic := _superseded_wave_diagnostic(wave_text_for_phase):
         return _response("error", {"wave_id": wave_id, "mode": mode_s, "event": event}, diagnostics=[diagnostic])
     # Change 230k6: a repair start, which is also how a terminal security finding is
@@ -12480,6 +12496,8 @@ def wf_review_event_response(
                 root, wave_md, original_read_error,
                 data={"wave_id": wave_id, "mode": mode_s, "event": event},
             )
+        if diagnostic := _roster_diagnostic(original):
+            return _response("error", {"wave_id": wave_id, "mode": mode_s}, diagnostics=[diagnostic])
         current = validate_external_review_evidence(wave_md)
         if current.errors:
             return _response(
@@ -13322,7 +13340,7 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
     repaired = 0
     updated = False
     if not change_ids:
-        diagnostics.append(_diagnostic("no_admitted_changes", "Wave has no admitted changes."))
+        diagnostics.append(_diagnostic("no_admitted_changes", f"Wave has no admitted {_vocab.tier_noun('item', plural=True)}."))
     for admitted_change in change_ids:
         location_result = lifecycle_gates.PREPARE_PREFLIGHT_GATES[2](
             gate_ctx, admitted_change=admitted_change
@@ -13345,7 +13363,7 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
                 diagnostics.append(
                     _diagnostic(
                         "change_doc_unreadable",
-                        f"Could not read admitted change '{admitted_change}' at "
+                        f"Could not read admitted {_vocab.tier_noun('item')} '{admitted_change}' at "
                         f"{_repo_rel(root, location['staged_path'])}: {_read_error_detail(exc)}",
                         recovery_tools=["wf_get_spec"],
                         recovery_usage=f"wf_get_spec(spec_id={admitted_change!r})",
@@ -13358,7 +13376,7 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
                 diagnostics.append(
                     _diagnostic(
                         "change_relocation_failed",
-                        f"Failed to relocate admitted change '{admitted_change}' during prepare: {exc}",
+                        f"Failed to relocate admitted {_vocab.tier_noun('item')} '{admitted_change}' during prepare: {exc}",
                         recovery_tools=["wf_get_spec"],
                         recovery_usage=f"wf_get_spec(spec_id={admitted_change!r})",
                     )
@@ -13373,7 +13391,7 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
             diagnostics.append(
                 _diagnostic(
                     "change_doc_unreadable",
-                    f"Could not read admitted change '{admitted_change}' at {_repo_rel(root, change_path)}: {_read_error_detail(exc)}",
+                    f"Could not read admitted {_vocab.tier_noun('item')} '{admitted_change}' at {_repo_rel(root, change_path)}: {_read_error_detail(exc)}",
                     recovery_tools=["wf_get_spec"],
                     recovery_usage=f"wf_get_spec(spec_id={admitted_change!r})",
                 )
@@ -13797,6 +13815,8 @@ def wf_pause_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
             root, wave_md, wave_read_error,
             data={"wave_id": wave_id, "mode": mode_s},
         )
+    if diagnostic := _roster_diagnostic(wave_text):
+        return _response("error", {"wave_id": wave_id, "mode": mode_s}, diagnostics=[diagnostic])
     if diagnostic := _superseded_wave_diagnostic(wave_text):
         return _response("error", {"wave_id": wave_id, "mode": mode_s}, diagnostics=[diagnostic])
     status_match = wave_status_match(wave_text, allow_backticks=True)
@@ -13956,7 +13976,6 @@ def wf_review_wave_response(root: Path, wave_id: str, phase: str = "implementati
                 wave_id, unreadable_waves, data={"wave_id": wave_id}
             )
         return _response("error", {"wave_id": wave_id}, diagnostics=[_refuse_if_archived(root, wave_id, "wave") or _diagnostic("wave_not_found", f"No wave found matching '{wave_id}'.", recovery_tools=["wf_list_waves"], recovery_usage="wf_list_waves()")], next_tools=["wf_list_waves"], usage="wf_list_waves()")
-    lint_result = run_validate(root)
     wave_text, wave_read_error = _read_wave_record_text(wave_md)
     if wave_text is None:
         # Wave 1v0lw: every review gate below reads this record; refuse rather
@@ -13965,8 +13984,11 @@ def wf_review_wave_response(root: Path, wave_id: str, phase: str = "implementati
             root, wave_md, wave_read_error,
             data={"wave_id": wave_id, "phase": phase_s},
         )
+    if diagnostic := _roster_diagnostic(wave_text):
+        return _response("error", {"wave_id": wave_id, "phase": phase_s}, diagnostics=[diagnostic])
     if diagnostic := _superseded_wave_diagnostic(wave_text):
         return _response("error", {"wave_id": wave_id, "phase": phase_s}, diagnostics=[diagnostic])
+    lint_result = run_validate(root)
     # Wave 1to78: every review-evidence CONTENT read below (operator/lane/
     # council signoff currency, max severity) goes through the single
     # authority facade — typed-exclusive on declared waves, prose on legacy.
@@ -14479,22 +14501,22 @@ def _wave_member_dependencies(wave_text: str) -> dict[str, list[str]]:
     only at an unfenced ``## `` heading (a fenced ``## `` line no longer
     truncates it), and a fenced ``Depends On:`` line is an example, not a
     declaration."""
-    lines = wave_text.splitlines()
+    from wave_lint_lib.wave_validators import member_roster_ranges
+
+    lines = change_doc_checklist.comment_visible_lines(wave_text.splitlines())
+    sections = member_roster_ranges(lines)
+    if len(sections) != 1:
+        return {}
+    start, end = sections[0]
     fenced = change_doc_checklist.fenced_line_flags(lines)
-    heading = re.compile(rf"{_vocab.MEMBER_HEADING_RE}[ \t]*")
     dependencies: dict[str, list[str]] = {}
-    inside = False
     owner = None
-    for line, is_fenced in zip(lines, fenced):
-        if not inside:
-            inside = not is_fenced and heading.fullmatch(line) is not None
-            continue
-        if not is_fenced and line.startswith("## "):
-            break
+    for index in range(start + 1, end):
+        line = lines[index]
         change_match = re.fullmatch(rf"{_vocab.MEMBER_ID_LABEL_RE}:[ \t]*`([^`]+)`[ \t]*", line)
         if change_match:
             owner = change_match.group(1)
-        elif owner and not is_fenced and re.match(r"^Depends On:[ \t]+", line):
+        elif owner and not fenced[index] and re.match(r"^Depends On:[ \t]+", line):
             dependencies.setdefault(owner, []).extend(re.findall(r"`([^`]+)`", line))
     return dependencies
 
@@ -14536,6 +14558,8 @@ def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", 
             root, wave_md, wave_read_error,
             data={"wave_id": wave_id, "mode": mode_s},
         )
+    if diagnostic := _roster_diagnostic(wave_text):
+        return _response("error", {"wave_id": wave_id, "mode": mode_s}, diagnostics=[diagnostic])
     status_match = wave_status_match(wave_text, allow_backticks=True)
     current_status = (status_match.group(1) if status_match else "").lower()
 
@@ -14712,8 +14736,8 @@ def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", 
             else:
                 dependency_advisories.append(_diagnostic(
                     "unresolved_change_dependency",
-                    f"Change `{cid}` declares unresolved dependency `{token}`; "
-                    "use a full admitted change id in the wave record.",
+                    f"{_vocab.tier_noun('item', title=True)} `{cid}` declares unresolved dependency `{token}`; "
+                    f"use a full admitted {_vocab.tier_noun('item')} ID in the wave record.",
                     advisory=True,
                 ))
         return resolved
@@ -14733,7 +14757,7 @@ def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", 
                 {"wave_id": wave_id, "mode": mode_s},
                 diagnostics=[_diagnostic(
                     "change_doc_unreadable",
-                    f"Could not read admitted change '{cid}' at {_repo_rel(root, change_path)}: {_read_error_detail(exc)}",
+                    f"Could not read admitted {_vocab.tier_noun('item')} '{cid}' at {_repo_rel(root, change_path)}: {_read_error_detail(exc)}",
                     recovery_tools=["wf_validate_docs"],
                     recovery_usage="wf_validate_docs()",
                 )],
@@ -15010,7 +15034,7 @@ def _generate_wf_close_wave_summary(
             # sibling below rather than fabricate an empty record of a
             # document that does not exist.
             raise ValueError(
-                f"Missing admitted change '{cid}': no file at "
+                f"Missing admitted {_vocab.tier_noun('item')} '{cid}': no file at "
                 f"{wave_md.parent.name}/{change_path.name}; restore the "
                 "document or remove the change via wf_remove_spec"
             )
@@ -15023,7 +15047,7 @@ def _generate_wf_close_wave_summary(
             # `_read_error_detail` strips the absolute path an OSError's str
             # embeds; the wave-relative form above is the only path rendered.
             raise ValueError(
-                f"Could not read admitted change '{cid}' at "
+                f"Could not read admitted {_vocab.tier_noun('item')} '{cid}' at "
                 f"{wave_md.parent.name}/{change_path.name}: "
                 f"{_read_error_detail(exc)}"
             ) from exc
@@ -15046,14 +15070,14 @@ def _generate_wf_close_wave_summary(
     if change_summaries:
         titles = [cs["title"] for cs in change_summaries]
         if len(titles) == 1:
-            delivered = f"one change: {titles[0]}"
+            delivered = f"one {_vocab.tier_noun('item')}: {titles[0]}"
         elif len(titles) == 2:
-            delivered = f"two changes: {titles[0]} and {titles[1]}"
+            delivered = f"two {_vocab.tier_noun('item', plural=True)}: {titles[0]} and {titles[1]}"
         else:
-            delivered = f"{len(titles)} changes: {', '.join(titles[:-1])}, and {titles[-1]}"
+            delivered = f"{len(titles)} {_vocab.tier_noun('item', plural=True)}: {', '.join(titles[:-1])}, and {titles[-1]}"
         para = f"Wave `{wave_id}` ({wave_title}) delivered {delivered}."
     else:
-        para = f"Wave `{wave_id}` ({wave_title}) closed with no admitted changes."
+        para = f"Wave `{wave_id}` ({wave_title}) closed with no admitted {_vocab.tier_noun('item', plural=True)}."
 
     intent_outcome = _close_delivery_assessment(wave_text)
 
@@ -15063,7 +15087,7 @@ def _generate_wf_close_wave_summary(
 
     # One bullet per change, whatever its criteria states (change 22y1k).
     if change_summaries:
-        lines.append("**Changes delivered:**")
+        lines.append(f"**{_vocab.tier_noun('item', plural=True, title=True)} delivered:**")
         lines.append("")
         for cs in change_summaries:
             parts: list[str] = []
@@ -15689,6 +15713,8 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
         )
     if diagnostic := _superseded_wave_diagnostic(text):
         return _close_envelope("error", {"wave_id": wave_id, "mode": mode_s}, diagnostics=[diagnostic])
+    if diagnostic := _roster_diagnostic(text):
+        return _response("error", {"wave_id": wave_id, "mode": mode_s}, diagnostics=[diagnostic])
     gate_ctx = lifecycle_gates.GateContext(root, wave_md, text, mode_s, lint_result, "close")
     shared_result = lifecycle_gates.CLOSE_SHARED_GATES[0](gate_ctx)
     shared = {**shared_result.data, "diagnostics": shared_result.diagnostics}
@@ -15709,7 +15735,7 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
         def _open_label(record_id: str) -> str:
             if is_change_id(record_id) or re.fullmatch(r"[a-z0-9][a-z0-9-]*", record_id):
                 return f"`{record_id}`"
-            return "a member line that is not a change id"
+            return f"a member line with an invalid {_vocab.tier_noun('item')} ID"
 
         open_list = "; ".join(
             "a status line outside any record" if record_id is None
@@ -15717,7 +15743,7 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
             else f"{_open_label(record_id)} has no readable status"
             for record_id, status in open_records
         )
-        diagnostics.append(_diagnostic("open_changes_remaining", f"Wave has unresolved change statuses: {open_list}.", recovery_tools=["wf_current_wave"], recovery_usage="wf_current_wave()"))
+        diagnostics.append(_diagnostic("open_changes_remaining", f"Wave has unresolved {_vocab.tier_noun('item')} statuses: {open_list}.", recovery_tools=["wf_current_wave"], recovery_usage="wf_current_wave()"))
     # Wave 1zoju (1zodx): a member whose wave-record status and spec
     # status disagree blocks close before close's own writes, so the drift is
     # never archived. An already-closed wave re-closes convergently (1seax).
@@ -15871,7 +15897,7 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
             {"wave_id": wave_id, "mode": mode_s, "lint_passed": lint_result["passed"], "garden_passed": garden_passed},
             diagnostics=[_diagnostic(
                 "change_doc_unreadable",
-                f"Could not read an admitted change while generating the close summary: {exc}",
+                f"Could not read an admitted {_vocab.tier_noun('item')} while generating the close summary: {exc}",
                 recovery_tools=["wf_validate_docs"],
                 recovery_usage="wf_validate_docs()",
             )] + _close_record_extras(root, wave_md, text) + gate_diagnostics,
@@ -16004,17 +16030,12 @@ def _close_change_member_section(lines: list[str]) -> tuple[int, int]:
     """``(start, end)`` line indexes of the wave record's member list (the
     profile's ``MEMBER_HEADING`` up to the next ``## `` heading); ``(0, 0)``
     when the record has no member heading."""
-    # Wave 1zoju (1zogm repair F1): a heading inside a closed fenced block is
-    # an example; it neither starts nor ends the member list.
-    fenced = change_doc_checklist.fenced_line_flags([line.rstrip("\r\n") for line in lines])
-    for index, line in enumerate(lines):
-        if not fenced[index] and line.rstrip("\r\n").strip() == _vocab.MEMBER_HEADING:
-            end = len(lines)
-            for probe in range(index + 1, len(lines)):
-                if not fenced[probe] and lines[probe].lstrip().startswith("## "):
-                    end = probe
-                    break
-            return index + 1, end
+    from wave_lint_lib.wave_validators import member_roster_ranges
+
+    sections = member_roster_ranges(lines)
+    if len(sections) == 1:
+        start, end = sections[0]
+        return start + 1, end
     return 0, 0
 
 
@@ -16023,8 +16044,8 @@ def _close_change_block(lines: list[str], change_id: str) -> Optional[tuple[int,
     list: from its id line to the next id line or heading."""
     from wave_lint_lib import constants as lint_constants
 
-    lines = change_doc_checklist.comment_visible_lines(lines)
     start, end = _close_change_member_section(lines)
+    lines = change_doc_checklist.comment_visible_lines(lines, mask_literals_to_eof=True)
     block_start: Optional[int] = None
     for index in range(start, end):
         stripped = lines[index].strip()
@@ -16052,7 +16073,7 @@ def _close_change_rewrite_block(text: str, change_id: str, new_status: str, prev
     if block is None:
         return None
     start, end = block
-    visible = change_doc_checklist.comment_visible_lines(lines)
+    visible = change_doc_checklist.comment_visible_lines(lines, mask_literals_to_eof=True)
     status_indexes = [
         index for index in range(start + 1, end)
         if lint_constants.CHANGE_STATUS_LABEL_LINE_PATTERN.match(visible[index].strip())
@@ -16325,8 +16346,8 @@ def wf_close_change_response(
     if block is None or record is None:
         diagnostics.append(_diagnostic(
             "change_not_admitted",
-            f"`{change_id}` is not an admitted change of wave '{canonical_wave_id}' (no member block under "
-            f"`{_vocab.MEMBER_HEADING}`). Pass the FULL admitted change id.",
+            f"The roster for wave '{canonical_wave_id}' does not list `{change_id}`. "
+            f"Pass the full admitted {_vocab.tier_noun('item')} ID.",
             recovery_tools=["wf_current_wave", "wf_get_spec"],
             recovery_usage=f"wf_get_spec(spec_id={change_id!r})",
         ))
@@ -16398,7 +16419,7 @@ def wf_close_change_response(
             diagnostics.append(_diagnostic(
                 "silent_unchecked_items",
                 f"`{change_id}` has {len(open_items)} open checklist finding(s); mark each AC and task `[x]` or "
-                f"`[~]` before closing the change:\n{listed}",
+                f"`[~]` before closing the {_vocab.tier_noun('item')}:\n{listed}",
                 recovery_tools=["wf_mark_ac", "wf_mark_task", "wf_get_spec"],
                 recovery_usage=f"wf_get_spec(spec_id={change_id!r})",
             ))
@@ -16415,7 +16436,7 @@ def wf_close_change_response(
         if not_done:
             diagnostics.append(_diagnostic(
                 "dependencies_not_done",
-                f"`{change_id}` depends on changes that are not done: {'; '.join(not_done)}.",
+                f"`{change_id}` depends on unfinished {_vocab.tier_noun('item', plural=True)}: {'; '.join(not_done)}.",
                 recovery_tools=["wf_current_wave"], recovery_usage="wf_current_wave()",
             ))
 
@@ -25844,10 +25865,10 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
         ``path``, and ``content``. Content is capped at 300 lines per doc.
 
         Args:
-            change_id: Change ID or prefix for single lookup, e.g. "12926" or "12926-feat".
+            change_id: {item_label} ID or prefix for single lookup, e.g. "12926" or "12926-feat".
                        Omit or leave empty to use bulk mode with wave_id.
             wave_id: Wave ID or prefix for bulk mode, e.g. "12ahv". Returns all
-                     admitted changes for this wave when change_id is not provided.
+                     admitted {items} for this wave when change_id is not provided.
         """
         bad = _ensure_no_extra_args("wf_get_change", kwargs)
         if bad is not None:
@@ -26024,7 +26045,7 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
 
         Args:
             wave_id: Wave ID or unique prefix.
-            change_id: Change ID or unique prefix.
+            change_id: {item_label} ID or unique prefix.
             mode: Either "dry_run" or "create".
             small_change: Only on explicit operator direction for this admission,
                 pass operator_direction, intended_diff (one sentence) and paths
@@ -26054,7 +26075,7 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
 
         Args:
             wave_id: Wave ID or unique prefix.
-            change_id: Change ID or unique prefix to remove.
+            change_id: {item_label} ID or unique prefix to remove.
             mode: Either "dry_run" or "create".
         """
         bad = _ensure_no_extra_args("wf_remove_change", kwargs)
@@ -26949,7 +26970,7 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
 
         Args:
             wave_id: Wave ID or unique prefix.
-            change_id: The FULL admitted change id.
+            change_id: The full admitted {item} ID.
             mode: "dry_run" (default, read-only; reports planned writes and
                 pre-existing lint failures) or "create" (alias "apply").
                 Any other value returns an error with "valid_modes".
@@ -29579,7 +29600,7 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
                     cst = change.get("status") or "?"
                     lines.append(f"- `{cid}` — {cst}\n")
             else:
-                lines.append("*(no admitted changes)*\n")
+                lines.append(f"*(no admitted {_vocab.tier_noun('item', plural=True)})*\n")
             lines.append("\n")
         return "".join(lines)
 

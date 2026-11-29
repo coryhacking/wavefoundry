@@ -46,7 +46,7 @@ import vocabulary_profile
 
 _GOLDEN_NOUNS = {
     "CONTAINER_NAME": "Wave", "CONTAINER_NAME_PLURAL": "Waves",
-    "ITEM_NAME": "Change", "ITEM_NAME_PLURAL": "Changes",
+    "ITEM_NAME": "Spec", "ITEM_NAME_PLURAL": "Specs",
     "CONTAINER_NAME_ARTICLE": "a", "ITEM_NAME_ARTICLE": "a",
 }
 

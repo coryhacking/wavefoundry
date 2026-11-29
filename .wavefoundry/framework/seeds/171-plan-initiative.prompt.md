@@ -8,7 +8,7 @@ Plan a bounded outcome across useful waves, or resume that work from its records
 
 Reuse the request, prior choices and relevant project records. Establish who benefits, the outcome, its owner, boundaries and what would count as success. Reuse the existing arc when resuming. If equivalent project-owned planning already exists, preserve its ownership and use it rather than duplicate it.
 
-Where useful, distinguish **Vision → Horizon → Arc → Wave → Change**: the vision describes the destination; a horizon marks a stage of progress; an arc pursues a bounded outcome; a wave delivers an increment and contains changes. A horizon may have several arcs and an arc several waves. Features can describe capabilities without becoming another required layer. Preserve legitimate work outside this hierarchy.
+**Arc → Wave → Spec** is the stock delivery hierarchy. An optional Arc links Waves pursuing a bounded outcome. A Wave admits Specs. Each Spec defines one scoped change and its acceptance criteria. Ordinary work can start with a Spec. Vision describes the destination and a Horizon marks a stage of progress. Features can describe capabilities across waves. Use the active distribution’s tier names when authoring project guidance.
 
 For vision context, use the project's Plan spec **Vision-to-plan bridge**: explicit designation or operator direction counts as adoption, not Git tracking or file presence. An undesignated root `VISION.md` is discovery-only; do not read it to decide relevance. No adopted vision means ordinary planning. Start small and follow consequential references.
 
@@ -16,7 +16,7 @@ Read the identified relevant waves, changes, decisions and handoff, following re
 
 ## 2. Recommend the next useful advance
 
-Explain the remaining path at the detail needed now, then recommend a bounded wave/change proposal or a decision that must come first. Preserve intermediate value, significant prerequisites and unaffected work. Distinguish facts, interpretations, proposals and uncertainty; no detailed backlog or fixed questionnaire is required.
+Explain the remaining path at the detail needed now, then recommend a bounded proposal for a wave or spec or a decision that must come first. Preserve intermediate value, significant prerequisites and unaffected work. Distinguish facts, interpretations, proposals and uncertainty; no detailed backlog or fixed questionnaire is required.
 
 If a missing choice would materially change outcome, scope, priority or responsibility, explain the credible options, consequences and your recommendation, then ask one focused question. Reuse earlier answers; after an answer, briefly say how it changes priorities. Honor deferral, draft-first and no-interview requests with explicit provisional choices. Silence is not selection. Pause only the dependent recommendation and continue useful independent investigation. When an assumption changes, revise the affected path rather than reopen settled direction.
 
@@ -37,7 +37,7 @@ Use ordinary document metadata (owner, status and last verified) and a `Record I
 - **Outcome:** beneficiary, intended result, success evidence, boundaries and relevant horizon, if any.
 - **Path:** useful increments, important dependencies and unresolved decisions.
 - **Progress:** linked waves and the evidence for delivered outcomes and remaining obligations.
-- **Next step:** the next useful wave/change proposal or decision, with its rationale.
+- **Next step:** the next wave, proposed spec or decision, with its rationale.
 
 Adapt headings to the project. Preserve operator edits and unrelated content when revising. Summarize progress from authoritative records rather than copy their task lists or acceptance checks. Supporting files are optional when they help; create no empty folder hierarchy or second tracker. If evidence is missing, name the gap and useful next test.
 
@@ -45,4 +45,4 @@ When no in-scope work remains, compare the result with the arc’s original succ
 
 Apply `.wavefoundry/framework/docs/writing-guide.md`; read the record against its sources and the reader's task. No routine council, independent reader or scoring exercise is part of Plan arc. Return the record path, what changed and the next useful step.
 
-The record grants no readiness, implementation or other lifecycle authority. A separately requested Plan spec or wave action follows its existing workflow and rechecks mutable facts. Do not create, admit, open, close, implement or commit a wave/change merely because the arc recommends it. Leave visions and their review records unchanged. Installing or rendering this workflow never runs it or creates arc records.
+The record grants no readiness, implementation or other lifecycle authority. A separately requested Plan spec or wave action follows its existing workflow and rechecks mutable facts. Do not create, admit, open, close, implement or commit a wave or spec merely because the arc recommends it. Leave visions and their review records unchanged. Installing or rendering this workflow never runs it or creates arc records.

@@ -18,7 +18,7 @@ import vocabulary_profile
 
 DASHBOARD_JS = SCRIPTS_ROOT.parent / "dashboard" / "dashboard.js"
 # The register keys stay canonical; their default labels follow the loaded
-# vocabulary profile (the shipped profile's are the keys themselves).
+# vocabulary profile. The change register holds the item tier's display name.
 DEFAULTS = {
     "wave": vocabulary_profile.CONTAINER_NAME.lower(),
     "change": vocabulary_profile.ITEM_NAME.lower(),
@@ -261,10 +261,10 @@ const collect = () => {
 };
 const defaults = ['Wave lifecycle', 'Plan spec', 'Prepare Wave', 'Implement Wave', 'Review Wave', 'Close Wave',
   'Idea', 'Scope', 'Draft spec', 'Admit', 'Readiness reviewers', 'Council', 'Ready', 'Wave + specs', 'Implement', 'Check tasks + ACs', 'Run tests', 'Prepare for review', 'Delivery reviewers', 'Evidence', 'Findings', 'Operator signoff', 'Close', 'Archive',
-  'Waves', 'Changes', 'Acceptance criteria', 'Implementation tasks', 'Waves', 'No active waves.', '1 closed wave.', 'Tasks'];
+  'Waves', 'Specs', 'Acceptance criteria', 'Implementation tasks', 'Waves', 'No active waves.', '1 closed wave.', 'Tasks'];
 assert.deepEqual(collect(), defaults);
 context.updateTerminology({wave: 'Sprint', change: 'Story', task: 'Step'});
-assert.deepEqual(collect(), defaults.map(s => s.replace(/Wave/g, 'Sprint').replace(/wave/g, 'sprint').replace(/Change/g, 'Story').replace(/change/g, 'story').replace(/Task/g, 'Step').replace(/task/g, 'step')));
+assert.deepEqual(collect(), defaults.map(s => s.replace(/Wave/g, 'Sprint').replace(/wave/g, 'sprint').replace(/^Specs$/, 'Storys').replace(/Task/g, 'Step').replace(/task/g, 'step')));
 assert.equal(context.tierLabel('change', true), 'storys');
 const flow = context.FrameworkFlow({onSelectProcess: () => {}});
 assert.ok(nodes(flow).some(n => n.props['aria-label'] === 'Sprint Framework process flow'));

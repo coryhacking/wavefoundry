@@ -1166,6 +1166,52 @@ class WaveRecord:
     record_ids: list[str] = field(default_factory=list)
 
 
+def visible_wave_headings(visible: list[str]) -> list[tuple[int, str]]:
+    """Level-two ATX section boundaries in lines with comments and fences masked."""
+    return [(index, heading) for index, line in enumerate(visible)
+            if (heading := _vocab.normalized_h2(line)) is not None]
+
+
+def normalized_roster_headings() -> set[str]:
+    return {heading for line in _vocab.member_headings()
+            if (heading := _vocab.normalized_h2(line)) is not None}
+
+
+def member_roster_ranges(lines: list[str]) -> list[tuple[int, int]]:
+    """Return each visible roster's heading index and exclusive end in document order."""
+    headings = normalized_roster_headings()
+    visible = change_doc_checklist.comment_visible_lines(
+        [line.rstrip("\r\n") for line in lines], mask_literals_to_eof=True,
+    )
+    sections = []
+    start = None
+    for index, heading in visible_wave_headings(visible):
+        if start is not None:
+            sections.append((start, index))
+        start = index if heading in headings else None
+    if start is not None:
+        sections.append((start, len(lines)))
+    return sections
+
+
+def member_roster_bodies(text: str) -> list[str]:
+    lines = text.split("\n")
+    return ["\n".join(lines[start + 1:end]) for start, end in member_roster_ranges(lines)]
+
+
+def competing_roster_message(text: str) -> str | None:
+    # Each candidate contains its title's first word regardless of ATX spacing
+    # and closing hashes. Markdown masking can turn comments into spaces.
+    first_words = {heading[3:].partition(" ")[0] for heading in normalized_roster_headings()}
+    if sum(text.count(word) for word in first_words) < 2:
+        return None
+    sections = member_roster_ranges(text.split("\n"))
+    if len(sections) > 1:
+        numbers = ", ".join(str(start + 1) for start, _ in sections)
+        return f"Competing roster headings on lines {numbers}. Consolidate the admitted entries under one roster heading and retry."
+    return None
+
+
 def conflicting_spec_labels(text: str, *, roster: bool = False) -> bool:
     """Detect competing generations of the same field in one logical record."""
     labels = (_vocab.MEMBER_ID_LABEL, _vocab.MEMBER_STATUS_LABEL, _vocab.PREVIOUS_STATUS_LABEL)
@@ -1174,7 +1220,7 @@ def conflicting_spec_labels(text: str, *, roster: bool = False) -> bool:
                for alias, key in spellings.items()):
         return False
     visible = change_doc_checklist.unfenced_text(text)
-    bodies = (change_doc_checklist.section_bodies(visible, _vocab.MEMBER_HEADING.removeprefix("## "))
+    bodies = (member_roster_bodies(visible)
               if roster else [re.split(r"(?m)^## ", visible, maxsplit=1)[0]])
     for body in bodies:
         declarations = {}
@@ -1230,7 +1276,7 @@ def _parse_change_records(text: str, rel: str) -> list[WorkRecord]:
             current.depends_on.extend(BACKTICK_VALUE_PATTERN.findall(depends_match.group(1)))
     if current is not None:
         records.append(current)
-    if records and (_vocab.MEMBER_HEADING in text or any(record.status is not None for record in records)):
+    if records and (any(record.status is not None for record in records) or member_roster_ranges(lines)):
         return records
     return []
 
@@ -1242,26 +1288,18 @@ def fenced_member_dependency_lines(text: str) -> list[tuple[int, str | None, str
     The section starts at an unfenced member heading and ends at the next
     unfenced ``## `` heading; the owner is the record the parsers attribute the
     line to (the last id line above it, fenced or not)."""
-    lines = text.splitlines()
+    lines = change_doc_checklist.comment_visible_lines(text.splitlines())
     fenced = change_doc_checklist.fenced_line_flags(lines)
-    heading = re.compile(rf"{_vocab.MEMBER_HEADING_RE}[ \t]*")
     found: list[tuple[int, str | None, str]] = []
-    inside = False
-    owner: str | None = None
-    for number, (raw_line, is_fenced) in enumerate(zip(lines, fenced), start=1):
-        if not is_fenced and raw_line.startswith("## "):
-            inside = heading.fullmatch(raw_line) is not None
-            owner = None
-            continue
-        if not inside:
-            continue
-        line = raw_line.strip()
-        id_match = CHANGE_ID_PATTERN.match(line) or ITEM_ID_PATTERN.match(line)
-        if id_match:
-            owner = id_match.group(1)
-            continue
-        if is_fenced and DEPENDS_ON_LINE_PATTERN.match(line):
-            found.append((number, owner, line))
+    for start, end in member_roster_ranges(lines):
+        owner = None
+        for index in range(start + 1, end):
+            line = lines[index].strip()
+            id_match = CHANGE_ID_PATTERN.match(line) or ITEM_ID_PATTERN.match(line)
+            if id_match:
+                owner = id_match.group(1)
+            elif fenced[index] and DEPENDS_ON_LINE_PATTERN.match(line):
+                found.append((index + 1, owner, line))
     return found
 
 
@@ -1544,7 +1582,7 @@ def check_closed_wave_requirements(root: Path) -> list[str]:
         text = read_doc_text(root, path)
         if text is None:
             continue  # a refused record document (wave 200xy, 200v1)
-        if not re.search(rf"(?m)^{_vocab.ID_KEY_RE}:", text) or (_vocab.MEMBER_HEADING not in text and "## Items" not in text):
+        if not re.search(rf"(?m)^{_vocab.ID_KEY_RE}:", text) or ("## Items" not in text and not member_roster_ranges(text.splitlines())):
             continue
         status = (_metadata_value(text, "Status") or "").casefold()
         sections = _extract_sections(text)
@@ -2049,6 +2087,8 @@ def check_wave_docs(root: Path, only: set[Path] | None = None, skip: set[Path] |
         if conflicting_spec_labels(text, roster=is_wave_record):
             failures.append(f"{rel}: conflicting spec record fields")
         if is_wave_record:
+            if conflict := competing_roster_message(text):
+                failures.append(f"{rel}: {conflict}")
             status_failure = _wave_status_failure(text, rel)
             if status_failure:
                 failures.append(status_failure)
@@ -2153,7 +2193,8 @@ def check_wave_docs(root: Path, only: set[Path] | None = None, skip: set[Path] |
         if is_wave_record:
             if forward_wave and legacy_item_records:
                 failures.append(f"{rel}: ready or active wave records must use `{_vocab.MEMBER_ID_LABEL}` / `{_vocab.MEMBER_STATUS_LABEL}`, not `Item ID` / `Item Status`")
-            if forward_wave and _vocab.MEMBER_HEADING not in text:
+            has_roster = bool(member_roster_ranges(text.splitlines()))
+            if forward_wave and not has_roster:
                 failures.append(f"{rel}: ready or active wave records must include `{_vocab.MEMBER_HEADING}`")
             # Wave 1p3dk / 1p3do: a freshly-created `planned` wave has no
             # admitted changes yet. Defer the Change-ID requirement when both
@@ -2164,7 +2205,7 @@ def check_wave_docs(root: Path, only: set[Path] | None = None, skip: set[Path] |
             wave_status = (_metadata_value(text, "Status") or "").casefold().strip()
             empty_changes_planned_wave = (
                 wave_status == "planned"
-                and _vocab.MEMBER_HEADING in text
+                and has_roster
                 and not change_records
                 and not legacy_item_records
             )

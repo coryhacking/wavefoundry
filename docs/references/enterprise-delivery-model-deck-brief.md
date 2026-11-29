@@ -2,13 +2,15 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-05-24
+Last verified: 2026-11-29
 
 Red-team perspectives on the enterprise delivery model, assembled as a brief for slide deck preparation. Each reviewer writes from their fixed lens. Use these briefs to anticipate objections, ground aspirational claims, and ensure the deck tells a coherent story.
 
 Source document: `docs/references/enterprise-delivery-model.md`
 
 ---
+
+Wavefoundry uses **Arc → Wave → Spec**. The wave record lists its admitted Specs. Cycle, Swell and Jira issue types are organizational mappings in this enterprise example. An Arc is optional.
 
 ## Red Team (adversarial)
 
@@ -38,11 +40,11 @@ Source document: `docs/references/enterprise-delivery-model.md`
 
 *Lens: Is the structural story coherent? Are there gaps between tiers?*
 
-- **Four tiers with distinct closure criteria is the structural argument.** Cycle closes on outcome. Swell closes on theme completion. Wave closes on delivery review. Change closes on AC fulfillment. SAFe has PI at the top, sprint at the bottom, and a coordination gap in the middle where the Swell belongs. The deck's structural slide should make this comparison explicit.
+- **Four tiers with distinct closure criteria is the structural argument.** Cycle closes on outcome. Swell closes on theme completion. Wave closes on delivery review. Spec closes on AC fulfillment. SAFe has PI at the top, sprint at the bottom, and a coordination gap in the middle where the Swell belongs. The deck's structural slide should make this comparison explicit.
 - **The Swell is the novel architectural claim.** SAFe genuinely has no equivalent. Teams already form Swells informally around themes ("auth rework," "search quality," "dashboard improvements") — the Swell tier formalizes what is already happening. This framing is disarming and accurate; it belongs on a slide.
-- **The tooling gap at Cycle and Swell is a structural risk for the deck.** Wave and Change have full tooling. Cycle and Swell are manual artifacts today. Without naming this, the upper tiers will read as slide-ware. Frame it as a staged rollout: Wave governance is operational now; Cycle and Swell tooling follows.
+- **The tooling gap at Cycle and Swell is a structural risk for the deck.** Wave and Spec have full tooling. Cycle and Swell are manual artifacts today. Without naming this, the upper tiers will read as slide-ware. Frame it as a staged rollout: Wave governance is operational now; Cycle and Swell tooling follows.
 - **Decision waves are the structural answer to "we implement before we align."** Every SAFe practitioner in the room has lived this failure mode. A Wave whose sole purpose is to produce binding decisions before any implementation begins is concrete, recognizable, and immediately valuable. It deserves its own slide or at minimum its own moment.
-- **The JIRA integration story is clean.** Theme → Fix Version/Cycle → Epic/Swell → Feature/Wave → Story/Change maps to the existing hierarchy without disruption. This reduces the change surface to governance behavior, not tooling replacement.
+- **The JIRA integration story is clean.** Theme → Fix Version/Cycle → Epic/Swell → Feature/Wave → Story/Spec maps to the existing hierarchy without disruption. This reduces the change surface to governance behavior, not tooling replacement.
 
 ---
 
@@ -74,7 +76,7 @@ Source document: `docs/references/enterprise-delivery-model.md`
 
 1. **Why now** — SAFe's 50% drop; what the successful 34% are doing (source each stat separately)
 2. **The gap we are solving** — SAFe's missing middle; overstuffed waves; thematic drift
-3. **Our model** — Cycle → Swell → Wave → Change diagram; each tier in one sentence; closure criteria
+3. **Our model** — Cycle → Swell → Wave → Spec diagram; each tier in one sentence; closure criteria
 4. **The Swell** — the novel tier; formalizes what already happens informally; the Swell test
 5. **Decision waves** — the pattern that prevents implementing before aligning
 6. **What changes for teams** — ceremony time before/after; sprints are optional, Waves govern; one role before/after

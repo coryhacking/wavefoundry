@@ -342,12 +342,12 @@ def _change_id_shape_error(change_id: Any) -> Optional[dict[str, Any]]:
     elif value == "..":
         reason = "is a `..` path component"
     elif not is_change_id(value):
-        reason = "is not a change id of the form `<prefix>-<kind> <slug>`"
+        reason = "does not have the form `<prefix>-<kind> <slug>`"
     if not reason:
         return None
     return _diagnostic(
         "invalid_arguments",
-        f"change_id {reason}; pass the FULL admitted {_vocab.tier_noun('item')} id as listed by the {_vocab.tier_noun('container')} record.",
+        f"The {_vocab.tier_noun('item')} ID {reason}. Pass the full ID from the {_vocab.tier_noun('container')} record.",
         recovery_tools=["wf_current_wave"],
         recovery_usage="wf_current_wave()",
     )
@@ -357,6 +357,15 @@ def _member_id_pattern(profile=None) -> "re.Pattern[str]":
     if profile is None:
         return _CHANGE_ID_PATTERN
     return re.compile(rf"^{profile.MEMBER_ID_LABEL_RE}:\s+`([^`]+)`", re.MULTILINE)
+
+
+def visible_member_text(text: str) -> str:
+    """Mask Markdown examples in positive membership reads, keeping original match offsets."""
+    if not any(marker in text for marker in ("```", "~~~", "<!--")):
+        return text
+    raw = text.split("\n")
+    visible = change_doc_checklist.comment_visible_lines(raw, mask_literals_to_eof=True)
+    return "\n".join(line.ljust(len(original)) for line, original in zip(visible, raw))
 
 
 def _partition_member_ids(text: str, profile=None) -> tuple[list[str], list[dict[str, Any]]]:
@@ -369,7 +378,7 @@ def _partition_member_ids(text: str, profile=None) -> tuple[list[str], list[dict
     ``_extract_change_ids_from_wave_text``)."""
     valid: list[str] = []
     rejected: list[dict[str, Any]] = []
-    for match in _member_id_pattern(profile).finditer(change_doc_checklist.comment_visible_text(text)):
+    for match in _member_id_pattern(profile).finditer(visible_member_text(text)):
         value = match.group(1)
         if is_change_id(value):
             valid.append(value)

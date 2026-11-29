@@ -53,6 +53,22 @@ class ValidationTests(unittest.TestCase):
     def test_default_profile_is_valid(self) -> None:
         self.assertEqual(vocabulary_profile.validation_errors(), [])
 
+    def test_roster_aliases_respect_the_archive_fields(self) -> None:
+        fields = {name: getattr(vocabulary_profile, name) for name in vocabulary_profile.FIELD_NAMES}
+        for item, heading, summary, expected in (
+                ("Spec", "## Specs", "## Wave Summary", ("## Specs", "## Changes")),
+                ("Spec", "## Specs", "## Changes", ("## Specs",)),
+                ("Spec", "##  Specs ###", "## Changes ##", ("##  Specs ###",)),
+                ("Wave", "## Waves", "## Set Summary", ("## Waves",))):
+            with self.subTest(heading=heading, summary=summary), patch.object(
+                    vocabulary_profile, "ARCHIVE_PROFILE",
+                    dict(fields, ITEM_NAME=item, MEMBER_HEADING=heading, SUMMARY_HEADING=summary)):
+                profile = vocabulary_profile.archive_profile()
+                self.assertEqual(profile.member_headings(), expected)
+                for candidate in ("## Specs", "## Changes", "## Waves"):
+                    self.assertEqual(bool(re.fullmatch(profile.MEMBER_HEADING_RE, candidate)),
+                                     candidate in expected)
+
     def test_empty_multiline_or_padded_values_are_refused(self) -> None:
         self.assertRefused("CONTAINER_NAME", CONTAINER_NAME="")
         self.assertRefused("ITEM_NAME_PLURAL", ITEM_NAME_PLURAL="   ")
@@ -86,10 +102,12 @@ class ValidationTests(unittest.TestCase):
 
     def test_headings_must_differ(self) -> None:
         self.assertRefused("MEMBER_HEADING", SUMMARY_HEADING="## Waves", MEMBER_HEADING="## Waves")
+        self.assertRefused("MEMBER_HEADING", SUMMARY_HEADING="##  Members ###", MEMBER_HEADING="## Members")
 
     def test_headings_must_not_collide_with_fixed_headings(self) -> None:
         self.assertRefused("MEMBER_HEADING", MEMBER_HEADING="## Progress Log")
         self.assertRefused("SUMMARY_HEADING", SUMMARY_HEADING="## Items")
+        self.assertRefused("SUMMARY_HEADING", SUMMARY_HEADING="##  Items ##")
 
     def test_labels_must_not_collide_with_fixed_labels(self) -> None:
         self.assertRefused("MEMBER_STATUS_LABEL", MEMBER_STATUS_LABEL="Status")

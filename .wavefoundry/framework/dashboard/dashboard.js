@@ -94,6 +94,7 @@ const p = (n, singular, plural) => n === 1 ? singular : plural;
 
 // Dashboard display labels only; protocol identifiers remain canonical.
 let terminology = {};
+const defaultTerminology = { wave: "wave", change: "spec", task: "task" };
 const defaultPlanning = { shortcut: "Plan spec", doc: "spec", docs: "specs" };
 let planning = defaultPlanning;
 function updateTerminology(labels, planningNames) {
@@ -101,7 +102,7 @@ function updateTerminology(labels, planningNames) {
   planning = planningNames || defaultPlanning;
 }
 function tierLabel(tier, plural = false, capitalized = false) {
-  const singular = (terminology[tier] || tier).toLowerCase();
+  const singular = (terminology[tier] || defaultTerminology[tier] || tier).toLowerCase();
   const label = singular + (plural ? "s" : "");
   return capitalized ? label.charAt(0).toUpperCase() + label.slice(1) : label;
 }
@@ -238,7 +239,6 @@ function FRAMEWORK_FLOW() {
   const container = tierLabel("wave");
   const containers = tierLabel("wave", true);
   const title = tierLabel("wave", false, true);
-  const item = tierLabel("change");
   const step = tierLabel("task");
   const steps = tierLabel("task", true);
   return [
@@ -256,7 +256,7 @@ function FRAMEWORK_FLOW() {
       title: `Prepare ${title}`,
       summary: `Create the ${container}, add ${planning.docs}, and check readiness.`,
       flow: ["Admit", "Readiness reviewers", "Council", "Ready"],
-      body: `**What you do.** Create the ${container} (\`wf_create_wave\`), add each ${planning.doc} (\`wf_add_spec\`), then prepare it (\`wf_prepare_wave\`). You can ready several ${containers} at once.\n\n**What runs automatically.** Docs are validated and gardened, the admitted ${planning.docs} move into the ${container} folder, readiness reviewers are selected from the declared review targets and requested lanes, and the review-policy receipt is recorded.\n\n**Councils and reviewers.** This is when the readiness council runs, before any code. In ordinary review the readiness reviewers record approvals, then the readiness council runs: a red-team primer, the configured fixed seats and one rotating seat, synthesized by the council chair into the \`council-readiness\` approval. A small ${item} the operator selected at admission gets one independent code reviewer instead. A project with review disabled runs no council.\n\n**Gates.** In every repository, implementation refuses until the readiness approval the current receipt requires is recorded. Editing a reviewed section of a ${planning.doc} rotates the receipt and lapses those approvals: record them again and call \`wf_prepare_wave\` again. Project-configured required sensors, when set, must pass. Readying does not open the ${container}, so it never takes the open slot.\n\n**What comes next.** Open the readied ${container} with \`wf_implement_wave\`.`,
+      body: `**What you do.** Create the ${container} (\`wf_create_wave\`), add each ${planning.doc} (\`wf_add_spec\`), then prepare it (\`wf_prepare_wave\`). You can ready several ${containers} at once.\n\n**What runs automatically.** Docs are validated and gardened, the admitted ${planning.docs} move into the ${container} folder, readiness reviewers are selected from the declared review targets and requested lanes, and the review-policy receipt is recorded.\n\n**Councils and reviewers.** This is when the readiness council runs, before any code. In ordinary review the readiness reviewers record approvals, then the readiness council runs: a red-team primer, the configured fixed seats and one rotating seat, synthesized by the council chair into the \`council-readiness\` approval. If the operator selects the small-change lane at admission, one independent code reviewer checks readiness. A project with review disabled runs no council.\n\n**Gates.** In every repository, implementation refuses until the readiness approval the current receipt requires is recorded. Editing a reviewed section of a ${planning.doc} rotates the receipt and lapses those approvals: record them again and call \`wf_prepare_wave\` again. Project-configured required sensors, when set, must pass. Readying does not open the ${container}, so it never takes the open slot.\n\n**What comes next.** Open the readied ${container} with \`wf_implement_wave\`.`,
     },
     {
       id: "implement",
@@ -4165,7 +4165,7 @@ function DocDialog({ title, subtitle, fetchUrl, onClose }) {
   // Parse Owner and Status from the metadata block before stripping it.
   const docMeta = content ? (() => {
     const ownerMatch  = content.match(/^Owner:\s*(.+)$/m);
-    const statusMatch = content.match(/^(?:Change )?Status:\s*`?([^`\n]+)`?$/m);
+    const statusMatch = content.match(/^(?:(?:Spec|Change) )?Status:\s*`?([^`\n]+)`?$/m);
     const items = [];
     if (ownerMatch) items.push({ value: ownerMatch[1].trim(), cls: "dialog-meta-pill" });
     if (statusMatch) {

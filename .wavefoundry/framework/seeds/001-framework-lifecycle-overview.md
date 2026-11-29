@@ -72,7 +72,7 @@ flowchart TD
 
 - Start by classifying the work. Every repository-code change goes through the wave lifecycle regardless of apparent simplicity; the operator may select the small-change review lane at admission.
 - Create a consolidated spec (`docs/plans/<change-id>.md`) for each tracked change admitted into the wave, then move the admitted docs into `docs/waves/<wave-id>/` during `Add spec to wave` before implementation begins.
-- Define the wave record under `docs/waves/<wave-id>/wave.md` with: objective, admitted changes as `## Changes`, completion criteria, review checkpoints, and participant roster.
+- Define the wave record under `docs/waves/<wave-id>/wave.md` with: objective, admitted changes as `## Specs`, completion criteria, review checkpoints, and participant roster.
 - A wave may admit one or more changes when their assumptions, dependencies, and review timing are compatible enough to execute together.
 - For exact planning rules, use the seeded project's feature workflow, planning prompt, and spec conventions.
 

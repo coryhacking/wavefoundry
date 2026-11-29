@@ -35,29 +35,29 @@ between the markers is machine-maintained; the surrounding narrative is not.
 
 | Area | Path | Kind | Size (nodes) |
 | ---- | ---- | ---- | ------------ |
-| tests | `.wavefoundry/framework/scripts/tests` | code | 24822 |
-| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1697 |
-| record_paths | `.wavefoundry/framework/scripts` | code | 703 |
-| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 577 |
-| store | `.wavefoundry/framework/scripts` | code | 540 |
-| framework/scripts — update_graph_index | `.wavefoundry/framework/scripts` | code | 423 |
-| upgrade | `.wavefoundry/framework/scripts` | code | 386 |
-| framework/scripts — setup_command | `.wavefoundry/framework/scripts` | code | 352 |
-| 1xny3 sqlite-graph-consolidation-evaluation | `docs/waves/1xny3 sqlite-graph-consolidation-evaluation` | code | 333 |
-| context_efficiency | `.wavefoundry/framework/scripts` | code | 252 |
+| tests | `.wavefoundry/framework/scripts/tests` | code | 24833 |
+| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1664 |
+| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 633 |
+| upgrade | `.wavefoundry/framework/scripts` | code | 511 |
+| 1ywls-mem decision-the-server-package-is-wf-server-reached-through-fla | `.wavefoundry/framework/scripts` | code | 466 |
+| record_paths | `.wavefoundry/framework/scripts` | code | 464 |
+| graph | `.wavefoundry/framework/scripts` | code | 428 |
+| scripts/run_tests | `.wavefoundry/framework/scripts` | code | 361 |
+| indexer | `.wavefoundry/framework/scripts` | code | 325 |
+| workflow-config | `.wavefoundry/framework/scripts` | code | 298 |
 | wave_lint_lib | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 244 |
-| run_tests | `.wavefoundry/framework/scripts` | code | 242 |
 | dashboard | `.wavefoundry/framework/dashboard` | code | 236 |
 | chunker | `.wavefoundry/framework/scripts` | code | 229 |
-| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 118 |
-| tensorwell_client | `.wavefoundry/framework/scripts` | code | 80 |
+| run_tests | `.wavefoundry/framework/scripts` | code | 197 |
+| tensorwell_client | `.wavefoundry/framework/scripts` | code | 142 |
+| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 123 |
+| memory_eval | `.wavefoundry/framework/scripts` | code | 82 |
+| mcp_tool_extensions | `.wavefoundry/framework/scripts` | code | 79 |
+| gen_codebase_map | `.wavefoundry/framework/scripts` | code | 66 |
 | oracle | `.wavefoundry/framework/scripts/tests/oracle` | code | 52 |
-| gen_codebase_map | `.wavefoundry/framework/scripts` | code | 50 |
 | graph_cluster | `.wavefoundry/framework/scripts` | code | 47 |
 | graph_di_signals | `.wavefoundry/framework/scripts` | code | 44 |
-| framework/scripts — build_report | `.wavefoundry/framework/scripts` | code | 31 |
-| framework/scripts — offline_problems | `.wavefoundry/framework/scripts` | code | 30 |
-| design_token_build | `.wavefoundry/framework/scripts` | code | 25 |
+| 1yd24 fixture-fidelity | `docs/waves/1yd24 fixture-fidelity` | code | 7 |
 | configuration | `(root)` | config | 15 |
 <!-- wave:repo-index-modules end -->
 

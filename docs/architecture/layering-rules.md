@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-11-29
 
 ## Allowed Dependencies
 
@@ -173,6 +173,8 @@ valid. The renderer migrates already-rendered prompts: it records the names it
 applied under `prompt_names` in the prompt-surface manifest, moves prompts
 byte-for-byte in dependency order before skills and baselines render, and
 docs-lint reports a pending migration while that record differs from the profile.
+The stock hierarchy is Arc → Wave → Spec. New stock wave records use `## Specs`. Existing records keep their `## Changes` roster. Stock planning documents continue to use the noun `spec`.
+
 The profile keys for the five spec-named prompts (`plan-change`, `add-change-to-wave`,
 `remove-change-from-wave`, `implement-change` and `close-change`) are stable
 identifiers, not the default slugs: the default slugs are `plan-spec`,

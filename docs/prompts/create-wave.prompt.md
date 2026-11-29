@@ -2,13 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-22
+Last verified: 2026-11-29
 
 Shortcut: **`Create wave`**
 
 ## Purpose
 
-Use the existing wave `## Objective` for the shared outcome of admitted changes: who benefits, what observably improves, and material boundaries. Do not add a second wave-level intent section or duplicate change requirements and tasks.
+Describe the shared outcome of the admitted work under the existing `## Objective` heading. Identify who benefits, what observably improves, and the material boundaries. Keep one objective and leave detailed requirements and tasks in their individual planning documents.
 
 Create a wave record at `docs/waves/<wave-id>/wave.md`. The wave is the coordination container for one or more admitted changes.
 

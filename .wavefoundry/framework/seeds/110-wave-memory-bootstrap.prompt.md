@@ -29,7 +29,7 @@ Required target-repo outputs:
 - when the legacy baseline is captured into `wave-0`:
   - `docs/waves/00000 wave-zero-plans-and-specs/wave.md` (single file; no subdirectories required)
 
-Use the existing wave `## Objective` for the shared outcome of admitted changes: who benefits, what observably improves, and material boundaries. Do not add a second wave-level intent section or duplicate change requirements and tasks.
+Describe the shared outcome of the admitted work under the existing `## Objective` heading. Identify who benefits, what observably improves, and the material boundaries. Keep one objective and leave detailed requirements and tasks in their individual planning documents.
 
 Wave artifact anchors:
 
@@ -48,9 +48,11 @@ Every `wave.md` must carry the anchors below, grouped into the natural section l
 | operational telemetry           | optional generated `Context Efficiency` checkpoint when telemetry has been durably published |
 | completion and handoff          | `Completion criteria`, `Handoff or next-wave notes`                                   |
 | disposition (when applicable)   | `deferred`, `moved`, `retry`, or `blocked` for incomplete work                        |
-| changes inside the wave         | change-level anchors in `## Changes` / `## Corpus` (see below)                        |
+| changes inside the wave         | change-level anchors in `## Specs` / `## Corpus` (see below)                        |
 
-`wave-id` is the folder name under `docs/waves/`. **`Spec ID` does not belong in the wave record header** — it lives in the body (`## Changes` or `## Corpus`).
+New stock wave records use `## Specs`. Preserve `## Changes` in an existing wave. A distribution can supply its own roster heading.
+
+`wave-id` is the folder name under `docs/waves/`. **`Spec ID` does not belong in the wave record header** — it lives in the body (`## Specs` or `## Corpus`).
 
 Context Efficiency telemetry, when the installed tool surface provides it:
 
@@ -71,7 +73,7 @@ Wave identity rules:
 - Use `docs/waves/00000 wave-zero-plans-and-specs/wave.md` as the single baseline-wave record. Keep all content inline — corpus inventory, normalization notes, review checkpoints — rather than splitting across subdirectories. A flat single-file wave is the preferred layout.
 - Give the wave-0 baseline a final `Title` that starts with `Legacy`; prefer `Legacy` for a broad mixed corpus or generate a more specific title such as `Legacy plans and specs` when the captured baseline has a clearer focus.
 - Use the `<prefix> <slug>` form for normal waves (from `wf lifecycle-id --kind wave --slug <slug>`), such as `00057 routine-behavior-contract`; do not insert a literal `-wave` token — that is not what the generator emits.
-- Use the `<id-prefix>-<kind> <slug>` form for change IDs, where `<kind>` is one of: `bug`, `feat`, `enh`, `change`, `doc`, `debt`, `ref`, `task`, `maint`, `ops` (`feat` is retired for new changes and stays valid for existing ids; use `enh`); for example `00051-bug runtime-retry` or `1mgvh-ref plan-spec-consolidation`.
+- Use the `<id-prefix>-<kind> <slug>` form for spec IDs, where `<kind>` is one of: `bug`, `feat`, `enh`, `change`, `doc`, `debt`, `ref`, `task`, `maint`, `ops` (`feat` is retired for new changes and stays valid for existing ids; use `enh`); for example `00051-bug runtime-retry` or `1mgvh-ref plan-spec-consolidation`.
 - Generate both forms with `wf lifecycle-id --kind <kind> --slug <slug>`; the script emits a 5-character lowercase base36 time-ordered prefix (6 characters after the distant overflow horizon) derived from the provisioned lifecycle policy in `docs/workflow-config.json` (`lifecycle_id_policy`).
 - A wave may contain one or more changes; keep those change references inside the wave artifact instead of making the change ID the folder key.
 - When a wave-0 baseline exists, treat it as closed historical input (completed scaffold) rather than as an active delivery wave; subsequent execution waves begin after wave-0 is fully closed.
@@ -97,7 +99,7 @@ Required change anchors in normal wave records:
 - `Spec ID`
 - `Spec Status`
 - optional `Previous Spec Status`
-- `Depends On` when a change depends on another admitted `Spec ID`; put a `Depends On:` line with full backticked admitted change ids in that change's `## Changes` block, which `wf_implement_wave` reads to report intra-wave dependencies while preserving admission order.
+- `Depends On` when a change depends on another admitted `Spec ID`; put a `Depends On:` line with full backticked admitted change ids in that change's `## Specs` block, which `wf_implement_wave` reads to report intra-wave dependencies while preserving admission order.
 
 New stock specs and new admission entries use `Spec ID:` and `Spec Status:`. Preserve a legacy record’s `Change ID:` and `Change Status:` when updating it. A wave may contain both generations. Use the project’s declared labels for a custom profile. A closed entry keeps the previous-status spelling for that entry’s generation.
 
@@ -117,7 +119,7 @@ Optional task/subtask anchors inside a spec when finer tracking is useful:
 
 Recommended change-level anchors when a wave tracks multiple changes:
 
-- `Spec ID` — belongs in the body of `wave.md` (inside `## Changes` or `## Corpus`), **never** in the wave record header
+- `Spec ID` — belongs in the body of `wave.md` (inside `## Specs` or `## Corpus`), **never** in the wave record header
 - change title or scope
 - `Spec Status` in this wave
 - change-specific tasks/subtasks
@@ -180,7 +182,7 @@ Guardrails:
 - Do not split a change into a new `Spec ID` merely because the wave ended; carry unfinished work forward by default and split only when the remaining work is materially different.
 - Do not wait for closure to preserve compaction-sensitive operating memory. Critical or high-salience observations become typed memory candidates during planning, implementation, review, handoff, or closure; the close checkpoint validates them.
 - Keep salience lightweight in wave records. Use it only when it changes admission priority, reviewer/persona routing, escalation, handoff, memory preservation, or future behavior.
-- **State each wave-level rule once in its most natural `wave.md` section; cite rather than restate.** `wave.md` is a coordination record, not a marketing summary: every fact (objective, admitted changes, serialization points, protected surfaces, reviewer roster, completion criteria, etc.) should appear **in exactly one section**, namely the section whose anchor it most naturally belongs to. If another section needs to reference the fact, cite the anchor (e.g. "see `## Changes`", "per `Serialization Points` below") instead of repeating the prose. Details that belong in a spec (`## Requirements`, `## Acceptance Criteria`, `## Tasks`, `## Risks`, `## Decision Log`, `## Agent Execution Graph`) **must stay in the spec** — `wave.md` cites them, it does not duplicate them. The admitted-changes list plus the `## Changes` table is the authoritative in-scope record; prose elsewhere in `wave.md` must not re-narrate what those entries already say. Keep the scaffolding sections (`Objective`, `Participants`, `Protected Surfaces`, `Knowledge Transfer Plan`, `Persona Review Plan`, `Watchpoints`, `Review Checkpoints`, `Readiness Checkpoints`, `Serialization Points`, `Completion Criteria`, `Wave Summary`, `Changes`) — just state each bullet inside them **once**. `Wave Summary` is populated at closure and must be retained empty (`*(Populated at closure.)*` or equivalent placeholder) pre-closure rather than dropped.
+- **State each wave-level rule once in its most natural `wave.md` section; cite rather than restate.** `wave.md` is a coordination record, not a marketing summary: every fact (objective, admitted changes, serialization points, protected surfaces, reviewer roster, completion criteria, etc.) should appear **in exactly one section**, namely the section whose anchor it most naturally belongs to. If another section needs to reference the fact, cite the anchor (e.g. "see `## Specs`", "per `Serialization Points` below") instead of repeating the prose. Details that belong in a spec (`## Requirements`, `## Acceptance Criteria`, `## Tasks`, `## Risks`, `## Decision Log`, `## Agent Execution Graph`) **must stay in the spec** — `wave.md` cites them, it does not duplicate them. The admitted-changes list plus the `## Specs` table is the authoritative in-scope record; prose elsewhere in `wave.md` must not re-narrate what those entries already say. Keep the scaffolding sections (`Objective`, `Participants`, `Protected Surfaces`, `Knowledge Transfer Plan`, `Persona Review Plan`, `Watchpoints`, `Review Checkpoints`, `Readiness Checkpoints`, `Serialization Points`, `Completion Criteria`, `Wave Summary`, `Changes`) — just state each bullet inside them **once**. `Wave Summary` is populated at closure and must be retained empty (`*(Populated at closure.)*` or equivalent placeholder) pre-closure rather than dropped.
 - When bootstrapping from legacy material: record the closed wave-0 baseline in `docs/waves/00000 wave-zero-plans-and-specs/wave.md` with a `## Corpus` table indexing all captured plans; run applicable review lanes and document real findings per change type; capture distilled lessons as typed memory records; update `docs/references/project-context-memory.md` and other core memory docs with reusable workflow guidance; then admit subsequent execution waves only after wave-0 is fully closed with all reviews and promotions recorded.
 
 ## Distribution activation scope

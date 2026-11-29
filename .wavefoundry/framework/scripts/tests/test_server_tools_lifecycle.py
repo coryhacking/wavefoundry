@@ -14117,9 +14117,9 @@ class WaveCloseSummaryGenerationTests(unittest.TestCase):
                     result = self.srv.wf_close_wave_response(self.root, "1200a-intent", mode="create")
                 self.assertEqual(result["status"], "ok", result)
                 summary = result["data"]["wave_summary"]
-                expected = ("Wave `1200a-intent` (Test Wave Title) delivered one change: "
+                expected = (f"Wave `1200a-intent` (Test Wave Title) delivered one {vocabulary_profile.ITEM_NAME.lower()}: "
                             "Change Title For 1200a-enh guidance.\n\n" + outcome +
-                            "\n\n**Changes delivered:**\n\n"
+                            f"\n\n**{vocabulary_profile.ITEM_NAME_PLURAL} delivered:**\n\n"
                             "- **Change Title For 1200a-enh guidance** (`1200a-enh guidance`) — AC-1 completed.")
                 self.assertEqual(summary, expected)
                 published = wave_md.read_text(encoding="utf-8").split(vocabulary_profile.SUMMARY_HEADING, 1)[1].split("\n## ", 1)[0]
@@ -14273,8 +14273,8 @@ class WaveCloseSummaryGenerationTests(unittest.TestCase):
     def test_intent_composer_preserves_crlf_wrapping_and_legacy_output(self):
         wave_md = self._make_closeable_wave("1200a-legacy", "1200a-enh guidance")
         original = wave_md.read_text(encoding="utf-8")
-        expected = ("Wave `1200a-legacy` (Test Wave Title) delivered one change: "
-                    "Change Title For 1200a-enh guidance.\n\n**Changes delivered:**\n\n"
+        expected = (f"Wave `1200a-legacy` (Test Wave Title) delivered one {vocabulary_profile.ITEM_NAME.lower()}: "
+                    f"Change Title For 1200a-enh guidance.\n\n**{vocabulary_profile.ITEM_NAME_PLURAL} delivered:**\n\n"
                     "- **Change Title For 1200a-enh guidance** (`1200a-enh guidance`) — AC-1 completed.")
         for extra in ("", "\n## Review checkpoints\n\nIntent outcome: partial; legacy heading.\n",
                       "\n## Other\n\nIntent outcome: achieved; wrong section.\n",
@@ -14291,7 +14291,7 @@ class WaveCloseSummaryGenerationTests(unittest.TestCase):
             "## Handoff\r\n\r\nIntent outcome: achieved; excluded.\r\n")
         self.assertEqual(self.srv._generate_wf_close_wave_summary(
             "1200a-legacy", crlf, wave_md, self.root),
-            expected.replace("\n\n**Changes delivered:**", "\n\n" + authored + "\n\n**Changes delivered:**"))
+            expected.replace(f"\n\n**{vocabulary_profile.ITEM_NAME_PLURAL} delivered:**", "\n\n" + authored + f"\n\n**{vocabulary_profile.ITEM_NAME_PLURAL} delivered:**"))
 
     def test_wf_close_wave_summary_includes_change_details(self):
         """AC-2: Summary includes completed ACs and decision log entries."""
@@ -19883,7 +19883,7 @@ class HeadingSpacingLifecycleTests(unittest.TestCase):
             self.srv, self.root, "all-deferred", change_ids=(cid,), doc_gate_stubs=self.stubs)
         summary = self.srv._generate_wf_close_wave_summary(
             wid, wave_md.read_text(encoding="utf-8"), wave_md, self.root)
-        self.assertIn("**Changes delivered:**", summary)
+        self.assertIn(f"**{vocabulary_profile.ITEM_NAME_PLURAL} delivered:**", summary)
         self.assertIn(f"(`{cid}`) — AC-1 deferred: Superseded by a later wave.", summary)
 
     def test_prepare_repairs_the_record_of_a_readied_wave_before_it_is_re_read(self):

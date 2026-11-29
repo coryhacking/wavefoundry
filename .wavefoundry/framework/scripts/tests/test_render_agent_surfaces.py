@@ -215,11 +215,11 @@ class BriefingLoopCarrierTests(unittest.TestCase):
             "without creating another brief file",
         ),
         "readback": (
-            "Before the first implementation edit of each {change}",
+            "Before the first implementation edit for each admitted work item",
             "`Readback:` in its existing Progress Log and surface its substance to the operator",
             "intended behavior, relevant ACs, important scope boundary, and expected affected files",
             "one before/after example for nontrivial behavior changes",
-            "relate the chosen work to Product Intent (or the {wave} Objective)",
+            "relate the chosen work to Product Intent (or the shared Objective)",
             "preserve existing requirement-amendment, re-Prepare and operator-authorization rules",
             "Correct an agent-only misreading directly",
             "actual contract contradiction or missing consequential decision back to planning",
@@ -1279,7 +1279,7 @@ class ScaffoldBaselineTests(unittest.TestCase):
             prime_profile_render(root)
             ras.render_agent_surfaces(root)
             contracts = {
-                "create-wave": "shared outcome of admitted {changes}",
+                "create-wave": "shared outcome of the admitted work",
                 "implement-wave": "relate the chosen work to Product Intent",
                 "review-plan": "would satisfying them establish the intended outcome",
                 "prepare-wave": "operator burden undermines that outcome",
@@ -3224,6 +3224,31 @@ class SkillRegistryTests(unittest.TestCase):
                 prompt.write_bytes(custom)
                 self.assertEqual(ras.render_agent_surfaces(root), [])
                 self.assertEqual(prompt.read_bytes(), custom)
+
+    def test_stock_plan_arc_teaches_the_spec_tier(self) -> None:
+        root = PROJECT_ROOT.parent
+        carriers = (
+            ".wavefoundry/framework/seeds/171-plan-initiative.prompt.md",
+            "docs/prompts/plan-arc.prompt.md",
+        )
+        for path in source_carriers(self, carriers, root=root):
+            with self.subTest(path=path):
+                text = (root / path).read_text(encoding="utf-8")
+                self.assertIn("Arc → Wave → Spec", text)
+                self.assertIn("A Wave admits Specs", text)
+                self.assertIn("Ordinary work can start with a Spec", text)
+                self.assertIn("Plan initiative", text)
+                self.assertNotIn("Arc → Wave → Change", text)
+
+    def test_stock_plan_spec_can_start_before_wave_admission(self) -> None:
+        root = PROJECT_ROOT.parent
+        paths = (".wavefoundry/framework/seeds/170-plan-spec.prompt.md", "docs/prompts/plan-spec.prompt.md")
+        for path in source_carriers(self, paths, root=root):
+            text = (root / path).read_text(encoding="utf-8")
+            with self.subTest(path=path):
+                self.assertIn("Ordinary work can start with a Spec", text)
+                self.assertIn("A Wave admits one or more Specs", text)
+                self.assertNotIn("plan the wave first", text)
 
     def test_explain_uses_the_projects_record_names(self) -> None:
         with patch.multiple(vp, CONTAINER_NAME="Batch", ITEM_NAME="Task"):

@@ -8,7 +8,7 @@ Shortcut: **`Create wave`**
 
 ## Purpose
 
-Use the existing wave `## Objective` for the shared outcome of admitted changes: who benefits, what observably improves, and material boundaries. Do not add a second wave-level intent section or duplicate change requirements and tasks.
+Describe the shared outcome of the admitted work under the existing `## Objective` heading. Identify who benefits, what observably improves, and the material boundaries. Keep one objective and leave detailed requirements and tasks in their individual planning documents.
 
 Create a wave record for a bounded set of already-planned changes. Creation
 does not imply readiness, implementation approval, or delivery approval.
@@ -39,7 +39,7 @@ does not imply readiness, implementation approval, or delivery approval.
 
 ## Verification
 
-- The admitted change IDs resolve uniquely.
+- Each admitted ID resolves uniquely.
 - No duplicate staged and wave-owned specs exist.
 - `events.jsonl` is present and empty at creation.
 - The wave record names the admitted changes and next action.

@@ -414,7 +414,7 @@ class DefaultProfileOnlyMarkerTests(unittest.TestCase):
             # The second profile's values with no marker and no run mode: named, never matched.
             message = expected_profile_mismatch(shipped)
             self.assertIn("(the shipped defaults)", message)
-            self.assertIn(f"vocabulary_profile.ITEM_NAME is {SECOND_VOCABULARY['ITEM_NAME']!r}, expected 'Change'",
+            self.assertIn(f"vocabulary_profile.ITEM_NAME is {SECOND_VOCABULARY['ITEM_NAME']!r}, expected 'Spec'",
                           message)
         with self._loaded(**dict(second, record_paths__MAX_DEPTH=3)):
             self.assertIn("record_paths.MAX_DEPTH is 3, expected 4", expected_profile_mismatch(run_second))
@@ -1436,7 +1436,7 @@ class ExpectedProfileScratchTreeTests(unittest.TestCase):
         # (a): no active asset, no run-mode name.
         (out,) = self._guards("second", ({}, "plain"))
         self.assertIn("(the shipped defaults)", out["record"])
-        self.assertIn(f"vocabulary_profile.ITEM_NAME is {SECOND_VOCABULARY['ITEM_NAME']!r}, expected 'Change'",
+        self.assertIn(f"vocabulary_profile.ITEM_NAME is {SECOND_VOCABULARY['ITEM_NAME']!r}, expected 'Spec'",
                       out["record"])
         self.assertIn("record_paths.WAVES_ROOT", out["record"])
         self.assertIsNone(out["declaration"])
@@ -1456,7 +1456,7 @@ class ExpectedProfileScratchTreeTests(unittest.TestCase):
         # (c): fails when the tree differs from its active asset, passes when it matches.
         (differs,) = self._guards("shipped", ({}, "active"))
         self.assertIn("('dist' from the active asset dist.json)", differs["record"])
-        self.assertIn("vocabulary_profile.ITEM_NAME is 'Change', expected "
+        self.assertIn("vocabulary_profile.ITEM_NAME is 'Spec', expected "
                       f"{SECOND_VOCABULARY['ITEM_NAME']!r}", differs["record"])
         (matches,) = self._guards("second", ({}, "active"))
         self.assertEqual((matches["record"], matches["declaration"]), (None, None))
@@ -1502,7 +1502,7 @@ class ExpectedProfileScratchTreeTests(unittest.TestCase):
         self.assertIn("('dist' from the active asset dist.json, then 'declared' from WAVEFOUNDRY_TEST_PROFILE)",
                       base_only["declaration"])
         (run_only,) = self._guards("declared", (run_mode, "active"))
-        self.assertIn("vocabulary_profile.ITEM_NAME is 'Change'", run_only["record"])
+        self.assertIn("vocabulary_profile.ITEM_NAME is 'Spec'", run_only["record"])
 
 
 class ReceiptRunRefusalTests(unittest.TestCase):

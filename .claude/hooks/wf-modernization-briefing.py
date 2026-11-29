@@ -13,7 +13,7 @@ BRIEFING = (
     ".wavefoundry/framework/seeds/180-implement-spec.prompt.md, "
     "especially Host-neutral orchestration and its canonical retrieval rules "
     "(docs/agents/guru.md for code/documentation investigation). "
-    "Stay within the assigned change/ACs and owned paths; honor forbidden paths "
+    "Stay within the assigned spec/ACs and owned paths; honor forbidden paths "
     "and read-only assignments. Investigation may precede readiness; implementation "
     "requires the repository stage gate. Verify your actual available tools; use "
     "Wavefoundry MCP first when available, and follow the documented fallback with "

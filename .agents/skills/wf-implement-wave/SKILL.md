@@ -1,12 +1,12 @@
 ---
 name: wf-implement-wave
-description: Open a readied wave and coordinate multi-change implementation with real-time AC and task tracking. The Implement wave workflow.
+description: Open a readied wave and coordinate multi-spec implementation with real-time AC and task tracking. The Implement wave workflow.
 ---
 
 # Implement a wave (Wavefoundry skill)
 
 This skill is a thin pointer: the workflow lives in `docs/prompts/implement-wave.prompt.md`. Read that document and follow it; do not improvise the steps from this summary.
 
-- Prefer the `wf_implement_wave` MCP tool to open the readied wave and receive the ordered change list and watchpoints.
+- Prefer the `wf_implement_wave` MCP tool to open the readied wave and receive the ordered spec list and watchpoints.
 - Gate reminder: the stage gate applies before any code edit (spec, wave admission, recorded readiness); mark ACs and tasks as work completes, not at wave end.
-- Single-change variant: Implement spec (`docs/prompts/implement-spec.prompt.md`).
+- Single-spec variant: Implement spec (`docs/prompts/implement-spec.prompt.md`).

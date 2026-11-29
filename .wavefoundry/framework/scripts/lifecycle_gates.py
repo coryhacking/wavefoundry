@@ -445,7 +445,7 @@ def _criterion_scope_advisories(
 def _reviewed_delivery(root: Path, wave_md: Path, wave_text: str) -> bool:
     """Inspect current delivery evidence without running a lifecycle transition."""
     from wave_lint_lib.constants import WAVE_ID_PATTERN
-    from wave_lint_lib.wave_validators import _parse_change_records
+    from wave_lint_lib.wave_validators import _parse_change_records, member_roster_bodies
 
     support = lifecycle_gate_support
     status = change_doc_checklist.wave_status_match(wave_text)
@@ -467,7 +467,7 @@ def _reviewed_delivery(root: Path, wave_md: Path, wave_text: str) -> bool:
             return []
         return records if len(set(ids)) == len(ids) else []
 
-    sections = change_doc_checklist.section_bodies(wave_text, _vocab.MEMBER_HEADING.removeprefix("## "))
+    sections = member_roster_bodies(wave_text)
     if len(sections) != 1:
         return False
     admitted = members(sections[0])
@@ -954,10 +954,10 @@ def close_checkbox_gate(ctx: GateContext) -> GateResult:
             lifecycle_gate_support._diagnostic(
                 "change_doc_missing",
                 (
-                    f"Wave close blocked: admitted change '{item['change_id']}' has no "
+                    f"{_vocab.CONTAINER_NAME} close blocked: admitted {_vocab.tier_noun('item')} '{item['change_id']}' has no "
                     f"document on disk ({item['item_text']}). The close hard gate cannot "
                     "verify ACs and tasks it cannot see; restore the document, or remove "
-                    "the change via wf_remove_spec, before close."
+                    f"the {_vocab.tier_noun('item')} via wf_remove_spec, before close."
                 ),
                 recovery_tools=["wf_remove_spec", "wf_current_wave"],
                 recovery_usage=f"wf_remove_spec(wave_id={ctx.wave_md.parent.name!r}, spec_id={item['change_id']!r})",
@@ -968,7 +968,7 @@ def close_checkbox_gate(ctx: GateContext) -> GateResult:
             lifecycle_gate_support._diagnostic(
                 "change_doc_unreadable",
                 (
-                    f"Wave close blocked: admitted change '{item['change_id']}' could not "
+                    f"{_vocab.CONTAINER_NAME} close blocked: admitted {_vocab.tier_noun('item')} '{item['change_id']}' could not "
                     f"be read ({item['item_text']}). The close hard gate cannot be "
                     "verified over a document that cannot be read; repair or restore "
                     "the file before close."
@@ -985,7 +985,7 @@ def close_checkbox_gate(ctx: GateContext) -> GateResult:
             lifecycle_gate_support._diagnostic(
                 "change_doc_missing_sections",
                 (
-                    f"Wave close blocked: admitted change '{item['change_id']}' is missing "
+                    f"{_vocab.CONTAINER_NAME} close blocked: admitted {_vocab.tier_noun('item')} '{item['change_id']}' is missing "
                     f"sections: {item['item_text']}. The close hard gate reads every AC and task "
                     "under these exact headings; a misspelled, suffixed or demoted heading counts "
                     "as missing. Restore the heading (the section may be empty) before close."
@@ -1006,8 +1006,8 @@ def close_checkbox_gate(ctx: GateContext) -> GateResult:
             lifecycle_gate_support._diagnostic(
                 "silent_unchecked_items_at_close",
                 (
-                    f"Wave close blocked: {len(silent_unchecked)} unchecked AC or task item(s) "
-                    "across admitted changes must be marked `[x]` (completed) or `[~]` (intentionally deferred) before close. "
+                    f"{_vocab.CONTAINER_NAME} close blocked: {len(silent_unchecked)} unchecked AC or task item(s) "
+                    f"across admitted {_vocab.tier_noun('item', plural=True)} must be marked `[x]` (completed) or `[~]` (intentionally deferred) before close. "
                     "Silent `[ ]` items are blocking findings per the close-time hard gate. "
                     f"See seed `170-plan-spec.prompt.md` for the `[~]` convention.\n{chr(10).join(sample_lines)}{more}"
                 ),
@@ -1232,7 +1232,7 @@ def change_location_gate(ctx: GateContext, *, admitted_change: str) -> GateResul
     if location["staged_exists"] and location["wave_exists"]:
         diagnostics.append(lifecycle_gate_support._diagnostic(
             "duplicate_change_doc_locations",
-            f"Admitted change '{admitted_change}' exists in both {lifecycle_gate_support._repo_rel(ctx.root, location['staged_path'])} and {lifecycle_gate_support._repo_rel(ctx.root, location['wave_path'])}.",
+            f"Admitted {_vocab.tier_noun('item')} '{admitted_change}' exists in both {lifecycle_gate_support._repo_rel(ctx.root, location['staged_path'])} and {lifecycle_gate_support._repo_rel(ctx.root, location['wave_path'])}.",
             recovery_tools=["wf_get_spec"],
             recovery_usage=f"wf_get_spec(spec_id={admitted_change!r})",
         ))
@@ -1246,7 +1246,7 @@ def change_location_gate(ctx: GateContext, *, admitted_change: str) -> GateResul
         else:
             diagnostics.append(lifecycle_gate_support._diagnostic(
                 "change_doc_not_relocated",
-                f"Admitted change '{admitted_change}' is still staged at {lifecycle_gate_support._repo_rel(ctx.root, location['staged_path'])}; prepare must relocate it to {lifecycle_gate_support._repo_rel(ctx.root, location['wave_path'])}.",
+                f"Admitted {_vocab.tier_noun('item')} '{admitted_change}' is still staged at {lifecycle_gate_support._repo_rel(ctx.root, location['staged_path'])}; prepare must relocate it to {lifecycle_gate_support._repo_rel(ctx.root, location['wave_path'])}.",
                 recovery_tools=["wf_prepare_wave"],
                 recovery_usage=f"wf_prepare_wave(wave_id={ctx.wave_md.parent.name!r}, mode='create')",
             ))
@@ -1254,7 +1254,7 @@ def change_location_gate(ctx: GateContext, *, admitted_change: str) -> GateResul
     else:
         diagnostics.append(lifecycle_gate_support._diagnostic(
             "change_not_found",
-            f"Admitted change '{admitted_change}' was not found in {lifecycle_gate_support._repo_rel(ctx.root, location['staged_path'])} or {lifecycle_gate_support._repo_rel(ctx.root, location['wave_path'])}.",
+            f"Admitted {_vocab.tier_noun('item')} '{admitted_change}' was not found in {lifecycle_gate_support._repo_rel(ctx.root, location['staged_path'])} or {lifecycle_gate_support._repo_rel(ctx.root, location['wave_path'])}.",
             recovery_tools=["wf_get_spec", "wf_list_plans"],
             recovery_usage=f"wf_get_spec(spec_id={admitted_change!r})",
         ))
@@ -1271,7 +1271,7 @@ def change_sections_gate(ctx: GateContext, *, admitted_change: str,
         diagnostics.append(
             lifecycle_gate_support._diagnostic(
                 "change_doc_missing_sections",
-                f"Admitted change '{admitted_change}' is missing sections: {', '.join(missing_headers)}.",
+                f"Admitted {_vocab.tier_noun('item')} '{admitted_change}' is missing sections: {', '.join(missing_headers)}.",
                 recovery_tools=["wf_get_spec"],
                 recovery_usage=f"wf_get_spec(spec_id={admitted_change!r})",
             )
@@ -1303,7 +1303,7 @@ def change_sections_gate(ctx: GateContext, *, admitted_change: str,
             lifecycle_gate_support._diagnostic(
                 "change_doc_noncanonical_checklist",
                 (
-                    f"Admitted change '{admitted_change}' has a non-canonical checklist: "
+                    f"Admitted {_vocab.tier_noun('item')} '{admitted_change}' has a non-canonical checklist: "
                     + "; and ".join(parts) + "."
                 ),
                 recovery_tools=["wf_get_spec"],
@@ -1320,7 +1320,7 @@ def change_sections_gate(ctx: GateContext, *, admitted_change: str,
             diagnostics.append(
                 lifecycle_gate_support._diagnostic(
                     "ac_priority_unpopulated",
-                    f"Change '{admitted_change}' AC priority table still contains only placeholder text. Fill in priority values (required / important / nice-to-have / not-this-scope) for each AC row before closing the wave.",
+                    f"{_vocab.ITEM_NAME} '{admitted_change}' AC priority table still contains only placeholder text. Fill in priority values (required / important / nice-to-have / not-this-scope) for each AC row before closing the {_vocab.tier_noun('container')}.",
                     recovery_tools=["wf_get_spec"],
                     recovery_usage=f"wf_get_spec(spec_id={admitted_change!r})",
                     advisory=True,

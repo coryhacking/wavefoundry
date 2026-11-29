@@ -2,13 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-08-15
+Last verified: 2026-11-29
 
 **Shortcut phrases:** `Codebase cleanup review` · `Dead code review` · `Maintainability sweep`
 
 Run the **code-reviewer** in its whole-codebase **Maintainability & Dead-Code** mode: a senior-engineer pass that finds dead code, duplication, over-complexity, abandoned files, redundant work, and other technical debt — and recommends what to **simplify** or **remove**. **Aggressive but safe**: remove anything that provides no value, while never deleting something load-bearing.
 
-> **Recommend-only.** This review never deletes; it produces a findings list to feed a normal reviewed change/wave. Run it on demand, and ideally on the same cadence as the **Framework Config Review** (at a major/minor upgrade).
+> **Recommend-only.** This review never deletes; it produces a findings list to feed a spec for admission to a wave. Run it on demand, and ideally on the same cadence as the **Framework Config Review** (at a major/minor upgrade).
 
 ---
 

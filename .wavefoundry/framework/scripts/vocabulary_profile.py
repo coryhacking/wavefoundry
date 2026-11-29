@@ -50,8 +50,8 @@ import re
 # Tier names, singular and plural.
 CONTAINER_NAME = "Wave"
 CONTAINER_NAME_PLURAL = "Waves"
-ITEM_NAME = "Change"
-ITEM_NAME_PLURAL = "Changes"
+ITEM_NAME = "Spec"
+ITEM_NAME_PLURAL = "Specs"
 
 # Optional outcome record, separate from the two delivery lifecycle tiers.
 ARC_NAME = "Arc"
@@ -64,7 +64,7 @@ RECORD_TITLE = "# Wave Record"
 SUMMARY_HEADING = "## Wave Summary"
 
 # Work items, as listed in the container record and headed in their own docs.
-MEMBER_HEADING = "## Changes"
+MEMBER_HEADING = "## Specs"
 MEMBER_ID_LABEL = "Spec ID"
 MEMBER_STATUS_LABEL = "Spec Status"
 
@@ -140,7 +140,7 @@ def localize_council_name(text: str) -> str:
 def tier_noun(tier: str, *, plural: bool = False, title: bool = False, article: bool = False) -> str:
     """A tier name for renderer-owned prose (wave 2134s, change 2134r).
 
-    ``tier`` is ``"container"`` (a wave by default) or ``"item"`` (a change).
+    ``tier`` is ``"container"`` (a wave by default) or ``"item"`` (a spec).
     Lower case unless ``title``, which keeps the declared capitalisation;
     ``article`` prefixes the declared indefinite article (singular only).
     Under the default profile ``tier_noun("container", article=True)`` is
@@ -160,9 +160,10 @@ def tier_noun(tier: str, *, plural: bool = False, title: bool = False, article: 
     return noun
 
 
-# The item name the shipped prose is written with (fixed, not edited, never
-# derived from ITEM_NAME): ``planning_noun`` compares ITEM_NAME with it exactly.
-SHIPPED_ITEM_NAME = "Change"
+# Distributions retaining the previous stock tier keep the same planning
+# shortcuts, filenames and document nouns as the current stock profile.
+SHIPPED_ITEM_NAME = "Spec"
+_STOCK_ITEM_NAMES = (SHIPPED_ITEM_NAME, "Change")
 
 _PLANNING_NOUN_FORMS = ("doc", "docs", "article", "documents", "hyphen")
 
@@ -171,7 +172,7 @@ def planning_noun(form: str = "doc") -> str:
     """The noun for the planning document in renderer and message strings that
     compose it from the profile (wave 23lxd, change 23myn Requirement 10).
 
-    Under the shipped item name it is "spec" ("specs" for ``docs`` and
+    Under either stock item name it is "spec" ("specs" for ``docs`` and
     ``documents``, "a spec" for ``article``). Under any other ITEM_NAME it is
     the item form those strings used before: "<item> doc", "<item> docs",
     "<article> <item> doc" (with ITEM_NAME_ARTICLE), "<item> documents" or the
@@ -179,7 +180,7 @@ def planning_noun(form: str = "doc") -> str:
     """
     if form not in _PLANNING_NOUN_FORMS:
         raise ValueError(f"unknown planning noun form: {form!r}")
-    if ITEM_NAME == SHIPPED_ITEM_NAME:
+    if ITEM_NAME in _STOCK_ITEM_NAMES:
         return {"doc": "spec", "docs": "specs", "article": "a spec",
                 "documents": "specs", "hyphen": "spec"}[form]
     item = ITEM_NAME.lower()
@@ -328,7 +329,7 @@ def _prompt_spec(default: "dict[str, object]", spec: object) -> "dict[str, objec
 
 
 def custom_planning_vocabulary() -> bool:
-    return ITEM_NAME != SHIPPED_ITEM_NAME or CONTAINER_NAME != "Wave"
+    return ITEM_NAME not in _STOCK_ITEM_NAMES or CONTAINER_NAME != "Wave"
 
 
 def _custom_planning_defaults(manifest: dict) -> dict:
@@ -671,18 +672,48 @@ def record_label_spellings(label: str, *, occupied: tuple[str, ...] | None = Non
     return (label, legacy) if legacy and legacy not in occupied else (label,)
 
 
-def _record_label_re(label: str, *, occupied: tuple[str, ...] | None = None) -> str:
-    variants = record_label_spellings(label, occupied=occupied)
+def _spellings_re(variants: tuple[str, ...]) -> str:
     if len(variants) == 1:
-        return re.escape(label)
+        return re.escape(variants[0])
     return "(?:" + "|".join(map(re.escape, variants)) + ")"
+
+
+def _record_label_re(label: str, *, occupied: tuple[str, ...] | None = None) -> str:
+    return _spellings_re(record_label_spellings(label, occupied=occupied))
+
+
+_WAVE_H2 = re.compile(r"^ {0,3}##(?=[ \t]|$)(.*)$")
+_ATX_CLOSING_HASHES = re.compile(r"[ \t]+#+[ \t]*$")
+
+
+def normalized_h2(line: str) -> str | None:
+    """Return the level-two ATX heading without indentation or optional closing hashes."""
+    match = _WAVE_H2.fullmatch(line.rstrip("\r\n"))
+    if match is None:
+        return None
+    title = _ATX_CLOSING_HASHES.sub("", match[1]).strip(" \t")
+    return f"## {title}"
+
+
+def _member_headings(item: str, heading: str, summary: str) -> tuple[str, ...]:
+    title = normalized_h2(heading)
+    if item in _STOCK_ITEM_NAMES and title in {"## Specs", "## Changes"}:
+        alternate = "## Changes" if title == "## Specs" else "## Specs"
+        if alternate != normalized_h2(summary):
+            return heading, alternate
+    return (heading,)
+
+
+def member_headings() -> tuple[str, ...]:
+    """The configured roster heading followed by any compatible stock spelling."""
+    return _member_headings(ITEM_NAME, MEMBER_HEADING, SUMMARY_HEADING)
 
 
 RECORD_FILENAME_RE = re.escape(RECORD_FILENAME)
 ID_KEY_RE = re.escape(ID_KEY)
 RECORD_TITLE_RE = re.escape(RECORD_TITLE)
 SUMMARY_HEADING_RE = re.escape(SUMMARY_HEADING)
-MEMBER_HEADING_RE = re.escape(MEMBER_HEADING)
+MEMBER_HEADING_RE = _spellings_re(member_headings())
 MEMBER_ID_LABEL_RE = _record_label_re(MEMBER_ID_LABEL)
 MEMBER_STATUS_LABEL_RE = _record_label_re(MEMBER_STATUS_LABEL)
 PREVIOUS_STATUS_LABEL_RE = _record_label_re(PREVIOUS_STATUS_LABEL)
@@ -885,7 +916,8 @@ def _field_errors(fields: "dict[str, str]", previous: object) -> list[str]:
         errors.append("RECORD_FILENAME must be a bare .md file name")
     if record.lower() in RESERVED_RECORD_FILENAMES:
         errors.append(f"RECORD_FILENAME must not be {record!r} (a reserved file name)")
-    headings = {name: fields[name] for name in ("RECORD_TITLE", "SUMMARY_HEADING", "MEMBER_HEADING")}
+    headings = {name: normalized_h2(fields[name]) or fields[name]
+                for name in ("RECORD_TITLE", "SUMMARY_HEADING", "MEMBER_HEADING")}
     if len({v for v in headings.values()}) != len(headings):
         errors.append("RECORD_TITLE, SUMMARY_HEADING and MEMBER_HEADING must all differ")
     for name, value in headings.items():
@@ -958,7 +990,12 @@ class _Profile:
             pattern = re.escape(label)
             if name in {"MEMBER_ID_LABEL", "MEMBER_STATUS_LABEL", "PREVIOUS_STATUS_LABEL"}:
                 pattern = _record_label_re(label, occupied=occupied)
+            elif name == "MEMBER_HEADING":
+                pattern = _spellings_re(self.member_headings())
             setattr(self, name + "_RE", pattern)
+
+    def member_headings(self) -> tuple[str, ...]:
+        return _member_headings(self.ITEM_NAME, self.MEMBER_HEADING, self.SUMMARY_HEADING)
 
     def id_line(self, wave_id: str) -> str:
         return f"{self.ID_KEY}: `{wave_id}`"

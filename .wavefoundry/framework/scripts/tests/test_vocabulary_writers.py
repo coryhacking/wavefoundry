@@ -62,7 +62,7 @@ module = importlib.util.module_from_spec(spec)
 sys.modules["server"] = module
 spec.loader.exec_module(module)
 srv = sys.modules["server_impl"]
-import record_paths, vocabulary_profile
+import dashboard_lib, record_paths, vocabulary_profile
 from review_evidence import requires_intent_fit
 INTEGRITY = {"test_ran_without_unintended_skip": True, "public_path_reached": True,
              "boundary_values_realistic": True, "assertions_non_vacuous": True,
@@ -100,6 +100,12 @@ with patch.multiple(srv, **stubs):
     plan.write_text(text, encoding="utf-8")
     ok("admit", srv.wf_add_change_response(root, wave_id, change_id, mode="create"))
     change_doc = record.parent / f"{change_id}.md"
+    lines = record.read_text(encoding="utf-8").splitlines()
+    out["roster_headings"] = [line for line in lines if line in {"## Changes", "## Specs", "## Waves"}]
+    out["member_headers"] = [line.partition(":")[0] for line in lines
+                             if line.endswith((": `" + change_id + "`", ": `planned`"))]
+    config = dashboard_lib.read_dashboard_config(root)
+    out["display"] = [config["terminology"]["change"], config["planning"]["doc"], config["planning"]["shortcut"]]
     ready = srv.wf_prepare_wave_response(root, wave_id, mode="ready")
     readiness_lanes = list(ready["data"]["review_policy"]["required_lanes"])
     event("readiness run", wave_id, "run", "council-chair", "ready-run", run_kind="readiness", cycle=0)
@@ -241,6 +247,16 @@ class SecondProfileLifecycleTests(unittest.TestCase):
         self.assertEqual(self._new_wave(self.control)["status"], "closed")
         self.assertEqual(self.control["lint_rc"], 0, self.control["lint_stderr"])
         self.assertTrue(any(f"vocab-e2e/{SHIPPED_RECORD}" in hit for hit in self.control["marker_hits"]))
+
+    def test_new_records_and_displays_follow_each_profile(self) -> None:
+        for out, roster, labels, display in (
+            (self.control, "## Specs", ["Spec ID", "Spec Status"], ["spec", "spec", "Plan spec"]),
+            (self.second, "## Waves", ["Wave ID", "Wave Status"], ["wave", "wave doc", "Plan spec"]),
+        ):
+            with self.subTest(roster=roster):
+                self.assertEqual(out["roster_headings"], [roster])
+                self.assertEqual(out["member_headers"], labels)
+                self.assertEqual(out["display"], display)
 
 
 class DefaultProfileWriterTests(unittest.TestCase):
