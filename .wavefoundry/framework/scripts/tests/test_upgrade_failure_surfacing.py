@@ -655,6 +655,14 @@ class DeliveryCoverageTests(unittest.TestCase):
                     self.assertEqual([(w["wave_id"], w["status"]) for w in waves],
                                      [(record.parent.name, "implementing")])
 
+        for header in ("Status: superseded", "Status: `superseded`"):
+            with self.subTest(header=header):
+                record.write_text(original.replace("Status: implementing", header, 1))
+                summary = lifecycle_gate_support.open_delivery_coverage(self.root)
+                self.assertEqual(summary["delivery_coverage_state"], "complete")
+                self.assertEqual(summary["delivery_coverage_affected"], [])
+                self.assertFalse(self.fx.srv.wave_record_closed(record.read_text()))
+
         for header in ("Status: closed\nStatus: implementing", "", "Status: undecided"):
             with self.subTest(header=header):
                 record.write_text(original.replace("Status: implementing", header, 1)

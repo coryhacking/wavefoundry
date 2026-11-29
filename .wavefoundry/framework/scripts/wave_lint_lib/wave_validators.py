@@ -28,7 +28,9 @@ import markdown_layout  # blank line before headings (change 22y1k)
 from history_paths import is_history_path  # shared history components (wave 1zyb2, 1zxnt)
 
 from .constants import (
+    CONTAINER_STATUSES,
     FACTOR_REVIEWS_OFF_WARNING_PREFIX,
+    HISTORICAL_CONTAINER_STATUSES,
     OPEN_CONTAINER_STATUSES,
     ALLOWED_CHANGE_STATUS_TRANSITIONS,
     ALLOWED_ITEM_STATUS_TRANSITIONS,
@@ -1133,10 +1135,11 @@ def _wave_requires_wave_owned_change_docs(text: str) -> bool:
     writes `Activated at:`, but seeds 170/180/190 instruct implementing agents
     to set it, so the conjunct is workflow-live in seed-following repos.
     """
-    status = (_metadata_value(text, "Status") or "").casefold()
+    match = change_doc_checklist.wave_status_match(text, allow_backticks=True)
+    status = match.group(1).lower() if match else ""
     if status in {"active", "implementing", "ready"}:
         return True
-    if status in {"completed", "closed"}:
+    if status in HISTORICAL_CONTAINER_STATUSES:
         return False
     return _is_activated_wave(text)
 
@@ -1328,14 +1331,24 @@ def _parse_work_records(text: str, rel: str) -> list[WorkRecord]:
     return _parse_legacy_item_records(text, rel)
 
 
-# Wave 1zoju (1zodx): a wave in one of these statuses is history; its member
-# status drift is neither reported by docs-lint nor gated by wave close.
-STATUS_DRIFT_EXEMPT_WAVE_STATUSES = frozenset({"closed", "completed"})
-
-
 def status_drift_exempt(wave_text: str) -> bool:
-    """True when the wave record's ``Status`` is closed or completed."""
-    return (_metadata_value(wave_text, "Status") or "").casefold() in STATUS_DRIFT_EXEMPT_WAVE_STATUSES
+    """Preserve historical member status as it was recorded."""
+    match = change_doc_checklist.wave_status_match(wave_text, allow_backticks=True)
+    return match is not None and match.group(1).lower() in HISTORICAL_CONTAINER_STATUSES
+
+
+def _wave_status_failure(text: str, rel: str) -> str | None:
+    match = change_doc_checklist.wave_status_match(text, allow_backticks=True)
+    if match and match.group(1).lower() in CONTAINER_STATUSES:
+        return None
+    rows = change_doc_checklist.wave_status_headers(text)
+    if not rows:
+        detail = "missing Status header"
+    elif len(rows) == 1:
+        detail = f"unrecognized Status value {rows[0].group(1)!r}"
+    else:
+        detail = "multiple Status headers: " + ", ".join(repr(row.group(1)) for row in rows)
+    return f"{rel}: {detail}{allowed_values_suffix(CONTAINER_STATUSES)}"
 
 
 def change_doc_header_status(raw: str) -> str | None:
@@ -2036,6 +2049,9 @@ def check_wave_docs(root: Path, only: set[Path] | None = None, skip: set[Path] |
         if conflicting_spec_labels(text, roster=is_wave_record):
             failures.append(f"{rel}: conflicting spec record fields")
         if is_wave_record:
+            status_failure = _wave_status_failure(text, rel)
+            if status_failure:
+                failures.append(status_failure)
             report_drift(path, text)
         elif only is not None:
             # The incremental path skips the sibling wave record unless it is

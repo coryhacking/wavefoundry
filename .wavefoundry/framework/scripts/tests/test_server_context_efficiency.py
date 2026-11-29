@@ -974,6 +974,25 @@ class ContextEfficiencyServerIntegrationTests(unittest.TestCase):
             self.assertEqual(second["projection"], "published")
             self.assertFalse(ce.read_wave_snapshot(root, wave_id)["pending"])
 
+    def test_superseded_wave_skips_automatic_projection_and_live_accounting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _repo(root)
+            wave_id = "1aaaa replaced"
+            path = _waves_dir(root) / wave_id / _RECORD
+            path.parent.mkdir(parents=True)
+            original = f"{_TITLE}\n\nStatus: `superseded`\n{_ID_KEY}: `{wave_id}`\n"
+            path.write_text(original, encoding="utf-8")
+            result = srv._project_context_efficiency_wave(root, wave_id, automatic=True)
+            self.assertEqual(result.get("reason"), "closed_wave_requires_hard_boundary", result)
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+            self.assertNotIn(wave_id, ce._non_closed_wave_ids(root))
+            listed = {"status": "ok", "data": {"waves": [
+                {"status": "superseded", "path": "historical.md"},
+                {"status": "planned", "path": "planned.md"},
+            ]}}
+            self.assertEqual(srv._state_sources_live_waves(root, listed), ["planned.md"])
+
     def test_close_status_is_reread_inside_publication_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

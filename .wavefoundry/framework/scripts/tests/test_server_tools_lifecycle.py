@@ -1477,6 +1477,49 @@ class WaveLifecycleMutationTests(unittest.TestCase):
         self.assertFalse((_waves_dir(self.root) / "1200a test-wave" / "1200a-feat sample.md").exists())
         trigger.assert_called_once()
 
+    def test_superseded_wave_remains_inspectable_without_delivery_or_mutation(self):
+        import review_evidence
+
+        wave_id = "1200a test-wave"
+        member_id = "1200a-feat sample"
+        srv = self.srv
+        admitted = srv.wf_add_change_response(self.root, wave_id, member_id, mode="create")
+        self.assertEqual(admitted["status"], "ok", admitted)
+        folder = _waves_dir(self.root) / wave_id
+        record = folder / vocabulary_profile.RECORD_FILENAME
+        staged_id = "1200b-feat replacement"
+        staged = self.root / "docs" / "plans" / (staged_id + ".md")
+        staged.write_text((folder / (member_id + ".md")).read_text().replace(member_id, staged_id))
+        for header in ("superseded", "`superseded`"):
+            with self.subTest(header=header):
+                lines = record.read_text().splitlines(keepends=True)
+                record.write_text("".join(f"Status: {header}\n" if line.startswith("Status:") else line
+                                          for line in lines))
+                self.assertTrue(review_evidence.wave_record_historical(record.read_text()))
+                self.assertFalse(review_evidence.wave_record_closed(record.read_text()))
+                listed = srv.wf_list_waves_response(self.root)["data"]["waves"]
+                self.assertEqual([(w["wave_id"], w["status"]) for w in listed], [(wave_id, "superseded")])
+                self.assertEqual(srv.wf_current_wave_response(self.root)["data"]["waves"], [])
+                self.assertIsNone(srv._review_evidence_cost_focus(self.root, {"wave_id": wave_id}, {}))
+                files = {p: p.read_bytes() for p in folder.iterdir() if p.is_file()}
+                for tool, args in (
+                    (srv.wf_add_change_response, (staged_id,)),
+                    (srv.wf_remove_change_response, (member_id,)),
+                    (srv.wf_prepare_wave_response, ()),
+                    (srv.wf_pause_wave_response, ()),
+                    (srv.wf_close_wave_response, ()),
+                ):
+                    result = tool(self.root, wave_id, *args, mode="create")
+                    self.assertEqual(result["status"], "error", result)
+                    self.assertEqual(result["diagnostics"][0]["code"], "wave_superseded", result)
+                self.assertTrue(staged.is_file())
+                event = srv.wf_review_event_response(self.root, wave_id, "run", "qa-reviewer", "fixture",
+                                                     run_kind="initial_delivery", mode="create")
+                self.assertEqual(event["diagnostics"][0]["code"], "wave_superseded", event)
+                self.assertEqual(srv.wf_reopen_wave_response(self.root, wave_id)["status"], "error")
+                self.assertEqual(srv.wf_implement_wave_response(self.root, wave_id, mode="create")["status"], "error")
+                self.assertEqual({p: p.read_bytes() for p in folder.iterdir() if p.is_file()}, files)
+
     def test_remove_change_takes_its_depends_on_lines(self):
         # Wave 216ga (216g8): the removed entry's `Depends On:` lines go with
         # it, so they never attach to the entry above.
@@ -6825,6 +6868,7 @@ class MarkChangeItemRecoveryTests(unittest.TestCase):
         for wave_status, member_status, doc_status, plain_status, protected in (
             ("closed", "active", "active", "active", True),
             ("completed", "active", "active", "active", True),
+            ("`superseded`", "active", "active", "active", True),
             ("implementing", "complete", "active", "active", True),
             ("implementing", "active", "complete", "active", True),
             ("implementing", "active", "active", "complete", True),

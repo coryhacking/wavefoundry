@@ -941,6 +941,10 @@ def _sum_change_task_counts(changes: list[dict[str, Any]], key: str) -> int:
     return sum(int(c.get(key) or 0) for c in changes)
 
 
+def _is_pending_wave(status: str) -> bool:
+    return status != "active" and status not in _lint_constants().HISTORICAL_CONTAINER_STATUSES
+
+
 def _wave_only_metric_counts(
     waves: list[dict[str, Any]],
     wave_changes: list[dict[str, Any]],
@@ -956,7 +960,7 @@ def _wave_only_metric_counts(
         pending_wave_ids = {
             wave["wave_id"]
             for wave in waves
-            if wave.get("status") not in {"active", "closed", "completed"}
+            if _is_pending_wave(wave.get("status", ""))
         }
         current_wave_changes = [
             *[c for c in wave_changes if c.get("wave_id") in pending_wave_ids],
@@ -2113,7 +2117,7 @@ def collect_dashboard_snapshot(root: Path, skip_git: bool = False) -> dict[str, 
         "metrics": {
             "waves": {
                 "active": len([wave for wave in waves if wave["status"] == "active"]),
-                "pending": len([wave for wave in waves if wave["status"] != "active" and wave["status"] != "closed" and wave["status"] != "completed"]),
+                "pending": sum(_is_pending_wave(wave["status"]) for wave in waves),
                 "total": len(waves),
             },
             **metrics,

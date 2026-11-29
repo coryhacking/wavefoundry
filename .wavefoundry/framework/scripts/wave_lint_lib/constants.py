@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import re
 
+from change_doc_checklist import HISTORICAL_CONTAINER_STATUSES
+
 # Wave 1z8mm: record markers are vocabulary, owned by vocabulary_profile.
 import vocabulary_profile as _vocab
 
@@ -315,7 +317,7 @@ WAVE_WATCHPOINT_MARKERS = ("watchpoint", "follow-up", "block", "retry", "defer",
 
 # Container metadata, distinct from member item/change status. `ready` and
 # `completed` remain readable legacy states; current readiness keeps `planned`.
-CONTAINER_STATUSES = frozenset({"planned", "ready", "active", "implementing", "paused", "closed", "completed"})
+CONTAINER_STATUSES = HISTORICAL_CONTAINER_STATUSES | {"planned", "ready", "active", "implementing", "paused"}
 OPEN_CONTAINER_STATUSES = frozenset({"active", "implementing"})
 
 TERMINAL_ITEM_STATUSES = ("complete", "completed", "deferred", "moved", "superseded")

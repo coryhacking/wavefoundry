@@ -979,6 +979,24 @@ class DocumentationToleranceTests(DocumentationToleranceBase):
         self.assertEqual(receipt['result'], 'ok')
         self.assertEqual(receipt['tolerated_changes'], {'paths': expected, 'count': len(expected), 'truncated': False})
 
+    def test_superseded_history_tolerates_planning_and_still_protects_open_work(self):
+        self._wave('1cccc replaced', '# Earlier wave\n\nStatus: superseded\n')
+        planned = self.rel(self.planned_spec)
+        def edit_planned():
+            self.planned_spec.write_text('First concurrent edit.\n')
+        ret, out, err = self._external_main(['--no-cache'], edit_planned)
+        self.assertEqual(ret, 0, out + err)
+        self.assertEqual(self.tolerated(out), [planned])
+        self.assertEqual(json.loads(self.cache_file.read_text())['tolerated_changes'],
+                         {'paths': [planned], 'count': 1, 'truncated': False})
+        self.cache_file.unlink()
+        def edit_both():
+            self.planned_spec.write_text('Second concurrent edit.\n')
+            self.open_spec.write_text('Edit to open work.\n')
+        ret, out, err = self._external_main(['--no-cache'], edit_both)
+        self.assert_refused(ret, out, err, self.rel(self.open_spec))
+        self.assertEqual(self.tolerated(out), [planned])
+
     def test_planning_during_a_focused_run_is_tolerated_and_listed(self):
         expected = []
         ret, out, err = self._external_main(['--file', 'test_mutant.py'], lambda: expected.extend(self.planning()))
@@ -1148,6 +1166,11 @@ class DocumentationToleranceFailsClosedTests(DocumentationToleranceBase):
         good = self.planned_record.read_bytes()
         variants = {'unknown value': b'# Wave\n\nStatus: someday\n',
                     'no status line': b'# Wave\n\nNo status here.\n',
+                    'member-only value': b'# Wave\n\nStatus: deferred\n',
+                    'body only': b'# Wave\n\n## Notes\nStatus: superseded\n',
+                    'comment only': b'# Wave\n<!--\nStatus: superseded\n-->\n',
+                    'fence only': b'# Wave\n~~~\nStatus: superseded\n~~~\n',
+                    'unbalanced quote': b'# Wave\nStatus: `superseded\n',
                     'two status lines': b'# Wave\n\nStatus: planned\nStatus: planned\n',
                     'not utf-8': b'# Wave\n\nStatus: planned\n\xff\xfe\n'}
         for name, data in variants.items():

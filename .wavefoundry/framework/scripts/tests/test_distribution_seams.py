@@ -45,7 +45,7 @@ class ContainerStatusContractTests(unittest.TestCase):
         self.assertIsInstance(CONTAINER_STATUSES, frozenset)
         self.assertIsInstance(OPEN_CONTAINER_STATUSES, frozenset)
         self.assertEqual(OPEN_CONTAINER_STATUSES, {"active", "implementing"})
-        self.assertEqual(CONTAINER_STATUSES, {"planned", "ready", "active", "implementing", "paused", "closed", "completed"})
+        self.assertEqual(CONTAINER_STATUSES, {"planned", "ready", "active", "implementing", "paused", "closed", "completed", "superseded"})
         self.assertTrue(_wave_requires_wave_owned_change_docs("Status: ready\n"))
         self.assertFalse(_wave_requires_wave_owned_change_docs("Status: completed\n"))
         self.assertFalse(_wave_requires_wave_owned_change_docs("Status: unknown\n"))
@@ -110,7 +110,7 @@ class ContainerStatusContractTests(unittest.TestCase):
                          "_wf_open_statuses": OPEN_CONTAINER_STATUSES,
                          "_wave_dirs": lambda root: [folder]}
             exec(compile(ast.Module(body=[active], type_ignores=[]), "<rendered-hook>", "exec"), namespace)
-            for status in ("planned", "ready", "active", "implementing", "paused", "closed", "completed", "unknown"):
+            for status in ("planned", "ready", "active", "implementing", "paused", "closed", "completed", "superseded", "unknown"):
                 with self.subTest(status=status):
                     wave.write_text(f"Status: {status}\n")
                     ce._reset_open_wave_cache()

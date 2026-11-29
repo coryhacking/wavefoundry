@@ -1040,8 +1040,8 @@ def open_delivery_coverage(root: Path) -> dict[str, Any]:
         except (OSError, UnicodeError):
             limitations.append({"path": relative, "reason": "record_unreadable"})
             continue
-        match = review_evidence.wave_status_match(text)
-        status = match.group(1).strip("`").lower() if match else ""
+        match = review_evidence.wave_status_match(text, allow_backticks=True)
+        status = match.group(1).lower() if match else ""
         if status not in CONTAINER_STATUSES:
             limitations.append({"path": relative, "reason": "record_status_unknown"})
             continue

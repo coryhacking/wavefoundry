@@ -306,15 +306,18 @@ def comment_visible_lines(lines: list[str], *, tracking_fences: bool = False) ->
     return visible
 
 
+HISTORICAL_CONTAINER_STATUSES = frozenset({"closed", "completed", "superseded"})
+
 _RECORD_SECTION_START = re.compile(r"(?m)^ {0,3}#{2,6}(?=[ \t\r]|$)")
 _STATUS_HEADER = re.compile(r"(?im)^status:[ \t]*(.*?)[ \t\r]*$")
 _STATUS_VALUE = re.compile(r"[a-zA-Z0-9-]+")
+_QUOTED_STATUS_HEADER = re.compile(r"(?im)^status:[ \t]*`[ \t]*([a-zA-Z0-9-]+)[ \t]*`[ \t\r]*$")
 
 
-def wave_status_match(text: str | None) -> re.Match[str] | None:
-    """Find the sole visible status in the leading metadata, retaining source offsets."""
+def wave_status_headers(text: str | None) -> list[re.Match[str]]:
+    """Find visible Status rows in leading metadata, including invalid values."""
     if not text:
-        return None
+        return []
     section = _RECORD_SECTION_START.search(text)
     header = text[:section.start()] if section else text
     # Ordinary records need only their short header. An apparent heading
@@ -326,11 +329,20 @@ def wave_status_match(text: str | None) -> re.Match[str] | None:
         section = _RECORD_SECTION_START.search(header)
         if section:
             header = header[:section.start()]
-    rows = list(_STATUS_HEADER.finditer(header))
+    return list(_STATUS_HEADER.finditer(header))
+
+
+def wave_status_match(text: str | None, *, allow_backticks: bool = False) -> re.Match[str] | None:
+    """Find the sole valid status token, retaining source offsets for record edits."""
+    rows = wave_status_headers(text)
     if len(rows) != 1:
         return None
     row = rows[0]
-    return row if _STATUS_VALUE.fullmatch(row.group(1)) else None
+    if _STATUS_VALUE.fullmatch(row.group(1)):
+        return row
+    if allow_backticks:
+        return _QUOTED_STATUS_HEADER.fullmatch(row.string, row.start(), row.end())
+    return None
 
 
 def comment_visible_text(text: str) -> str:

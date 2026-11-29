@@ -409,6 +409,16 @@ class DashboardSnapshotTests(unittest.TestCase):
         self.assertEqual(change["spec_id"], change["change_id"])
         self.assertEqual(snapshot["metrics"]["scope"], "active_wave")
 
+    def test_superseded_wave_preserves_progress_without_pending_work_or_closure_credit(self):
+        record = _waves_dir(self.root) / "12x test-wave" / _RECORD
+        record.write_text(record.read_text().replace("Status: active", "Status: superseded", 1))
+        snapshot = self.lib.collect_dashboard_snapshot(self.root, skip_git=True)
+        self.assertEqual(snapshot["project"]["wave_status_counts"], {"superseded": 1})
+        self.assertEqual(snapshot["metrics"]["waves"], {"active": 0, "pending": 0, "total": 1})
+        self.assertEqual(snapshot["metrics"]["changes"]["total"], len(snapshot["changes"]["staged"]))
+        self.assertEqual(snapshot["progress"]["waves"], {"done": 0, "total": 1})
+        self.assertEqual(snapshot["progress"]["changes"], {"done": 0, "total": 1})
+
     def test_pausing_unfinished_wave_keeps_it_pending_and_offers_resume(self):
         paused = self.lib.server.wf_pause_wave_response(self.root, "12x test-wave", mode="create")
         self.assertEqual(paused["status"], "ok", paused)

@@ -8,6 +8,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.56.1] - 2026-11-28
+
+### Fixed
+
+- A historical wave with `Status: superseded` now allows concurrent edits to unrelated plans during a full test run. Edits to open-wave work still refuse the receipt. Documentation validation identifies malformed wave status headers and lists the accepted values. Existing superseded records need no migration. Wave 24o8w / 24ml2.
+
 ## [1.56.0] - 2026-11-28
 
 ### Added

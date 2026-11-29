@@ -436,6 +436,9 @@ class PackagedPreflightTests(unittest.TestCase):
             ("```md\n## Example\nStatus: active\n```", "completed", "closed"),
             ("<!--\nStatus: active\n-->", None, "unknown"),
             ("Status: active", "closed", "unknown"),
+            ("", "superseded", "closed"),
+            ("", "`superseded`", "closed"),
+            ("", "deferred", "unknown"),
         )
         for hidden, visible, expected in cases:
             with self.subTest(hidden=hidden, visible=visible):

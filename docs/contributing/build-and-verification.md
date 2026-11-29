@@ -110,7 +110,7 @@ admitting a spec to the wave open at the start refuses the run, while a wave
 opened during the run is not in that set. The guard fails closed: when the
 record layout cannot be read, a wave record in the start snapshot cannot be read
 or is a link, or a status cannot be parsed, nothing under `docs/` is tolerated
-for that run.
+for that run. A historical wave with `Status: superseded` leaves documentation tolerance enabled. Docs lint reports invalid wave status headers and lists the supported values. The member dispositions `deferred` and `moved` apply only to members.
 
 Routine coordinator bookkeeping on the wave open at the start may continue
 through canonical append-only review publication and normalized

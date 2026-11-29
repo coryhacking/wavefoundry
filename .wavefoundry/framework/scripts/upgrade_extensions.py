@@ -90,6 +90,7 @@ import threading
 import uuid
 import zipfile
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path, PureWindowsPath
 
 
@@ -336,7 +337,7 @@ def _preflight_error_path(root, line, layout):
     return matched
 
 
-def _preflight_member_status(root, rel, layout, cache, status_match=None):
+def _preflight_member_status(root, rel, layout, cache, status_match, historical_statuses):
     """Require a real, unaliased document and a positive live status in record folders."""
     if not rel or not layout:
         return "unknown"
@@ -377,12 +378,10 @@ def _preflight_member_status(root, rel, layout, cache, status_match=None):
                     continue
                 if _is_link_metadata(info) or not stat.S_ISREG(info.st_mode):
                     return "unknown"
-                if status_match is None:
-                    status_match = _incoming_framework_module("change_doc_checklist").wave_status_match
                 match = status_match(record.read_text(encoding="utf-8"))
                 cache[record] = match.group(1).lower() if match else ""
             status = cache[record]
-            if status in {"closed", "completed"}:
+            if status in historical_statuses:
                 return "closed"
             if status is not None:
                 # Discovery stops at the owner. A saved record below it cannot
@@ -405,7 +404,7 @@ def _docs_preflight(ctx):
     cache = {}
 
     def classify(rel, line):
-        status = _preflight_member_status(root, rel, layout, cache, status_match)
+        status = _preflight_member_status(root, rel, layout, cache, status_match, historical_statuses)
         if status == "live":
             result["blocking"] += 1
             if len(result["findings"]) < 50:
@@ -440,7 +439,13 @@ def _docs_preflight(ctx):
         else:
             # Older installed runners may have a different helper API.
             processes = _incoming_framework_module("subprocess_util", pack)
-            status_match = _incoming_framework_module("change_doc_checklist", pack).wave_status_match
+            checklist = _incoming_framework_module("change_doc_checklist", pack)
+            status_match = checklist.wave_status_match
+            historical_statuses = getattr(checklist, "HISTORICAL_CONTAINER_STATUSES", None)
+            if historical_statuses is None:
+                historical_statuses = {"closed", "completed"}
+            else:
+                status_match = partial(status_match, allow_backticks=True)
             timeout = _preflight_timeout(root)
             layout = None
             try:

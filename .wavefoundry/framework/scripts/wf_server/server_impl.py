@@ -586,7 +586,7 @@ from wf_server.context_efficiency_handlers import (
 )
 import lifecycle_lock as _lifecycle_lock_authority
 import publication_control
-from wave_lint_lib.constants import CONTAINER_STATUSES, OPEN_CONTAINER_STATUSES
+from wave_lint_lib.constants import CONTAINER_STATUSES, HISTORICAL_CONTAINER_STATUSES, OPEN_CONTAINER_STATUSES
 from gardener_metadata import ambiguous_excluded_headings, canonical_review_policy_body
 from review_policy import (
     FULL_COUNCIL_TRIGGER_FIELDS,
@@ -4100,10 +4100,10 @@ def _read_wave_record(root: Path, wave_md: Path) -> dict:
             "read_error": read_error,
         }
     wave_id_m = _WAVE_ID_PATTERN.search(text)
-    status_m = wave_status_match(text)
+    status_m = wave_status_match(text, allow_backticks=True)
     return {
         "wave_id": wave_id_m.group(1) if wave_id_m else wave_md.parent.name,
-        "status": status_m.group(1) if status_m else "unknown",
+        "status": status_m.group(1).lower() if status_m else "unknown",
         "changes": _member_id_status_pairs(text),
         "path": str(wave_md),
     }
@@ -6808,6 +6808,7 @@ _WAVE_CURRENT_NEXT_ACTION = {
     "implementing": "close_wave",
     "planned": "prepare_wave",
     "paused": "resume_wave",
+    "superseded": None,
 }
 
 
@@ -6842,7 +6843,7 @@ def wf_current_wave_response(root: Path, cache: Optional[McpRepoCache] = None) -
     ambiguous = _ambiguous_wave_id_response("wf_current_wave", root, wave_dirs)
     if ambiguous is not None:
         return ambiguous
-    open_waves = [w for w in all_waves if w["status"] != "closed"]
+    open_waves = [w for w in all_waves if w["status"].lower() not in HISTORICAL_CONTAINER_STATUSES]
     open_waves.sort(key=_wf_current_wave_sort_key)
     entries = [
         {**w, "next_action": _WAVE_CURRENT_NEXT_ACTION.get(w["status"], "prepare_wave"),
@@ -7592,10 +7593,10 @@ def _resolve_wave_md_matches(
             continue
         text, read_error = _read_wave_record_text(wave_md)
         if possible_workspace_owners is not None:
-            status = wave_status_match(text)
-            if not status or status[1] not in CONTAINER_STATUSES:
+            status = wave_status_match(text, allow_backticks=True)
+            if not status or status[1].lower() not in CONTAINER_STATUSES:
                 possible_workspace_owners.add(None)
-            elif status[1] in OPEN_CONTAINER_STATUSES:
+            elif status[1].lower() in OPEN_CONTAINER_STATUSES:
                 possible_workspace_owners.add(wave_md)
         if text is None:
             if _token_matches_id(wave_md.parent.name, token):
@@ -8033,13 +8034,24 @@ def _admitted_label_conflict(root: Path, wave_md: Path, text: str) -> dict | Non
     return None
 
 
+def _superseded_wave_diagnostic(text: str) -> dict[str, Any] | None:
+    status = wave_status_match(text, allow_backticks=True)
+    if status and status.group(1).lower() == "superseded":
+        return _diagnostic(
+            "wave_superseded",
+            "This wave was superseded. Select the replacement wave to continue work.",
+            recovery_tools=["wf_list_waves"], recovery_usage="wf_list_waves()",
+        )
+    return None
+
+
 def _mark_history_status(wave_text: str, change_id: str, change_text: str) -> str | None:
     """Return the closed wave or terminal member status that protects the checklist."""
     from wave_lint_lib.constants import TERMINAL_CHANGE_STATUSES
     from wave_lint_lib.wave_validators import _parse_change_records
 
-    wave_status = wave_status_match(wave_text)
-    if wave_status and wave_status.group(1).lower() in {"closed", "completed"}:
+    wave_status = wave_status_match(wave_text, allow_backticks=True)
+    if wave_status and wave_status.group(1).lower() in HISTORICAL_CONTAINER_STATUSES:
         return wave_status.group(1)
     visible_wave = change_doc_checklist.unfenced_text(wave_text)
     sections = change_doc_checklist.section_bodies(visible_wave, _vocab.MEMBER_HEADING.removeprefix("## "))
@@ -9387,6 +9399,8 @@ def wf_add_change_response(
             data={"wave_id": wave_id, "change_id": canonical_change_id, "mode": mode_s},
             sibling_diagnostics=_unreadable_wave_sibling_diagnostics(unreadable_waves),
         )
+    if diagnostic := _superseded_wave_diagnostic(text):
+        return _response("error", {"wave_id": wave_id, "mode": mode_s, "change_id": canonical_change_id}, diagnostics=[diagnostic])
     if conflict := _record_label_conflict(text):
         return conflict
     import small_change_lane
@@ -9640,6 +9654,8 @@ def wf_remove_change_response(
             data={"wave_id": wave_id, "change_id": change_id, "mode": mode_s},
             sibling_diagnostics=_unreadable_wave_sibling_diagnostics(unreadable_waves),
         )
+    if diagnostic := _superseded_wave_diagnostic(text):
+        return _response("error", {"wave_id": wave_id, "mode": mode_s, "change_id": change_id}, diagnostics=[diagnostic])
     if conflict := _record_label_conflict(text):
         return conflict
     target = _change_block_pattern(change_id)
@@ -12294,9 +12310,11 @@ def wf_review_event_response(
             root, wave_md, wave_read_error,
             data={"wave_id": wave_id, "mode": mode_s, "event": event},
         )
+    if diagnostic := _superseded_wave_diagnostic(wave_text_for_phase):
+        return _response("error", {"wave_id": wave_id, "mode": mode_s, "event": event}, diagnostics=[diagnostic])
     # Change 230k6: a repair start, which is also how a terminal security finding is
     # reconsidered, never opens on a closed record; its ledger stays as written.
-    _status_match = wave_status_match(wave_text_for_phase)
+    _status_match = wave_status_match(wave_text_for_phase, allow_backticks=True)
     if (
         event == "finding"
         and run_kind == "repair_start"
@@ -13282,6 +13300,9 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
             _wave_record_unreadable_diagnostic(root, wave_md, wave_read_error)
         )
         return _prepare_envelope("error", {"wave_id": wave_id, "mode": mode_s}, next_tools=["wf_list_waves", "wf_validate_docs"], usage="wf_list_waves()")
+    if diagnostic := _superseded_wave_diagnostic(text):
+        diagnostics.append(diagnostic)
+        return _prepare_envelope("error", {"wave_id": wave_id, "mode": mode_s})
     from wave_lint_lib.wave_validators import status_drift_exempt
     if _mutating and status_drift_exempt(text):
         diagnostics.append(_diagnostic("wave_closed", "Prepare preserves this closed record and its review history."))
@@ -13678,7 +13699,7 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
         return _prepare_envelope("error", error_data, next_tools=next_tools_list, usage=usage_hint)
     transitioned_to_active = False
     if mode_s == "create":
-        status_match = wave_status_match(text)
+        status_match = wave_status_match(text, allow_backticks=True)
         if status_match and status_match.group(1) != "active":
             text = text[:status_match.start(1)] + "active" + text[status_match.end(1):]
             updated = True
@@ -13776,7 +13797,9 @@ def wf_pause_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
             root, wave_md, wave_read_error,
             data={"wave_id": wave_id, "mode": mode_s},
         )
-    status_match = wave_status_match(wave_text)
+    if diagnostic := _superseded_wave_diagnostic(wave_text):
+        return _response("error", {"wave_id": wave_id, "mode": mode_s}, diagnostics=[diagnostic])
+    status_match = wave_status_match(wave_text, allow_backticks=True)
     current_status = status_match.group(1) if status_match else ""
     if current_status in OPEN_CONTAINER_STATUSES:
         status_transition = {"from": current_status, "to": "paused"}
@@ -13942,6 +13965,8 @@ def wf_review_wave_response(root: Path, wave_id: str, phase: str = "implementati
             root, wave_md, wave_read_error,
             data={"wave_id": wave_id, "phase": phase_s},
         )
+    if diagnostic := _superseded_wave_diagnostic(wave_text):
+        return _response("error", {"wave_id": wave_id, "phase": phase_s}, diagnostics=[diagnostic])
     # Wave 1to78: every review-evidence CONTENT read below (operator/lane/
     # council signoff currency, max severity) goes through the single
     # authority facade — typed-exclusive on declared waves, prose on legacy.
@@ -14511,7 +14536,7 @@ def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", 
             root, wave_md, wave_read_error,
             data={"wave_id": wave_id, "mode": mode_s},
         )
-    status_match = wave_status_match(wave_text)
+    status_match = wave_status_match(wave_text, allow_backticks=True)
     current_status = (status_match.group(1) if status_match else "").lower()
 
     if current_status == "implementing":
@@ -15594,6 +15619,8 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
     if mode_s == "create":
         pre_garden_text, _error = _read_wave_record_text(wave_md)
         if pre_garden_text is not None:
+            if diagnostic := _superseded_wave_diagnostic(pre_garden_text):
+                return _close_envelope("error", {"wave_id": wave_id, "mode": mode_s}, diagnostics=[diagnostic])
             if conflict := _admitted_label_conflict(root, wave_md, pre_garden_text):
                 return _close_envelope("error", {"wave_id": wave_id, "mode": mode_s},
                                        diagnostics=conflict["diagnostics"])
@@ -15613,6 +15640,8 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
             data={"wave_id": wave_id, "mode": mode_s},
             sibling_diagnostics=_close_record_extras(root, wave_md, None),
         )
+    if diagnostic := _superseded_wave_diagnostic(text):
+        return _close_envelope("error", {"wave_id": wave_id, "mode": mode_s}, diagnostics=[diagnostic])
     gate_ctx = lifecycle_gates.GateContext(root, wave_md, text, mode_s, lint_result, "close")
     shared_result = lifecycle_gates.CLOSE_SHARED_GATES[0](gate_ctx)
     shared = {**shared_result.data, "diagnostics": shared_result.diagnostics}
@@ -15782,7 +15811,7 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
     close_optimize: Optional[dict[str, Any]] = None
     memory_summary: dict[str, Any] = {}
     if mode_s == "create":
-        status_match = wave_status_match(text)
+        status_match = wave_status_match(text, allow_backticks=True)
         _already_closed = bool(status_match and status_match.group(1) == "closed")
         if status_match and status_match.group(1) != "closed":
             import time
@@ -16212,7 +16241,7 @@ def wf_close_change_response(
         )
 
     # Gate: the wave is open.
-    status_m = wave_status_match(text)
+    status_m = wave_status_match(text, allow_backticks=True)
     wave_status = status_m.group(1).strip().lower() if status_m else ""
     if wave_status not in OPEN_CONTAINER_STATUSES:
         diagnostics.append(_diagnostic(
@@ -16615,7 +16644,7 @@ def wf_reopen_wave_response(root: Path, wave_id: str) -> dict[str, Any]:
         )
     if conflict := _record_label_conflict(text):
         return conflict
-    status_match = wave_status_match(text)
+    status_match = wave_status_match(text, allow_backticks=True)
     current_status = status_match.group(1).lower() if status_match else ""
     if current_status not in ("closed", "paused"):
         return _response("error", {"wave_id": wave_id, "current_status": current_status}, diagnostics=[_diagnostic("wave_not_closed", f"Wave '{wave_id}' has status '{current_status}' — only closed or paused waves can be reopened.", recovery_tools=["wf_current_wave"], recovery_usage="wf_current_wave()")], next_tools=["wf_current_wave"], usage="wf_current_wave()")
@@ -21846,6 +21875,8 @@ def _review_evidence_cost_focus(
             # OSError behavior, now covering decode too).
             return None
         status = str(record.get("status") or "").lower()
+        if status == "superseded":
+            return None
         if status in OPEN_CONTAINER_STATUSES:
             stage = context_efficiency._derive_open_wave_stage(wave_md.parent)
         elif status == "closed":

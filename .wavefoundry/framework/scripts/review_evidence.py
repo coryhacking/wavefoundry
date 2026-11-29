@@ -2547,9 +2547,9 @@ def wave_record_closed(wave_text: str | None) -> bool:
 
 
 def wave_record_historical(wave_text: str | None) -> bool:
-    """Identify closed and completed records from their visible status header."""
-    status = wave_status_match(wave_text)
-    return status is not None and status.group(1).lower() in {"closed", "completed"}
+    """Identify historical records independently of successful delivery."""
+    status = wave_status_match(wave_text, allow_backticks=True)
+    return status is not None and status.group(1).lower() in change_doc_checklist.HISTORICAL_CONTAINER_STATUSES
 
 
 def receipt_change_ids(receipt: Mapping[str, Any] | None) -> frozenset[str] | None:

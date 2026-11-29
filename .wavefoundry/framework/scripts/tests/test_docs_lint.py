@@ -227,6 +227,33 @@ class DocsLintFixtureTests(_DocsLintFixture, unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("docs-lint: ok", result.stdout)
 
+    def test_container_status_reports_invalid_headers_and_accepts_superseded(self):
+        from wave_lint_lib.constants import CONTAINER_STATUSES, allowed_values_suffix
+
+        root = self.copy_fixture()
+        self.addCleanup(shutil.rmtree, root)
+        record = root / self.WAVE_DOC_PATH
+        original = record.read_text(encoding="utf-8")
+        self.assertIn("Status: active\n", original)
+        for header, reason in (
+            ("Status: superseded", None),
+            ("Status: ` superseded `", None),
+            ("Status: moved", "unrecognized Status value 'moved'"),
+            ("Status: deferred", "unrecognized Status value 'deferred'"),
+            ("Status: mystery", "unrecognized Status value 'mystery'"),
+            ("Status: superseded\nStatus: active", "multiple Status headers: 'superseded', 'active'"),
+            ("<!--\nStatus: superseded\n-->", "missing Status header"),
+        ):
+            with self.subTest(header=header):
+                record.write_text(original.replace("Status: active", header, 1), encoding="utf-8")
+                result = self.run_docs_lint(root)
+                if reason is None:
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"{self.WAVE_DOC_PATH.as_posix()}: {reason}"
+                                  + allowed_values_suffix(CONTAINER_STATUSES), result.stderr)
+
     def test_change_prompt_migration_keeps_lint_green_once_reported_link_is_fixed(self) -> None:
         # 1zyc4 AC-8: a pre-rename target (customized CRLF prompts, a link to the
         # old path) renders, the moved prompts keep their bytes, the link is
@@ -6862,6 +6889,24 @@ class RecordLayoutLintTests(unittest.TestCase):
         wave_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     # (a) default layout: the resolver hands the validators byte-identical paths.
+    def test_status_validation_reaches_a_nested_record(self):
+        from wave_lint_lib.wave_validators import check_wave_docs
+
+        root = self.copy_fixture()
+        self.addCleanup(shutil.rmtree, root)
+        self._apply(nested=True, max_depth=3)
+        source = root / self.WAVE_DOC_PATH
+        nested = source.parent.parent / "feature" / source.parent.name
+        nested.parent.mkdir()
+        source.parent.rename(nested)
+        record = nested / source.name
+        before = record.read_text(encoding="utf-8")
+        self.assertIn("Status: active\n", before)
+        record.write_text(before.replace("Status: active", "Status: typo", 1), encoding="utf-8")
+        findings = check_wave_docs(root)
+        self.assertTrue(any(f"{record.relative_to(root).as_posix()}: unrecognized Status value 'typo'"
+                            in message for message in findings), findings)
+
     def test_default_layout_paths_are_byte_identical(self) -> None:
         from wave_lint_lib.helpers import resolve_record_roots
         from wave_lint_lib.wave_validators import check_wave_roots

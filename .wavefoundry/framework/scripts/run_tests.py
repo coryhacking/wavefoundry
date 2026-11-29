@@ -896,9 +896,6 @@ def _repo_state_changes(before: "dict[str, tuple | None]",
     return sorted(changed - _bookkeeping_changes(before, after, changed))
 
 
-_STATUS_LINE_RE = re.compile(r"(?m)^Status:(.*)$")
-
-
 def _open_wave_folders(before) -> "tuple[set[str] | None, str]":
     """Change 23nqu: folders of the waves open at the start of the run.
 
@@ -914,6 +911,7 @@ def _open_wave_folders(before) -> "tuple[set[str] | None, str]":
         return None, "the record layout could not be read"
     try:
         # Imported lazily: the close gate loads this module by path.
+        from change_doc_checklist import wave_status_match
         from wave_lint_lib.constants import CONTAINER_STATUSES, OPEN_CONTAINER_STATUSES
     except Exception:  # noqa: BLE001
         return None, "the open wave statuses could not be loaded"
@@ -928,8 +926,8 @@ def _open_wave_folders(before) -> "tuple[set[str] | None, str]":
             text = value[2].decode("utf-8")
         except UnicodeError:
             return None, f"the status of {rel} could not be parsed"
-        lines = _STATUS_LINE_RE.findall(text)
-        status = lines[0].strip(" \t\r`").lower() if len(lines) == 1 else ""
+        match = wave_status_match(text, allow_backticks=True)
+        status = match.group(1).lower() if match else ""
         if status not in CONTAINER_STATUSES:
             return None, f"the status of {rel} could not be parsed"
         if status in OPEN_CONTAINER_STATUSES:

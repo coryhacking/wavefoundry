@@ -1,7 +1,7 @@
 """Context-efficiency projection and response ownership."""
 from __future__ import annotations
 
-from wave_lint_lib.constants import OPEN_CONTAINER_STATUSES
+from wave_lint_lib.constants import HISTORICAL_CONTAINER_STATUSES, OPEN_CONTAINER_STATUSES
 
 import json
 import math
@@ -212,8 +212,8 @@ def _project_context_efficiency_wave(
                     **_failed_step_fields(step),
                 }
             step = ("parse_wave_record", None)
-            status_match = server_impl._STATUS_PATTERN.search(current)
-            sealed = bool(status_match and status_match.group(1) == "closed")
+            status_match = server_impl.wave_status_match(current, allow_backticks=True)
+            sealed = bool(status_match and status_match.group(1).lower() in HISTORICAL_CONTAINER_STATUSES)
             if automatic and sealed:
                 return {
                     "persistence": "durable",
@@ -387,8 +387,8 @@ def _flush_context_efficiency(
                 None,
             )
         step = ("parse_wave_record", None)
-        status_match = server_impl._STATUS_PATTERN.search(initial_markdown)
-        sealed = bool(status_match and status_match.group(1) == "closed")
+        status_match = server_impl.wave_status_match(initial_markdown, allow_backticks=True)
+        sealed = bool(status_match and status_match.group(1).lower() in HISTORICAL_CONTAINER_STATUSES)
         step = ("reconcile_checkpoint_authority", _CE_STORE_TARGET)
         context_efficiency.reconcile_checkpoint_authority(
             root, canonical_wave, floor, sealed=sealed
@@ -967,7 +967,8 @@ def _state_sources_live_waves(root: Path, result: Mapping[str, Any]) -> list[str
         if (
             isinstance(row, Mapping)
             and row.get("path")
-            and str(row.get("status") or "") not in ("closed", "")
+            and row.get("status")
+            and row["status"] not in HISTORICAL_CONTAINER_STATUSES
         ):
             paths.append(str(row["path"]))
     return paths

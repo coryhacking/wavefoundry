@@ -6,6 +6,8 @@ Last verified: 2026-11-28
 
 ## Current state
 
+Wave `24o8w` closed after independent code and QA review. Historical superseded waves preserve planning-edit tolerance. The receipt regression also proves an open-wave edit still refuses the run. The operator approved release 1.56.1. All three qualification profiles passed without exceptions. Waveforge can verify the fix against its own historical records after upgrading.
+
 **Done.** Waves `24l51` through `24l55` closed on 2026-11-28 after implementation review. Their specialist approvals are recorded. The delivery councils for `24l52`, `24l54` and `24l55` recorded their verdicts. The Windows council recorded partial intent. The other four deliveries achieved their intended outcomes in the exercised fixtures.
 
 | Wave | Delivery | Verification |

@@ -139,7 +139,8 @@ function updateDoneStatuses(list) {
 }
 function waveStatus(w) { return String(w.status || "").toLowerCase(); }
 function activeWaves(waves)  { return waves.filter(w => waveStatus(w) === "active" || waveStatus(w) === "implementing"); }
-function pendingWaves(waves) { return waves.filter(w => waveStatus(w) !== "active" && waveStatus(w) !== "implementing" && waveStatus(w) !== "closed" && waveStatus(w) !== "completed"); }
+function isPendingWave(w) { return !["active", "implementing", "closed", "completed", "superseded"].includes(waveStatus(w)); }
+function pendingWaves(waves) { return waves.filter(isPendingWave); }
 function dialogScope(waves) { return activeWaves(waves).length > 0 ? "active" : "pending"; }
 function sortPendingFirst(items, isItemDone) {
   return [...items].sort((a, b) => Number(isItemDone(a)) - Number(isItemDone(b)));
@@ -156,15 +157,15 @@ function dialogChangesForScope(snapshot) {
       changes: sortPendingFirst(inWaves.filter(c => activeWaveIds.has(c.wave_id)), c => isDone(c.status)),
     };
   }
-  const openOrClosedIds = new Set(
-    waves.filter(w => waveStatus(w) === "active" || waveStatus(w) === "implementing" || waveStatus(w) === "closed" || waveStatus(w) === "completed").map(w => w.wave_id)
+  const nonPendingWaveIds = new Set(
+    waves.filter(w => !isPendingWave(w)).map(w => w.wave_id)
   );
   return {
     scope,
     changes: sortPendingFirst(
       [
-        ...inWaves.filter(c => !openOrClosedIds.has(c.wave_id)),
-        ...(snapshot.changes?.staged || []).filter(c => !openOrClosedIds.has(c.wave_id)),
+        ...inWaves.filter(c => !nonPendingWaveIds.has(c.wave_id)),
+        ...(snapshot.changes?.staged || []).filter(c => !nonPendingWaveIds.has(c.wave_id)),
       ],
       c => isDone(c.status),
     ),
@@ -4374,14 +4375,14 @@ function Dashboard({ snapshot, pollIdx, sseConnected, dark, onToggleDark }) {
   const agents     = snapshot.agents     || [];
   const handoffWaveId = snapshot.activity?.session_handoff_active_wave || "";
 
-  const openOrClosedIds = new Set(
-    waves.filter(w => waveStatus(w) === "active" || waveStatus(w) === "implementing" || waveStatus(w) === "closed" || waveStatus(w) === "completed").map(w => w.wave_id)
+  const nonPendingWaveIds = new Set(
+    waves.filter(w => !isPendingWave(w)).map(w => w.wave_id)
   );
   const activeWaveIds = new Set(activeWaves(waves).map(w => w.wave_id));
   const activeChanges = allChanges.filter(c => activeWaveIds.has(c.wave_id));
   const pendingChanges = [
-    ...allChanges.filter(c => !openOrClosedIds.has(c.wave_id)),
-    ...(snapshot.changes?.staged || []).filter(c => !openOrClosedIds.has(c.wave_id)),
+    ...allChanges.filter(c => !nonPendingWaveIds.has(c.wave_id)),
+    ...(snapshot.changes?.staged || []).filter(c => !nonPendingWaveIds.has(c.wave_id)),
   ];
   const scopeChanges = activeWaves(waves).length > 0
     ? activeChanges

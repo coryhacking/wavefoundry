@@ -286,6 +286,11 @@ const paused = [
   {wave_id: '12345 review', status: 'paused', display_status: 'Awaiting closure', next_action: 'close_wave', change_count: 3},
   {wave_id: '12346 work', status: 'paused', display_status: 'Paused', next_action: 'resume_wave', change_count: 1},
 ];
+paused.push({wave_id: '12347 historical', status: 'superseded', change_count: 1});
+const queued = context.dialogChangesForScope({waves: paused, changes: {
+  in_waves: [{wave_id: '12347 historical', change_id: 'retired'}], staged: [{change_id: 'staged'}]
+}});
+assert.deepEqual(Array.from(queued.changes, c => c.change_id), ['staged']);
 const queue = context.WavesCard({waves: paused, allChanges: []});
 assert.deepEqual(classes(queue, 'waves-section-label'), ['2 pending']);
 for (const tree of [queue, context.WavesDialog({snapshot: {waves: paused}})]) {

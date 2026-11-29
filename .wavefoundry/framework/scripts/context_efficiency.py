@@ -41,8 +41,9 @@ import vocabulary_profile as _vocab  # record markers are vocabulary (wave 1z8mm
 from typing import Any, Callable, Iterable, Mapping, Optional
 from runtime_lock import RuntimeFileLock, RuntimeLockBusy, RuntimeLockError
 import record_paths  # record roots (wave 1y0gz)
+from change_doc_checklist import wave_status_match
 from contained_files import read_contained_bytes
-from wave_lint_lib.constants import OPEN_CONTAINER_STATUSES
+from wave_lint_lib.constants import HISTORICAL_CONTAINER_STATUSES, OPEN_CONTAINER_STATUSES
 
 
 STORE_RELATIVE_PATH = Path(".wavefoundry/logs/context-efficiency.sqlite")
@@ -362,10 +363,8 @@ def _reset_open_wave_cache() -> None:
 
 
 def _wave_status_from_text(text: str) -> str:
-    for line in text.splitlines():
-        if line.startswith("Status:"):
-            return line.split(":", 1)[1].strip().lower()
-    return ""
+    status = wave_status_match(text, allow_backticks=True)
+    return status.group(1).lower() if status else ""
 
 
 def _derive_open_wave_stage(wave_dir: Path) -> str:
@@ -3544,7 +3543,7 @@ def attach_evaluation(
 
 
 def _non_closed_wave_ids(root: Path) -> list[str]:
-    """Wave folder names whose ``Status:`` is not closed; unreadable counts as open."""
+    """Live wave folders, including those whose status cannot be determined."""
 
     roots = record_paths.load_record_roots(Path(root))
     if not record_paths.record_root_is_dir(roots.waves, roots.waves_rel):
@@ -3555,7 +3554,7 @@ def _non_closed_wave_ids(root: Path) -> list[str]:
             head = (entry / _vocab.RECORD_FILENAME).read_text(encoding="utf-8", errors="replace")[:2048]
         except OSError:
             head = ""
-        if _wave_status_from_text(head) != "closed":
+        if _wave_status_from_text(head) not in HISTORICAL_CONTAINER_STATUSES:
             wave_ids.append(entry.name)
     return sorted(wave_ids)
 
