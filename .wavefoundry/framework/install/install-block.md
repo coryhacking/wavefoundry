@@ -1,16 +1,28 @@
 ## Install
 
-**Verify first.** Before dropping any downloaded asset in place, compare its SHA-256 with its single line in this release's `SHA256SUMS` asset: `shasum -a 256 <zip>` on macOS, `sha256sum <zip>` on Linux and WSL2, or `(Get-FileHash -LiteralPath <zip> -Algorithm SHA256).Hash -eq '<hex>'` in Windows PowerShell (`-eq` ignores case). Stop if the digest differs or the asset has no line or more than one. Releases published before `SHA256SUMS` was added have none; for those, compare against the SHA-256 digest GitHub shows beside the asset on the release page, and stop if none is shown. This checks the downloaded bytes against a digest published in the same GitHub release: it catches corruption, truncation and a copy altered after it left the release, but not a replacement by someone able to edit the release, who could edit `SHA256SUMS` too. It is not a signature; release signing is not yet provided.
+### Before you install
 
-Drop the attached `.zip` at your repo root **without extracting it** — the agent unpacks it as the first step, extracting only `.wavefoundry/*` and `install-wavefoundry.md` (`unzip -o <zip> '.wavefoundry/*' 'install-wavefoundry.md' -d .`; the zip also carries its own installer runner members at the zip root, which must not land in your repo). Then type this shortcut phrase as a chat message to your AI agent (Claude Code, Cursor, Codex, Junie, GitHub Copilot, Windsurf, Air, or Warp):
+1. **Choose the release yourself.** Open the official [Wavefoundry releases](https://github.com/coryhacking/wavefoundry/releases), select the intended tag and use its instructions. Download the lean framework zip, or choose the combined zip if you need bundled models. The four-character suffix after the version is a time-based build ID, recorded in five-minute intervals. The standalone models zip is a companion. Older releases, including 1.57.0, use the install commands on their own release page.
+2. **Verify outside the zip.** Copy the unopened download to a new directory accessible only to your account, outside the project and shared download folders. Use this private copy for both commands below. From the official release's `SHA256SUMS`, select the single row whose filename exactly matches. Compare all 64 hex digits with the hash of the private copy. Stop on mismatch, missing or duplicate rows. On historical releases predating `SHA256SUMS`, use GitHub's digest beside the asset and stop if absent.
+3. **Preview the effects.** The archive root contains the install guide, the `.wavefoundry/` framework, a small Python launcher (`__main__.py`) and its `upgrade/` folder. Fresh installs leave the launcher and that folder in the archive. Setup writes project instructions, selected host settings and hooks, runs a full local secrets scan of eligible repository files, indexes eligible docs and source locally, and can download dependencies and models into shared user storage. Corporate proxy support reads existing CA settings and can cache a merged PEM under `~/.wavefoundry/cache/ca/`. Wavefoundry processes use these roots for TLS verification. OS trust stores stay untouched.
+4. **Apply the preview you accepted.** Keep the same private copy and recheck its hash against the original official digest immediately before apply. Use the fingerprint printed by preview. If the archive, target or material settings change, start a new preview. Your agent can do these steps when you say **Install Wavefoundry**. Carry your approval for the disclosed actions through Phase 1. Restart the host when prompted, then resume Phase 2 for project-specific decisions.
 
+| Platform | Hash the private copy |
+| --- | --- |
+| macOS | `shasum -a 256 "path/to/private/archive.zip"` |
+| Linux or WSL2 | `sha256sum "path/to/private/archive.zip"` |
+| Windows PowerShell | `(Get-FileHash -LiteralPath "path/to/private/archive.zip" -Algorithm SHA256).Hash` |
+
+Run with Python 3.11 or newer. Substitute your private archive path, project folder, host and printed fingerprint. The example uses Claude Code.
+
+```text
+python3 -I "path/to/private/archive.zip" install-preview --root "path/to/project" --host claude
+python3 -I "path/to/private/archive.zip" install-apply --root "path/to/project" --host claude --fingerprint FINGERPRINT
 ```
-Install Wavefoundry
-```
 
-That is the only operator-typed command — the agent runs the rest of the install. Prerequisites: Python 3.11+, an MCP-aware agent host. Full walkthrough and host-specific notes in the [README](https://github.com/coryhacking/wavefoundry#quick-start).
+A matching checksum ties the bytes to the selected GitHub release. On releases labeled **Immutable**, GitHub locks the published tag and assets. GitHub CLI users may additionally verify the release attestation. Version 1.57.0 has a checksum and is mutable.
 
-Choose the lean ZIP for the smallest download, or the optional `.with-models.zip` for included offline model sources. Extract the same framework paths from either choice; never unpack `payload/` into the project. Keep the combined ZIP available and pass it to setup with `--model-bundle <combined.zip>` when model provisioning is needed.
+Supported hosts include Claude Code, Codex and Cursor. See the [host walkthrough](https://github.com/coryhacking/wavefoundry#host-support).
 
 ## Upgrade
 

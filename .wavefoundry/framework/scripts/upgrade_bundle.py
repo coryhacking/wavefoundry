@@ -19,14 +19,18 @@ import zipfile
 import tempfile
 import hashlib
 import shutil
-import embedded_model_bundle as envelope
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-import upgrade_bridge_bootstrap
-import subprocess_util
+if __package__:
+    from . import embedded_model_bundle as envelope
+    from . import upgrade_bridge_bootstrap, subprocess_util
+else:
+    import embedded_model_bundle as envelope
+    import upgrade_bridge_bootstrap
+    import subprocess_util
 
 
-PAYLOAD_PREFIX = "payload/"
+PAYLOAD_PREFIX = "upgrade/payload/"
 SELECTION_SUFFIX = ".json"
 OUTPUT_LIMIT = 16 * 1024
 FEATURE_MEMBER_PREFIX = ".wavefoundry/"
@@ -39,16 +43,9 @@ def _safe_artifact_basename(name: object) -> bool:
     return PurePosixPath(name).name == name and PureWindowsPath(name).name == name
 
 
-def _safe_payload_name(name: str) -> bool:
-    path = PurePosixPath(name)
-    leaf = path.name
-    return (
-        name.startswith(PAYLOAD_PREFIX)
-        and not path.is_absolute()
-        and ".." not in path.parts
-        and len(path.parts) == 2
-        and _safe_artifact_basename(leaf)
-    )
+def _safe_payload_name(name: str, prefix: str = PAYLOAD_PREFIX) -> bool:
+    leaf = PurePosixPath(name).name
+    return name == prefix + leaf and _safe_artifact_basename(leaf)
 
 
 def _materializer(bundle: Path):
@@ -56,12 +53,18 @@ def _materializer(bundle: Path):
         try:
             with zipfile.ZipFile(bundle, "r") as archive:
                 names = [info.filename for info in archive.infolist()]
-                allowed_runner = {
-                    "__main__.py",
-                    "upgrade_bridge_bootstrap.py",
-                    "subprocess_util.py",
-                    *({"embedded_model_bundle.py"} if "embedded_model_bundle.py" in names else set()),
-                }
+                if "upgrade/runner.py" in names:
+                    prefix = PAYLOAD_PREFIX
+                    allowed_runner = {
+                        "__main__.py", "upgrade/__init__.py", "upgrade/runner.py",
+                        "upgrade/upgrade_bridge_bootstrap.py", "upgrade/subprocess_util.py",
+                        "upgrade/embedded_model_bundle.py", "upgrade/fresh_install.py", "upgrade/contained_files.py",
+                    }
+                else:
+                    prefix = "payload/"
+                    allowed_runner = {"__main__.py", "upgrade_bridge_bootstrap.py", "subprocess_util.py"}
+                    if "embedded_model_bundle.py" in names:
+                        allowed_runner.add("embedded_model_bundle.py")
                 allowed_feature = {
                     name
                     for name in names
@@ -69,9 +72,9 @@ def _materializer(bundle: Path):
                     or name in FEATURE_ROOT_MEMBERS
                 }
                 declaration = envelope.inspect(archive)
-                model_members = {envelope.DESCRIPTOR, declaration["member"]} if declaration else set()
+                model_members = {prefix + "models.json", declaration["member"]} if declaration else set()
                 allowed_payload = {
-                    name for name in names if name.startswith(PAYLOAD_PREFIX)
+                    name for name in names if name.startswith(prefix)
                 }
                 if len(names) != len(set(names)) or set(names) != (
                     allowed_runner | allowed_feature | allowed_payload
@@ -79,11 +82,11 @@ def _materializer(bundle: Path):
                     raise upgrade_bridge_bootstrap.BridgeError(
                         "upgrade_protocol_invalid: bundle contains an unexpected member"
                     )
-                payload = [name for name in names if name.startswith(PAYLOAD_PREFIX) and name not in model_members]
+                payload = [name for name in names if name.startswith(prefix) and name not in model_members]
                 if (
                     not payload
                     or len(payload) != len(set(payload))
-                    or any(not _safe_payload_name(name) for name in payload)
+                    or any(not _safe_payload_name(name, prefix) for name in payload)
                 ):
                     raise upgrade_bridge_bootstrap.BridgeError(
                         "upgrade_protocol_invalid: bundle payload paths are malformed"
@@ -109,8 +112,8 @@ def _materializer(bundle: Path):
                     )
                 expected = {
                     selections[0],
-                    PAYLOAD_PREFIX + str(bridge_name),
-                    PAYLOAD_PREFIX + str(feature_name),
+                    prefix + str(bridge_name),
+                    prefix + str(feature_name),
                 }
                 if set(payload) != expected:
                     raise upgrade_bridge_bootstrap.BridgeError(
@@ -418,12 +421,10 @@ def _add_bundle_scripts_path(bundle: Path) -> None:
     """Resolve framework imports from this zip's own scripts (change 24bn7).
 
     Entry code such as ``embedded_model_bundle.retain`` imports framework modules
-    inside functions (``contained_files``) that are not top-level runner members,
-    and the materializer's member allowlist forbids adding them. The zip already
-    carries every framework script under ``.wavefoundry/framework/scripts/``, so
-    that directory is put on ``sys.path`` through zipimport at index 1, right
-    after the zip's own root entry: the top-level runner members still win over
-    their scripts copies, and no later entry can shadow the zip's scripts. The
+    inside functions (``contained_files``). The zip carries the framework scripts
+    under ``.wavefoundry/framework/scripts/``, so that directory is put on
+    ``sys.path`` through zipimport at index 1, after the zip's own root entry.
+    The runner package uses relative imports for its archive-local helpers. The
     entry is built with ``os.path.join`` from the zip path, which zipimport reads
     the same way on Windows, macOS, Linux and WSL2. A standalone copied bridge is
     not a zip and gets no entry.
@@ -459,6 +460,15 @@ def main(argv: list[str] | None = None) -> int:
         }
     print(json.dumps(payload, sort_keys=True))
     return code
+
+
+def dispatch() -> int:
+    """Route explicit first-install commands and preserve the upgrade invocation."""
+    argv = sys.argv[1:]
+    if argv and argv[0] in ("install-preview", "install-apply"):
+        from . import fresh_install
+        return fresh_install.main(argv)
+    return main(argv)
 
 
 if __name__ == "__main__":

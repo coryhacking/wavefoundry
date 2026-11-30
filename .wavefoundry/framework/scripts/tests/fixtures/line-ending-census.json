@@ -39,8 +39,8 @@
         "build_pack:main"
       ],
       "class": "exempt",
-      "primitive_calls": 2,
-      "reason": "Writes the release notes and SHA256SUMS of a release build as UTF-8 and ASCII bytes with LF endings.",
+      "primitive_calls": 3,
+      "reason": "Writes fresh release notes, SHA256SUMS and the recovery candidate manifest with LF endings.",
       "wrapper_calls": 0
     },
     "build_pack:_stamp_readme_version_badge": {
@@ -244,6 +244,21 @@
       ],
       "class": "generated",
       "primitive_calls": 1,
+      "wrapper_calls": 0
+    },
+    "fresh_install:_setup": {
+      "class": "in_place_raw",
+      "primitive_calls": 1,
+      "reason": "Marks the existing install-log checkbox bytes without decoding or changing line endings.",
+      "wrapper_calls": 0
+    },
+    "fresh_install:_stage": {
+      "callers": [
+        "fresh_install:main"
+      ],
+      "class": "exempt",
+      "primitive_calls": 3,
+      "reason": "Copies the archive and bootstrap template bytes unchanged to new files in a private staging tree and the fresh target.",
       "wrapper_calls": 0
     },
     "graph_cluster:_write_json": {

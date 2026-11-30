@@ -42,6 +42,7 @@ EXCLUDED_REL_PATHS = {
     "scripts/run_tests.py",
     "scripts/test_worker_bootstrap",  # source-host test startup only; the guard library ships
     "scripts/build_pack.py",
+    "scripts/release_publication.py",  # source-repository publisher only
     "scripts/repair_ppol_memory_staging.py",  # one-off local repair; not a normal upgrade tool
     "scripts/build_scan_allowlist.py",  # source-host-only; top-imports build_pack (excluded) — don't ship
     "scripts/verify_vendored_scripts.py",  # development-only; uses the network (wave 1zls7, 1zltw)
@@ -68,6 +69,7 @@ if __name__ == "__main__":
     bytecode_cache.configure()
 
 import venv_bootstrap  # the single venv resolver (wave 1p7pl)
+import release_publication
 import line_endings  # the in-place line-ending rule (wave 244in, change 244fj)
 from upgrade_protocol import (
     PROTOCOL_METADATA_FILENAME,
@@ -350,6 +352,12 @@ def check_docs_gate(repo_root: Path) -> None:
 
 
 RELEASE_NOTES_INSTALL_BLOCK_REL = Path(".wavefoundry/framework/install/install-block.md")
+
+
+def _first_install_section(install_block: str) -> str:
+    start = install_block.index("### Before you install")
+    end = install_block.index("\n## Upgrade", start)
+    return install_block[start:end].rstrip()
 
 
 def _read_release_install_block(repo_root: Path) -> str:
@@ -754,20 +762,13 @@ def _check_release_qualification(repo_root: Path, exceptions: Mapping[str, str],
 
 def _check_gh_authenticated() -> None:
     """Refuse if `gh auth status` fails — the upload would fail anyway."""
-    import subprocess
-
-    result = subprocess.run(
-        ["gh", "auth", "status"],
-        check=False,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-    if result.returncode != 0:
+    try:
+        release_publication.command(Path.cwd(), "gh", "auth", "status")
+    except RuntimeError as exc:
         raise RuntimeError(
-            "`gh auth status` failed — sign in with `gh auth login` (or `gh auth switch` "
-            "to select the account that owns the release repo) before --release."
-        )
+            "publisher GitHub CLI authentication failed; install gh if needed and select the account "
+            f"with release write access using gh auth login or gh auth switch: {exc}"
+        ) from exc
 
 
 def _derive_tag_message(repo_root: Path, version: str) -> str:
@@ -884,6 +885,14 @@ def _run_release_orchestration(
     # Wave 20wq7: digests first, so an unreadable asset leaves the tree untouched.
     checksum_lines = _release_checksum_lines(assets)
 
+    if release_notes_body.startswith("## Install\n"):
+        identity = f"Official release [`{tag}`](https://github.com/coryhacking/wavefoundry/releases/tag/{tag}). "
+        identity += f"Lean framework archive: `{zip_path.name}`."
+        for asset in assets:
+            if asset.name.endswith(".with-models.zip"):
+                identity += f" Combined archive: `{asset.name}`."
+        release_notes_body = release_notes_body.replace("## Install\n", f"## Install\n\n{identity}\n", 1)
+
     if dry_run:
         print("[--release-dry-run] would upload SHA256SUMS:", file=sys.stderr)
         for line in checksum_lines:
@@ -895,10 +904,11 @@ def _run_release_orchestration(
         print(f"[--release-dry-run] would run: git push origin {tag}", file=sys.stderr)
         print(
             f"[--release-dry-run] would run: gh release create {tag} "
-            f"--title {version!r} --notes-file <tmp> "
+            f"--draft --verify-tag --title {version!r} --notes-file <tmp> "
             + " ".join(str(asset) for asset in assets) + " <tmp>/SHA256SUMS",
             file=sys.stderr,
         )
+        print("[--release-dry-run] would compare all staged assets, publish the draft, and verify the immutable tag and each asset", file=sys.stderr)
         print(
             f"[--release-dry-run] release notes (first 200 chars): {release_notes_body[:200]!r}",
             file=sys.stderr,
@@ -967,6 +977,29 @@ def _run_release_orchestration(
             f"then re-run the tag + push + release steps manually."
         )
 
+    repo = release_publication.origin_repository(repo_root)
+    stamp_commit = release_publication.command(repo_root, "git", "rev-parse", f"{tag}^{{commit}}")
+
+    # Retain the exact candidate independently of whatever is uploaded to GitHub.
+    staging = Path(tempfile.mkdtemp(prefix="wavefoundry-release-"))
+    notes_path = staging / "release-notes.md"
+    notes_path.write_bytes(release_notes_body.encode("utf-8"))
+    sums_path = staging / "SHA256SUMS"
+    sums_path.write_bytes(("\n".join(checksum_lines) + "\n").encode("ascii"))
+    paths = [*assets, sums_path]
+    expected = {name: digest for digest, name in (line.split("  ", 1) for line in checksum_lines)}
+    expected["SHA256SUMS"] = _file_sha256(sums_path)
+    manifest_path = staging / "candidate.json"
+    manifest_path.write_text(json.dumps({
+        "repository": repo, "tag": tag, "stamp_commit": stamp_commit,
+        "assets": {p.name: {"sha256": expected[p.name], "path": str(p.resolve())} for p in paths},
+    }, indent=2), encoding="utf-8", newline="\n")
+    release_publication.validate_candidate(repo_root, manifest_path, tag, repo)
+    recovery = f'python3 .wavefoundry/framework/scripts/build_pack.py --version {version} --resume-release "{manifest_path}"'
+    print(f"Candidate retained at {manifest_path}. Recovery: {recovery}", file=sys.stderr)
+    draft_command = (f"gh release create {tag} --draft --verify-tag --repo github.com/{repo} "
+                     f"--title {version} --notes-file {notes_path}")
+
     # Step 3: push main so origin reflects the stamp commit the tag points at.
     push_main = subprocess.run(
         ["git", "push", "origin", "HEAD:main"],
@@ -979,10 +1012,8 @@ def _run_release_orchestration(
     if push_main.returncode != 0:
         raise RuntimeError(
             f"step 3/5 (git push main) failed: {push_main.stderr.strip()}\n"
-            f"  recovery: the stamp commit and local tag `{tag}` exist but nothing "
-            f"was pushed. Fix the push issue, then run `git push origin HEAD:main`, "
-            f"`git push origin {tag}`, and the gh release step manually — or delete "
-            f"the tag (`git tag -d {tag}`) and re-run --release."
+            f"  recovery: push the intended stamp and tag using `git push origin HEAD:main` and "
+            f"`git push origin {tag}`. Create the empty draft with `{draft_command}` and resume: {recovery}"
         )
 
     # Step 4: push the tag to origin.
@@ -997,56 +1028,26 @@ def _run_release_orchestration(
     if push_result.returncode != 0:
         raise RuntimeError(
             f"step 4/5 (git push tag) failed: {push_result.stderr.strip()}\n"
-            f"  recovery: main is pushed and local tag `{tag}` was created. Push it "
-            f"manually (`git push origin {tag}`) once the underlying issue is fixed."
+            f"  recovery: confirm main contains the stamp, push the existing tag using `git push origin {tag}`, "
+            f"create the empty draft with `{draft_command}` and resume: {recovery}"
         )
 
-    # Step 5: publish the one Wavefoundry package. It is both the normal
-    # extractable feature pack and the executable protocol-bridge carrier.
-    # The notes and SHA256SUMS live in a fresh folder outside the repository
-    # (step 1 ran `git add -A`) and outside the output folder (its public
-    # package census); it is kept when the upload fails so recovery can use it.
-    staging = Path(tempfile.mkdtemp(prefix="wavefoundry-release-"))
-    notes_path = staging / "release-notes.md"
-    notes_path.write_bytes(release_notes_body.encode("utf-8"))
-    sums_path = staging / "SHA256SUMS"
-    sums_path.write_bytes(("\n".join(checksum_lines) + "\n").encode("ascii"))
-    upload = [*assets, sums_path]
-    release_argv = [
-        "gh", "release", "create", tag,
-        "--title", version,
-        "--notes-file", str(notes_path),
-        *[str(asset) for asset in upload],
-    ]
     try:
-        release_result = subprocess.run(
-            release_argv,
-            cwd=str(repo_root),
-            check=False,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-        )
-    except OSError as exc:
-        release_result = subprocess.CompletedProcess(release_argv, 127, "", f"could not run gh: {exc}")
-    if release_result.returncode == 0:
-        shutil.rmtree(staging, ignore_errors=True)
-
-    if release_result.returncode != 0:
+        release_publication.command(repo_root, "gh", "release", "create", tag, "--draft", "--verify-tag",
+                                    "--repo", f"github.com/{repo}", "--title", version,
+                                    "--notes-file", str(notes_path), *[str(p) for p in paths])
+    except RuntimeError as exc:
         raise RuntimeError(
-            f"step 5/5 (gh release create) failed: {release_result.stderr.strip()}\n"
-            f"  recovery: tag `{tag}` is already on origin. The release notes and "
-            f"SHA256SUMS are kept in {staging}. Re-run only the release-create step:\n"
-            f"    gh release create {tag} --title {version} "
-            f"--notes-file {notes_path} "
-            + " ".join(str(asset) for asset in upload)
-            + "\n"
-            f"  Or, if the wrong tag was pushed, delete it "
-            f"(`git push origin :refs/tags/{tag}` and `git tag -d {tag}`) "
-            f"and re-run --release."
-        )
-
-    print(release_result.stdout.strip(), file=sys.stderr)
+            f"draft creation/upload incomplete: {exc}\n"
+            f"If the draft exists, resume it: {recovery}\n"
+            f"If no release exists, create the empty draft: {draft_command}\n"
+            f"Then resume using the retained candidate and {sums_path}."
+        ) from exc
+    try:
+        release_publication.finish(repo_root, manifest_path, tag)
+    except (RuntimeError, ValueError, KeyError, OSError) as exc:
+        raise RuntimeError(f"{exc}\nRetained candidate recovery: {recovery}") from exc
+    shutil.rmtree(staging, ignore_errors=True)
 
 
 def _check_vendored_scripts(framework_dir: Path) -> None:
@@ -1225,6 +1226,11 @@ def _build_zip_body(
 
         install_wavefoundry_md = install_wavefoundry_template.read_text(encoding="utf-8")
         install_wavefoundry_md = install_wavefoundry_md.replace("{{version}}", version)
+        if "{{before_install}}" in install_wavefoundry_md:
+            install_block = (install_dir / "install-block.md").read_text(encoding="utf-8")
+            install_wavefoundry_md = install_wavefoundry_md.replace(
+                "{{before_install}}", _first_install_section(install_block)
+            ).replace("{{archive_name}}", zip_path.name)
 
         # NOTE: install-log.template.md ships in the zip via the framework
         # tree scan (it lives under .wavefoundry/framework/install/ which
@@ -1375,16 +1381,20 @@ def build_upgrade_bundle(
         shutil.copyfile(feature_zip, payload_copy)
         shutil.copyfile(feature_zip, assembled)
         with zipfile.ZipFile(assembled, "a", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.write(source, "__main__.py")
-            archive.write(bootstrap_source, "upgrade_bridge_bootstrap.py")
-            archive.write(subprocess_source, "subprocess_util.py")
-            archive.write(source.parent / "embedded_model_bundle.py", "embedded_model_bundle.py")
-            archive.write(
-                bridge_artifacts["selection"],
-                "payload/" + bridge_artifacts["selection"].name,
-            )
-            archive.write(bridge, "payload/" + bridge.name)
-            archive.write(payload_copy, "payload/" + feature_zip.name)
+            archive.writestr("__main__.py", "from upgrade.runner import dispatch\nraise SystemExit(dispatch())\n")
+            archive.writestr("upgrade/__init__.py", "")
+            archive.write(source, "upgrade/runner.py")
+            archive.write(bootstrap_source, "upgrade/upgrade_bridge_bootstrap.py")
+            archive.write(subprocess_source, "upgrade/subprocess_util.py")
+            archive.write(source.parent / "embedded_model_bundle.py", "upgrade/embedded_model_bundle.py")
+            archive.write(bootstrap_source.parent / "fresh_install.py", "upgrade/fresh_install.py")
+            archive.write(bootstrap_source.parent / "contained_files.py", "upgrade/contained_files.py")
+            for artifact, name in (
+                (bridge_artifacts["selection"], bridge_artifacts["selection"].name),
+                (bridge, bridge.name),
+                (payload_copy, feature_zip.name),
+            ):
+                archive.write(artifact, "upgrade/payload/" + name)
         if not zipfile.is_zipfile(assembled):
             raise RuntimeError("assembled Wavefoundry package is not a readable zip")
         os.replace(assembled, feature_zip)
@@ -1594,6 +1604,8 @@ def main():
             "the release pipeline before a real --release."
         ),
     )
+    parser.add_argument("--resume-release", type=Path, metavar="CANDIDATE",
+                        help="Resume the retained draft or retry read-only verification of its published release.")
     parser.add_argument("--with-embedded-models", action="store_true",
                         help="Also build a directly upgradeable ZIP containing the model companion.")
     parser.add_argument(
@@ -1618,6 +1630,14 @@ def main():
             file=sys.stderr,
         )
         sys.exit(1)
+    if args.resume_release:
+        if args.release or args.release_dry_run or args.with_models:
+            parser.error("--resume-release uses the retained candidate and cannot take release/build options")
+        try:
+            release_publication.finish(find_repo_root(SCRIPTS_DIR), args.resume_release, f"v{args.version}")
+        except (RuntimeError, ValueError, OSError, KeyError) as exc:
+            parser.exit(1, f"error: release recovery incomplete: {exc}\n")
+        return
     if (args.release or args.release_dry_run) and not args.with_models:
         print(
             "error: --release and --release-dry-run require --with-models so the "
@@ -1696,6 +1716,8 @@ def main():
                     "changelog version-constant claims do not match the code "
                     "constants:\n  " + "\n  ".join(claim_failures)
                 )
+            if args.release:
+                release_publication.preflight(repo_root, release_publication.origin_repository(repo_root))
             release_notes_body = _assemble_release_notes(repo_root, changelog_body)
             # Wave 20wq7: the qualification gate runs last in preflight, before
             # the docs gate and any build or stamp.

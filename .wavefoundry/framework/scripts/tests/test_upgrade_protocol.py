@@ -97,6 +97,21 @@ class UpgradeProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exceeded"):
             envelope.copy_member(LyingArchive(), info, io.BytesIO(), limit=4)
 
+    def test_model_envelope_reads_older_combined_packs_and_rejects_mixed_layouts(self):
+        import embedded_model_bundle as envelope
+        import hashlib
+        raw = io.BytesIO()
+        member = "payload/models/wavefoundry-models-3.zip"
+        descriptor = {"schema_version": 1, "model_set_version": "3", "member": member,
+                      "size_bytes": 1, "sha256": hashlib.sha256(b"x").hexdigest()}
+        with zipfile.ZipFile(raw, "w") as archive:
+            archive.writestr("payload/models.json", json.dumps(descriptor))
+            archive.writestr(member, b"x")
+            self.assertEqual(envelope.inspect(archive, "3"), descriptor)
+            archive.writestr(envelope.DESCRIPTOR, json.dumps(descriptor))
+            with self.assertRaisesRegex(ValueError, "competing layouts"):
+                envelope.inspect(archive, "3")
+
     def test_combined_envelope_retention_refuses_links_and_preserves_replacements(self):
         import embedded_model_bundle as envelope
         with tempfile.TemporaryDirectory() as temporary:
@@ -494,20 +509,22 @@ class UpgradeProtocolTests(unittest.TestCase):
             self.assertEqual(bundle, feature)
             with zipfile.ZipFile(bundle, "r") as archive:
                 self.assertEqual(
-                    archive.read("payload/" + feature.name), feature_payload
+                    archive.read("upgrade/payload/" + feature.name), feature_payload
                 )
                 self.assertEqual(
-                    archive.read("payload/" + bridge_name), bridge_payload,
+                    archive.read("upgrade/payload/" + bridge_name), bridge_payload,
                 )
                 self.assertEqual(
-                    archive.read("payload/" + selection_name), selection_payload,
+                    archive.read("upgrade/payload/" + selection_name), selection_payload,
                 )
                 self.assertIn(
                     ".wavefoundry/framework/UPGRADE-PROTOCOL.json", archive.namelist()
                 )
                 self.assertIn("__main__.py", archive.namelist())
-                self.assertIn("upgrade_bridge_bootstrap.py", archive.namelist())
-                self.assertIn("subprocess_util.py", archive.namelist())
+                self.assertIn("upgrade/upgrade_bridge_bootstrap.py", archive.namelist())
+                self.assertIn("upgrade/subprocess_util.py", archive.namelist())
+                self.assertEqual({n.partition("/")[0] for n in archive.namelist()} - {"install-wavefoundry.md"},
+                                 {".wavefoundry", "__main__.py", "upgrade"})
             self.assertFalse(any(path.exists() for path in artifacts.values()))
             self.assertEqual(list(root.glob("wavefoundry-*")), [feature])
             refused = subprocess.run(
@@ -554,7 +571,7 @@ class UpgradeProtocolTests(unittest.TestCase):
                 ):
                     upgrade_bundle._materializer(bundle)(destination)
                 self.assertEqual(list(destination.iterdir()), [])
-        self.assertTrue(upgrade_bundle._safe_payload_name("payload/feature.zip"))
+        self.assertTrue(upgrade_bundle._safe_payload_name("upgrade/payload/feature.zip"))
 
     def test_spawn_failure_after_bridge_swap_returns_bounded_recovery(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -779,7 +796,7 @@ class UpgradeProtocolTests(unittest.TestCase):
             self.assertTrue((framework / "UPGRADE-PROTOCOL.json").is_file())
             retained = target / ".wavefoundry/upgrade-assets" / feature.name
             with zipfile.ZipFile(feature, "r") as package:
-                feature_payload = package.read("payload/" + feature.name)
+                feature_payload = package.read("upgrade/payload/" + feature.name)
             self.assertEqual(retained.read_bytes(), feature_payload)
 
     # Change 24bn7: the documented direct entry of the release zip,
@@ -912,12 +929,7 @@ sys.exit(upgrade._run_auto_cleanup(root))
                 with self.subTest(zip=label):
                     with zipfile.ZipFile(bundle) as archive:
                         top_level = {name for name in archive.namelist() if "/" not in name}
-                    # AC-2: the top-level member set the materializer and older
-                    # runners accept is unchanged.
-                    self.assertEqual(top_level, {
-                        "__main__.py", "upgrade_bridge_bootstrap.py",
-                        "subprocess_util.py", "embedded_model_bundle.py",
-                    })
+                    self.assertEqual(top_level, {"__main__.py"})
                     completed, target = self._run_direct_entry(base, bundle, label)
                     self._assert_direct_entry_reached_next_step(completed, target, bundle)
 
@@ -952,7 +964,7 @@ sys.exit(upgrade._run_auto_cleanup(root))
             for label, bundle in zips.items():
                 with self.subTest(zip=label):
                     with zipfile.ZipFile(bundle) as archive:
-                        self.assertIn("_probe_24bn7", archive.read("embedded_model_bundle.py").decode("utf-8"))
+                        self.assertIn("_probe_24bn7", archive.read("upgrade/embedded_model_bundle.py").decode("utf-8"))
                     completed, target = self._run_direct_entry(base, bundle, label)
                     self._assert_direct_entry_reached_next_step(completed, target, bundle)
 

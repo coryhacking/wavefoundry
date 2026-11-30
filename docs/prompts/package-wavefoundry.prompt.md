@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-21
+Last verified: 2026-11-30
 
 Shortcut: **`Package Wavefoundry`** | Legacy: **`Package wave framework`** / **`Package wave context`**
 
@@ -92,6 +92,15 @@ python3 -B .wavefoundry/framework/scripts/qualification_report.py --compare .wav
 9. Review the feature ZIP, its model-set asset when requested, and stamped `VERSION` for consistency. Spot-check that `CHANGELOG.md` is present in the feature ZIP (`unzip -l <feature-zip> | grep CHANGELOG`), that the latest section matches the version just stamped, and that the model-set manifest declares the intended set version, fingerprint, component revisions, hashes, and licenses. Internal bridge composition files must be removed from `dist/` after assembly.
 10. Hand off diff + suggested commit message unless the operator explicitly asks to finalize the commit in this request.
 
+## Publish an immutable release
+
+Before the first immutable publication, the repository owner separately authorizes and enables release immutability in GitHub repository settings. The publisher checks the setting and its account permissions before building with `--release`. Use a publisher GitHub CLI that supports `gh release verify` and `gh release verify-asset`. Consumers can use their operating system's hashing tools. The published 1.57.0 assets have release checksums. That release is mutable and predates this attestation procedure.
+
+1. Run the documented `--release-dry-run`. It rehearses packaging and prints the expected checksums. Live verification requires an authorized publication.
+2. For an authorized `--release`, retain the original dist files until verification succeeds. The publisher checks the packed source commit against the parent of the intended stamp commit. It retains the candidate manifest and stages all assets in a draft. The draft's exact inventory and digests must match before publication.
+3. For the first live release, capture the final `Verified immutable release` line, URL, tag and stamp commit in the release handoff. This result requires GitHub to report the release as immutable and attest the tag and each local file, including `SHA256SUMS`. The first live result remains pending until an operator authorizes publication.
+4. After an interruption, use the existing tag and the printed trusted local candidate manifest. Run `python3 .wavefoundry/framework/scripts/build_pack.py --version MAJOR.MINOR.PATCH --resume-release "/path/to/candidate.json"`. This validates the retained local bytes, uploads missing draft assets and qualifies the full draft before publishing it. Unexpected or changed draft assets need operator inspection. For an existing published release, the same command only verifies. Retain the original notes, manifest, sums and archives until it succeeds. When the initial draft creation failed before GitHub created a draft, use the reported empty-draft command first.
+
 ## Output
 
 The default non-release command writes one operator-facing feature package.
@@ -110,7 +119,7 @@ wavefoundry-models-MODEL.SET.zip
 - `MAJOR.MINOR.PATCH` is the required semver release version passed via `--version`.
 - `<build>` is a standalone 4-character base36 pure-time build suffix (5-minute buckets on a pinned build epoch), computed automatically by `build_pack.py` — independent of the lifecycle-ID policy.
 - `VERSION` is stamped to `MAJOR.MINOR.PATCH+<build>` before zip creation, and manifest `framework_revision` must match unless `--skip-manifest-check` is used.
-- Optional `wavefoundry-MAJOR.MINOR.PATCH.<build>.with-models.zip` contains the same framework and one byte-exact standalone model ZIP under `payload/models/`, described by `payload/models.json`.
+- Optional `wavefoundry-MAJOR.MINOR.PATCH.<build>.with-models.zip` contains the same framework and one byte-exact standalone model ZIP under `upgrade/payload/models/`, described by `upgrade/payload/models.json`.
 - Discovery accepts lean and combined variants, preferring lean when both have the same version/build. Existing ordering between distinct builds is unchanged; an explicit pack path selects that exact variant.
 - The `wavefoundry-models-*` asset is never independently selected as a framework upgrade. It contains only validated model sources, provenance, hashes, attribution, and license notices. The selected feature ZIP declares the required model-set version; upgrade locates that exact asset in its standard distribution directories and setup rejects a set that does not match the declaration.
 
@@ -143,7 +152,7 @@ After packaging, target repositories should consume the pack via **Upgrade Wavef
 
 A supported protocol-1 target consumes the matching executable ZIP after explicit host quiescence; internal bridge pieces remain private build inputs. An existing 1.31.0 runner does not discover the new combined filename automatically. Use the incoming combined ZIP's executable entry after stopping the target's dashboard and attached MCP servers: `python3 <combined.zip> --root <repo> --confirm-hosts-stopped`. Its fresh protocol-2 runner receives the verified retained outer archive. Follow the returned continuation on a pause; do not delete retained upgrade assets.
 
-The combined source is also accepted by setup's `--model-bundle` option. A matching canonical cache avoids embedded extraction and model loading. For optional manual recovery, extract only the declared companion (currently `unzip -p <combined.zip> payload/models/wavefoundry-models-3.zip > wavefoundry-models-3.zip`) and give that ZIP to setup; do not unpack its model files into the repository. Cache reuse verifies canonical component identities and hashes; it does not claim to hash embedded bytes that are never consumed. An invalid declared envelope or consumed payload is refused rather than silently falling back to download.
+The combined source is also accepted by setup's `--model-bundle` option. A matching canonical cache avoids embedded extraction and model loading. For optional manual recovery, extract only the declared companion (currently `unzip -p <combined.zip> upgrade/payload/models/wavefoundry-models-3.zip > wavefoundry-models-3.zip`) and give that ZIP to setup; do not unpack its model files into the repository. Cache reuse verifies canonical component identities and hashes; it does not claim to hash embedded bytes that are never consumed. An invalid declared envelope or consumed payload is refused rather than silently falling back to download.
 
 ## Notes
 

@@ -2,13 +2,15 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-27
+Last verified: 2026-11-30
 
 Shortcut: **`Init Wavefoundry`** | Legacy: **`Install Wavefoundry`** / **`Init wave framework`** / **`Install wave framework`** / **`Init wave context`** / **`Install wave context`**
 
 ## Purpose
 
 Initialize a target repository with the Wave Framework operating surface. Detects existing state first: if the repository is already seeded, hands off to **Upgrade Wavefoundry** instead of re-running init.
+
+For a fresh release archive, follow the official release’s **Before you install** steps with the verified private copy, named target, selected hosts and approved fingerprint. Keep that authorization through Phase 1 and retain the host restart before Phase 2.
 
 ## What Init Does
 

@@ -1244,6 +1244,15 @@ class ReleaseNotesInstallPrependTests(unittest.TestCase):
         # Install precedes Upgrade in document order.
         self.assertLess(block.index("## Install"), block.index("## Upgrade"))
 
+    def test_readme_quick_start_matches_packaged_first_install_guidance(self):
+        root = Path(build_pack.__file__).resolve().parents[3]
+        notes = build_pack._read_release_install_block(root)
+        guide = build_pack._first_install_section(notes)
+        quick_start = (root / "README.md").read_text(encoding="utf-8")
+        self.assertIn(guide, quick_start)
+        self.assertIn("install-preview", guide)
+        self.assertIn("install-apply", guide)
+
     def test_upgrade_block_flows_into_assembled_notes(self):
         # The upgrade block reaches the assembled release notes, above the changelog body.
         self._write_block("## Install\n\nfresh.\n\n## Upgrade\n\nUpgrade Wavefoundry\n\n---\n\n")
@@ -1458,6 +1467,15 @@ class ReleaseOrchestrationOrderingTests(unittest.TestCase):
         path = Path(tmp.name) / name
         path.write_bytes(body)
         return path
+
+    def setUp(self):
+        self._stub_publisher()
+
+    def _stub_publisher(self):
+        # Dedicated publisher tests exercise the exact draft/immutable state machine.
+        for name, value in (("origin_repository", "example/framework"), ("validate_candidate", None),
+                            ("finish", None), ("preflight", None)):
+            self.enterContext(patch.object(build_pack.release_publication, name, return_value=value))
 
     class _Recorder:
         """Records argv of each subprocess.run and returns success for all."""
@@ -2452,6 +2470,8 @@ class ReleaseQualificationGateTests(unittest.TestCase):
         stderr = io.StringIO()
         code = 0
         with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(build_pack.release_publication, "preflight"))
+            stack.enter_context(patch.object(build_pack.release_publication, "origin_repository"))
             stack.enter_context(patch.object(sys, "argv", argv))
             for name in ("_reexec_with_venv_if_needed", "_check_git_working_tree_clean", "_check_on_main_branch",
                          "_check_tag_does_not_exist", "_check_gh_authenticated", "_warn_on_same_semver_collision"):
@@ -2639,6 +2659,7 @@ class ReleaseChecksumTests(unittest.TestCase):
             return _CP(0, "ok")
 
     def setUp(self):
+        ReleaseOrchestrationOrderingTests._stub_publisher(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()

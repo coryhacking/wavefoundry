@@ -47,23 +47,33 @@ until the pinned model set changes again.
 
 ## Quick start
 
-Two operator steps, one MCP restart, ~3 minutes if Python is ready. **The agent drives the install** — you drop the zip in your repo and say `Install Wavefoundry`; the agent does the rest.
+### Before you install
 
-> **Do not extract the zip yourself.** The agent unpacks it as the first step of the install. Dropping the still-zipped file at your repo root is correct.
+1. **Choose the release yourself.** Open the official [Wavefoundry releases](https://github.com/coryhacking/wavefoundry/releases), select the intended tag and use its instructions. Download the lean framework zip, or choose the combined zip if you need bundled models. The four-character suffix after the version is a time-based build ID, recorded in five-minute intervals. The standalone models zip is a companion. Older releases, including 1.57.0, use the install commands on their own release page.
+2. **Verify outside the zip.** Copy the unopened download to a new directory accessible only to your account, outside the project and shared download folders. Use this private copy for both commands below. From the official release's `SHA256SUMS`, select the single row whose filename exactly matches. Compare all 64 hex digits with the hash of the private copy. Stop on mismatch, missing or duplicate rows. On historical releases predating `SHA256SUMS`, use GitHub's digest beside the asset and stop if absent.
+3. **Preview the effects.** The archive root contains the install guide, the `.wavefoundry/` framework, a small Python launcher (`__main__.py`) and its `upgrade/` folder. Fresh installs leave the launcher and that folder in the archive. Setup writes project instructions, selected host settings and hooks, runs a full local secrets scan of eligible repository files, indexes eligible docs and source locally, and can download dependencies and models into shared user storage. Corporate proxy support reads existing CA settings and can cache a merged PEM under `~/.wavefoundry/cache/ca/`. Wavefoundry processes use these roots for TLS verification. OS trust stores stay untouched.
+4. **Apply the preview you accepted.** Keep the same private copy and recheck its hash against the original official digest immediately before apply. Use the fingerprint printed by preview. If the archive, target or material settings change, start a new preview. Your agent can do these steps when you say **Install Wavefoundry**. Carry your approval for the disclosed actions through Phase 1. Restart the host when prompted, then resume Phase 2 for project-specific decisions.
+
+| Platform | Hash the private copy |
+| --- | --- |
+| macOS | `shasum -a 256 "path/to/private/archive.zip"` |
+| Linux or WSL2 | `sha256sum "path/to/private/archive.zip"` |
+| Windows PowerShell | `(Get-FileHash -LiteralPath "path/to/private/archive.zip" -Algorithm SHA256).Hash` |
+
+Run with Python 3.11 or newer. Substitute your private archive path, project folder, host and printed fingerprint. The example uses Claude Code.
+
+```text
+python3 -I "path/to/private/archive.zip" install-preview --root "path/to/project" --host claude
+python3 -I "path/to/private/archive.zip" install-apply --root "path/to/project" --host claude --fingerprint FINGERPRINT
+```
+
+A matching checksum ties the bytes to the selected GitHub release. On releases labeled **Immutable**, GitHub locks the published tag and assets. GitHub CLI users may additionally verify the release attestation. Version 1.57.0 has a checksum and is mutable.
+
+Supported hosts include Claude Code, Codex and Cursor. See the [host walkthrough](https://github.com/coryhacking/wavefoundry#host-support).
 
 ### Install walkthrough
 
-The install runs in **two phases** with an MCP host restart between them. Both phases are agent-driven — the only operator actions are dropping the zip, typing the install phrase, and restarting your host when the agent asks.
-
-**(a) Drop the release zip at your repo root**
-
-Go to [Releases](https://github.com/coryhacking/wavefoundry/releases) and download the asset attached to the **latest release**. Then verify it: Immediately after downloading any release asset (the feature `.zip`, the combined `.with-models.zip` or the model companion), and before extracting it, running it with `python3 <zip>` or running **Install Wavefoundry** or **Upgrade Wavefoundry** while it sits in the repository root, `~/.wavefoundry/`, `~/.wavefoundry/dist/` or `~/Downloads/`, compare its SHA-256 with that asset's single line in the release's `SHA256SUMS`: `shasum -a 256 <zip>` on macOS, `sha256sum <zip>` on Linux and WSL2, or `(Get-FileHash -LiteralPath <zip> -Algorithm SHA256).Hash -eq '<hex>'` in Windows PowerShell (`-eq` ignores case). Stop if the digest differs or the asset has no line or more than one. Releases published before `SHA256SUMS` was added have none; for those, compare against the SHA-256 digest GitHub shows beside the asset on the release page, and stop if none is shown. This checks the downloaded bytes against a digest published in the same GitHub release: it catches corruption, truncation and a copy altered after it left the release, but not a replacement by someone able to edit the release, who could edit `SHA256SUMS` too. It is not a signature; release signing is not yet provided. A pack you built locally has no `SHA256SUMS` and needs no download check. Drop the zip — still zipped, do not extract — at the root of your target repository.
-
-**(b) Type this shortcut phrase as a chat message to your AI agent:**
-
-```
-Install Wavefoundry
-```
+Open your project in your agent host and type **Install Wavefoundry**.
 
 This is a **chat message** to your AI agent, not a shell command. The agent must already be open in your repository (the repo set as the working directory) and connected to a supported AI host:
 
@@ -76,7 +86,7 @@ This is a **chat message** to your AI agent, not a shell command. The agent must
 
 The Wavefoundry MCP server is what Phase 1 installs, so this phase runs from your agent's general capabilities alone — no `wf_*` MCP tools are called yet. The agent:
 
-- **Unpacks the release zip.** Signal: `.wavefoundry/`, `docs/`, and `.mcp.json` appear at your repo root.
+- **Applies the approved fresh-install preview.** Signal: `.wavefoundry/`, `docs/`, and `.mcp.json` appear at your repo root.
 - **Sets the lifecycle epoch** in `docs/workflow-config.json` (defaults to your project's first git commit date).
 - **Runs `wf setup`** — the orchestrator that creates the shared tool venv at `~/.wavefoundry/venv/`, installs dependencies, builds the project index (docs, code, lexical, and graph layers — the framework's own seeds and docs fold into it), writes `.wavefoundry/bin/` launchers and your host's MCP config, and dry-runs the MCP server to catch startup failures before you restart. Signal: setup exits 0; final summary line reports index-ready.
 - **Stops and tells you to restart your MCP host.** This is the explicit Phase 1 → Phase 2 hand-off; don't try to continue in the current agent session.
@@ -485,7 +495,7 @@ Setup and upgrade report closed waves awaiting memory curation and candidates aw
 this advisory work does not pause installation or index publication. Run **Review memories** when
 you want to curate that history, using `memory_backfill(mode="create")` followed by `memory_validate`.
 
-An optional `wavefoundry-<semver>.<build>.with-models.zip` embeds that companion and is directly upgradeable. Matching canonical caches avoid extraction; models stay outside installed framework source. New discovery prefers lean for an equal version/build. On an installed 1.31.0 runner, use the incoming ZIP executable after stopping target services: `python3 <combined.zip> --root <repo> --confirm-hosts-stopped`. Follow its retained continuation on a pause. Fresh installs extract only `.wavefoundry/*` and `install-wavefoundry.md`; setup accepts the combined ZIP through `--model-bundle`.
+An optional `wavefoundry-<semver>.<build>.with-models.zip` embeds that companion and is directly upgradeable. Matching canonical caches avoid extraction; models stay outside installed framework source. New discovery prefers lean for an equal version/build. On an installed 1.31.0 runner, use the incoming ZIP executable after stopping target services: `python3 <combined.zip> --root <repo> --confirm-hosts-stopped`. Follow its retained continuation on a pause. For fresh installs, use the verified preview and apply commands in the quick start.
 
 A protocol-1 installation at 1.8.0 or later moves to the current release the same way: same
 package, same shortcut phrase, no intermediate version to stage through. The agent stops the

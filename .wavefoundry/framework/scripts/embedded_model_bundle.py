@@ -8,8 +8,8 @@ import stat
 import zipfile
 from pathlib import PurePosixPath, PureWindowsPath
 
-DESCRIPTOR = "payload/models.json"
-PREFIX = "payload/models/"
+DESCRIPTOR = "upgrade/payload/models.json"
+PREFIX = "upgrade/payload/models/"
 SOURCE_PROOF_ENV = "WAVEFOUNDRY_UPGRADE_SOURCE_PROOF"
 MAX_DESCRIPTOR_BYTES = 16 * 1024
 MAX_BUNDLE_BYTES = 4 * 1024 * 1024 * 1024
@@ -56,13 +56,19 @@ def read_small(archive, info, limit=MAX_DESCRIPTOR_BYTES):
 def inspect(archive, expected_version=None):
     infos = archive.infolist()
     names = [i.filename for i in infos]
-    candidates = [i for i in infos if i.filename == DESCRIPTOR or i.filename.startswith(PREFIX)]
-    if not candidates:
+    layouts = [(descriptor, prefix) for descriptor, prefix in (
+        (DESCRIPTOR, PREFIX), ("payload/models.json", "payload/models/")
+    ) if any(name == descriptor or name.startswith(prefix) for name in names)]
+    if not layouts:
         return None
-    if len(names) != len(set(names)) or DESCRIPTOR not in names:
+    if len(layouts) != 1:
+        raise ValueError("embedded model descriptor has competing layouts")
+    descriptor, prefix = layouts[0]
+    candidates = [i for i in infos if i.filename == descriptor or i.filename.startswith(prefix)]
+    if len(names) != len(set(names)) or descriptor not in names:
         raise ValueError("embedded model descriptor is missing or duplicated")
     try:
-        value = json.loads(read_small(archive, archive.getinfo(DESCRIPTOR)))
+        value = json.loads(read_small(archive, archive.getinfo(descriptor)))
     except (UnicodeError, ValueError, RecursionError, MemoryError) as exc:
         raise ValueError("embedded model descriptor is invalid") from exc
     if not isinstance(value, dict) or set(value) != {"schema_version", "model_set_version", "member", "size_bytes", "sha256"}:
@@ -72,9 +78,9 @@ def inspect(archive, expected_version=None):
             or not re.fullmatch(r"\d+(?:\.\d+)*", version)
             or expected_version is not None and version != expected_version):
         raise ValueError("embedded model set does not match selected release")
-    member = PREFIX + f"wavefoundry-models-{version}.zip"
+    member = prefix + f"wavefoundry-models-{version}.zip"
     size = value["size_bytes"]
-    if (value["member"] != member or {i.filename for i in candidates} != {DESCRIPTOR, member}
+    if (value["member"] != member or {i.filename for i in candidates} != {descriptor, member}
             or type(size) is not int or not 0 < size <= MAX_BUNDLE_BYTES
             or not isinstance(value["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", value["sha256"])):
         raise ValueError("embedded model identity is invalid")

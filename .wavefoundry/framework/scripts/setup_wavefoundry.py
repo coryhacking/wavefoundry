@@ -82,6 +82,7 @@ def _print_help() -> None:
         "  --check-gpu    print the provider diagnostic without running setup\n"
         "  --confirm-hosts-stopped  confirm all repository MCP hosts are stopped\n"
         "  --rebuild-storage  rebuild local storage instead of transferring it\n"
+        "  --install-host HOST  render the named fresh-install host (repeatable) plus baseline surfaces\n"
         "  --upgrade-uv   replace an affected or older uv in the tool environment with the pinned, hash-verified uv\n"
         "  -h, --help     show this help without changing the project\n\n"
         "Other index/provider options, including --background-code and "
@@ -90,7 +91,7 @@ def _print_help() -> None:
     )
 
 
-def _run_render_platform_surfaces(repo_root: Path) -> int:
+def _run_render_platform_surfaces(repo_root: Path, hosts: tuple[str, ...] = ()) -> int:
     """Render surfaces for the same explicit target passed to public setup.
 
     ``setup --root`` may target a repository other than the checkout containing
@@ -106,8 +107,13 @@ def _run_render_platform_surfaces(repo_root: Path) -> int:
     if not script_path.exists():
         print(f"ERROR: render_platform_surfaces.py not found at {script_path}", file=sys.stderr)
         return 1
+    command = [sys.executable, str(script_path), "--repo-root", str(repo_root), "--include-permissions"]
+    if hosts:
+        command.append("--fresh-install")
+        for host in hosts:
+            command.extend(("--platform", host))
     result = subprocess_util.isolated_run(
-        [sys.executable, str(script_path), "--repo-root", str(repo_root), "--include-permissions"],
+        command,
         check=False,
     )
     return result.returncode
@@ -396,11 +402,15 @@ def main(argv: list[str] | None = None) -> int:
     repo_root = _resolve_setup_root(args)
     import setup_reconciliation
 
+    host_parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    host_parser.add_argument("--install-host", action="append", default=[],
+                             choices=("claude", "codex", "cursor", "copilot", "junie", "windsurf", "antigravity"))
+    selected, args = host_parser.parse_known_args(args)
     advisories: list[str] = []
     try:
         with setup_reconciliation.session(repo_root, args) as reconciliation:
             return _run_setup(repo_root, reconciliation.args, reconciliation,
-                              upgrade_uv=upgrade_uv, advisories=advisories)
+                              upgrade_uv=upgrade_uv, advisories=advisories, hosts=tuple(selected.install_host))
     except setup_reconciliation.MigrationRequired as exc:
         print(f"\nERROR: {exc}", file=sys.stderr)
         return 1
@@ -416,7 +426,7 @@ def _run_uv_tls_step(setup_index, repo_root: Path, upgrade: bool) -> tuple[int, 
 
 
 def _run_setup(repo_root: Path, args: list[str], reconciliation, *, upgrade_uv: bool = False,
-               advisories: list[str] | None = None) -> int:
+               advisories: list[str] | None = None, hosts: tuple[str, ...] = ()) -> int:
     # Step 0: provision lifecycle policy and required workflow defaults.
     # Runs BEFORE indexing so no ID is ever minted pre-policy and the docs index
     # embeds the final config. No-op when a policy block already exists.
@@ -440,7 +450,7 @@ def _run_setup(repo_root: Path, args: list[str], reconciliation, *, upgrade_uv: 
     # repository. Otherwise a fresh install publishes a completed docs epoch
     # and then immediately creates unindexed framework-owned documents.
     _print_step("Step 1/4: render bin/ launchers and host configs (render_platform_surfaces.py)")
-    rc = _run_render_platform_surfaces(repo_root)
+    rc = _run_render_platform_surfaces(repo_root, hosts) if hosts else _run_render_platform_surfaces(repo_root)
     if rc != 0:
         print(
             f"\nERROR: render_platform_surfaces.py exited with rc={rc}. "

@@ -3318,6 +3318,7 @@ PARTIAL_SKILL_DELIVERY_PREFIX = "render_platform_surfaces: PARTIAL SKILL DELIVER
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Render repo-local hook/config surfaces from the wave framework.")
     parser.add_argument("--repo-root", default="", help="Override the repository root.")
+    parser.add_argument("--fresh-install", action="store_true", help="Skip historical cleanup in a fresh project.")
     parser.add_argument("--platform", action="append", choices=("claude", "codex", "cursor", "copilot", "junie", "windsurf", "antigravity"))
     parser.add_argument("--manifest", default="", help="Write a JSON manifest of changed files to this path.")
     parser.add_argument(
@@ -3409,7 +3410,7 @@ def main(argv: list[str] | None = None) -> int:
     # has copilot surfaces (detection), never off the invocation's --platform set. An explicit
     # `--platform claude` render on a repo with .github/copilot-instructions.md must not delete
     # the committed .github/hooks/* (that clobber shipped twice before this guard).
-    if "copilot" not in detected_platforms:
+    if not args.fresh_install and "copilot" not in detected_platforms:
         remove_copilot_artifacts(repo_root)
     if args.manifest:
         _manifest_start()
@@ -3449,7 +3450,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"render_platform_surfaces: ERROR — {detail}", file=sys.stderr)
         return 1
     remove_git_hooks(repo_root)  # wave 1p88t: git hooks dropped; clean up any prior renders
-    for ds in repo_root.rglob(".DS_Store"):
+    for ds in (() if args.fresh_install else repo_root.rglob(".DS_Store")):
         try:
             ds.unlink()
         except OSError:

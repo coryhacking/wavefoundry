@@ -841,6 +841,11 @@ class FrameworkWideSubprocessIsolationGuard(unittest.TestCase):
         "wf_cli.py": {
             "[sys.executable, str(target)": "wf dispatcher re-exec — operator-terminal CLI output",
         },
+        # Fresh setup must use the selected bootstrap interpreter before the tool venv
+        # exists or is reconciled, and stream setup progress to the operator.
+        "fresh_install.py": {
+            '[sys.executable, "-I", str(root / SETUP)': "foreground fresh-install bootstrap and setup diagnostics",
+        },
         # setup_wavefoundry runs its MCP smoke / phase scripts with operator console output.
         "setup_wavefoundry.py": {
             "[sys.executable, str(script_path), \"--repo-root\"": "setup phase script — operator-visible console output",

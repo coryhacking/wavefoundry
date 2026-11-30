@@ -8913,10 +8913,10 @@ class Context: pass
 
 class ExtractFeatureMembersTests(unittest.TestCase):
     """Wave 1u0cc: Phase 0b extraction allowlists feature members — the combined release zip's
-    zipapp runner members (payload/*, __main__.py, upgrade_bridge_bootstrap.py, subprocess_util.py)
+    zipapp runner members (upgrade/ and __main__.py)
     are never written to the target project root, and same-named project files are never touched."""
 
-    RUNNER_MEMBERS = ("__main__.py", "upgrade_bridge_bootstrap.py", "subprocess_util.py")
+    RUNNER_MEMBERS = ("__main__.py", "upgrade/upgrade_bridge_bootstrap.py", "upgrade/subprocess_util.py")
 
     def setUp(self) -> None:
         self.mod = load_upgrade_module()
@@ -8961,7 +8961,7 @@ class ExtractFeatureMembersTests(unittest.TestCase):
         self.assertEqual(skipped, 7)
         for name in self.RUNNER_MEMBERS:
             self.assertFalse((self.proj / name).exists(), f"{name} must not be extracted")
-        self.assertFalse((self.proj / "payload").exists(), "payload/ must not be extracted")
+        self.assertFalse((self.proj / "upgrade").exists(), "upgrade/ must not be extracted")
 
     def test_withheld_members_are_named_and_match_the_count(self) -> None:
         # 1zf1u: the extraction log names what it withheld, not just how many.
@@ -9001,7 +9001,7 @@ class ExtractFeatureMembersTests(unittest.TestCase):
         # AC-3: a project's own root files named like runner members are never overwritten or deleted.
         own_main = self.proj / "__main__.py"
         own_main.write_bytes(b"project-owned entry point\n")
-        own_payload = self.proj / "payload"
+        own_payload = self.proj / "upgrade"
         own_payload.mkdir()
         (own_payload / "keep.txt").write_bytes(b"project data\n")
         self._extract(self._combined_bundle_zip())
@@ -9009,7 +9009,7 @@ class ExtractFeatureMembersTests(unittest.TestCase):
         self.assertEqual((own_payload / "keep.txt").read_bytes(), b"project data\n")
         self.assertEqual(
             sorted(p.name for p in own_payload.iterdir()), ["keep.txt"],
-            "no archive payload member may land in the project's own payload/ directory",
+            "no archive runner member may land in the project's own upgrade/ directory",
         )
 
     def test_backslash_separator_member_is_skipped(self) -> None:

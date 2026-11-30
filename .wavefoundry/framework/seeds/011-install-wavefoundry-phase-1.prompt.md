@@ -1,5 +1,8 @@
 # 011 - Install Wavefoundry, Phase 1 (Harness — no MCP required)
 
+On a fresh release install, follow the official release’s **Before you install** steps. Preview and apply use the same verified private zip. Continue the accepted Phase 1 actions through the install log, with a new preview if material inputs change.
+
+
 **Shortcut entry:** This seed is reached via the zip-root `install-wavefoundry.md`, which creates and then follows the live `.wavefoundry/install-log.md`. Operators typing **`Install Wavefoundry`** are routed here by `seed-010` for the harness phase.
 
 **Critical invariant — Phase 1 has NO MCP available.** The MCP server is what Phase 1 installs. Do not call `wave_*` MCP tools here. Use shell, Python scripts, file edits, and direct seed reads from `.wavefoundry/framework/seeds/`.

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-27
+Last verified: 2026-11-30
 
 ## Tensorwell qualification
 
@@ -1161,3 +1161,7 @@ Routine review working packets and green transcripts stay temporary. Final evide
 ## Combined package qualification
 
 Combined-package coverage verifies lean/combined framework parity, one companion copy, exact asset-set guards and deterministic same-build selection. Tiny canonical model fixtures exercise cold-cache provisioning, exact-cache reuse without extraction, malformed envelopes and payload refusal with cache preservation. Public executable, CLI and MCP entry tests cover the older-runner boundary; retained-source interruption and launch-failure controls must remain recoverable after the original input disappears. Preview checks compare target/cache state. Focused controls and the normal shared qualification receipt are reused across the wave; packaging does not justify another unchanged default suite.
+
+## Release publication evidence
+
+The publisher rehearsal uses a local draft and published-release fixture. It exercises incomplete uploads, unexpected assets, asset substitution, tag resolution and failed attestations. Local qualification does not exercise GitHub's signing service. For a hosted release the publisher compares the remote tag with the intended stamp commit, checks the complete asset inventory and verifies the release and each local file against GitHub's release attestation, including `SHA256SUMS`. An upload response alone cannot establish that result. See [Package Wavefoundry](../prompts/package-wavefoundry.prompt.md).

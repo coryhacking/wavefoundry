@@ -8,6 +8,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.58.0] - 2026-11-30
+
+### Added
+
+- Fresh installs can preview a verified release against a named project and host, then apply the accepted plan using its fingerprint. The release guide includes checksum instructions for users without GitHub CLI. Wave 24rdi.
+- The official publisher stages release assets in a draft and verifies their identities against the immutable release before reporting success. A retained candidate supports interrupted uploads and verification retries. The repository owner must enable immutable releases before publication. Wave 24rdi.
+
 ## [1.57.0] - 2026-11-29
 
 ### Changed

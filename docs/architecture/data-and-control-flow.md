@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-28
+Last verified: 2026-11-30
 
 ## Runtime advisory boundary
 
@@ -12,6 +12,10 @@ The readiness review response and successful typed-write continuations add a bou
 `runtime_advisory.py` derives nonblocking advice from the executing interpreter and returns data without printing or changing environment state. `wf_cli.main` owns one stderr notice per command invocation; the executable MCP serving entry in `server.py` owns one per server process. MCP help and dry-run verification stay silent for this notice, preventing a duplicate during setup. Imports, hot reloads, tool handlers and readiness monitors do not emit it.
 
 `setup_readiness.assess_setup` includes the data in `advisories`, separate from reasons and actions. Existing status, startup blocking, text formatting and exit-code decisions remain unchanged. Index health exposes the assessment for agents whose host hides stderr.
+
+## Fresh-install entry from a verified release
+
+The archive’s root Python launcher delegates to the `upgrade/` package. An owner or agent checks a private copy against the independently obtained release digest, previews a named target and host, and passes the accepted fingerprint to apply using the same verified copy. The installer hands off to setup and the project install log. The reviewer compares the actual project and shared-user effects with the disclosed plan. Owner decisions about Phase 2 content resume after host restart.
 
 ## Primary Control Paths
 
