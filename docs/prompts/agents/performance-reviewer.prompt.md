@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-05-04
+Last verified: 2026-11-30
 
 ## Context
 
@@ -29,6 +29,8 @@ You are running **performance-reviewer** on Wavefoundry. This lane checks that n
 - New in-memory structures: confirm they are bounded (e.g., the 20-symbol cap on `code-summary`, the `top_n * 4` over-fetch limit).
 - No unbounded accumulation across calls (e.g., growing a list in a module-level variable).
 
+Ordinary reviews inspect code structure for complexity and resource risks. When the task authorizes a workflow comparison, run the bounded paired measurements within its specified workload and budget. Label estimates separately from observed timings. For an authorized comparison, use the [paired procedure and worked example](../../../.wavefoundry/framework/seeds/212-performance-reviewer.prompt.md#compare-two-workflow-variants).
+
 ## Verdict Format
 
 Return **Approved**, **Approved with notes**, or **Block** with:
@@ -39,4 +41,4 @@ Return **Approved**, **Approved with notes**, or **Block** with:
 
 - Correctness, test coverage, or behavioral contract compliance — those are `code-reviewer` and `qa-reviewer`.
 - Architecture boundary violations — that is `architecture-reviewer`.
-- Latency benchmarks or profiling runs — this lane reviews code structure for complexity risk, not measured numbers.
+- Broader profiling campaigns and a new benchmark suite require separate authorization.

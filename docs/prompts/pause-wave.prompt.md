@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-21
+Last verified: 2026-11-30
 
 Shortcut: **`Pause wave`**
 
@@ -13,6 +13,8 @@ Follow `.wavefoundry/framework/seeds/180-implement-spec.prompt.md` **Host-neutra
 ## Purpose
 
 Pause a wave to hand off unfinished work or to queue a reviewed delivery for operator closure. Both uses free the OPEN slot so the team can implement the next prepared wave. Teams can plan, admit and prepare other waves while one is open.
+
+Follow seed 209’s **Recover the current decision** when writing the handoff. Cite the ledger entry or correction that governs now, the evidence it covers and the next authorized action. Preserve skipped checks and any operator hold. Lead with the current guided review action and its owner when the ledger establishes one. If the remaining decision belongs to the operator, say so. Put resume mechanics, optional parallel work and later close prerequisites after that action. When a deterministic error recurs, use the existing Reflect record to locate a check that rejects the recurrence and permits the valid case.
 
 ## Steps
 

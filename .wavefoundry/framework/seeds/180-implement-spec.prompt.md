@@ -198,6 +198,14 @@ Use the best available model and reasoning effort for each specific task through
 - **Preserve independent review.** Required review uses a fresh independent context, on the same host or another. A different vendor alone is not independence, and relabeling the implementer is not independent review. When no independent context is available, authorized implementation may continue but required review remains pending. Model fit never waives stage gates, required lanes, write ownership or operator authority over closure, commits and releases.
 - **Hand off through existing artifacts.** For review or coordinator handoff, update the existing wave/change record using seed 209's **Briefing Packet**, including the reviewed revision or tree fingerprint, and record the next action. The receiver checks the current tree and evidence independently; a moved tree requires affected evidence to be refreshed. No shared chat transcript, extra Markdown packet, host/session registry or cross-host scheduler is required.
 
+### While an operator decision is pending
+
+Ask once. Explain what happened, which work depends on the answer and what you can still do. Give each feasible choice and its material consequence. Recommend one and name the evidence or assumption behind it. In that same message, identify any explicit hold that survives either choice and who or what can release it. For simple approval, ask one short question with its consequence.
+
+Continue authorized independent work. Give each delegated check an owner, a specific input and an observable finish condition. Keep any publication or other explicit hold in force. Use the existing Progress Log or handoff to record the unanswered question, dependent work, owner, assignment handle, last observation and result reference when available.
+
+On restart or retry, check that record against the live assignment or its result for the same input. Follow the existing worker or reuse the verified result. If ownership is uncertain, checkpoint the uncertainty before any new dispatch. When all remaining work depends on the answer, checkpoint the missing evidence and stop. Resume when the decision or relevant evidence arrives.
+
 ### Qualify a reviewer dispatch mode
 
 When adopting or changing a host integration, check which inputs its reviewer observes. Run the following paired check outside normal wave gates. Each review still requires its own independence attestation.

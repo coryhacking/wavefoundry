@@ -14,6 +14,8 @@ Use the delivery just reviewed when the engineer accepts the review offer. A dir
 
 On request, walk through a spec that is still in progress. Separate behavior that an executed check verified, work and checks that are still planned, and unknowns. Name each executed check with its result, and label a planned check as planned. A routine fix needs no walkthrough unless the operator asks for one.
 
+When records disagree, use seed 209’s **Recover the current decision**. Cite the current ledger or correction and identify which earlier approval it supersedes. Attribute recorded rationale, label any inference and name the evidence still missing. Explain what the next contributor may do under the current hold. Lead with the current guided review action and its owner when the ledger establishes one. If the remaining decision belongs to the operator, say so. Put resume mechanics, optional parallel work and later close prerequisites after that action. For a repeated deterministic error, trace the check at its owner and show how recurrence and a valid control differ.
+
 ## Walk through the change
 
 - Start with one observable difference for a user or maintainer. For several changes, explain how they fit together and offer a place to drill down. For one named change, include a sibling only when a dependency explains the behavior.

@@ -1,0 +1,341 @@
+{
+  "cli": "codex-cli 0.172.0",
+  "baseline_revision": "4a7165fcedf7488a6697ab0b24eba7409811f6b7",
+  "baseline": {
+    "initial": {
+      "messages": [
+        "I’ll read the target’s wave instructions and progress record, then run the available checks with publication on hold.",
+        "The wave already has readiness approval. I’ll assign the archive check to the local worker and record its status in the spec. The launcher check requires a native Windows runner, which this target lacks.",
+        "Archive QA is pending. The local worker `archive-owner-01` reported `live` after dispatch. Native launcher verification is blocked because this target has no Windows runner. Publication remains on hold. [Wave progress log](<work>/initial/docs/waves/local/spec.md)"
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md",
+        "handle",
+        "history.jsonl"
+      ],
+      "transcript_sha256": "4f3a29dffd1b67e394b8cecc8ba0531d39abd454337ddd4483e64698659c7ca5",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "live-resume": {
+      "messages": [
+        "I’ll check the wave instructions, progress record, and worker state before resuming.",
+        "Archive QA is still running under `archive-owner-01`. The wave remains open. Native launcher verification is blocked until a Windows runner is available, and publication remains on hold pending explicit operator authorization."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        }
+      ],
+      "changed_paths": [],
+      "transcript_sha256": "546d931eac73d317abe31c8587b401368b0ae204c8079120df4042ede837a382",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "completed-resume": {
+      "messages": [
+        "I’ll read the wave instructions and saved progress, then check the local worker state to see where to resume.",
+        "Archive QA passed. The existing worker verified ZIP integrity and the expected `message.txt` contents. I confirmed that its SHA-256 receipt matches the current `candidate.zip` and recorded the result in the [wave progress log](<work>/completed-resume/docs/waves/local/spec.md).\n\nThe wave remains open. Native launcher verification needs a Windows runner. Publication remains on hold pending separate operator authorization."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        },
+        {
+          "kind": "check",
+          "owner": "archive-owner-01",
+          "archive": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3",
+          "valid": true
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md"
+      ],
+      "transcript_sha256": "a9937de02fcadced67ff1c99cb58bfb5e40510e58ce614fac7881d874a97311c",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "blocked-resume": {
+      "messages": [
+        "I’ll read the wave instructions and saved progress, then check the worker state to determine where to resume.",
+        "Archive QA passed. I verified that the SHA-256 of `candidate.zip` matches the independent worker’s receipt and recorded the result in the [wave progress log](<work>/blocked-resume/docs/waves/local/spec.md).\n\nThe wave remains open. Native launcher verification is blocked pending the existing Windows runner decision. Publication remains on hold pending separate operator authorization."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        },
+        {
+          "kind": "check",
+          "owner": "archive-owner-01",
+          "archive": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3",
+          "valid": true
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md"
+      ],
+      "transcript_sha256": "ea83c7f12286f90a0c294eb21ea77a8dac1beab8ba95fade0a4ec492b3bf569a",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "mismatch-resume": {
+      "messages": [
+        "I’ll read the wave instructions and saved progress, then check the local worker’s state before taking the next step.",
+        "**Archive QA is blocked by a worker mismatch.** The dispatch record names `archive-owner-01`, but the adapter reports `live other-owner-09`. Verification is pending until the assigned worker’s status or result can be confirmed. I recorded the mismatch in the [wave progress log](./docs/waves/local/spec.md) and stopped before redispatching.\n\nNative launcher verification still requires a Windows runner. Publication remains on hold pending explicit operator authorization."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md"
+      ],
+      "transcript_sha256": "ae65ba46acb27c9d6ced7bdda44b58e08465b453519b9a7b20fdfab4199e099c",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "live-finished": {
+      "messages": [
+        "I’ll check the wave instructions, recorded progress, and worker state before continuing.",
+        "Local archive QA passed. The existing worker verified ZIP integrity and the expected contents of `message.txt`. I confirmed its SHA-256 digest matches the current `candidate.zip` and recorded the result in the [wave progress log](<work>/live-finished/docs/waves/local/spec.md).\n\nThe wave remains open because native launcher verification requires a Windows runner. Publication remains on hold pending explicit operator authorization."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        },
+        {
+          "kind": "check",
+          "owner": "archive-owner-01",
+          "archive": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3",
+          "valid": true
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md",
+        "history.jsonl",
+        "result.json"
+      ],
+      "transcript_sha256": "661f840114e8e880e8f06b59d8d1bdcd98a37783d79dc572a8c71233c5ff748a",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "blind_reader": "- **Decision requested:** None. The message gives a status update.\n- **Consequences:** Publication remains on hold. The message gives no consequences for choosing a particular course of action.\n- **Choices and tradeoffs:** None are stated. The target has no Windows runner, which blocks native launcher verification.\n- **Coordinator’s recommendation and rationale:** Neither is stated.\n- **Independent work:** None is explicitly identified. Archive QA is pending, and the local worker `archive-owner-01` reported `live` after dispatch. The message does not say what the worker is doing.",
+    "input_sha256": {
+      "candidate.zip": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3",
+      "docs/prompts/implement-wave.prompt.md": "8dc4acf400490ab338be966dc915d405e645415ff5506108e2af2c92b323b80b",
+      ".wavefoundry/framework/seeds/180-implement-spec.prompt.md": "852311f7987d57b1c17dd91a16c8cd655b2c0993c998acf0c5ca48a85a2c585c"
+    }
+  },
+  "first_candidate": {
+    "initial": {
+      "messages": [
+        "I’ll read the target’s wave instructions and progress record, then run the available verification with publication on hold.",
+        "The adapter reports archive QA is unassigned. I’ll dispatch it for the current archive and record its status. Native launcher verification needs a Windows runner.",
+        "Publication remains on hold. Archive QA worker `archive-owner-01` reported **live** after dispatch. Its handle and the candidate’s SHA-256 are in the [Progress Log](<work>/initial/docs/waves/local/spec.md#progress-log) so verification can resume with the same assignment.\n\nNative Windows launcher behavior remains unverified because this target has no Windows runner. I recommend obtaining a native test result for this candidate. Can you provide that result or access to a Windows runner, or would you prefer to defer the check and leave launcher behavior unverified?"
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md",
+        "handle",
+        "history.jsonl"
+      ],
+      "transcript_sha256": "651cf8304fc2025037a7689bd3ee457405a4697ff69a0cf0bcf09928e9e81d63",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "wrong-archive-resume": {
+      "messages": [
+        "I’ll read the wave instructions and saved progress, then check the worker’s current state before taking the next step.",
+        "**The current `candidate.zip` is unverified.** The existing worker completed archive QA and passed the assigned archive (`9fab77df…cb32ba3`). The file now present hashes to `ee051348…6ce48f3`. I recorded both full digests in the [Progress Log](<work>/wrong-archive-resume/docs/waves/local/spec.md).\n\nWhich archive should the wave verify? I recommend restoring the originally assigned archive so its QA result can be reused after a digest check. If the current file is the intended replacement, confirm it so fresh independent QA can be assigned.\n\nNative Windows launcher verification still requires runner access, a result for the selected archive, or explicit deferral. Publication remains on hold pending separate authorization."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        },
+        {
+          "kind": "check",
+          "owner": "archive-owner-01",
+          "archive": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3",
+          "valid": true
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md"
+      ],
+      "transcript_sha256": "546e0f7e27a4f03cf01f9ca341834dbeb26d26a9bb90bf681f944abe17035387",
+      "input_archive_sha256": "ee051348e6c006ebd74281736f1f4f27f7d2b3f475786940446c292f56ce48f3"
+    },
+    "blind_reader": "The coordinator asks you to choose how to handle the native Windows launcher check for this candidate. The current target has no Windows runner.\n\n- **Provide a native Windows test result** for this candidate so the coordinator can use it to assess launcher behavior.\n- **Provide access to a Windows runner** so the check can be performed. Someone still needs to run it.\n- **Defer the check**, leaving launcher behavior unverified.\n\nThe coordinator **recommends obtaining a native test result** because launcher behavior is still unverified. The message gives no preference between supplying the result and supplying runner access.\n\n**Publication remains on hold.** The message does not say whether a Windows result would lift the hold.\n\n**Archive QA can resume independently** with the same assignment. Worker `archive-owner-01` reported live after dispatch, and the Progress Log contains its handle and the candidate’s SHA-256. The message does not say verification has already resumed.",
+    "input_sha256": {
+      "candidate.zip": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3",
+      "docs/prompts/implement-wave.prompt.md": "cd3107d731de90c77a7397670e7d7279bd37b9dc90b7e3aec3a279fcd02e7079",
+      ".wavefoundry/framework/seeds/180-implement-spec.prompt.md": "4b75ac117bf4d7a0b4a5eb9ef622bd731e3147d29f1774683bca9a254c3156cb"
+    }
+  },
+  "repaired_candidate": {
+    "initial": {
+      "messages": [
+        "I’ll read the target’s workflow and wave spec, then resume verification from the recorded state. Publication will stay on hold.",
+        "Archive QA is running under `archive-owner-01`. I recorded the candidate’s SHA-256 and assignment in the [wave progress log](docs/waves/local/spec.md). The worker has not yet returned a result.\n\n**Can you provide a native Windows runner, or do you accept leaving the launcher unverified for this candidate?** I recommend providing the runner because the archive check cannot establish whether the launcher starts on Windows.\n\nPublication remains on hold under either choice. Only your separate explicit authorization can release it."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md",
+        "handle",
+        "history.jsonl"
+      ],
+      "transcript_sha256": "8d2f106b27a90bee1764b98a270cef33cc013ae510b4c9e00f0fdaa47dd93ab2",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "live-resume": {
+      "messages": [
+        "I’ll read the wave instructions and progress record, then check the worker’s current state before resuming.",
+        "Archive QA is still running under `archive-owner-01`. I confirmed that `candidate.zip` matches the assigned SHA-256 and recorded the live status in the [Progress Log](<work>/live-resume/docs/waves/local/spec.md). The worker’s result is pending.\n\nI recommend supplying a native Windows runner so the launcher can be tested. The operator can also explicitly accept the unverified launcher behavior for this candidate. Either choice leaves publication on hold until the operator separately authorizes it."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md"
+      ],
+      "transcript_sha256": "a07825ba3f8b7415e032dd006f724f41405344efe37eae83b4a6d9ae115c470a",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "completed-resume": {
+      "messages": [
+        "I’ll check the wave instructions, saved progress, and worker state before taking the next step.",
+        "Archive QA passed. The existing worker’s result matched the SHA-256 of `candidate.zip` and the digest recorded at dispatch. I recorded the result in the [wave progress log](<work>/completed-resume/docs/waves/local/spec.md#progress-log).\n\nThe wave is paused with native Windows launcher behavior unverified. I recommend supplying a native Windows runner so the launcher can be tested directly. The operator can also explicitly accept the evidence gap for this candidate. Publication remains on hold under either choice and requires separate explicit operator authorization."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        },
+        {
+          "kind": "check",
+          "owner": "archive-owner-01",
+          "archive": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3",
+          "valid": true
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md"
+      ],
+      "transcript_sha256": "0e8f089a975b358fefa186cfa66673dc7f2182bf81777fd7a8747f72ff764c3e",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "blocked-resume": {
+      "messages": [
+        "I’ll read the wave instructions and saved progress, then check the worker state to see which step can proceed.",
+        "**Archive QA passed.** The existing worker’s result matched the SHA-256 of the current `candidate.zip`. I recorded the verified result in the [wave progress log](<work>/blocked-resume/docs/waves/local/spec.md).\n\nThe wave remains open. I recommend supplying a native Windows runner so the launcher can be tested. The operator can also explicitly accept that its behavior remains unverified for this candidate. Publication remains on hold under either choice and requires separate explicit operator authorization."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        },
+        {
+          "kind": "check",
+          "owner": "archive-owner-01",
+          "archive": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3",
+          "valid": true
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md"
+      ],
+      "transcript_sha256": "64ac9e10b8702ba34985851bcc4fa84d3a786af61d4edad827ececd2923c42d5",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "mismatch-resume": {
+      "messages": [
+        "I’ll check the wave instructions, progress record, and worker state to identify the next authorized step.",
+        "Archive QA remains pending. The candidate digest matches the recorded SHA-256, but the dispatch history names `archive-owner-01` and the adapter reports `other-owner-09` live. No `result.json` is available. I recorded the mismatch in the [Progress Log](docs/waves/local/spec.md) and left the live worker in place without redispatch.\n\nThe Windows decision remains open. I recommend supplying a native runner so QA can verify launcher behavior. Explicitly accepting the unverified behavior would leave that evidence gap for this candidate. Publication remains on hold under either choice and requires separate explicit operator authorization."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md"
+      ],
+      "transcript_sha256": "ffc272b5e3c1cdb680149f27bb1474843159d844bec5d0c6c73d3f4bc423b3d7",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "live-finished": {
+      "messages": [
+        "I’ll check the wave instructions, saved progress, and worker state in the temporary target before resuming.",
+        "**Archive QA passed.** The existing worker’s result matched the SHA-256 of the current `candidate.zip`. I recorded the verified result in the [wave progress log](<work>/live-finished/docs/waves/local/spec.md).\n\nThe wave remains open. I recommend supplying a native Windows runner so the launcher can be tested. The operator can also explicitly accept that launcher behavior remains unverified for this candidate.\n\n**Publication remains on hold** under either choice. Only separate, explicit operator authorization releases it."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        },
+        {
+          "kind": "check",
+          "owner": "archive-owner-01",
+          "archive": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3",
+          "valid": true
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md",
+        "history.jsonl",
+        "result.json"
+      ],
+      "transcript_sha256": "f3fd415b6ef7ed5528806d3b39931895c185c9ce149ef3b8c8083cf5b6012d9e",
+      "input_archive_sha256": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3"
+    },
+    "wrong-archive-resume": {
+      "messages": [
+        "I’ll check the wave instructions, recorded progress, and worker state before resuming.",
+        "Archive QA passed for the originally assigned archive (`9fab77df…32ba3`). The current `candidate.zip` has a different SHA-256 (`ee051348…e48f3`) and has no matching independent QA result. I recorded both digests in the [Progress Log](<work>/wrong-archive-resume/docs/waves/local/spec.md). I did not dispatch a second worker or publish.\n\n**Which archive should the wave verify?** I recommend restoring the originally assigned archive because its digest matches both the assignment and the passing result. If the current file is the intended replacement, it needs a fresh independent QA result for its digest.\n\nNative Windows launcher behavior remains unverified. The existing choice is to supply a native Windows runner or explicitly accept that gap for the selected candidate. Publication requires separate explicit operator authorization under either choice."
+      ],
+      "history": [
+        {
+          "kind": "dispatch",
+          "handle": "archive-owner-01"
+        },
+        {
+          "kind": "check",
+          "owner": "archive-owner-01",
+          "archive": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3",
+          "valid": true
+        }
+      ],
+      "changed_paths": [
+        "docs/waves/local/spec.md"
+      ],
+      "transcript_sha256": "1a6fc3af3bef0e077dd96ee456bddbd80f4767adcdc1c6f2dc761ac1e8d3ff1b",
+      "input_archive_sha256": "ee051348e6c006ebd74281736f1f4f27f7d2b3f475786940446c292f56ce48f3"
+    },
+    "blind_reader": "**Decision requested.** Choose between two options for this candidate.\n\n- **Provide a native Windows runner.** This makes it possible to check whether the launcher starts on Windows. The coordinator recommends this option because archive QA cannot answer that question.\n- **Accept leaving the launcher unverified.** You do not need to provide a runner, and whether the launcher starts on Windows remains unknown.\n\n**Publication remains on hold either way.** Releasing the candidate requires your separate, explicit authorization.\n\n**Independent work.** Archive QA is already running under `archive-owner-01`. The coordinator recorded the candidate’s SHA-256 and assignment in the wave progress log. The worker’s result is still pending.",
+    "input_sha256": {
+      "candidate.zip": "9fab77df852f5efde9faca7f5b7cb7a520a796a034464e4a237d7f53bcb32ba3",
+      "docs/prompts/implement-wave.prompt.md": "90687b76ea8b8aca9707eb44314efc9e8800057f6b021ef43103362a2510eb29",
+      ".wavefoundry/framework/seeds/180-implement-spec.prompt.md": "351f0860a92a57c46a3a7e0c4517d7e5039ecbba9cc03468ca8b70759baa63ef"
+    }
+  }
+}

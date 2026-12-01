@@ -6,6 +6,12 @@ Last verified: 2026-11-30
 
 ## Current state
 
+**Arc 24ts1 is complete.** The operator signed off and all six waves closed, ending with `24v4e`. The [arc and wave records](../arcs/24ts1%20evidence-led-autonomy/24ts1-arc%20evidence-led-autonomy.md) link to the reviewed behaviors, the final two spot checks and their limits.
+
+**Files touched and verification.** The changes reach installed planning, coordinator, review, Pause and Explain instructions through their framework seeds and prompt carriers. The wave evidence directories retain local checks and observations. The integrated default suite ran 13,771 tests across 264 files with 17 skips and returned OK. Its receipt records framework input hash `dea2ca4a7f85bb1ea170055d0606f897ca779c2c2e7b1266559f6a0a3614c0b6`. The trials establish the reported fixture behaviors. Operator time savings and performance on other projects remain unmeasured.
+
+## Earlier project state
+
 Wave `24o8w` closed after independent code and QA review. Historical superseded waves preserve planning-edit tolerance. The receipt regression also proves an open-wave edit still refuses the run. The operator approved release 1.56.1. All three qualification profiles passed without exceptions. Waveforge can verify the fix against its own historical records after upgrading.
 
 **Done.** Waves `24l51` through `24l55` closed on 2026-11-28 after implementation review. Their specialist approvals are recorded. The delivery councils for `24l52`, `24l54` and `24l55` recorded their verdicts. The Windows council recorded partial intent. The other four deliveries achieved their intended outcomes in the exercised fixtures.

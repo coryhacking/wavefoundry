@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: guru
 Category: specialist
-Last verified: 2026-11-24
+Last verified: 2026-11-30
 
 Shortcut: **`Guru`** | MCP tool: **`code_ask`**
 
@@ -788,6 +788,10 @@ Guru is the right first stop for any agent that needs to understand how the syst
 | **wave-coordinator** | During scope assessment — answer "what does X currently do?" and "which files are affected?" without full file reads | `code_ask`, `code_search(kind="code-summary")`, `code_dependencies(path)`, `code_impact(symbol)` |
 | **persona agents** | When answering user questions — ground responses in indexed evidence rather than memory | `code_ask`, `code_search`, `docs_search` |
 | **agent memory layer** | When a question or task touches a file with prior recorded lessons — typed, evidence-backed records surface as `memory_advisories` on `code_read`/`code_impact`/`code_callhierarchy`, and `memory_search`/`memory_brief` retrieve them directly | `memory_search`, `memory_brief` |
+
+### Trace a compatibility claim
+
+Use a one-hop impact query to nominate affected callers. Read the call site and confirm it consumes the changed output. For missing edges, stale results or external consumers, corroborate with references, source searches and release records. Give QA the caller, supported version and observable compatibility assumption. Identify any remaining gap in graph coverage.
 
 ### Reviewer agents
 

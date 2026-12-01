@@ -10,6 +10,14 @@ Shortcut: **`Implement wave`**
 
 Follow `.wavefoundry/framework/seeds/180-implement-spec.prompt.md` **Host-neutral orchestration** across the lifecycle. Choose models and reasoning effort per implementation or verification task; accept changes only after coordinator integration checks. Use only available host capabilities; sequential implementation does not satisfy required independent review.
 
+### While an operator decision is pending
+
+Ask once. Explain what happened, which work depends on the answer and what you can still do. Give each feasible choice and its material consequence. Recommend one and name the evidence or assumption behind it. In that same message, identify any explicit hold that survives either choice and who or what can release it. For simple approval, ask one short question with its consequence.
+
+Continue authorized independent work. Give each delegated check an owner, a specific input and an observable finish condition. Keep any publication or other explicit hold in force. Use the existing Progress Log or handoff to record the unanswered question, dependent work, owner, assignment handle, last observation and result reference when available.
+
+On restart or retry, check that record against the live assignment or its result for the same input. Follow the existing worker or reuse the verified result. If ownership is uncertain, checkpoint the uncertainty before any new dispatch. When all remaining work depends on the answer, checkpoint the missing evidence and stop. Resume when the decision or relevant evidence arrives.
+
 ## Purpose
 
 Open a readied wave and execute all admitted changes through a focused

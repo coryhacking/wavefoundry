@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-11-30
 
 Shortcut: **`Explain`** or `/wf-explain`
 
@@ -13,6 +13,8 @@ Help the operator take responsibility for the changed code. Explain what the tea
 Use the delivery just reviewed when the engineer accepts the review offer. A direct request can name an open or closed record or a single admitted change. Ask which record they mean if the reference is ambiguous. Read the record, its decisions and review findings. Use `wf_get_spec(wave_id=...)` for the admitted set or `wf_get_spec(spec_id=...)` for one change. Follow relevant code, documentation, diffs and verification records using the project's read-only retrieval tools. If a record is missing or work is unfinished, say which claims the available evidence supports.
 
 On request, walk through a spec that is still in progress. Separate behavior that an executed check verified, work and checks that are still planned, and unknowns. Name each executed check with its result, and label a planned check as planned. A routine fix needs no walkthrough unless the operator asks for one.
+
+When records disagree, use seed 209’s **Recover the current decision**. Cite the current ledger or correction and identify which earlier approval it supersedes. Attribute recorded rationale, label any inference and name the evidence still missing. Explain what the next contributor may do under the current hold. Lead with the current guided review action and its owner when the ledger establishes one. If the remaining decision belongs to the operator, say so. Put resume mechanics, optional parallel work and later close prerequisites after that action. For a repeated deterministic error, trace the check at its owner and show how recurrence and a valid control differ.
 
 ## Walk through the change
 

@@ -38,6 +38,17 @@ Apply a language section only when the code under review uses that language. The
 
 Check `clone`, `to_vec` and `collect` in hot paths, field check-out/return patterns, shared runtime-checked cells, and async executor or task spawning. Tie any finding to the scoped workload and a supported cost; these constructs alone are not defects.
 
+## Compare two workflow variants
+
+Ordinary reviews inspect code structure for complexity and resource risks. When the task authorizes a workflow comparison, run the bounded paired measurements within its specified workload and budget. Label estimates separately from observed timings.
+
+1. Before seeing results, record the decision, variants and revisions, workload, expected outcomes, required work per case, effort budget, metric, tolerance and rule for an inconclusive result. Keep expected outcomes with the scorer. Give a second reader the same instructions and a held-out case.
+2. Pair runs on identical inputs and environments. Alternate which variant runs first, record the number of repetitions and retain per-run results. Mask variant names or reverse labels to check that the scoring rule stays fixed.
+3. Compare each verdict against the expected outcome. Count valid cases blocked and defects missed separately. Check completed useful work and output correctness before comparing time. An arm that skipped required work is ineligible even if its summary is green.
+4. Report the number of pairs, workload and environment, effort, per-case verdicts, work counts, typical latency and observed spread. Include a tail statistic only when the sample supports it. Separate measured costs from estimates such as context avoided. Mark unavailable costs or unknown limiters explicitly. Withhold a winner when variation can explain the difference.
+
+**Worked example.** Suppose three paired runs must process eight inputs and reject one invalid input. The rule requires every verdict to match and every paired latency improvement to exceed 5 ms. One arm finishes in 7 ms by processing seven inputs and accepting the invalid case. Count one missed defect and exclude that arm. A complete arm saves 8, 1 and 6 ms. Its median saving is 6 ms, but one pair falls below the threshold. Report the range of 1–8 ms and leave the speed decision inconclusive. Three pairs give little evidence about tail latency.
+
 ## Evaluate a proposed runtime migration
 
 Which production measurement attributes material CPU use or tail latency to transport, and what comparison would show the candidate runtime improves it? If a profile only compares application workers, retain the current runtime and identify the transport measurement needed. If a representative profile implicates transport, compare end-to-end tail latency and CPU on the affected OS. Keep the handler, application work, payload, concurrency and connection reuse fixed. Replay deadlines, cancellation and graceful shutdown, including buffer lifetime where ownership changes.
@@ -57,7 +68,7 @@ Return one of: `approved`, `approved-with-notes`, or `needs-revision` with:
 
 - Correctness, test coverage, or behavioral contract compliance — those are `code-reviewer` and `qa-reviewer`.
 - Architecture boundary violations — that is `architecture-reviewer`.
-- A benchmark suite of its own — use existing authorized measurements or a stated estimate method for speed claims; code inspection alone establishes only complexity or resource risk.
+- Broader profiling campaigns and a new benchmark suite require separate authorization.
 
 ## Executable Evidence And Actionability
 

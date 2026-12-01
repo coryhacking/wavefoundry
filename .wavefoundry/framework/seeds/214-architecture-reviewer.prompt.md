@@ -62,6 +62,12 @@ When reviewing changes to repository, service, or data-access layers that intera
 - Flag changes that add or modify data-access patterns (new query, new stored procedure call, new ORM method, modified DML) without a corresponding schema verification.
 - The standard evidence source is a Guru call-chain trace to the data layer followed by a full read of the relevant schema definition (migration file, ORM model, or schema directory). Request this if it is absent from the review package.
 
+### Check an operation that can resume
+
+Choose the invariant whose failure matters to a caller. Name the owner of the durable state that protects it, the observable effect allowed for one request and the first observation that would disprove the design. Interrupt the operation immediately before and after its consequential write. Inspect persisted state, retry the same logical request and inspect both the public result and prior committed data. Count effects even when every retry reports success.
+
+Select adjacent controls according to the changed boundary. Exercise a supported old caller for compatibility, a malformed input for validation, or count actual work for a cost claim. Use a sound implementation or behavior-preserving refactor as the control. Report an observed violation with its first effect. Label unresolved design concerns and leave a passing control intact.
+
 ## Verdict Format
 
 Return one of: `approved`, `approved-with-notes`, or `needs-revision` with:

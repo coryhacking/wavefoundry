@@ -57,6 +57,8 @@ Before writing the plan, execute a structured diverge → critique → select pa
 
 Record the selected approach and the rejected alternatives (with their weaknesses) in the spec's `## Decision Log`. This pass executes within the single planning agent — no additional agents or sub-processes are required.
 
+When a caller could behave differently under two designs, record the caller’s assumption, your provisional choice and the observation that would reverse it before running the probe. Exercise both designs through that caller with the same input. Record what happened and why it selects or rules out an option. Name any product preference the evidence leaves for its owner. For routine wording or other unambiguous work, use the ordinary planning path without a prototype or an extra reviewer.
+
 Code-grounded authoring (required; definition in seed-209, "Code-Grounded Verification"):
 
 - **Ports and rewrites:** when a change ports code between languages or rewrites a module, state the ownership and data model, the hot paths and what "equivalent" means in the existing spec sections. Tests and replay hashes can establish behavior parity; they do not prove design quality. Do not add a required heading for this guidance.

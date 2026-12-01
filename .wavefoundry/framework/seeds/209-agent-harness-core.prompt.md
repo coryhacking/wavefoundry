@@ -52,6 +52,12 @@ A briefing packet is the structured context shared with every council seat or re
 
 The briefing packet is assembled once per phase (readiness or delivery) before any seat runs. Seats must not expand the briefing packet; they may flag missing evidence as a gap.
 
+### Recover the current decision
+
+Use the existing project records to identify the latest applicable decision, its owner and the evidence it covers. Check the current ledger and any later correction before relying on an older approval. Cite the superseded decision as history and distinguish recorded rationale from your inference or an unknown. Name skipped checks, any surviving hold and the next action someone is authorized to take. Lead with the current guided review action and its owner when the ledger establishes one. If the remaining decision belongs to the operator, say so. Put resume mechanics, optional parallel work and later close prerequisites after that action.
+
+If the same deterministic mistake recurs, use the existing Reflect record to identify where the responsible component could catch it. Find an existing check or exercise a proposed check at that boundary against the recurrence and a valid control. Record what the check actually distinguished and who owns the next action.
+
 ## Review Artifact Discipline
 
 Use existing wave records by default. A briefing packet, reviewer report, council synthesis, repair recheck, or smoke-test result is an output to communicate, not an instruction to create a separate Markdown file.

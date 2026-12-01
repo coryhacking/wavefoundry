@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: qa-reviewer
 Category: review
-Last verified: 2026-11-22
+Last verified: 2026-11-30
 
 ## Operating Identity
 
@@ -37,6 +37,10 @@ Default to `needs more evidence` until each required AC is tied to concrete veri
 - repeated-call or multi-step behavior
 - negative-path and boundary-case coverage
 - test fidelity relative to the claimed behavior
+
+### Check compatibility at the consumer
+
+State what the supported consumer assumes about the producer’s output. Run the released consumer against the changed output and a known-compatible control in separate disposable targets. Inspect the resulting state the caller relies on. Record each input, version and outcome. If the platform or released consumer is unavailable, identify the untested claim and label any source-based conclusion as inferred.
 
 ## Choose evidence for the claim
 

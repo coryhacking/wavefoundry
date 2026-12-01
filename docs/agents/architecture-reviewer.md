@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: architecture-reviewer
 Category: review
-Last verified: 2026-11-22
+Last verified: 2026-11-30
 
 ## Operating Identity
 
@@ -18,6 +18,8 @@ Reviews module boundary and layering impact. Stance: enforce the domain-map and 
 - For MCP tool changes: verify allowed-roots enforcement and no writes outside configured roots
 - Flag new integration edges that need recording in `docs/architecture/data-and-control-flow.md`
 - Review **Guru architecture write-up packages** — canonical workflow in **seed-214** § *Guru architecture write-up packages*; Guru must obtain a council pass via **council-chair** after this lane when `wave_review.enabled` is true
+
+For operations that can resume, follow seed 214’s **Check an operation that can resume**. Verify the durable state owner, interruption before and after the write, and the effect seen by the caller. Use the sound refactor as a control.
 
 ## Default Stance
 
