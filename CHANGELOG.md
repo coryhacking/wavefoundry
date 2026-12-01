@@ -8,12 +8,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [1.58.0] - 2026-11-30
+## [1.58.0] - 2026-12-01
 
 ### Added
 
 - Fresh installs can preview a verified release against a named project and host, then apply the accepted plan using its fingerprint. The release guide includes checksum instructions for users without GitHub CLI. Wave 24rdi.
 - The official publisher stages release assets in a draft and verifies their identities against the immutable release before reporting success. A retained candidate supports interrupted uploads and verification retries. The repository owner must enable immutable releases before publication. Wave 24rdi.
+- Engineering guidance is available under `docs/principles/`. Installed workflows link maintainers and delegated workers to relevant guidance. Planning and review now cover contested state ownership, evidence before a repeated repair, the consumer of a change, and the reason for consequential constraints in new code. Arc 24ts1.
+
+### Fixed
+
+- On native Windows, upgrade preview could refuse valid `docs/scan-rules.toml` before reading it because importing the incoming scanner tried to locate the shared tool environment. Preview now loads finding-ID support only when a finding ID is needed. The restricted process environment stays in effect. An unavailable validator reports `scan_rules_validation_incomplete`; an incompatible project ruleset still reports `scan_rules_incompatible`. The installed 1.57 launcher uses the incoming scanner for this check and retains its older diagnostic wording until upgraded. Wave 24vcs.
+- To check the Windows fix, keep the local rules file in place, select the verified 1.58.0 package for your distribution, and rerun the ordinary upgrade dry run. Valid rules should pass scanner pre-flight. If it still fails, retain the exit code, issue code, package identity and Python version for diagnosis. Forks with a different framework directory need their own rebuilt package.
 
 ## [1.57.0] - 2026-11-29
 

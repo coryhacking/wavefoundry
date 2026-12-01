@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import stat
 import sys
 import tempfile
@@ -51,6 +52,39 @@ def _issue(field, code, rule=None):
         return ''.join(c if c.isascii() and c.isprintable() else '?' for c in str(value))[:100]
     return {'file': PROJECT_RULES, 'field': safe(field), 'code': code,
             **({'rule': safe(rule)} if rule is not None else {})}
+
+
+# Only these reason codes and bounded rule locations belong in public diagnostics.
+_ISSUE_CODES = frozenset({
+    'project_rules_unreadable_or_oversized', 'validation_process_failed', 'project_rules_changed',
+    'validation_unavailable', 'incoming_validator_unavailable', 'project_rules_parse_error',
+    'unsupported_global_filter', 'profile_mismatch', 'invalid_rule', 'invalid_rule_id',
+    'unsupported_rule_field', 'invalid_expression_syntax', 'invalid_merged_configuration',
+    'legacy_configuration_not_supported', 'worker_timeout', 'worker_crashed', 'worker_protocol',
+    'worker_unavailable', 'worker_closed', 'worker_busy', 'worker_input_too_large',
+    'worker_response_too_large', 'invalid_configuration', 'invalid_operation',
+    'worker_operation_failed', 'configuration_not_held',
+})
+_RULE_LOCATION = re.compile(r'(?:[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}|rules\[[0-9]{1,7}\])\Z')
+
+
+def public_issue(issue):
+    """Project a scanner issue onto the local vocabulary. Drop extra child data."""
+    code = issue.get('code') if isinstance(issue, dict) else None
+    if not isinstance(code, str) or code not in _ISSUE_CODES:
+        raise ValueError('invalid_validation_issue')
+    field = '$'
+    rule = None
+    if code in {'invalid_rule', 'invalid_rule_id', 'invalid_expression_syntax',
+                'unsupported_rule_field', 'unsupported_global_filter', 'profile_mismatch'}:
+        location = issue.get('field')
+        if isinstance(location, str) and _RULE_LOCATION.fullmatch(location):
+            field = location
+    if code in {'invalid_rule_id', 'invalid_expression_syntax', 'unsupported_rule_field'}:
+        location = issue.get('rule')
+        if isinstance(location, str) and _RULE_LOCATION.fullmatch(location):
+            rule = location
+    return _issue(field, code, rule)
 
 
 def _read_rules(path):
@@ -141,9 +175,17 @@ def inspect_project_rules(root: Path, pack: Path | None = None) -> dict:
                     type(result.get('complete')) is not bool or
                     not isinstance(result.get('issues'), list)):
                 raise ValueError('invalid_validation_result')
+            issues = result['issues']
+            omitted = result.get('issues_omitted', 0)
+            if (result['complete'] != (result['status'] != 'incomplete') or
+                    type(omitted) is not int or omitted < 0 or omitted > sys.maxsize or
+                    (result['status'] == 'compatible' and (issues or omitted))):
+                raise ValueError('invalid_validation_result')
+            projected = _result(result['status'], [public_issue(row) for row in issues[:MAX_ISSUES]])
+            projected['issues_omitted'] = omitted + max(0, len(issues) - MAX_ISSUES)
             if _read_rules(root / PROJECT_RULES) != project:
                 return _result('incomplete', [_issue('$', 'project_rules_changed')])
-            return result
+            return projected
     except Exception:
         # Do not include arbitrary parser, archive, subprocess or file text.
         return _result('incomplete', [_issue('$', 'validation_unavailable')])
@@ -231,7 +273,16 @@ def _inspect_root(root):
                         issues.append(_issue('filter', 'invalid_expression_syntax', rid))
         if issues:
             return _result('unsupported', issues)
-        rules, policy, errors = scanner.load_merged_ruleset(root)
+        # Older selected packages expose only the file-loading merge entry point.
+        if hasattr(scanner, 'merge_project_ruleset'):
+            if scanner._ruleset_shape_error(framework):
+                return _result('incomplete', [_issue('$', 'incoming_validator_unavailable')])
+            rules, policy, errors = scanner.merge_project_ruleset(root, framework, project)
+        else:
+            rules, policy, errors = scanner.load_merged_ruleset(root)
+            if errors:
+                # Legacy loaders flatten parse-worker outages and bad rules into strings.
+                return _result('incomplete', [_issue('$', 'incoming_validator_unavailable')])
         if errors:
             return _result('unsupported', [_issue('$', 'invalid_merged_configuration')])
         if policy.get('_betterleaks_config'):

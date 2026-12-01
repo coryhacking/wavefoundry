@@ -704,8 +704,8 @@ with tempfile.TemporaryDirectory() as temp:
     runner = load_thin_runner()
     runner.build_server(root)
     try:
-        import wave_lint_lib.secrets_validators  # binds lifecycle_id at import
-        original_choices = set(sys.modules["lifecycle_id"].KIND_CHOICES)
+        import wave_lint_lib.secrets_validators
+        original_choices = set(importlib.import_module("lifecycle_id").KIND_CHOICES)
         new_kind = next(f"probe{i}" for i in range(len(original_choices) + 1)
                         if f"probe{i}" not in original_choices)
         original_extras = tuple(sys.modules["vocabulary_profile"].EXTRA_CHANGE_KINDS)
@@ -722,9 +722,12 @@ with tempfile.TemporaryDirectory() as temp:
         assert result["status"] == "ok", result
         validators = importlib.import_module("wave_lint_lib.secrets_validators")
         module = importlib.import_module("lifecycle_id")
+        from unittest.mock import patch
+        with patch.object(module, "next_available_prefix", return_value="0abcd") as mint:
+            finding_id = validators._next_secret_finding_id(root, [], entropy_slug="reload-probe")
         print(json.dumps({
             "kind_choices_fresh": set(module.KIND_CHOICES) == original_choices | {new_kind},
-            "validators_bind_fresh": validators.lifecycle_id is module,
+            "validators_bind_fresh": mint.call_count == 1 and finding_id == "0abcd-sec",
         }))
     finally:
         runner._get_handler().close()

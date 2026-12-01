@@ -2218,7 +2218,9 @@ _MINT_TS = datetime(2026, 6, 8, tzinfo=timezone.utc)
 def _reset_lifecycle_floor() -> None:
     """Reset the in-process lifecycle prefix floor so per-test prefix math is
     deterministic regardless of test ordering (wave 1p8l0)."""
-    _lifecycle_id._last_assigned_prefix = None
+    import lifecycle_id
+
+    lifecycle_id._last_assigned_prefix = None
 
 
 class TestSecretFindingIdShape(unittest.TestCase):
@@ -2344,14 +2346,15 @@ class TestSecretFindingIdCollision(unittest.TestCase):
             tmp = Path(tmp_str)
             (tmp / "docs").mkdir(parents=True, exist_ok=True)
             captured: list[dict] = []
-            real = _sv.lifecycle_id.next_available_prefix
+            import lifecycle_id
+            real = lifecycle_id.next_available_prefix
 
             def spy(*args, **kwargs):
                 captured.append(kwargs)
                 return real(*args, **kwargs)
 
             from unittest.mock import patch as _patch
-            with _patch.object(_sv.lifecycle_id, "next_available_prefix", side_effect=spy):
+            with _patch.object(lifecycle_id, "next_available_prefix", side_effect=spy):
                 _next_secret_finding_id(tmp, [], timestamp=_MINT_TS,
                                         entropy_slug="src/a.py:rule-a:abc123")
             self.assertEqual(captured[0].get("kind"), "sec")

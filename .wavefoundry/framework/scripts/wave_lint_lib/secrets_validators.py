@@ -22,7 +22,6 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 import subprocess_util  # noqa: E402
-import lifecycle_id  # noqa: E402  — wave 1p8l0: lifecycle-backed `<prefix>-sec` finding IDs
 import line_endings  # noqa: E402  the in-place line-ending rule (wave 244in, change 244fj)
 from machine_authority import is_machine_authority_path  # noqa: E402
 from scanner_skips import is_recordable_path, update_scanner_skips  # noqa: E402
@@ -146,17 +145,22 @@ def load_merged_ruleset(root: Path) -> tuple[list[dict], dict, list[str]]:
     if error := _ruleset_shape_error(fw_data):
         return [], {}, [f"secrets scan: invalid {SCAN_RULES_FRAMEWORK_PATH}: {error}"]
 
-    rules: list[dict] = list(fw_data.get("rules", []))
-    policy: dict = dict(fw_data.get("policy", {}))
-    profile = fw_data.get("wavefoundryProfile", "legacy-cel")
-    proj_data = {}
-
+    proj_data = None
     project_path = root / SCAN_RULES_PROJECT_PATH
     if project_path.exists():
         try:
             proj_data = _load_toml(project_path)
         except Exception as exc:
             return [], {}, [f"secrets scan: failed to parse {SCAN_RULES_PROJECT_PATH}: {exc}"]
+    return merge_project_ruleset(root, fw_data, proj_data)
+
+
+def merge_project_ruleset(root: Path, fw_data: dict, proj_data: dict | None):
+    """Merge a shape-checked framework and an optional, already-parsed project."""
+    rules: list[dict] = list(fw_data.get("rules", []))
+    policy: dict = dict(fw_data.get("policy", {}))
+    profile = fw_data.get("wavefoundryProfile", "legacy-cel")
+    if proj_data is not None:
         if error := _ruleset_shape_error({"wavefoundryProfile": profile, **proj_data}):
             return [], {}, [f"secrets scan: invalid {SCAN_RULES_PROJECT_PATH}: {error}"]
         if proj_data.get("wavefoundryProfile", profile) != profile:
@@ -188,7 +192,7 @@ def load_merged_ruleset(root: Path) -> tuple[list[dict], dict, list[str]]:
     if profile == "betterleaks-v2-8f376ff9":
         from .betterleaks_worker import rules_fingerprint
         merged_allowlist = {"paths": [], "regexes": [], "stopwords": []}
-        for data in (fw_data, proj_data):
+        for data in (fw_data, proj_data or {}):
             allowlist = data.get("allowlist", {})
             if not isinstance(allowlist, dict) or set(allowlist) - {"description", *merged_allowlist}:
                 return [], {}, ["secrets scan: unsupported upstream-profile allowlist"]
@@ -909,6 +913,9 @@ def _next_secret_finding_id(
     day would share one constant base value, making same-day cross-branch sec
     mints a guaranteed collision (a wider window than v1's 5-minute bucket).
     """
+    # Rule-only upgrade previews never mint IDs or need the shared tool environment.
+    import lifecycle_id
+
     used = _existing_finding_ids(exceptions)
     if taken:
         used |= taken

@@ -2,10 +2,12 @@
 from __future__ import annotations
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import textwrap
 import unittest
 from unittest.mock import patch
@@ -84,6 +86,41 @@ class IncomingScannerTests(unittest.TestCase):
                                      'PYTHONPATH': str(self.root)}):
             result = preflight.inspect_project_rules(self.root, fixture)
         self.assertEqual(result['status'], 'compatible', result)
+
+    def test_real_worker_validates_without_resolving_a_home(self):
+        # A staged test-only guard reproduces the missing Windows profile on any host.
+        # Both the validator and its worker still launch with the ordinary environment filter.
+        guard = textwrap.dedent("""
+            import os
+            from pathlib import Path
+            _expand = Path.expanduser
+            def _without_home(path):
+                if str(path).startswith('~'):
+                    raise RuntimeError('no home available')
+                return _expand(path)
+            Path.expanduser = _without_home
+            assert not any(key in os.environ for key in (
+                'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'WAVEFOUNDRY_TOOL_VENV',
+                'PYTHONPATH', 'WF_PREVIEW_TEST_SENTINEL'))
+            """)
+        guarded = self.root / 'home-free.zip'
+        with zipfile.ZipFile(self.pack) as source, zipfile.ZipFile(guarded, 'w') as archive:
+            for name in source.namelist():
+                data = source.read(name)
+                if name.endswith('/wave_lint_lib/__init__.py'):
+                    data += guard.encode()
+                archive.writestr(name, data)
+        parents = ({'USERPROFILE': r'C:\Users\sample'},
+                   {'HOMEDRIVE': 'Z:', 'HOMEPATH': r'\users\sample'}, {})
+        base = {key: value for key, value in os.environ.items()
+                if key not in {'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'HOME'}}
+        base.update(PYTHONPATH=str(self.root), WAVEFOUNDRY_TOOL_VENV=str(self.root / 'unused'),
+                    WF_PREVIEW_TEST_SENTINEL='private')
+        for home in parents:
+            with self.subTest(home=tuple(home)), patch.dict(os.environ, {**base, **home}, clear=True):
+                self.local.write_text('[allowlist]\npaths=["^safe/"]\n')
+                result = preflight.inspect_project_rules(self.root, guarded)
+                self.assertEqual(result['status'], 'compatible', result)
 
     def test_representative_pack_with_conflicting_parent_import_path(self):
         (self.root / 'json.py').write_text('# harmless module with no JSON API\n')
@@ -189,9 +226,8 @@ class IncomingScannerTests(unittest.TestCase):
             self.assertEqual(preflight.inspect_project_rules(self.root,self.pack)['status'],'incomplete')
 
     def test_pack_missing_a_scanner_module_is_incomplete_not_installed_fallback(self):
-        # Change 22qr4: `lifecycle_id` is imported by the scanner and is not a
-        # child bootstrap module, so only the installed copy could supply it.
-        missing=preflight.FRAMEWORK+'/scripts/lifecycle_id.py'
+        # The scanner imports scanner_skips, which the installed child does not bootstrap.
+        missing=preflight.FRAMEWORK+'/scripts/scanner_skips.py'
         partial=Path(self.tmp.name)/'partial.zip'
         with zipfile.ZipFile(self.pack) as source, zipfile.ZipFile(partial,'w') as archive:
             names=source.namelist()
@@ -208,6 +244,60 @@ class IncomingScannerTests(unittest.TestCase):
                 result=preflight.inspect_project_rules(self.root,partial)
                 self.assertEqual(result['status'],'incomplete',result)
                 self.assertEqual(result['issues'][0]['code'],'incoming_validator_unavailable')
+
+    def test_public_dry_run_distinguishes_validator_failure_from_unsupported_rules(self):
+        marker = 'SYNTHETIC_PRIVATE_CHILD_STDERR'
+        missing = self.root / 'unavailable.zip'
+        with zipfile.ZipFile(self.pack) as source, zipfile.ZipFile(missing, 'w') as archive:
+            for name in source.namelist():
+                if name.endswith('/scanner_skips.py'):
+                    continue
+                data = source.read(name)
+                if name.endswith('/wave_lint_lib/__init__.py'):
+                    data += f"\nimport sys\nprint('{marker}', file=sys.stderr)\n".encode()
+                archive.writestr(name, data)
+        self.local.write_text('filter="true"\n')
+        for pack, diagnosis, code in (
+            (self.pack, 'scan_rules_incompatible', 'unsupported_global_filter'),
+            (missing, 'scan_rules_validation_incomplete', 'incoming_validator_unavailable'),
+        ):
+            with self.subTest(pack=pack.name), contextlib.redirect_stderr(io.StringIO()) as errors, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(upgrade.phase_dry_run(self.root, explicit_pack=pack), 3)
+                message = errors.getvalue()
+                self.assertIn(diagnosis, message)
+                self.assertIn(code, message)
+                self.assertNotIn(marker, message)
+                self.assertEqual('Convert unsupported fields' in message, pack == self.pack)
+                self.assertEqual(self.local.read_text(), 'filter="true"\n')
+
+    def test_child_issue_projection_discards_arbitrary_values_at_both_boundaries(self):
+        import subprocess_util
+        marker = 'SYNTHETIC_CHILD_DETAIL'
+        self.local.write_text('[allowlist]\npaths=["^safe/"]\n')
+        issue = dict(code='worker_timeout', diagnostic=marker, field=marker, rule=marker, file=marker)
+        child = dict(status='incomplete', complete=False, issues=[issue], detail=marker)
+        proc = SimpleNamespace(returncode=0, stdout=json.dumps(child))
+        with patch.object(subprocess_util, 'run_with_tree_kill', return_value=proc):
+            result = preflight.inspect_project_rules(self.root, self.pack)
+        self.assertEqual(result, {'status': 'incomplete', 'complete': False, 'issues_omitted': 0,
+                                  'issues': [{'file': preflight.PROJECT_RULES, 'field': '$',
+                                              'code': 'worker_timeout'}]})
+        with patch.object(preflight, 'inspect_project_rules', return_value=child), \
+                contextlib.redirect_stdout(io.StringIO()) as output, \
+                contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(upgrade.phase_dry_run(self.root, explicit_pack=self.pack), 3)
+        self.assertIn('worker_timeout', errors.getvalue())
+        self.assertNotIn(marker, output.getvalue() + errors.getvalue())
+
+        for bad in (marker, {'code': marker}, {'code': [marker]}):
+            with self.subTest(bad=bad):
+                proc.stdout = json.dumps({**child, 'issues': [bad]})
+                with patch.object(subprocess_util, 'run_with_tree_kill', return_value=proc):
+                    result = preflight.inspect_project_rules(self.root, self.pack)
+                self.assertEqual(result['status'], 'incomplete')
+                self.assertEqual(result['issues'][0]['code'], 'validation_unavailable')
+                self.assertNotIn(marker, str(result))
 
     def test_staged_import_path_drops_installed_and_inherited_scripts(self):
         import os
@@ -242,10 +332,41 @@ class ProjectRulesParseErrorTests(unittest.TestCase):
     def inspect_root_in_process(self, project, framework='wavefoundryProfile="betterleaks-v2-8f376ff9"\n[[rules]]\nid="framework-fixture"\nregex="SYNTHETIC"\n'):
         self.local.write_text(project)
         self.installed.write_text(framework)
-        from wave_lint_lib import betterleaks_worker
+        # These in-process tests patch the live modules. Load the scanner while
+        # its sibling scripts are on sys.path, before switching to the rules fixture.
+        from wave_lint_lib import betterleaks_worker, secrets_validators
         self.addCleanup(betterleaks_worker.close_worker)
         with patch.object(sys, 'path', list(sys.path)):  # _inspect_root replaces sys.path.
             return preflight._inspect_root(self.root)
+
+    def test_each_parser_or_configuration_outage_stays_incomplete(self):
+        from wave_lint_lib import betterleaks_worker as worker
+        original = worker.worker_request
+        expected = ['parse_toml', 'parse_toml', 'configure']
+        for fail_at in (0, 1, 2, None):
+            calls = []
+
+            def request(operation, *args, **kwargs):
+                calls.append(operation)
+                if len(calls) - 1 == fail_at:
+                    raise worker.WorkerError('worker_timeout')
+                return original(operation, *args, **kwargs)
+
+            with self.subTest(fail_at=fail_at), patch.object(worker, 'worker_request', request):
+                result = self.inspect_root_in_process('[allowlist]\npaths=["^safe/"]\n')
+                self.assertEqual(calls, expected if fail_at is None else expected[:fail_at + 1])
+                if fail_at is None:
+                    self.assertEqual(result['status'], 'compatible')
+                else:
+                    self.assertEqual(result['status'], 'incomplete')
+                    self.assertFalse(result['complete'])
+                    code = 'worker_timeout' if fail_at == 2 else 'incoming_validator_unavailable'
+                    self.assertEqual(result['issues'][0]['code'], code)
+
+        bad = self.inspect_root_in_process('[allowlist]\npaths=123\n')
+        self.assertEqual(bad['status'], 'unsupported')
+        self.assertTrue(bad['complete'])
+        self.assertEqual(bad['issues'][0]['code'], 'invalid_merged_configuration')
 
     def test_parse_error_is_named_by_both_entry_points_without_parser_text(self):
         result = self.inspect(self.BROKEN)

@@ -1671,16 +1671,26 @@ def _check_installed_review_plan_prompt(root: Path) -> None:
 
 def _check_project_scan_rules(root: Path, zip_path: Path | None) -> bool:
     """Refuse incompatible incoming rules before the framework is published."""
-    from scanner_upgrade import inspect_project_rules
+    from scanner_upgrade import inspect_project_rules, public_issue, MAX_ISSUES
     result = inspect_project_rules(root, zip_path)
     if result["status"] in {"compatible", "not_applicable"}:
         return True
-    _err("scan_rules_incompatible: incoming scanner validation is " + result["status"] + ".")
-    for issue in result.get("issues", []):
-        _err("  " + json.dumps(issue, ensure_ascii=True, sort_keys=True))
-    _err("Review docs/scan-rules.toml against the incoming Python scanner profile. "
-         "Convert unsupported fields or filter syntax explicitly, then retry the same upgrade. "
-         "No rule has been rewritten or discarded.")
+    if result["status"] == "incomplete":
+        _err("scan_rules_validation_incomplete: the incoming scanner could not complete validation.")
+        recovery = ("Check that the verified package and Python runtime are available and the project "
+                    "rules are readable and stable, then retry the same upgrade.")
+    else:
+        _err("scan_rules_incompatible: incoming scanner validation is unsupported.")
+        recovery = ("Review docs/scan-rules.toml against the incoming Python scanner profile. "
+                    "Convert unsupported fields or filter syntax explicitly, then retry the same upgrade. "
+                    "No rule has been rewritten or discarded.")
+    for issue in result.get("issues", [])[:MAX_ISSUES]:
+        try:
+            diagnostic = public_issue(issue)
+        except ValueError:
+            continue
+        _err("  " + diagnostic["code"])
+    _err(recovery)
     return False
 
 
