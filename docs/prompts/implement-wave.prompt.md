@@ -2,13 +2,15 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-30
+Last verified: 2026-12-01
 
 Shortcut: **`Implement wave`**
 
 ## Host-neutral orchestration
 
 Follow `.wavefoundry/framework/seeds/180-implement-spec.prompt.md` **Host-neutral orchestration** across the lifecycle. Choose models and reasoning effort per implementation or verification task; accept changes only after coordinator integration checks. Use only available host capabilities; sequential implementation does not satisfy required independent review.
+
+For a consequential engineering decision, use the project’s `docs/principles/README.md` to find the relevant page or established owner. Give a delegated worker that exact project-relative path, its assigned decision, allowed work and expected observation. The worker opens the source and reports its choice and evidence. If the source cannot be read, identify the missing evidence. Keep settled work on its ordinary path.
 
 ### While an operator decision is pending
 
@@ -31,6 +33,14 @@ Activation enforces the single-OPEN invariant: pause any other OPEN wave in the 
 Before the first implementation edit for each admitted work item, record a concise `Readback:` in its existing Progress Log and surface its substance to the operator: intended behavior, relevant ACs, important scope boundary, and expected affected files. Include one before/after example for nontrivial behavior changes; keep clear tasks brief. Briefly relate the chosen work to Product Intent (or the shared Objective); name how the mechanism serves the intended outcome. Intent does not authorize broader scope or silent contract changes: preserve existing requirement-amendment, re-Prepare and operator-authorization rules.
 
 Correct an agent-only misreading directly from the established requirement. Route an actual contract contradiction or missing consequential decision back to planning under existing escalation rules, pausing only dependent work. A readback correction is not automatically Level 3 and adds no second approval. Refresh only materially changed understanding after scope changes or handoff; do not repeat an unchanged readback or create another artifact.
+
+## When two repairs share a premise
+
+If two repairs leave the same consumer failure and both rely on the same assumption, pause the next edit that depends on it. Before probing, record the assumption and the observation that would disprove it in the existing Progress Log. Choose the smallest authorized check that distinguishes the explanations. For example, inspect what input the failing consumer actually used.
+
+If the observation contradicts the assumption, revise the diagnosis and repair the cause within scope. If it supports the assumption, use the evidence to choose the next bounded step. Verify any repair through the original consumer, preserving its contract and relevant controls. Record the observation and outcome. If the check is unsafe, unavailable or inconclusive, checkpoint what is missing and hold the dependent work.
+
+When independent evidence shows a transient condition has cleared, use the existing retry allowance and verify the original operation. A repeated error alone grants no extra attempts or authority.
 
 ## Execution
 

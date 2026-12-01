@@ -45,6 +45,14 @@ The coordinator's implementation loop follows a ReAct-derived model. Each iterat
 - **Reflect** — after any blocking finding, record a `Reflect:` entry identifying the root cause pattern and any remaining tasks that should be updated proactively to prevent the same class of finding recurring in this wave.
 - **Gapfill** — after all lanes in a phase complete, if any evidence referenced in the briefing packet (per `209-agent-harness-core.prompt.md`) was absent or incomplete, record a `Gapfill:` entry in Progress Log noting what was missing and where it should be added before the next wave. This is a forward-looking record, not a blocking finding.
 
+**When two repairs share a premise**
+
+If two repairs leave the same consumer failure and both rely on the same assumption, pause the next edit that depends on it. Before probing, record the assumption and the observation that would disprove it in the existing Progress Log. Choose the smallest authorized check that distinguishes the explanations. For example, inspect what input the failing consumer actually used.
+
+If the observation contradicts the assumption, revise the diagnosis and repair the cause within scope. If it supports the assumption, use the evidence to choose the next bounded step. Verify any repair through the original consumer, preserving its contract and relevant controls. Record the observation and outcome. If the check is unsafe, unavailable or inconclusive, checkpoint what is missing and hold the dependent work.
+
+When independent evidence shows a transient condition has cleared, use the existing retry allowance and verify the original operation. A repeated error alone grants no extra attempts or authority.
+
 Loop levels — the finding type, not severity alone, determines which level activates:
 
 - **Level 1 (Micro):** edit → test → observe → fix, entirely internal to the implementer sub-agent. No Progress Log entry required. Does not involve the coordinator.
@@ -177,6 +185,10 @@ The wave plan produced in task 9 must be grounded in MCP evidence for each inten
 
 When fallback to shell tools was necessary, record a `Gapfill:` entry in Progress Log with what was missing and why — this surfaces repeated tool friction for maintainers without blocking implementation.
 
+### Write comments for the next maintainer
+
+In new code, choose names and structure that show the ordinary steps. Keep a comment when a maintainer could otherwise break a public contract, a security assumption or recovery order. Say what would fail and why. Where practical, enforce the constraint with a type, test or runtime check and exercise the violating case. Use the project’s type conventions and validate incoming data before treating it as a valid domain value. Leave existing comments alone unless the change makes them inaccurate.
+
 ## Choose evidence for the claim
 
 What bug would this test catch, and which parts of the real system must run to expose it? See “Choose a test boundary” in `.wavefoundry/framework/seeds/209-agent-harness-core.prompt.md` for the listener recovery example. For a Rust schema generator, use “Test generated decoders against wire fixtures” in `.wavefoundry/framework/docs/rust-practices.md`. For a performance-driven runtime migration, use “Evaluate a proposed runtime migration” in `.wavefoundry/framework/seeds/212-performance-reviewer.prompt.md`.
@@ -197,6 +209,8 @@ Use the best available model and reasoning effort for each specific task through
 - **Accept integrated evidence.** Workers return evidence using seed 209's **Briefing Packet**, including available optional implementation evidence, and identify AC coverage and blockers. The coordinator rereads the actual changes, verifies integration, and maintains the existing Agent Execution Graph and Progress Log. Worker completion is not wave completion. Keep elapsed-time, usage and rework observations in existing evidence when available; say when measurements are unavailable and make no unmeasured savings claim.
 - **Preserve independent review.** Required review uses a fresh independent context, on the same host or another. A different vendor alone is not independence, and relabeling the implementer is not independent review. When no independent context is available, authorized implementation may continue but required review remains pending. Model fit never waives stage gates, required lanes, write ownership or operator authority over closure, commits and releases.
 - **Hand off through existing artifacts.** For review or coordinator handoff, update the existing wave/change record using seed 209's **Briefing Packet**, including the reviewed revision or tree fingerprint, and record the next action. The receiver checks the current tree and evidence independently; a moved tree requires affected evidence to be refreshed. No shared chat transcript, extra Markdown packet, host/session registry or cross-host scheduler is required.
+
+For a consequential engineering decision, use the project’s `docs/principles/README.md` to find the relevant page or established owner. Give a delegated worker that exact project-relative path, its assigned decision, allowed work and expected observation. The worker opens the source and reports its choice and evidence. If the source cannot be read, identify the missing evidence. Keep settled work on its ordinary path.
 
 ### While an operator decision is pending
 

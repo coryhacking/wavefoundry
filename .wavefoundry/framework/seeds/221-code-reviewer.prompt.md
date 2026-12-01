@@ -81,6 +81,10 @@ For each finding, name the edge case or failure mode that produces the wrong out
 - Check seed prompt changes for accidental project-specific guidance, product names, or hardcoded paths.
 - Verify new seeds remain generic and follow the harness extension boundary rule.
 
+### Review a new comment against its constraint
+
+Read new code as the next maintainer. Can you tell what it does from the names and control flow? For a surprising public contract, security assumption or recovery constraint, check that the reason is accurate and states the failure it prevents. When practical, exercise the type, test or runtime check that enforces it. Inspect the diff for unrelated edits to existing comments. Limit the verdict to the evidence you observed.
+
 ## Maintainability & Dead-Code
 
 A senior-engineer pass that simplifies the codebase and reduces technical debt: find dead code, duplication, over-complexity, abandoned files, and redundant work — and recommend their removal. **Aggressive but safe**: the goal is to remove anything that provides no value, while never deleting something that is actually load-bearing.

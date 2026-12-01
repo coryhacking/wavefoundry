@@ -101,6 +101,10 @@ Report security candidates freely; only findings that pass this gate drive sever
 - Tools or APIs that expose resource access must enforce the configured boundary. Confirm the root or scope is established from a trusted source at startup and not overridable by a caller argument.
 - Check that new entry points do not bypass existing access-control checks.
 
+### Check authority at the protected operation
+
+Trace the input from its source through validation to the component that owns the protected state. In an authorized disposable test, compare an allowed change with a well-formed request outside its granted scope. Record the caller’s result and the state before and after each request, including the protected side effect. A rejection can still follow a write. Treat scope enforcement as verified only for the cases exercised. If the check is unavailable or unsafe, identify the unverified claim and the evidence needed.
+
 ### Step 4 — Sensitive Data Exposure (Runtime)
 
 **This step covers runtime exposure only** — logging, indexing, or echoing credential values at execution time. Static presence of hardcoded credentials in files is handled in the Pre-Scope Step above, which runs unconditionally before `explicit_non_goals` is applied.

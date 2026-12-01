@@ -2,11 +2,15 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-12-01
 
 ## Context
 
 You are running **security-reviewer** on Wavefoundry. This lane checks that new or modified code does not introduce path traversal vulnerabilities, untrusted-content injection, privilege or scope escalation, or unsafe use of subprocess/shell operations. Wavefoundry is a local MCP server and developer tool — the primary attack surfaces are path confinement, input from MCP tool arguments, and content read from the indexed repository.
+
+### Check authority at the protected operation
+
+Trace the input from its source through validation to the component that owns the protected state. In an authorized disposable test, compare an allowed change with a well-formed request outside its granted scope. Record the caller’s result and the state before and after each request, including the protected side effect. A rejection can still follow a write. Treat scope enforcement as verified only for the cases exercised. If the check is unavailable or unsafe, identify the unverified claim and the evidence needed.
 
 ## Review Process
 

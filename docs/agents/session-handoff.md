@@ -2,13 +2,17 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-30
+Last verified: 2026-12-01
 
 ## Current state
 
-**Arc 24ts1 is complete.** The operator signed off and all six waves closed, ending with `24v4e`. The [arc and wave records](../arcs/24ts1%20evidence-led-autonomy/24ts1-arc%20evidence-led-autonomy.md) link to the reviewed behaviors, the final two spot checks and their limits.
+**Done.** Wave [24vco](../waves/24vco%20engineering-boundary-decisions/wave.md) closed with operator signoff after five specialist delivery approvals. Its changed files cover role seeds, local role documents and install and upgrade instructions. [Matched trials and test state](../waves/24vco%20engineering-boundary-decisions/evidence/result.md) document the caller, authorization and comment decisions.
 
-**Files touched and verification.** The changes reach installed planning, coordinator, review, Pause and Explain instructions through their framework seeds and prompt carriers. The wave evidence directories retain local checks and observations. The integrated default suite ran 13,771 tests across 264 files with 17 skips and returned OK. Its receipt records framework input hash `dea2ca4a7f85bb1ea170055d0606f897ca779c2c2e7b1266559f6a0a3614c0b6`. The trials establish the reported fixture behaviors. Operator time savings and performance on other projects remain unmeasured.
+**Last closed.** Wave [24vcq](../waves/24vcq%20engineering-principles-in-practice/wave.md) closed with operator signoff after delivering the [local principles index](../principles/README.md) and its links from ordinary workflows. Its [delivery checkpoint](../waves/24vcq%20engineering-principles-in-practice/wave.md) records current review authority. The baseline reproduced a delayed Pause retry that replaced a later handoff. Product remediation remains a separate decision. The integrated framework suite passed 13,773 tests across 264 files with 17 skips. The receipt records input hash `f8877a5d4ce2d847e85a458544bc7fa97515390e8d9a9b609c65ab1986f6069a`.
+
+**Wave 24v4j.** The seventh wave implemented the repair guidance in the canonical seed and both Implement wave entry points. The [matched trials](../waves/24v4j%20premise-led-repair/evidence/result.md) cover a mistaken diagnosis, an evidenced transient and a hold. The default framework suite passed with 13,771 tests across 264 files and 17 skips. Its input hash is `10870346c5070a2b3646750301c7936e82a42dba5aed5c7559c4f88b60573bc7`. The operator signed off and wave `24v4j` closed.
+
+**Initial six waves, files touched and verification.** The changes reach installed planning, coordinator, review, Pause and Explain instructions through their framework seeds and prompt carriers. The wave evidence directories retain local checks and observations. The integrated default suite ran 13,771 tests across 264 files with 17 skips and returned OK. Its receipt records framework input hash `dea2ca4a7f85bb1ea170055d0606f897ca779c2c2e7b1266559f6a0a3614c0b6`. The trials establish the reported fixture behaviors. Operator time savings and performance on other projects remain unmeasured.
 
 ## Earlier project state
 

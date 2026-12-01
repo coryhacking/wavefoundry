@@ -6959,6 +6959,22 @@ class RoleBackfillMigrationTests(unittest.TestCase):
         path.write_text(body, encoding="utf-8")
         return path
 
+    def test_principles_references_survive_preview_and_role_backfill(self):
+        reference = "docs/principles/field/sample.md"
+        roles = ["docs/agents/principles/sample.md", "docs/agents/specialists/principles/sample.md"]
+        original = b"# Sample\r\n\r\nOwner: Local\r\nStatus: active\r\nLocal policy.\r\n"
+        for relative in (reference, *roles):
+            path = self.root / relative
+            path.parent.mkdir(parents=True)
+            path.write_bytes(original)
+        self.assertEqual(self.ext._preview_role_field_backfill(self.root),
+                         [f"{role}: would insert `Role: sample`" for role in roles])
+        self.assertEqual(self.ext._backfill_role_field_on_agent_docs(self.root), roles)
+        self.assertEqual((self.root / reference).read_bytes(), original)
+        for role in roles:
+            self.assertIn(b"Role: sample", (self.root / role).read_bytes())
+        self.assertEqual(self.ext._preview_role_field_backfill(self.root), [])
+
     def test_inserts_role_when_missing_after_status_line(self):
         path = self._write(
             "docs/agents/code-reviewer.md",

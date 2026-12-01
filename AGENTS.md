@@ -152,6 +152,8 @@ Behavioral rules for all agents working in this repository. Apply these before w
 3. **Don't touch unrelated code.** If a file or function is not directly part of the current task, do not modify it, even if you think it could be improved.
 4. **Flag uncertainty explicitly.** If you are not confident about an approach or technical detail, say so before proceeding. Confidence without certainty causes more damage than admitting a gap.
 
+When a consequential engineering choice is still open, consult the project’s [engineering principles by situation](docs/principles/README.md). Follow the relevant source and record the choice and observed result when it changes the work. Routine work can proceed directly.
+
 ## Stage Gate (repository code)
 
 Applies to all repository code: framework scripts, seed prompts, test files, build manifests, and any checked-in code or config that affects shipped or verified behavior.

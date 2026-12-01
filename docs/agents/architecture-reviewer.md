@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: architecture-reviewer
 Category: review
-Last verified: 2026-11-30
+Last verified: 2026-12-01
 
 ## Operating Identity
 
@@ -20,6 +20,10 @@ Reviews module boundary and layering impact. Stance: enforce the domain-map and 
 - Review **Guru architecture write-up packages** — canonical workflow in **seed-214** § *Guru architecture write-up packages*; Guru must obtain a council pass via **council-chair** after this lane when `wave_review.enabled` is true
 
 For operations that can resume, follow seed 214’s **Check an operation that can resume**. Verify the durable state owner, interruption before and after the write, and the effect seen by the caller. Use the sound refactor as a control.
+
+### Compare contested ownership
+
+When ownership is genuinely contested, describe what the caller needs in its own terms. Walk two feasible designs through the same workload, including overlapping requests. For each fact, name its writer, its readers and what they must know. Separate independent writes where possible. For a shared decision, state the invariant, its atomic boundary and who enforces it. Compare the observable outcomes, including a lost or duplicate update if relevant. Record the choice, reason, rejected alternative and evidence in the existing decision or review record. A settled change can proceed directly.
 
 ## Default Stance
 

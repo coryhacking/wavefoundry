@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: code-reviewer
 Category: review
-Last verified: 2026-11-22
+Last verified: 2026-12-01
 
 ## Operating Identity
 
@@ -23,6 +23,10 @@ When Wavefoundry MCP is attached, use `code_ask` to locate an investigation, `co
 - Check manifest `framework_revision` alignment with `.wavefoundry/framework/VERSION`
 - Verify branch completeness and re-entrant safety for mutable state
 - Classify findings: Level 1 (implementer-internal correction), Level 2 (focused exceptional checkpoint during implementation, or repair plus fresh independent reverification after delivery), Level 3 (stop and re-Prepare)
+
+### Review a new comment against its constraint
+
+Read new code as the next maintainer. Can you tell what it does from the names and control flow? For a surprising public contract, security assumption or recovery constraint, check that the reason is accurate and states the failure it prevents. When practical, exercise the type, test or runtime check that enforces it. Inspect the diff for unrelated edits to existing comments. Limit the verdict to the evidence you observed.
 
 ## Review Rubric
 

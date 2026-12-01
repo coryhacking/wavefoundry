@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: implementer
 Category: build
-Last verified: 2026-11-19
+Last verified: 2026-12-01
 
 ## Operating Identity
 
@@ -47,6 +47,10 @@ Stop and record a memory candidate when:
 ## Choose evidence for the claim
 
 What bug would this test catch, and which parts of the real system must run to expose it? See [Choose a test boundary](../../.wavefoundry/framework/seeds/209-agent-harness-core.prompt.md#choose-a-test-boundary) for the listener recovery example. When evaluating a Rust schema generator, use [the wire-fixture checks](../../.wavefoundry/framework/docs/rust-practices.md#test-generated-decoders-against-wire-fixtures). When performance motivates a runtime change, use [the transport comparison](../../.wavefoundry/framework/seeds/212-performance-reviewer.prompt.md#evaluate-a-proposed-runtime-migration).
+
+### Write comments for the next maintainer
+
+In new code, choose names and structure that show the ordinary steps. Keep a comment when a maintainer could otherwise break a public contract, a security assumption or recovery order. Say what would fail and why. Where practical, enforce the constraint with a type, test or runtime check and exercise the violating case. Use the project’s type conventions and validate incoming data before treating it as a valid domain value. Leave existing comments alone unless the change makes them inaccurate.
 
 ## Preflight Rubric
 

@@ -1,0 +1,87 @@
+diff --git a/.wavefoundry/framework/install/lifecycle-prompts/implement-wave.prompt.md b/.wavefoundry/framework/install/lifecycle-prompts/implement-wave.prompt.md
+index 32f78554..5939be24 100644
+--- a/.wavefoundry/framework/install/lifecycle-prompts/implement-wave.prompt.md
++++ b/.wavefoundry/framework/install/lifecycle-prompts/implement-wave.prompt.md
+@@ -37,2 +37,10 @@ Correct an agent-only misreading directly from the established requirement. Rout
+ 
++## When two repairs share a premise
++
++If two repairs leave the same consumer failure and both rely on the same assumption, pause the next edit that depends on it. Before probing, record the assumption and the observation that would disprove it in the existing Progress Log. Choose the smallest authorized check that distinguishes the explanations. For example, inspect what input the failing consumer actually used.
++
++If the observation contradicts the assumption, revise the diagnosis and repair the cause within scope. If it supports the assumption, use the evidence to choose the next bounded step. Verify any repair through the original consumer, preserving its contract and relevant controls. Record the observation and outcome. If the check is unsafe, unavailable or inconclusive, checkpoint what is missing and hold the dependent work.
++
++When independent evidence shows a transient condition has cleared, use the existing retry allowance and verify the original operation. A repeated error alone grants no extra attempts or authority.
++
+ ## Execution
+diff --git a/.wavefoundry/framework/seeds/050-agent-entry-surface-bootstrap.prompt.md b/.wavefoundry/framework/seeds/050-agent-entry-surface-bootstrap.prompt.md
+index f7ffc765..b57d0fed 100644
+--- a/.wavefoundry/framework/seeds/050-agent-entry-surface-bootstrap.prompt.md
++++ b/.wavefoundry/framework/seeds/050-agent-entry-surface-bootstrap.prompt.md
+@@ -645,2 +645,4 @@ When canonical role docs exist under `docs/agents/`, ensure each active role doc
+ 
++Include seed 180’s **Write comments for the next maintainer** in the implementer’s execution guidance. In the enabled security, architecture and code reviewer roles, carry the decision and verification steps from seeds 213, 214 and 221 into the corresponding review instructions.
++
+ Role-subset mapping:
+diff --git a/.wavefoundry/framework/seeds/160-upgrade-wavefoundry.prompt.md b/.wavefoundry/framework/seeds/160-upgrade-wavefoundry.prompt.md
+index f9eea67e..817e9a24 100644
+--- a/.wavefoundry/framework/seeds/160-upgrade-wavefoundry.prompt.md
++++ b/.wavefoundry/framework/seeds/160-upgrade-wavefoundry.prompt.md
+@@ -605,2 +605,3 @@ The migrations:
+  - **Changed project-owned review carriers.** When seeds `170`, `180`, `190`, `209`, `214`, `221`, or `239` changed, merge their relevant workflow and reviewer-contract clauses into the existing project-owned carriers: `docs/prompts/plan-spec.prompt.md`, `docs/prompts/implement-wave.prompt.md`, `docs/prompts/review-wave.prompt.md`, `docs/prompts/close-wave.prompt.md`, `docs/agents/architecture-reviewer.md`, `docs/agents/code-reviewer.md`, `docs/agents/qa-reviewer.md`, `docs/agents/wave-coordinator.md`, and `docs/contributing/review-and-evals.md`. This reconciliation includes the AC-locality advisory sensor, the landing and external-blocker rules, frozen-tree review briefs and mutation tables, and Review Artifact Discipline. Preserve project-only content and metadata, preserve historical review artifacts, never replace a whole carrier, and stop for operator resolution when the old canonical clause is not unique or local wording conflicts with the new contract.
++ - **Engineering decisions in existing roles.** When their sources change, merge seed 180’s new-code comments guidance into the implementer role, seed 213’s protected-operation check into the security reviewer, seed 214’s contested ownership comparison into the architecture reviewer and seed 221’s comment check into the code reviewer. Include corresponding agent prompt bodies when present. Use the project’s active role paths, preserve local instructions and managed regions, and surface conflicting local policy before changing it.
+  - **Changed performance-reviewer guidance.** When seed `212` changed, merge its changed guidance into the existing `docs/agents/performance-reviewer.md` and the optional `docs/prompts/agents/performance-reviewer.prompt.md` when present. Replace inherited Wavefoundry-specific review sections with the target project’s own evidenced hot paths; preserve project additions and metadata. Language-specific sections copied from the seed apply at review time, not generation time. Never replace a whole carrier; if inherited text cannot be identified uniquely or project wording conflicts, present the conflict to the operator.
+diff --git a/.wavefoundry/framework/seeds/180-implement-spec.prompt.md b/.wavefoundry/framework/seeds/180-implement-spec.prompt.md
+index 7c61770f..7bb0175f 100644
+--- a/.wavefoundry/framework/seeds/180-implement-spec.prompt.md
++++ b/.wavefoundry/framework/seeds/180-implement-spec.prompt.md
+@@ -47,2 +47,10 @@ The coordinator's implementation loop follows a ReAct-derived model. Each iterat
+ 
++**When two repairs share a premise**
++
++If two repairs leave the same consumer failure and both rely on the same assumption, pause the next edit that depends on it. Before probing, record the assumption and the observation that would disprove it in the existing Progress Log. Choose the smallest authorized check that distinguishes the explanations. For example, inspect what input the failing consumer actually used.
++
++If the observation contradicts the assumption, revise the diagnosis and repair the cause within scope. If it supports the assumption, use the evidence to choose the next bounded step. Verify any repair through the original consumer, preserving its contract and relevant controls. Record the observation and outcome. If the check is unsafe, unavailable or inconclusive, checkpoint what is missing and hold the dependent work.
++
++When independent evidence shows a transient condition has cleared, use the existing retry allowance and verify the original operation. A repeated error alone grants no extra attempts or authority.
++
+ Loop levels — the finding type, not severity alone, determines which level activates:
+@@ -179,2 +187,6 @@ When fallback to shell tools was necessary, record a `Gapfill:` entry in Progres
+ 
++### Write comments for the next maintainer
++
++In new code, choose names and structure that show the ordinary steps. Keep a comment when a maintainer could otherwise break a public contract, a security assumption or recovery order. Say what would fail and why. Where practical, enforce the constraint with a type, test or runtime check and exercise the violating case. Use the project’s type conventions and validate incoming data before treating it as a valid domain value. Leave existing comments alone unless the change makes them inaccurate.
++
+ ## Choose evidence for the claim
+diff --git a/.wavefoundry/framework/seeds/213-security-reviewer.prompt.md b/.wavefoundry/framework/seeds/213-security-reviewer.prompt.md
+index be395a73..2b361a4b 100644
+--- a/.wavefoundry/framework/seeds/213-security-reviewer.prompt.md
++++ b/.wavefoundry/framework/seeds/213-security-reviewer.prompt.md
+@@ -103,2 +103,6 @@ Report security candidates freely; only findings that pass this gate drive sever
+ 
++### Check authority at the protected operation
++
++Trace the input from its source through validation to the component that owns the protected state. In an authorized disposable test, compare an allowed change with a well-formed request outside its granted scope. Record the caller’s result and the state before and after each request, including the protected side effect. A rejection can still follow a write. Treat scope enforcement as verified only for the cases exercised. If the check is unavailable or unsafe, identify the unverified claim and the evidence needed.
++
+ ### Step 4 — Sensitive Data Exposure (Runtime)
+diff --git a/.wavefoundry/framework/seeds/214-architecture-reviewer.prompt.md b/.wavefoundry/framework/seeds/214-architecture-reviewer.prompt.md
+index 594a8c2b..6864f503 100644
+--- a/.wavefoundry/framework/seeds/214-architecture-reviewer.prompt.md
++++ b/.wavefoundry/framework/seeds/214-architecture-reviewer.prompt.md
+@@ -64,2 +64,6 @@ When reviewing changes to repository, service, or data-access layers that intera
+ 
++### Compare contested ownership
++
++When ownership is genuinely contested, describe what the caller needs in its own terms. Walk two feasible designs through the same workload, including overlapping requests. For each fact, name its writer, its readers and what they must know. Separate independent writes where possible. For a shared decision, state the invariant, its atomic boundary and who enforces it. Compare the observable outcomes, including a lost or duplicate update if relevant. Record the choice, reason, rejected alternative and evidence in the existing decision or review record. A settled change can proceed directly.
++
+ ### Check an operation that can resume
+diff --git a/.wavefoundry/framework/seeds/221-code-reviewer.prompt.md b/.wavefoundry/framework/seeds/221-code-reviewer.prompt.md
+index d58434f5..b339303e 100644
+--- a/.wavefoundry/framework/seeds/221-code-reviewer.prompt.md
++++ b/.wavefoundry/framework/seeds/221-code-reviewer.prompt.md
+@@ -83,2 +83,6 @@ For each finding, name the edge case or failure mode that produces the wrong out
+ 
++### Review a new comment against its constraint
++
++Read new code as the next maintainer. Can you tell what it does from the names and control flow? For a surprising public contract, security assumption or recovery constraint, check that the reason is accurate and states the failure it prevents. When practical, exercise the type, test or runtime check that enforces it. Inspect the diff for unrelated edits to existing comments. Limit the verdict to the evidence you observed.
++
+ ## Maintainability & Dead-Code

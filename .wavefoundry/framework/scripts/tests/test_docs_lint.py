@@ -1550,6 +1550,23 @@ class DocsLintFixtureTests(_DocsLintFixture, unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("docs/agents/code-reviewer.md: missing required `Role:` metadata", result.stderr)
 
+    def test_principles_references_and_nested_specialist_roles(self) -> None:
+        root = self.copy_fixture()
+        reference = "docs/principles/field/sample.md"
+        roles = ("docs/agents/principles/sample.md", "docs/agents/specialists/principles/sample.md")
+        try:
+            for relative in (reference, *roles):
+                path = root / relative
+                path.parent.mkdir(parents=True)
+                path.write_text("# Sample\n\nOwner: Engineering\nStatus: active\n", encoding="utf-8")
+            result = self.run_docs_lint(root)
+        finally:
+            shutil.rmtree(root)
+        for field in ("Role", "Category"):
+            for role in roles:
+                self.assertIn(f"{role}: missing required `{field}:` metadata", result.stderr)
+            self.assertNotIn(f"{reference}: missing required `{field}:` metadata", result.stderr)
+
     def test_agent_category_metadata_required_for_all_agent_docs(self) -> None:
         root = self.copy_fixture()
         persona_doc = root / "docs/agents/personas/wave-coordinator.md"

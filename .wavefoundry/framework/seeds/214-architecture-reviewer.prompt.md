@@ -62,6 +62,10 @@ When reviewing changes to repository, service, or data-access layers that intera
 - Flag changes that add or modify data-access patterns (new query, new stored procedure call, new ORM method, modified DML) without a corresponding schema verification.
 - The standard evidence source is a Guru call-chain trace to the data layer followed by a full read of the relevant schema definition (migration file, ORM model, or schema directory). Request this if it is absent from the review package.
 
+### Compare contested ownership
+
+When ownership is genuinely contested, describe what the caller needs in its own terms. Walk two feasible designs through the same workload, including overlapping requests. For each fact, name its writer, its readers and what they must know. Separate independent writes where possible. For a shared decision, state the invariant, its atomic boundary and who enforces it. Compare the observable outcomes, including a lost or duplicate update if relevant. Record the choice, reason, rejected alternative and evidence in the existing decision or review record. A settled change can proceed directly.
+
 ### Check an operation that can resume
 
 Choose the invariant whose failure matters to a caller. Name the owner of the durable state that protects it, the observable effect allowed for one request and the first observation that would disprove the design. Interrupt the operation immediately before and after its consequential write. Inspect persisted state, retry the same logical request and inspect both the public result and prior committed data. Count effects even when every retry reports success.

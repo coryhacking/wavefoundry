@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-28
+Last verified: 2026-12-01
 
 ## Repository Summary
 
@@ -35,7 +35,7 @@ between the markers is machine-maintained; the surrounding narrative is not.
 
 | Area | Path | Kind | Size (nodes) |
 | ---- | ---- | ---- | ------------ |
-| tests | `.wavefoundry/framework/scripts/tests` | code | 24873 |
+| tests | `.wavefoundry/framework/scripts/tests` | code | 24875 |
 | wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1655 |
 | upgrade | `.wavefoundry/framework/scripts` | code | 541 |
 | workflow-config | `.wavefoundry/framework/scripts` | code | 521 |

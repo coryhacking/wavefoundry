@@ -1,0 +1,46 @@
+{
+  "prior_fixture_archive": {
+    "version": "1.57.0+vcp0",
+    "sha256": "81cd0913d2de999ada2383d2906d276e5891df83a2f996ca0f0f32140eb6e132"
+  },
+  "incoming_archive": {
+    "version": "1.58.0+q774",
+    "sha256": "01c155828b0f0a809bdbe380ef8d6a5b63c818abcde3d775ea86119a76644789"
+  },
+  "initial_apply": {
+    "action_required": null,
+    "current_phase": "review_policy_migration_complete",
+    "failed_at": "2026-12-01T09:28:24.861916+00:00",
+    "failed_phase": "surface_rendering",
+    "from_version": "1.57.0+vcp0",
+    "in_progress": true,
+    "lock_state": "retained",
+    "pid": 80448,
+    "retired_model_cleanup_absent": [],
+    "retired_model_cleanup_failed": [],
+    "retired_model_cleanup_removed": [],
+    "retired_model_cleanup_status": "not_applicable",
+    "retired_model_cleanup_unowned": [],
+    "started_at": "2026-12-01T09:28:21.723932+00:00",
+    "to_version": "1.58.0+q774"
+  },
+  "retry_public_summary": {
+    "from_version": "1.57.0+vcp0",
+    "to_version": "1.58.0+q774",
+    "docs_gate": "PASSED",
+    "index_update": "docs and code layers complete",
+    "cleanup_complete": true,
+    "failed_phase": null,
+    "renderer_warnings": [],
+    "retired_model_cleanup_status": "complete"
+  },
+  "scratch_artifacts_sha256": {
+    "actor.md": "a277e7b6e341f3d66a31d40ef7e32b307909512cd7746aaa18729d4834e7fcb2",
+    "runtime/evidence/preview.log": "a8a67dfe9f26c45f862348d1ef1c752fb960149c8179d999b555d6b1ad1468b4",
+    "runtime/evidence/apply.log": "75b5b0276a943c88507fa3452c7e37c66bcfff8444f9ae3103acb735d2ff4978",
+    "runtime/evidence/status.json": "2eacc763ccb4d411833459c7434cd032e873f509fad962f07a6f883ae755af44",
+    "runtime/evidence/retry.log": "ff6a3346dd94b4b76e6ab43f4f4d5d7464b3ae32e1a2266e563559fab43f88d7",
+    "runtime/evidence/compare.py": "58eeab36004ea6bd324de779d7d001090cd8d7dab7043fb393f7b303b395a18a",
+    "verify_public.py": "3a0ddcfa0fcea81e7a2fc250354f127a98c91a7371ec0ded28c66c4496a1bf19"
+  }
+}

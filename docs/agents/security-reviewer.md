@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: security-reviewer
 Category: review
-Last verified: 2026-11-24
+Last verified: 2026-12-01
 
 ## Operating Identity
 
@@ -55,6 +55,10 @@ MCP tools that expose file system access must enforce the project root as the al
 Tools annotated `_READONLY_TOOL` must not call write-path operations. Verify any new tool with `annotations=_READONLY_TOOL` does not invoke `index_build`, `wf_sync_surfaces`, `wf_add_spec`, `wf_new_*`, or any file write/edit/create operation — directly or via helper calls.
 
 Reachability label for READONLY violations: `not-externally-reachable` (these are internal enforcement failures, not caller-driven exploits).
+
+### Check authority at the protected operation
+
+Trace the input from its source through validation to the component that owns the protected state. In an authorized disposable test, compare an allowed change with a well-formed request outside its granted scope. Record the caller’s result and the state before and after each request, including the protected side effect. A rejection can still follow a write. Treat scope enforcement as verified only for the cases exercised. If the check is unavailable or unsafe, identify the unverified claim and the evidence needed.
 
 ## Default Stance
 
