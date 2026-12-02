@@ -2,31 +2,17 @@
 
 ### Before you install
 
-1. **Choose the release yourself.** Open the official [Wavefoundry releases](https://github.com/coryhacking/wavefoundry/releases), select the intended tag and use its instructions. Download the lean framework zip, or choose the combined zip if you need bundled models. The four-character suffix after the version is a time-based build ID, recorded in five-minute intervals. The standalone models zip is a companion. Older releases, including 1.57.0, use the install commands on their own release page.
-2. **Verify outside the zip.** Copy the unopened download to a new directory accessible only to your account, outside the project and shared download folders. Use this private copy for both commands below. From the official release's `SHA256SUMS`, select the single row whose filename exactly matches. Compare all 64 hex digits with the hash of the private copy. Stop on mismatch, missing or duplicate rows. On historical releases predating `SHA256SUMS`, use GitHub's digest beside the asset and stop if absent.
-3. **Preview the effects.** The archive root contains the install guide, the `.wavefoundry/` framework, a small Python launcher (`__main__.py`) and its `upgrade/` folder. Fresh installs leave the launcher and that folder in the archive. Setup writes project instructions, selected host settings and hooks, runs a full local secrets scan of eligible repository files, indexes eligible docs and source locally, and can download dependencies and models into shared user storage. Corporate proxy support reads existing CA settings and can cache a merged PEM under `~/.wavefoundry/cache/ca/`. Wavefoundry processes use these roots for TLS verification. OS trust stores stay untouched.
-4. **Apply the preview you accepted.** Keep the same private copy and recheck its hash against the original official digest immediately before apply. Use the fingerprint printed by preview. If the archive, target or material settings change, start a new preview. Your agent can do these steps when you say **Install Wavefoundry**. Carry your approval for the disclosed actions through Phase 1. Restart the host when prompted, then resume Phase 2 for project-specific decisions.
+1. **Download Wavefoundry.** Choose a version from the [official releases](https://github.com/coryhacking/wavefoundry/releases) and download `wavefoundry-<version>.<build>.zip` under **Assets**. Leave it zipped in Downloads. For versions before 1.58.0, follow that release’s instructions.
+2. **Ask your agent to install it.** Open your project in Claude Code, Codex CLI, Cursor, or another supported coding agent. Send this message.
 
-| Platform | Hash the private copy |
-| --- | --- |
-| macOS | `shasum -a 256 "path/to/private/archive.zip"` |
-| Linux or WSL2 | `sha256sum "path/to/private/archive.zip"` |
-| Windows PowerShell | `(Get-FileHash -LiteralPath "path/to/private/archive.zip" -Algorithm SHA256).Hash` |
+   > Install Wavefoundry
 
-Run with Python 3.11 or newer. Substitute your private archive path, project folder, host and printed fingerprint. The example uses Claude Code.
-
-```text
-python3 -I "path/to/private/archive.zip" install-preview --root "path/to/project" --host claude
-python3 -I "path/to/private/archive.zip" install-apply --root "path/to/project" --host claude --fingerprint FINGERPRINT
-```
-
-A matching checksum ties the bytes to the selected GitHub release. On releases labeled **Immutable**, GitHub locks the published tag and assets. GitHub CLI users may additionally verify the release attestation. Version 1.57.0 has a checksum and is mutable.
-
-Supported hosts include Claude Code, Codex and Cursor. See the [host walkthrough](https://github.com/coryhacking/wavefoundry#host-support).
+   If the agent asks where the ZIP is, give it the file path. The agent reads `install-wavefoundry.md` inside the ZIP and verifies the download against the official release before running it. Review the project and host in the preview (`install-preview`) and approve it when you’re ready for the agent to apply it (`install-apply`).
+3. **Restart and finish.** When the agent asks you to restart, relaunch it in the same project and say **Install Wavefoundry** again. The agent resumes setup and reports when the install passes its final checks. See [Host support](https://github.com/coryhacking/wavefoundry#host-support) if your host needs manual MCP registration.
 
 ## Upgrade
 
-Already running Wavefoundry on protocol 2? Verify the `.zip` against `SHA256SUMS` as above, then drop it at your repo root **without extracting it** and type this shortcut phrase to your agent:
+Already running Wavefoundry on protocol 2? Put the official release ZIP at your repo root **without extracting it** and ask your agent to verify it against the release’s `SHA256SUMS` and run the upgrade:
 
 ```
 Upgrade Wavefoundry

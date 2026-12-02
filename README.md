@@ -10,111 +10,25 @@
 
 Wavefoundry is a spec-driven development framework for AI coding agents. Teams define what needs to change and how to verify it. Agents use local tools to find the relevant code, trace dependencies and carry the work across sessions.
 
-New to Wavefoundry? [Check the prerequisites and install it](#prerequisites). If your project already uses it, [fix a bug or add an enhancement](#fix-a-bug-or-add-an-enhancement). The walkthrough starts with a request you can give your coding agent.
-
-## Prerequisites
-
-Three hard prerequisites. Do not run any install command until all three resolve.
-
-1. **Python 3.11 or higher.** Check with:
-
-   ```bash
-   python3 --version
-   # expected: Python 3.11.x (or higher)
-   ```
-
-   *Do not proceed past this block until `python3 --version` reports 3.11 or higher.* Install via your package manager (`brew install python@3.11`, `apt install python3.11`) or [`pyenv`](https://github.com/pyenv/pyenv).
-
-2. **A supported host OS** — **macOS** (Apple silicon), **Linux** (x86_64/arm64), **Windows via WSL2**, or **native Windows** (Terminal / PowerShell / cmd). WSL2 is Linux and runs the identical POSIX code path with no separate install. On native Windows, from the repository root run `powershell -NoProfile -File ".\.wavefoundry\framework\scripts\diagnose_python.ps1"` before setup or MCP, including on an already-seeded checkout newly opened on this machine. It diagnoses a missing or unusable `python3` without Python or MCP. A working `python.exe` is useful evidence but does not satisfy the required `python3` 3.11+ launch. Use an approved existing `python3` entry or permitted user PATH repair; see [Native Windows support](docs/references/native-windows-support.md) for manual probes, policy-blocked IT handoff, fresh-host verification and the pending native qualification boundary.
-
-3. **An MCP-aware agent host.** **Claude Code** or **Codex CLI** is recommended for first install — both auto-load MCP from on-disk config (`.mcp.json` / `.codex/config.toml`), so the install flow runs with no manual UI step. **Cursor**, **Junie**, and **Antigravity** also auto-load MCP from a rendered config; **GitHub Copilot**, **Windsurf**, **Air**, and **Warp** attach by pasting the stdio entry into the host's own MCP settings — see [Host support](#host-support).
-
-### Model downloads (offline / controlled environments only)
-
-Normal installs need nothing here: `wf setup` downloads the embedding and reranker models from
-Hugging Face on the first index build and verifies them against the release-pinned manifest. If
-your environment cannot reach Hugging Face, download the offline model asset from the permanent
-[**Model Assets** release](https://github.com/coryhacking/wavefoundry/releases/tag/models),
-leave it zipped next to the feature package (repo root, `~/`, `~/.wavefoundry/`,
-`~/.wavefoundry/dist/`, or `~/Downloads/`), and run `wf setup`. Assets are versioned by model
-set, not by release. Wavefoundry `1.16.0` through `1.17.0` select `wavefoundry-models-2.zip`
-and later releases select `wavefoundry-models-3.zip` (the same Arctic S plus L6 weights; set 3
-corrects one reference file so offline caches resolve on first lookup, and keeps the same
-embedding identity so no index re-embeds); the asset serves every compatible framework release
-until the pinned model set changes again.
-
----
+New to Wavefoundry? [Install it in your project](#quick-start). If your project already uses it, [fix a bug or add an enhancement](#fix-a-bug-or-add-an-enhancement). The walkthrough starts with a request you can give your coding agent.
 
 ## Quick start
 
+### Prerequisites
+
+- **Python 3.11 or newer**, available to your coding agent as `python3`.
+- **A supported platform.** Apple silicon macOS, Linux (x86_64 or arm64), WSL2, or native Windows (x64). For native Windows, see the [Python and host checks](docs/references/native-windows-support.md).
+- **A coding agent with MCP support.** See [Host support](#host-support) for setup details.
+
 ### Before you install
 
-1. **Choose the release yourself.** Open the official [Wavefoundry releases](https://github.com/coryhacking/wavefoundry/releases), select the intended tag and use its instructions. Download the lean framework zip, or choose the combined zip if you need bundled models. The four-character suffix after the version is a time-based build ID, recorded in five-minute intervals. The standalone models zip is a companion. Older releases, including 1.57.0, use the install commands on their own release page.
-2. **Verify outside the zip.** Copy the unopened download to a new directory accessible only to your account, outside the project and shared download folders. Use this private copy for both commands below. From the official release's `SHA256SUMS`, select the single row whose filename exactly matches. Compare all 64 hex digits with the hash of the private copy. Stop on mismatch, missing or duplicate rows. On historical releases predating `SHA256SUMS`, use GitHub's digest beside the asset and stop if absent.
-3. **Preview the effects.** The archive root contains the install guide, the `.wavefoundry/` framework, a small Python launcher (`__main__.py`) and its `upgrade/` folder. Fresh installs leave the launcher and that folder in the archive. Setup writes project instructions, selected host settings and hooks, runs a full local secrets scan of eligible repository files, indexes eligible docs and source locally, and can download dependencies and models into shared user storage. Corporate proxy support reads existing CA settings and can cache a merged PEM under `~/.wavefoundry/cache/ca/`. Wavefoundry processes use these roots for TLS verification. OS trust stores stay untouched.
-4. **Apply the preview you accepted.** Keep the same private copy and recheck its hash against the original official digest immediately before apply. Use the fingerprint printed by preview. If the archive, target or material settings change, start a new preview. Your agent can do these steps when you say **Install Wavefoundry**. Carry your approval for the disclosed actions through Phase 1. Restart the host when prompted, then resume Phase 2 for project-specific decisions.
+1. **Download Wavefoundry.** Choose a version from the [official releases](https://github.com/coryhacking/wavefoundry/releases) and download `wavefoundry-<version>.<build>.zip` under **Assets**. Leave it zipped in Downloads. For versions before 1.58.0, follow that release’s instructions.
+2. **Ask your agent to install it.** Open your project in Claude Code, Codex CLI, Cursor, or another supported coding agent. Send this message.
 
-| Platform | Hash the private copy |
-| --- | --- |
-| macOS | `shasum -a 256 "path/to/private/archive.zip"` |
-| Linux or WSL2 | `sha256sum "path/to/private/archive.zip"` |
-| Windows PowerShell | `(Get-FileHash -LiteralPath "path/to/private/archive.zip" -Algorithm SHA256).Hash` |
+   > Install Wavefoundry
 
-Run with Python 3.11 or newer. Substitute your private archive path, project folder, host and printed fingerprint. The example uses Claude Code.
-
-```text
-python3 -I "path/to/private/archive.zip" install-preview --root "path/to/project" --host claude
-python3 -I "path/to/private/archive.zip" install-apply --root "path/to/project" --host claude --fingerprint FINGERPRINT
-```
-
-A matching checksum ties the bytes to the selected GitHub release. On releases labeled **Immutable**, GitHub locks the published tag and assets. GitHub CLI users may additionally verify the release attestation. Version 1.57.0 has a checksum and is mutable.
-
-Supported hosts include Claude Code, Codex and Cursor. See the [host walkthrough](https://github.com/coryhacking/wavefoundry#host-support).
-
-### Install walkthrough
-
-Open your project in your agent host and type **Install Wavefoundry**.
-
-This is a **chat message** to your AI agent, not a shell command. The agent must already be open in your repository (the repo set as the working directory) and connected to a supported AI host:
-
-- **Recommended for first install:** **Claude Code** or **Codex CLI** — both auto-load MCP from on-disk config, so the install runs with no manual UI step.
-- **Also supported:** **Cursor**, **Junie**, **GitHub Copilot**, **Windsurf**, **Air**, **Warp**, **Antigravity** — see [Host support](#host-support) for the per-host attachment.
-
----
-
-#### Phase 1 — Bootstrap the harness (no MCP yet)
-
-The Wavefoundry MCP server is what Phase 1 installs, so this phase runs from your agent's general capabilities alone — no `wf_*` MCP tools are called yet. The agent:
-
-- **Applies the approved fresh-install preview.** Signal: `.wavefoundry/`, `docs/`, and `.mcp.json` appear at your repo root.
-- **Sets the lifecycle epoch** in `docs/workflow-config.json` (defaults to your project's first git commit date).
-- **Runs `wf setup`** — the orchestrator that creates the shared tool venv at `~/.wavefoundry/venv/`, installs dependencies, builds the project index (docs, code, lexical, and graph layers — the framework's own seeds and docs fold into it), writes `.wavefoundry/bin/` launchers and your host's MCP config, and dry-runs the MCP server to catch startup failures before you restart. Signal: setup exits 0; final summary line reports index-ready.
-- **Stops and tells you to restart your MCP host.** This is the explicit Phase 1 → Phase 2 hand-off; don't try to continue in the current agent session.
-
-> **Note on dependency install.** `wf setup` uses [`uv`](https://github.com/astral-sh/uv) when available with a **21-day package-age guard** (`--exclude-newer`) — a supply-chain safeguard that rejects packages published in the last 21 days. If `uv` is not present, a pinned, hash-verified `uv` is bootstrapped automatically; if that fails, setup installs nothing and stops with recovery guidance (install `uv`, or fix access to the package index and rerun).
-
----
-
-#### → Restart your MCP host, then resume
-
-Quit and relaunch your agent, or use your host's MCP reload command. After restart, the `wavefoundry` MCP server appears in your host's MCP server list and the agent can call `wf_*` tools.
-
-**To resume, type `Install Wavefoundry` again.** The install shortcut is state-aware: when `.wavefoundry/install-log.md` already exists, the agent continues from the first unchecked row (which is Phase 2 row 2.1, `wf_audit_install(phase=1)`). No separate "start Phase 2" phrase is needed.
-
----
-
-#### Phase 2 — Project discovery (MCP-driven)
-
-With the MCP server reachable, the agent walks through `.wavefoundry/install-log.md` row-by-row, calling `wf_audit_install` between rows to enforce lint-as-you-go. Blocking lint errors and missing artifacts on checked rows stop advancement; absences expected from still-pending Phase 2 seed rows appear separately in `pending_lint` and become blocking at the final gate. Phase 2 bootstraps project-specific artifacts tailored to your repo — this is where Wavefoundry stops looking like a generic install and starts looking like *your* repo's framework. The agent:
-
-- **Audits Phase 1 artifacts** (`wf_audit_install(phase=1)`) — expects `phase_complete` and recovers if any checked artifact is missing.
-- **Profiles your repo** — `docs/repo-profile.json` (archetype, traits, applicable factors), `docs/repo-index.md`.
-- **Bootstraps the canonical `docs/` structure** — `architecture/`, `contributing/`, `plans/`, `references/`, `prompts/`, `waves/`, `agents/`.
-- **Generates per-role agent docs** — `docs/agents/<role>.md` per enabled role, including the three council specialists (`council-chair`, `red-team`, `archetype-council`) loaded from their authoritative seeds.
-- **Maps your architecture** — `docs/ARCHITECTURE.md` plus `current-state.md`, `domain-map.md`, `layering-rules.md`, `cross-cutting-concerns.md`, `data-and-control-flow.md`, `testing-architecture.md`.
-- **Establishes posture** — `QUALITY_SCORE.md`, `RELIABILITY.md`, `SECURITY.md`, `PERFORMANCE.md` (when applicable).
-- **Wires the docs gate**, **generates the prompt surface**, **bootstraps wave artifacts**, **synthesizes personas**, and **registers drift expectations**.
-- **Finishes truthfully.** The agent removes the consumed bootstrap file, prepares and marks the structured operator-summary row, calls final `wf_audit_install()` until it returns `{status: "complete"}`, and only then delivers the prepared summary covering what was seeded, the workflow, commands, roles, and the docs gate.
+   If the agent asks where the ZIP is, give it the file path. The agent reads `install-wavefoundry.md` inside the ZIP and verifies the download against the official release before running it. Review the project and host in the preview (`install-preview`) and approve it when you’re ready for the agent to apply it (`install-apply`).
+3. **Restart and finish.** When the agent asks you to restart, relaunch it in the same project and say **Install Wavefoundry** again. The agent resumes setup and reports when the install passes its final checks. See [Host support](https://github.com/coryhacking/wavefoundry#host-support) if your host needs manual MCP registration.
 
 ---
 
