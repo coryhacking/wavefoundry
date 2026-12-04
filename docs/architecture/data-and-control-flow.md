@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-30
+Last verified: 2026-12-04
 
 ## Runtime advisory boundary
 
@@ -449,6 +449,10 @@ Each role move and subsequent link edit is a separate publication. Lifecycle lin
 **State read (Path 6):** `.wavefoundry/index/`, `.wavefoundry/logs/context-efficiency.sqlite` when present, `docs/waves/`, `docs/plans/`, `docs/prompts/`, `docs/agents/session-handoff.md`
 **State written (Path 6):** the missing-only Backstage/TechDocs trio (`wf_techdocs_baseline(mode='run')`, Path 3a); process-local context-efficiency focus; write-through `.wavefoundry/logs/context-efficiency.sqlite` accounting and optional gap poison; `docs/plans/`, `docs/waves/` (per-wave `events.jsonl` authority and marker-owned projections, including the context-efficiency projection), `docs/agents/session-handoff.md` (handoff tools), `docs/` metadata (garden tool), and the ignored host-local publication lock `.wavefoundry/locks/review-evidence-adoptions.lock` (`project_state_publication_lock`; adoption-shaped basename kept as a stable compatibility ABI)
 **Transport:** stdio (FastMCP)
+
+### Explain during review
+
+Prepare and optional Review plan use the shared Explain prompt to show the proposed path and the result that would refute it. Prepare collects the independent first prediction before the reviewer sees answer-bearing material. Review wave uses the delivery mode to trace actual behavior and cite executed evidence and limitations. Its report does not defer authorized continuation for an optional follow-up. Both phases can use a labeled diagram in terminal text. An optional standalone browser view presents the same cited facts, with no network or lifecycle action. Existing review tools and records retain authority.
 
 ### Path 7: Local Dashboard
 

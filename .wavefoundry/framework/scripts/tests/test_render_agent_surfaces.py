@@ -3205,16 +3205,29 @@ class SkillRegistryTests(unittest.TestCase):
                 written = ras.render_agent_surfaces(root)
                 self.assertIn(prompt_path, written)
                 prompt = root / prompt_path
-                self.assertNotIn("{{generated_at}}", prompt.read_text(encoding="utf-8"))
+                explain = prompt.read_text(encoding="utf-8")
+                self.assertNotIn("{{generated_at}}", explain)
+                self.assertIn("## Explain the plan", explain)
+                self.assertIn("label it as planned unless it actually ran", explain)
+                self.assertIn("Give the complete terminal explanation", explain)
+                for path in (vp.prompt_doc("prepare-wave"), ras.REVIEW_PLAN_NEW_PROMPT):
+                    planning = (root / path).read_text(encoding="utf-8")
+                    self.assertIn("explain.prompt.md#explain-the-plan", planning)
                 review = (root / vp.prompt_doc("review-wave")).read_text(encoding="utf-8")
-                self.assertEqual(review.count("Would you like a walkthrough of the changes?"), 1)
-                self.assertIn("explain.prompt.md", review)
+                self.assertNotIn("Would you like a walkthrough of the changes?", review)
+                self.assertIn("explain.prompt.md#walk-through-the-change", review)
+                self.assertIn(
+                    "If another authorized delivery remains in the batch and existing holds permit continuation, "
+                    "pause the reviewed wave by ID and continue authorized work",
+                    review,
+                )
                 for host in hosts:
                     rel = f"{host}/skills/wf-explain/SKILL.md"
                     self.assertIn(rel, written)
                     skill = (root / rel).read_text(encoding="utf-8")
                     self.assertIn("name: wf-explain\n", skill)
                     self.assertIn(prompt_path, skill)
+                    self.assertIn("Use planning Explain", skill)
                     self.assertIn(f"reviewed {vp.tier_noun('container')} by default", skill)
                     self.assertIn(f"For a named {vp.planning_noun()}", skill)
                     self.assertIn("including closed records", skill)

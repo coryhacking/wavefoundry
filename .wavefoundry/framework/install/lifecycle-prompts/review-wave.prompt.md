@@ -140,9 +140,9 @@ Review wave ends when every required lane and any receipt-required council
 approval is current in `wf_review_wave`. It does not close the wave, mark
 completion or commit changes.
 
-## Offer a walkthrough
+## Explain the implementation in the review report
 
-If the operator requested multiple deliveries, finish this review, pause the reviewed wave by ID and continue with the next prepared wave. Offer the walkthrough at the agreed handoff. For a single delivery, offer it when reporting the review result. Ask once: “Would you like a walkthrough of the changes?” End the turn and wait. If the operator accepts, follow [Explain](explain.prompt.md) for the reviewed scope. A decline or silence ends the offer. The walkthrough and its optional teach-back grant no approval or closure authority.
+Include the delivery walkthrough from [Explain](explain.prompt.md#walk-through-the-change) with the current review result and for the reviewed scope. Describe how the delivered path works, what the evidence establishes, what remains unverified, and any material deviation from the plan. For an operator-authorized batch, report each wave's walkthrough inline or at the agreed handoff. If another authorized delivery remains in the batch and existing holds permit continuation, pause the reviewed wave by ID and continue authorized work in the next prepared wave. Offer more depth or teach-back when requested. The walkthrough leaves existing holds, approvals, and closure authority in force.
 
 ## Focused readiness re-review
 

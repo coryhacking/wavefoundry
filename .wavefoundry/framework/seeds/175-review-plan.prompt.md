@@ -33,6 +33,10 @@ At the start of this optional review, compare drafted Requirements, Acceptance C
 
 Read Rationale as reference for the brief, without reopening the whole section or resolved Decision Log entries. New ideas remain proposals, not authorized scope. This comparison adds no document, gate, or signoff; preserve the existing stop condition and one-question-at-a-time flow.
 
+## Explain the plan
+
+Include planning Explain in the first operator response after comparing the draft with its brief. Use the project's shared Explain prompt. Show the proposed behavior and the planned observation that would refute it. Then continue the existing decision-branch walk.
+
 Plan-review contract:
 
 1. Walk every unresolved decision branch in the spec's **Requirements**, **Acceptance Criteria**, and **Scope** sections, or the corresponding planning sections of the current wave record when no change is specified.

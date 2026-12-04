@@ -2,9 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-03
+Last verified: 2026-12-04
 
 ## Current state
+
+The operator signed off and closed wave [25466](../waves/25466%20visual-explanations-in-reviews/wave.md). Prepare and Review plan include planning Explain. Review wave includes delivery Explain with its result. Both work in a terminal. The [rehearsal](../waves/25466%20visual-explanations-in-reviews/evidence/rehearsal.md) records the terminal, upgrade and optional standalone browser checks. The full framework run passed 13,783 tests across 264 files with 17 skips. The receipt records input hash `53049916707fab1d90ce1f0575484cd541b59c5368e6fb82f56d9c7a2fcc6f3f`.
+
+## 1.58.1 verification
 
 The operator signed off and closed waves [25463](../waves/25463%20windows-launcher-and-renamed-zip-scans/wave.md) and [25465](../waves/25465%20stable-task-progress-receipts/wave.md) for 1.58.1. The release includes the Windows launcher and renamed ZIP fixes, stable review receipts for canonical task notes, and simpler first-time installation instructions.
 

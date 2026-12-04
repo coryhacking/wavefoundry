@@ -107,6 +107,10 @@ After the actual bounded repair and focused verification, give the operator a sh
 
 Use the existing cumulative `focused_rereview` packet: source/blocking lanes replay each finding; other approving lanes assess only delta effects plus necessary unchanged context; new lanes assess their remit once. Full amended plans remain available for context, not an invitation to an unrelated whole-document sweep. After a substantive plan repair, every required lane and any required council record fresh approvals.
 
+## Explain the plan in the readiness report
+
+Include the planning walkthrough from [Explain](explain.prompt.md#explain-the-plan) when you report readiness or a remaining plan decision. Give the operator the proposed behavior, its expected result, and the planned check that would detect a wrong result. Keep the walkthrough out of the independent reviewer's first prediction. For a focused refresh, explain the material change. When the scope is unchanged and evidence is reused, summarize its coverage without repeating the walkthrough.
+
 ## Focused readiness re-review
 
 For stale readiness, use the guided review actions and seed 209’s **Focused readiness re-review**. Compare cumulatively from each lane’s last approved receipt, with its prior approval/evidence, changed sections and a verified normalized before/after delta when available; provide the full amended plans and affected dependency context, and ask whether the change alters the verdict. Newly required lanes perform normal initial review. Exact raw receipt snapshots under `.wavefoundry/work/<wave-id>/receipts/` are optional aids, never approval authority. Missing legacy metadata, missing/corrupt/cleaned snapshots, stale inputs, incompatible normalization or truncated output must be explicit; obtain full text or fall back to normal full review. Reads create no snapshots. Only the validated ledger and Prepare receipts can establish that an earlier readiness approval covers a current obligation.

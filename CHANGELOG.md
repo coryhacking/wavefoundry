@@ -8,6 +8,10 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Prepare and Review Plan include an Explain walkthrough of the proposed behavior and the check that could disprove it. Review Wave includes a walkthrough of what shipped and the evidence behind it. Both explain consequential paths in terminal text, with an optional standalone browser view. Upgrades carry the guidance into customized review prompts through the existing merge workflow. Wave 25466.
+
 ## [1.58.1] - 2026-12-03
 
 ### Changed

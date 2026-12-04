@@ -2,9 +2,9 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-22
+Last verified: 2026-12-04
 
-After reporting the review result, use the single walkthrough offer in the [public review handoff](../review-wave.prompt.md#offer-a-walkthrough).
+Include delivery Explain with the result using the [public review handoff](../review-wave.prompt.md#explain-the-implementation-in-the-review-report).
 
 ## Context
 

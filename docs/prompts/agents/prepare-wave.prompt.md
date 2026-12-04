@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-25
+Last verified: 2026-12-04
 
 ## Context
 
@@ -19,7 +19,7 @@ You are running **Prepare wave** on Wavefoundry. This is the stage gate for impl
 5. When the receipt requires `council-readiness`, run the Wave Council readiness pass: declare a primer depth tier (`lightweight` / `standard` / `full`), run `red-team` in `council-adversarial-primer` mode first, then fixed seats each receiving the primer, then `council-chair` synthesizes; record `council-readiness` in `## Review Evidence`.
 6. Record `## AC priority` on each spec.
 7. Record readiness verdict in wave record `## Review checkpoints`.
-8. Use `wf_prepare_wave(mode='ready')` to record readiness. Activation is a separate step.
+8. Use `wf_prepare_wave(mode='ready')` to record readiness. Activation is a separate step. Include planning Explain in the [readiness report](../prepare-wave.prompt.md#explain-the-plan-in-the-readiness-report).
 
 ## Ordinary review lanes for Wavefoundry
 

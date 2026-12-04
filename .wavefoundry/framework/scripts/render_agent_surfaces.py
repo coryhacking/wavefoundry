@@ -905,7 +905,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                 (
                     "Start from the `wf_review_wave` MCP tool for guided actions; record evidence with `wf_review_event` (dry-run first, then create).",
                     "Reminder: review evidence is typed and executable; approvals bind to the current receipt and lapse when the reviewed surface changes.",
-                    "Follow the review prompt's closing instructions for the optional walkthrough with `wf-explain`.",
+                    "Include the delivery walkthrough from `wf-explain` in the review report.",
                 ),
             ),
         ),
@@ -1096,14 +1096,14 @@ def _build_skill_registry() -> tuple[Skill, ...]:
         Skill(
             name="wf-explain",
             description=(
-                f"Walk a maintainer through a delivered {_vp_wave()} or a named {_vp_planning()}, including closed records. "
-                "Trace what changed to its implementation and verification, with optional teach-back."
+                f"Walk a maintainer through a plan, a delivered {_vp_wave()} or a named {_vp_planning()}, including closed records. "
+                "Trace proposed behavior or delivered behavior and its evidence, with optional teach-back."
             ),
             body=_thin_pointer_body(
-                "Explain delivered work",
+                "Explain a plan or delivery",
                 "docs/prompts/explain.prompt.md",
                 (
-                    f"Use the reviewed {_vp_wave()} by default. For a named {_vp_planning()}, explain that {_vp_change()} and the dependencies needed to understand it.",
+                    f"Use planning Explain in Prepare and Review plan. Use the reviewed {_vp_wave()} by default for delivery. For a named {_vp_planning()}, explain that {_vp_change()} and the dependencies needed to understand it.",
                     "Keep the walkthrough read-only. Follow the prompt for source evidence and optional teach-back.",
                 ),
             ),
