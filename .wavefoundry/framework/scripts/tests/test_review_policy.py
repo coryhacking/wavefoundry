@@ -3594,6 +3594,29 @@ class ReceiptSectionContextTests(unittest.TestCase):
         changed = review_policy.build_review_context({"abc12-enh example": before.replace("Keep label", "Keep a label")})
         self.assertTrue(review_policy.compare_receipt_sections({"review_context": a}, {"review_context": changed})["documents"])
 
+    def test_only_canonical_inline_task_notes_are_tracking(self):
+        canonical = review_policy.normalized_review_text
+        section = "## Tasks\n"
+        task = "- [ ] Verify the rollout."
+        for mark in (" ", "x", "X", "~"):
+            for suffix in (" *Status: checked*", " *Status: checked* *Status: checked again*"):
+                with self.subTest(mark=mark, suffix=suffix):
+                    updated = section + task.replace("[ ]", f"[{mark}]", 1) + suffix
+                    self.assertEqual(canonical(updated), canonical(section + task))
+        for controls in (
+            ("- [ ] Verify staging. *Status: checked*", "- [ ] Verify production. *Status: checked*"),
+            ("- [ ] *Status: staging*", "- [ ] *Status: production*"),
+            (task + " *Status: old* <!-- keep -->", task + " *Status: new* <!-- keep -->"),
+            (task + " <!-- *Status: old* -->", task + " <!-- *Status: new* -->"),
+            (task + "\n  *Status: old*", task + "\n  *Status: new*"),
+            (task + " *checked in staging*", task + " *checked in production*"),
+            ("-[ ] Verify staging. *Status: old*", "-[ ] Verify staging. *Status: new*"),
+            ("```md\n" + task + " *Status: old*\n```",
+             "```md\n" + task + " *Status: new*\n```"),
+        ):
+            with self.subTest(controls=controls):
+                self.assertNotEqual(canonical(section + controls[0]), canonical(section + controls[1]))
+
     def test_supersession_diagnostic_names_sections_with_bounded_fallback(self):
         import lifecycle_gate_support
         old = self.receipt(b"", review_context=review_policy.build_review_context({"abc12-enh example": "## Scope\nold\n"}),

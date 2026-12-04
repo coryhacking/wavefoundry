@@ -2,9 +2,17 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-01
+Last verified: 2026-12-03
 
 ## Current state
+
+The operator signed off and closed waves [25463](../waves/25463%20windows-launcher-and-renamed-zip-scans/wave.md) and [25465](../waves/25465%20stable-task-progress-receipts/wave.md) for 1.58.1. The release includes the Windows launcher and renamed ZIP fixes, stable review receipts for canonical task notes, and simpler first-time installation instructions.
+
+The default and declared profiles each passed 13,783 tests across 264 files with 17 skips. The alternate vocabulary and layout profile passed 13,760 tests across 264 files with 50 skips. Its 33 additional skips matched the approved default-only cases. Both exact comparisons passed without exceptions. The default receipt records framework input hash `755f92b3223b5b3d944f445cb1e527f5b5f548949718210016f1c8e47b716e90`.
+
+The Windows launcher still needs a run in the affected downstream agent shell using its own rebuilt package. The [native Windows guide](../references/native-windows-support.md#verify-launcher-lookup-after-upgrading) records the field checks. Existing receipts that hashed task notes can require one ordinary re-prepare after upgrade. The release retains its existing uv bootstrap pin.
+
+## 1.58.0 verification
 
 Wave [24vcs](../waves/24vcs%20windows-upgrade-scanner-preview/wave.md) closed for 1.58.0. The installed 1.57.0 launcher accepted the corrected incoming scanner with Windows home resolution simulated. The new launcher distinguishes invalid rules from an unavailable validator. All three release profiles passed across 264 files each. The second profile passed on a full retry with three workers after a lifecycle worker timed out. The [field verification steps](../waves/24vcs%20windows-upgrade-scanner-preview/evidence/result.md) cover the outstanding native Windows check using the downstream distribution’s own package.
 

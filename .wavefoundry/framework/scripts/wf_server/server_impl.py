@@ -26126,6 +26126,9 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
 
         Default ``mode='dry_run'`` previews without writing. Use ``mode='create'``
         (or its ``apply`` alias) to write; successful results report ``mode`` and ``applied``.
+        For canonical unquoted checklist items in ``## Tasks``, checkbox marks
+        and trailing inline ``*Status: <reason>*`` notes leave the review-policy
+        digest unchanged. The task wording still contributes to the digest.
         """
         bad = _ensure_no_extra_args("wf_mark_task", kwargs)
         if bad is not None:

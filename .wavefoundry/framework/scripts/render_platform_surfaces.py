@@ -2782,7 +2782,7 @@ def render_bin_launchers(repo_root: Path) -> None:
     )
 
     # `wf.cmd` (Windows): resolve the repo root from %~dp0 and run the dispatcher through the
-    # standardized `python3` command.
+    # native python3.exe resolved on PATH.
     wf_cmd_src = (
         "@echo off\r\n"
         "REM Wavefoundry operator CLI -- .wavefoundry\\bin\\wf.cmd (wave 1p7tz)\r\n"
@@ -2800,28 +2800,39 @@ def render_bin_launchers(repo_root: Path) -> None:
         'if not "%REPO_ROOT:~512,1%"=="" set "ROOT_SUFFIX= [path truncated]"\r\n'
         'echo Wavefoundry: launcher working directory "%REPO_ROOT:~0,512%"%ROOT_SUFFIX%; explicit --root overrides the setup target. 1>&2\r\n'
         ':root_ready\r\n'
-        'where.exe python3 >nul 2>nul\r\n'
-        'if errorlevel 1 goto python_missing\r\n'
+        'set "WF_WHERE="\r\n'
+        'if not defined SystemRoot goto python_find_on_path\r\n'
+        'if not exist "%SystemRoot%\\System32\\where.exe" goto python_find_on_path\r\n'
+        'if exist "%SystemRoot%\\System32\\where.exe\\" goto python_find_on_path\r\n'
+        'set "WF_WHERE=%SystemRoot%\\System32\\where.exe"\r\n'
+        '"%WF_WHERE%" /q $PATH:python3.exe >nul 2>nul\r\n'
+        'if "%ERRORLEVEL%"=="1" goto python_missing\r\n'
+        'if not "%ERRORLEVEL%"=="0" set "WF_WHERE="\r\n'
+        ':python_find_on_path\r\n'
+        # Resolve the actual PATH entry with the cmd builtin. It also handles
+        # absent System32 without launching a secondary command shell.
         'set "WF_PYTHON3="\r\n'
-        'for /f "delims=" %%I in (\'where.exe python3 2^>nul\') do if not defined WF_PYTHON3 set "WF_PYTHON3=%%I"\r\n'
+        'for %%I in (python3.exe) do set "WF_PYTHON3=%%~$PATH:I"\r\n'
+        'if not defined WF_PYTHON3 goto python_missing\r\n'
+        'if exist "%WF_PYTHON3%\\" goto python_missing\r\n'
         # Match whole trailing components, independent of the user profile root.
         # An 8.3-shortened WindowsApps component is not recognized by this check.
         'if /i "%WF_PYTHON3:~-24%"=="\\WindowsApps\\python3.exe" goto python_alias_probe\r\n'
         'goto python_launch\r\n'
         ':python_alias_probe\r\n'
-        'python3 -c "import sys" >nul 2>nul\r\n'
+        '"%WF_PYTHON3%" -c "import sys" >nul 2>nul\r\n'
         'if "%ERRORLEVEL%"=="0" goto python_launch\r\n'
         'echo Wavefoundry: the WindowsApps python3 App execution alias cannot run Python. Disable the Python/Python3 App execution aliases in Settings and put a real Python 3.11 or newer python3 on PATH, then retry. 1>&2\r\n'
         'exit /b 2\r\n'
         ':python_launch\r\n'
-        'python3 "%REPO_ROOT%\\.wavefoundry\\framework\\scripts\\wf_cli.py" %*\r\n'
+        '"%WF_PYTHON3%" "%REPO_ROOT%\\.wavefoundry\\framework\\scripts\\wf_cli.py" %*\r\n'
         'set "WF_EXIT=%ERRORLEVEL%"\r\n'
         # Wave 1z2m8: subcommands exit 1 or 2 for ordinary results, so only a failed
         # python3 probe shows the diagnose hint. Flat lines with string compares: a
         # parenthesised block would expand %ERRORLEVEL% before the probe ran, and
         # `if errorlevel 1` misses the negative NTSTATUS of a Python that cannot load.
         'if "%WF_EXIT%"=="0" exit /b 0\r\n'
-        'python3 -c "import sys" >nul 2>nul\r\n'
+        '"%WF_PYTHON3%" -c "import sys" >nul 2>nul\r\n'
         'if "%ERRORLEVEL%"=="0" exit /b %WF_EXIT%\r\n'
         'echo Wavefoundry: python3 could not start. Diagnose this workstation: 1>&2\r\n'
         'echo powershell -NoProfile -File "%REPO_ROOT%\\.wavefoundry\\framework\\scripts\\diagnose_python.ps1" 1>&2\r\n'
@@ -2829,7 +2840,12 @@ def render_bin_launchers(repo_root: Path) -> None:
         ':python_missing\r\n'
         'echo Wavefoundry: required python3 command was not found on PATH. Setup was not started. 1>&2\r\n'
         'echo Candidate python command paths below are discovery only, not verified interpreters: 1>&2\r\n'
-        'where.exe python 1>&2 2>nul\r\n'
+        'if not defined WF_WHERE goto python_hint_on_path\r\n'
+        '"%WF_WHERE%" $PATH:python.exe 1>&2 2>nul\r\n'
+        'goto python_diagnose\r\n'
+        ':python_hint_on_path\r\n'
+        'for %%I in (python.exe) do if not "%%~$PATH:I"=="" echo "%%~$PATH:I" 1>&2\r\n'
+        ':python_diagnose\r\n'
         'echo Run bounded diagnosis without Python or MCP: 1>&2\r\n'
         'echo powershell -NoProfile -File "%REPO_ROOT%\\.wavefoundry\\framework\\scripts\\diagnose_python.ps1" 1>&2\r\n'
         'echo If policy blocks diagnosis, give IT the command/path/error; do not bypass policy or reseed this checkout. 1>&2\r\n'

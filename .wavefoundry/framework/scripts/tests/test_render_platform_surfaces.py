@@ -625,12 +625,11 @@ class RenderBinLaunchersTests(unittest.TestCase):
         self.assertIn('exec python3 "$REPO_ROOT/.wavefoundry/framework/scripts/wf_cli.py" "$@"', wf_src)
         self.assertNotIn('PYTHON="python"', wf_src)
         self.assertNotIn("WAVEFOUNDRY_VENV", wf_src)
-        # The cmd shim follows the standard command token.
+        # The cmd shim launches the native interpreter resolved on PATH.
         self.assertIn("@echo off", wf_cmd_src)
         self.assertIn("wf_cli.py", wf_cmd_src)
-        self.assertIn("python3 ", wf_cmd_src)
-        self.assertNotIn('\npython ', wf_cmd_src)
-        self.assertIn('where.exe python3', wf_cmd_src)
+        self.assertIn('for %%I in (python3.exe) do set "WF_PYTHON3=%%~$PATH:I"', wf_cmd_src)
+        self.assertNotRegex(wf_cmd_src, r"(?mi)^(?:where\.exe|python(?:3)?)(?:\s|$)")
         self.assertIn('diagnose_python.ps1', wf_cmd_src)
         self.assertIn('exit /b %WF_EXIT%', wf_cmd_src)
         # Wave 1p7tz (newline fix): the line terminators are written VERBATIM regardless of the
@@ -750,12 +749,12 @@ class RenderBinLaunchersTests(unittest.TestCase):
         self.assertEqual(lines[change + 1], 'if errorlevel 1 goto root_invalid')
         self.assertEqual(lines[change + 2], 'if /i not "%CD%"=="%REPO_ROOT%" goto root_invalid')
         notice = next(i for i, line in enumerate(lines) if "launcher working directory" in line)
-        first_probe = lines.index('where.exe python3 >nul 2>nul')
+        first_probe = lines.index('"%WF_WHERE%" /q $PATH:python3.exe >nul 2>nul')
         self.assertLess(change + 2, notice)
         self.assertLess(notice, first_probe)
         self.assertIn('"%REPO_ROOT:~0,512%"', lines[notice])
         self.assertTrue(lines[notice].endswith('1>&2'))
-        self.assertIn('python3 "%REPO_ROOT%\\.wavefoundry\\framework\\scripts\\wf_cli.py" %*', lines)
+        self.assertIn('"%WF_PYTHON3%" "%REPO_ROOT%\\.wavefoundry\\framework\\scripts\\wf_cli.py" %*', lines)
         refusal = lines[lines.index(':root_invalid') + 1:]
         self.assertIn("Setup was not started", refusal[0])
         self.assertEqual(refusal[1], "exit /b 2")
@@ -769,7 +768,7 @@ class RenderBinLaunchersTests(unittest.TestCase):
             rendered = (root / ".wavefoundry" / "bin" / "wf.cmd").read_bytes()
         lines = rendered.decode("utf-8").split("\r\n")
         success = lines.index('if "%WF_EXIT%"=="0" exit /b 0')
-        probe = lines.index('python3 -c "import sys" >nul 2>nul', success)
+        probe = lines.index('"%WF_PYTHON3%" -c "import sys" >nul 2>nul', success)
         passthrough = lines.index('if "%ERRORLEVEL%"=="0" exit /b %WF_EXIT%')
         hint = next(i for i, line in enumerate(lines) if "could not start" in line)
         self.assertLess(success, probe)
@@ -797,9 +796,8 @@ class RenderBinLaunchersTests(unittest.TestCase):
         suffix_length, expected = int(selection[1]), selection[2]
         self.assertEqual(expected, r'\WindowsApps\python3.exe')
         self.assertEqual(suffix_length, len(expected))
-        self.assertIn('for /f "delims=" %%I in (\'where.exe python3 2^>nul\') do if not defined WF_PYTHON3 set "WF_PYTHON3=%%I"', lines)
         probe_block = lines[lines.index(':python_alias_probe') + 1:lines.index(':python_launch')]
-        self.assertEqual(probe_block[0], 'python3 -c "import sys" >nul 2>nul')
+        self.assertEqual(probe_block[0], '"%WF_PYTHON3%" -c "import sys" >nul 2>nul')
         self.assertEqual(probe_block[1], 'if "%ERRORLEVEL%"=="0" goto python_launch')
         self.assertEqual(probe_block[-1], 'exit /b 2')
         remedies = [line for line in probe_block if line.startswith('echo ')]
@@ -822,8 +820,39 @@ class RenderBinLaunchersTests(unittest.TestCase):
         # Real-interpreter success still reaches the dispatcher without any -c probe.
         normal_path = lines[lines.index('goto python_launch'):lines.index(':python_alias_probe')]
         self.assertEqual(normal_path, ['goto python_launch'])
-        self.assertIn('if errorlevel 1 goto python_missing', lines)
+        self.assertIn('if not defined WF_PYTHON3 goto python_missing', lines)
         self.assertIn('if "%WF_EXIT%"=="0" exit /b 0', lines)
+
+    def test_windows_interpreter_discovery_uses_system_helper_or_path_only_builtins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._load_rps().render_bin_launchers(root)
+            lines = (root / ".wavefoundry/bin/wf.cmd").read_text().splitlines()
+        lookup = lines[lines.index(":root_ready") + 1:lines.index(":python_alias_probe")]
+        self.assertEqual(lookup[:8], [
+            'set "WF_WHERE="',
+            'if not defined SystemRoot goto python_find_on_path',
+            'if not exist "%SystemRoot%\\System32\\where.exe" goto python_find_on_path',
+            'if exist "%SystemRoot%\\System32\\where.exe\\" goto python_find_on_path',
+            'set "WF_WHERE=%SystemRoot%\\System32\\where.exe"',
+            '"%WF_WHERE%" /q $PATH:python3.exe >nul 2>nul',
+            'if "%ERRORLEVEL%"=="1" goto python_missing',
+            'if not "%ERRORLEVEL%"=="0" set "WF_WHERE="',
+        ])
+        start = lookup.index(":python_find_on_path")
+        self.assertEqual(lookup[start + 1:start + 5], [
+            'set "WF_PYTHON3="',
+            'for %%I in (python3.exe) do set "WF_PYTHON3=%%~$PATH:I"',
+            'if not defined WF_PYTHON3 goto python_missing',
+            'if exist "%WF_PYTHON3%\\" goto python_missing',
+        ])
+        missing = lines[lines.index(":python_missing") + 1:lines.index(":root_invalid")]
+        self.assertIn("required python3 command was not found on PATH", missing[0])
+        self.assertIn('if not defined WF_WHERE goto python_hint_on_path', missing)
+        self.assertIn('"%WF_WHERE%" $PATH:python.exe 1>&2 2>nul', missing)
+        fallback = missing.index(":python_hint_on_path")
+        self.assertEqual(missing[fallback + 1], 'for %%I in (python.exe) do if not "%%~$PATH:I"=="" echo "%%~$PATH:I" 1>&2')
+        self.assertEqual(missing[-1], "exit /b 2")
 
     def test_retired_wrappers_not_rendered(self):
         # AC-2: none of the nine individual bash wrappers is written; a re-render removes any present.

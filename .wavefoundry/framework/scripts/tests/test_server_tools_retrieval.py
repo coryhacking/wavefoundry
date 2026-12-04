@@ -14242,10 +14242,15 @@ class TestMcpWrapperParameterExposure(unittest.TestCase):
             self.assertIn(anchor, description)
 
         repo_root = SCRIPTS_ROOT.parents[2]
-        readme = (repo_root / "README.md").read_text(encoding="utf-8")
-        phase_two = readme.split("#### Phase 2", 1)[1].split("\n---", 1)[0]
-        for anchor in ("Blocking lint errors", "pending_lint", "final gate", "complete"):
-            self.assertIn(anchor, phase_two)
+        install_log = (repo_root / "docs/references/install-log-format.md").read_text(encoding="utf-8")
+        audit_guide = install_log.split("## How `wf_audit_install` consumes the log", 1)[1].split("\n## ", 1)[0]
+        for anchor in (
+            "separated into `pending_lint`",
+            "all other findings are blocking",
+            "Expected absences become blocking at the final gate",
+            '{status: "complete", pending_lint}',
+        ):
+            self.assertIn(anchor, audit_guide)
 
         spec = (repo_root / tool_contract_rel(repo_root)).read_text(encoding="utf-8")
         detail = spec.split("`wf_audit_install(phase: int | None = None)`", 1)[1].split(
@@ -14265,7 +14270,7 @@ class TestMcpWrapperParameterExposure(unittest.TestCase):
         for broken, anchor in (
             (description.replace("These carry ``pending_lint``", "", 1),
              "These carry ``pending_lint``"),
-            (phase_two.replace("pending_lint", "", 1), "pending_lint"),
+            (audit_guide.replace("separated into `pending_lint`", "", 1), "separated into `pending_lint`"),
             (detail.replace("absent on `missing_log`, `unreadable_log`, and `unparseable_log`", "", 1),
              "absent on `missing_log`, `unreadable_log`, and `unparseable_log`"),
         ):

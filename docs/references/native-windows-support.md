@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: supported
-Last verified: 2026-11-28
+Last verified: 2026-12-03
 
 ## SQLite conversion qualification (1xjmm)
 
@@ -17,6 +17,16 @@ The launcher recognizes the selected `python3.exe` by a case-insensitive `\Windo
 Native Windows lacks the descriptor-safe operations required by the disposable work area. Work areas and snapshots report unavailable, and focused re-review uses full review. This limitation does not block the lifecycle.
 
 Recovery responses provide argv and label Windows display strings as PowerShell. Git Bash callers must translate the argv for their shell instead of copying the PowerShell `&` invocation.
+
+## Verify launcher lookup after upgrading
+
+Run these checks in the native Windows agent tool shell that had trouble with System32 on PATH. Use a disposable installed project and record the incoming package version, installed framework version, launcher hash, output and exit status. The upgrade renders the launcher in the project. If the old launcher cannot start the upgrade, use the documented verified incoming archive entry, or temporarily add the native System32 path for that old invocation only.
+
+1. Keep a working `python3.exe` on PATH and remove the native System32 PATH entry for the test process. Run `.\.wavefoundry\bin\wf.cmd upgrade --detect-zip` with a known pack present. Expect the same selected pack and exit status as in the ordinary terminal. The launcher calls the System32 copy of `where.exe` by its full path.
+2. In a disposable child environment, set `SystemRoot` to a test directory with no System32 helper. First confirm that the Python executable already on PATH can start in that environment. Then check that the same launcher can run a simple dispatcher command. Use a Python executable in a directory with spaces if available. Leave workstation and agent-host settings as they were after the check.
+3. In that test environment remove `python3.exe` from PATH. Expect exit 2 and the missing-Python message. If PATH still contains `python.exe`, expect its path as a diagnostic hint. Where available, check the existing WindowsApps alias diagnostic and a normal dispatcher nonzero exit separately.
+
+Renderer tests check the generated commands. Native Windows execution of these cases remains a downstream check.
 
 ## Capture Windows console output for a release
 

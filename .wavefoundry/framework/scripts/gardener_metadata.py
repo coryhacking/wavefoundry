@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from change_doc_checklist import comment_visible_lines
+from change_doc_checklist import CHECKLIST_ITEM_RE, comment_visible_lines
 
 # Wave 1z8mm: the member labels, id key and back-reference are vocabulary.
 import vocabulary_profile as _vocab
@@ -63,10 +63,10 @@ _CHECKBOX_LINE_RE = re.compile(r"^(?P<prefix>\s*-\s*\[)(?P<mark>[ x~X])(?P<suffi
 _AC_CHECKBOX_LINE_RE = re.compile(
     r"^(?P<prefix>\s*(?:>[ \t]*)*-\s*\[)(?P<mark>[ x~X])(?P<suffix>\]\s+.*)$"
 )
-# Change 23q1h: a criterion's canonical status note. The one pattern serves
-# both forms: searched at the end of an item's first line (after a space and
-# some item text) and matched against a whole continuation line once its
-# blockquote prefix and indentation are set aside. The reason holds no `*`
+# A canonical status note. The one pattern is searched at the end of a
+# checklist line (after a space and some item text) or matched against a
+# whole criterion continuation line after its quote prefix and indentation.
+# The reason holds no `*`
 # and no line break, so the note is recognised exactly where it was written.
 _STATUS_NOTE_RE = re.compile(r"\*Status:(?P<reason>[^*\r\n]*)\*$")
 # A checklist item at any marker: it ends the previous criterion's block.
@@ -256,13 +256,14 @@ def _split_quote(line: str) -> tuple[int, str]:
         return depth, line[index:] if depth else line
 
 
-def _first_line_notes(line: str, match: re.Match[str]) -> tuple[re.Match[str], ...]:
+def _first_line_notes(line: str, match: re.Match[str], raw_line: str) -> tuple[re.Match[str], ...]:
     """The canonical notes ending an item's first line, in document order.
 
     Each note follows a space, and some item text precedes the first. A run
     of canonical notes (``... *Status: A* *Status: B*``, as a hand edit that
     defers again leaves) is read whole, so no earlier note of the run stays
-    digested; any other text between two notes ends the run.
+    digested; any other text between two notes ends the run. Only a literal
+    suffix of the raw line qualifies, so comments remain intact.
     """
 
     notes: list[re.Match[str]] = []
@@ -276,6 +277,8 @@ def _first_line_notes(line: str, match: re.Match[str]) -> tuple[re.Match[str], .
     # The earliest note of the run is item text when nothing precedes it.
     if notes and not line[match.start("suffix") + 1: notes[-1].start()].strip():
         notes.pop()
+    if notes and raw_line[notes[-1].start():] != line[notes[-1].start():]:
+        return ()
     return tuple(reversed(notes))
 
 
@@ -325,11 +328,7 @@ def _criterion_blocks(
             elif not rest.startswith((" ", "\t")):
                 break
             end = probe + 1
-        firsts = _first_line_notes(line, match)
-        # Keep inline comments in the digest and in source on a note rewrite.
-        # Only a literal trailing note can be discarded from the original line.
-        if firsts and raw_lines[index][firsts[0].start():] != line[firsts[0].start():]:
-            firsts = ()
+        firsts = _first_line_notes(line, match, raw_lines[index])
         blocks.append((index, match, firsts, tuple(notes), end))
     return blocks
 
@@ -390,13 +389,10 @@ def normalize_checkbox_tracking(text: str) -> str:
 
     Only list items in the canonical Acceptance Criteria and Tasks sections are
     considered, and fenced lines are excluded.  Every completion, deferral and
-    task marker canonicalizes to ``[ ]``.  In Acceptance Criteria a criterion's
-    canonical status note is removed too, whatever its mark: a trailing
-    `` *Status: <reason>*`` on its first line (a run of them, read whole) and
-    a continuation line that is
-    exactly ``*Status: <reason>*`` (change 23q1h), so deferring, reopening or
-    re-ticking a criterion moves no digest.  Every other byte of a criterion,
-    including a note in any other form, stays digested.
+    task marker canonicalizes to ``[ ]``. Trailing inline
+    `` *Status: <reason>*`` notes on either kind of item are tracking too.
+    Acceptance criteria also exempt their canonical continuation notes.
+    Item labels, other prose and notes in other forms stay digested.
     """
 
     lines = text.split("\n")
@@ -422,7 +418,14 @@ def normalize_checkbox_tracking(text: str) -> str:
         match = _CHECKBOX_LINE_RE.match(line)
         if match is None:
             continue
-        lines[index] = lines[index][:match.start("mark")] + " " + lines[index][match.end("mark"):]
+        raw_line = lines[index]
+        # The legacy marker matcher accepts loose spelling. Only real
+        # checklist items may lose a trailing note.
+        if CHECKLIST_ITEM_RE.fullmatch(line):
+            notes = _first_line_notes(line, match, raw_line)
+            if notes:
+                raw_line = raw_line[:notes[0].start()].rstrip()
+        lines[index] = raw_line[:match.start("mark")] + " " + raw_line[match.end("mark"):]
     return "\n".join(line for index, line in enumerate(lines) if index not in dropped)
 
 
@@ -582,14 +585,11 @@ def canonical_review_policy_body(body: bytes) -> bytes:
     space) followed by five narrow section normalizations: leading workflow-status metadata,
     the gardener-owned date line, the body of the one canonical ``## Progress
     Log`` section, a boilerplate ``## Session Handoff`` body, and completion and
-    deferral checkbox markers in Acceptance Criteria and Tasks, with a
-    criterion's canonical ``*Status: <reason>*`` note (change 23q1h). A
-    deferral therefore supersedes no receipt and lapses no readiness approval;
-    the delivery approvals judge it instead, through the criterion status they
-    record and the shared delivery gate. Every other section, and every
-    checkbox LABEL, stays digested byte for byte, so a plan edit, including a
-    reworded criterion or a note in any other form, still supersedes the
-    receipt.
+    deferral checkbox markers in Acceptance Criteria and Tasks, including
+    canonical inline status notes and canonical criterion continuation notes.
+    Criterion deferrals still reach the delivery gate through the recorded
+    criterion status. The digest retains every checkbox label and other
+    substantive plan text.
     """
 
     try:

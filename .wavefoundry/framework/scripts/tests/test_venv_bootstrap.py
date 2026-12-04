@@ -501,7 +501,12 @@ class SingleResolverScanTests(unittest.TestCase):
         decision must live ONLY in venv_bootstrap. A non-allowlisted top-level script with a
         ``python.exe`` venv-binary literal in CODE (not a docstring) is re-deriving the venv layout —
         a goal-B violation. ``python.exe`` is the precise marker (the codebase-map ``"Scripts"`` labels
-        and setup_index's ``uv.exe`` uv-binary branch are NOT venv-python layout, so they don't trip)."""
+        and setup_index's ``uv.exe`` uv-binary branch are NOT venv-python layout, so they don't trip).
+        The two exact cmd PATH diagnostic lines describe host discovery, not a venv layout."""
+        path_diagnostics = {
+            '"%WF_WHERE%" $PATH:python.exe 1>&2 2>nul',
+            'for %%I in (python.exe) do if not "%%~$PATH:I"=="" echo "%%~$PATH:I" 1>&2',
+        }
         offenders = []
         for py in framework_source_files():
             if py.name in self.ALLOWED:
@@ -514,6 +519,11 @@ class SingleResolverScanTests(unittest.TestCase):
             for node in ast.walk(tree):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str) \
                         and id(node) not in doc_ids and "python.exe" in node.value:
+                    if py.name == "render_platform_surfaces.py" and all(
+                        "python.exe" not in line or line in path_diagnostics
+                        for line in node.value.splitlines()
+                    ):
+                        continue
                     offenders.append(py.name)
                     break
         self.assertEqual(

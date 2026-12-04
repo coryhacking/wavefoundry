@@ -8,6 +8,18 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.58.1] - 2026-12-03
+
+### Changed
+
+- First-time installation asks users to download the release ZIP and tell their coding agent to install Wavefoundry. The ZIP contains the agent's validation and installation instructions. Commit `4167f506`.
+
+### Fixed
+
+- The native Windows launcher resolves `python3.exe` when System32 is missing from PATH. It uses the system copy of `where.exe` by full path and searches PATH directly when the system helper is unavailable. Wave 25463.
+- Secrets scanning recognizes oversized ZIP backups with unfamiliar extensions through a bounded metadata check. It records that archive contents were omitted and continues to report oversized text as an incomplete scan. Wave 25463.
+- Editing a canonical inline task status note preserves readiness approvals. Actual task edits still change the receipt. An existing receipt that already hashed the note may require one re-prepare after upgrading. Wave 25465.
+
 ## [1.58.0] - 2026-12-01
 
 ### Added

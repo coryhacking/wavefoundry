@@ -20368,6 +20368,75 @@ class DeliveryApprovalMembershipTests(_RegisteredApprovalWaveFixture):
         self.assertNotEqual(reworded["policy_input_digest"], digest)
         self.assertTrue(reworded["receipt_append_required"])
 
+    def test_task_status_notes_keep_the_review_and_close_receipt_current(self):
+        self._write_config(wave_review=server_tools_support.review_policy_config())
+        self._approved_wave("task-status-notes")
+        member = self._change_path(self.SAMPLE)
+        for path in (member, self.wave_md):
+            text = path.read_text(encoding="utf-8")
+            path.write_text(
+                text.replace(_loc("Change Status: `planned`"), _loc("Change Status: `implemented`")),
+                encoding="utf-8",
+            )
+        for tool, label in (("wf_mark_ac", {"ac_id": "AC-1"}), ("wf_mark_task", {"task": "do it."})):
+            marked = self.call(tool, wave_id=self.wave_id, change_id=self.SAMPLE, state="x",
+                               mode="create", **label)
+            self.assertEqual(marked["status"], "ok", marked)
+
+        def review_and_close():
+            return (
+                self.call("wf_review_wave", wave_id=self.wave_id),
+                server_tools_support.close_container(self.call, self.root, self.wave_id, mode="dry_run"),
+            )
+
+        def edit_task(old, new):
+            text = member.read_text(encoding="utf-8")
+            self.assertIn(old, text)
+            member.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+        policy = self._policy()
+        self.assertFalse(policy["receipt_append_required"])
+        self.assertFalse(policy["delivery_council_required"], "the baseline task needs no targeted council")
+        receipt = policy["receipt"]["receipt_id"]
+        digest = policy["policy_input_digest"]
+        readiness, delivery = self._rows("readiness"), self._rows("delivery")
+        ledger = (self.wave_md.parent / "events.jsonl").read_bytes()
+        review, close = review_and_close()
+        self.assertEqual(review["status"], "ok", review)
+        self.assertEqual(close["status"], "dry_run", close)
+
+        task = "- [x] do it."
+        for label, updated in (
+            ("add on deferral", "- [~] do it. *Status: Windows check deferred*"),
+            ("edit", "- [~] do it. *Status: Windows check reassigned*"),
+            ("remove on completion", "- [x] do it."),
+        ):
+            with self.subTest(note=label):
+                edit_task(task, updated)
+                task = updated
+                current = self._policy()
+                self.assertEqual(current["policy_input_digest"], digest)
+                self.assertFalse(current["receipt_append_required"])
+                self.assertEqual(current["receipt"]["receipt_id"], receipt)
+                self.assertEqual(current["required_lanes"], policy["required_lanes"])
+                self.assertEqual(current["delivery_lanes"], policy["delivery_lanes"])
+                self.assertFalse(current["delivery_council_required"])
+                self.assertEqual(self._rows("readiness"), readiness)
+                self.assertEqual(self._rows("delivery"), delivery)
+                review, close = review_and_close()
+                self.assertEqual(review["status"], "ok", review)
+                self.assertEqual(close["status"], "dry_run", close)
+                self.assertEqual((self.wave_md.parent / "events.jsonl").read_bytes(), ledger)
+
+        edit_task(task, "- [x] validate Windows before release.")
+        changed = self._policy()
+        self.assertNotEqual(changed["policy_input_digest"], digest)
+        self.assertTrue(changed["receipt_append_required"])
+        self.assertTrue(changed["delivery_council_required"])
+        for result in review_and_close():
+            self.assertEqual(result["status"], "error", result)
+            self.assertIn("review_policy_receipt_stale", {d["code"] for d in result["diagnostics"]}, result)
+
     # -- AC-4 ------------------------------------------------------------
     def test_other_rotations_leave_delivery_approvals_current(self):
         """AC-4: a plan edit, a workflow-config change, a requested-lane change."""

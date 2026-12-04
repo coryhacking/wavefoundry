@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import struct
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -1195,6 +1196,10 @@ MAX_LINE_BYTES = 32 * 1024
 MAX_FILE_BYTES = 5 * 1024 * 1024
 # Bytes sniffed from the file head for NUL-byte binary detection.
 BINARY_SNIFF_BYTES = 8192
+_ZIP_LOCAL_HEADER_SIZE = 30
+_ZIP_DIRECTORY_HEADER_SIZE = 46
+_ZIP_END_RECORD = struct.Struct("<4s4H2IH")
+_ZIP_MAX_COMMENT = 65535
 # Wave 1p5qp: extension-based fast-skip — checked BEFORE stat/read so known-binary
 # and data artifacts (LanceDB segments, archives, shared objects, media, model
 # weights) never reach the per-file NUL-byte sniff. Field report (091yo): the
@@ -1227,6 +1232,81 @@ def _is_binary_path(file_path: Path) -> bool:
             if all(t[1:].isdigit() for t in trailing):  # empty trailing → plain .so
                 return True
     return False
+
+
+def _has_zip_structure(archive, size: int) -> bool:
+    """Recognize the metadata of an ordinary single-disk ZIP in at most 65,655 bytes."""
+    local = archive.read(_ZIP_LOCAL_HEADER_SIZE)
+    if len(local) != _ZIP_LOCAL_HEADER_SIZE or local[:4] != b"PK\x03\x04":
+        return False
+    name_size, extra_size = struct.unpack_from("<HH", local, 26)
+    member_start = _ZIP_LOCAL_HEADER_SIZE + name_size + extra_size
+    tail_start = size - _ZIP_END_RECORD.size
+    archive.seek(tail_start)
+    tail = archive.read(_ZIP_END_RECORD.size)
+    footer = 0
+    if tail[:4] != b"PK\x05\x06" or tail[-2:] != b"\x00\x00":
+        tail_start = max(0, tail_start - _ZIP_MAX_COMMENT)
+        archive.seek(tail_start)
+        tail = archive.read(size - tail_start)
+        footer = tail.rfind(b"PK\x05\x06")
+    if footer < 0 or len(tail) - footer < _ZIP_END_RECORD.size:
+        return False
+    _, disk, directory_disk, disk_entries, entries, directory_size, directory_start, comment_size = (
+        _ZIP_END_RECORD.unpack_from(tail, footer)
+    )
+    if (
+        disk != 0 or directory_disk != 0 or entries == 0 or entries != disk_entries
+        or entries * _ZIP_DIRECTORY_HEADER_SIZE > directory_size
+        or directory_start < member_start
+        or directory_start + directory_size != tail_start + footer
+        or footer + _ZIP_END_RECORD.size + comment_size != len(tail)
+    ):
+        return False
+    archive.seek(directory_start)
+    central = archive.read(_ZIP_DIRECTORY_HEADER_SIZE)
+    if len(central) != _ZIP_DIRECTORY_HEADER_SIZE or central[:4] != b"PK\x01\x02":
+        return False
+    entry_name, entry_extra, entry_comment, entry_disk = struct.unpack_from("<4H", central, 28)
+    member_offset = struct.unpack_from("<I", central, 42)[0]
+    compressed_size = struct.unpack_from("<I", central, 20)[0]
+    return (
+        name_size > 0 and entry_name == name_size and entry_disk == 0 and member_offset == 0
+        and _ZIP_DIRECTORY_HEADER_SIZE + entry_name + entry_extra + entry_comment <= directory_size
+        and member_start + compressed_size <= directory_start
+    )
+
+
+def _is_oversized_zip(path: Path, size: int) -> bool:
+    """Classify one regular file without following a replaced final path."""
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        entry = path.lstat()
+        if (
+            not stat.S_ISREG(entry.st_mode)
+            or getattr(entry, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or entry.st_size != size
+        ):
+            return False
+        with os.fdopen(os.open(path, flags), "rb", buffering=0) as archive:
+            opened = os.fstat(archive.fileno())
+            if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(entry, opened):
+                return False
+            if opened.st_size != size or opened.st_mtime_ns != entry.st_mtime_ns:
+                return False
+            if not _has_zip_structure(archive, size):
+                return False
+            current = path.lstat()
+            return (
+                stat.S_ISREG(current.st_mode)
+                and not getattr(current, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                and os.path.samestat(entry, current)
+                and current.st_size == size and current.st_mtime_ns == entry.st_mtime_ns
+            )
+    except OSError:
+        return False
+
 
 # ── Wave 1p44s (AC-9) — skip visibility ──────────────────────────────────────
 # Files skipped by the size/binary guards must be SURFACED, never silent, so a
@@ -1666,6 +1746,12 @@ def scan_file_raw(
             _record_scan_skip(rel, "input unreadable", "stat_failed")
             return [], None, []
     if size > MAX_FILE_BYTES:
+        if record_root is None and _is_oversized_zip(file_path, size):
+            _record_scan_skip(rel, "binary file", "ZIP archive metadata recognized; contents omitted")
+            hits = _scan_upstream_raw(
+                "", rel, [], policy, global_regexes, global_stopwords, metadata_only=True, outcome=_outcome
+            ) if upstream else []
+            return [], None, hits
         _record_scan_skip(rel, "file too large", f"{size} bytes > {MAX_FILE_BYTES} cap")
         return [], None, []
     if record_root is not None:

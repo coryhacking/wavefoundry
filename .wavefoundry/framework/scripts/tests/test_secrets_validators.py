@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -12,6 +13,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from zipfile import ZipFile
 
 # Wave 1p457 — fixed reference "now" so confirmation-expiry age math (and the
 # false-positive fixtures dated 2026-06-06) is deterministic regardless of the
@@ -117,6 +119,12 @@ def _run_check(tmp: Path, scan_all: bool = True, as_of=None) -> list[str]:
         return check_hardcoded_secrets(
             tmp, scan_all=scan_all, as_of=as_of if as_of is not None else _FIXED_AS_OF
         )
+
+
+def _write_oversized_zip(path: Path, *, comment: bytes = b"") -> None:
+    with ZipFile(path, "w") as archive:
+        archive.writestr("member.txt", b"x" * _sv.MAX_FILE_BYTES)
+        archive.comment = comment
 
 
 # ---------------------------------------------------------------------------
@@ -848,6 +856,54 @@ class TestScanFileRawGuards(unittest.TestCase):
             lines, sha, hits = self._scan("big.py", text=f'k="{self._SECRET}"\n' * 20)
         self.assertEqual((lines, sha, hits), ([], None, []))
         self.assertTrue(any(s["reason"] == "file too large" for s in _sv._SCANNER_SKIPS))
+
+    def test_oversized_zip_probe_bounds_metadata_reads(self):
+        class MeasuredArchive(io.BytesIO):
+            def __init__(self, data):
+                super().__init__(data)
+                self.requested = 0
+
+            def read(self, size=-1):
+                if size < 0:
+                    raise AssertionError("metadata reads must have a fixed length")
+                self.requested += size
+                return super().read(size)
+
+        for comment, byte_limit in ((b"", 98), (b"x" * 65535, 65655)):
+            with self.subTest(comment_bytes=len(comment)):
+                path = self.root / "archive.disabled"
+                _write_oversized_zip(path, comment=comment)
+                contents = path.read_bytes()
+                with MeasuredArchive(contents) as measured:
+                    self.assertTrue(_sv._has_zip_structure(measured, len(contents)))
+                    self.assertLessEqual(measured.requested, byte_limit)
+
+    def test_oversized_zip_probe_preserves_size_refusals(self):
+        archive = self.root / "archive.disabled"
+        _write_oversized_zip(archive)
+        truncated = self.root / "truncated.disabled"
+        shutil.copyfile(archive, truncated)
+        with truncated.open("rb+") as stream:
+            stream.truncate(truncated.stat().st_size - 22)
+        damaged = self.root / "damaged.disabled"
+        shutil.copyfile(archive, damaged)
+        with ZipFile(damaged) as zipped:
+            directory_start = zipped.start_dir
+        with damaged.open("rb+") as stream:
+            stream.seek(directory_start)
+            stream.write(b"\0" * 4)
+
+        record = self.root / "docs/plans/archive.md"
+        record.parent.mkdir(parents=True)
+        shutil.copyfile(archive, record)
+        utf16 = self.root / "notes.txt"
+        utf16.write_text("x" * (_sv.MAX_FILE_BYTES // 2 + 1), encoding="utf-16")
+        for path, record_root in ((truncated, None), (damaged, None), (utf16, None), (record, self.root)):
+            with self.subTest(file=path.name, is_record=record_root is not None):
+                _sv._SCANNER_SKIPS.clear()
+                scan_file_raw(path, path.relative_to(self.root).as_posix(), self._rules, [], set(),
+                              record_root=record_root)
+                self.assertEqual([row["reason"] for row in _sv._SCANNER_SKIPS], ["file too large"])
 
     # AC-3: NUL-byte binary detection.
     def test_binary_file_skipped_and_secret_not_reported(self):
@@ -2741,6 +2797,38 @@ path = '(?i)\\.(?:p12|pfx)$'
         self.assertEqual([(r["rule_id"], r["file"]) for r in rows],
                          [("pkcs12-file", "private.p12")])
         self.assertTrue(failures)
+
+    def test_oversized_renamed_zip_is_an_intentional_skip_with_path_rules(self):
+        from scanner_skips import scanner_completion
+
+        self.configure(r'''[[rules]]
+id = "backup-path"
+path = '^backup\.(zip|disabled)$'
+''')
+        normal = self.root / "backup.zip"
+        renamed = self.root / "backup.disabled"
+        oversized_text = self.root / "oversized.txt"
+        _write_oversized_zip(normal)
+        shutil.copyfile(normal, renamed)
+        oversized_text.write_bytes(b"x" * (_sv.MAX_FILE_BYTES + 1))
+
+        failures = _run_check(self.root)
+        rows = load_exceptions(self.root)
+        self.assertEqual(
+            {(row["rule_id"], row["file"]) for row in rows},
+            {("backup-path", normal.name), ("backup-path", renamed.name)},
+        )
+        self.assertEqual(
+            {row["file"]: row["reason"] for row in _sv._SCANNER_SKIPS},
+            {normal.name: "binary file (extension)", renamed.name: "binary file",
+             oversized_text.name: "file too large"},
+        )
+        incomplete = [failure for failure in failures if "[scan-incomplete]" in failure]
+        self.assertTrue(incomplete, failures)
+        self.assertTrue(all("1 eligible file(s)" in line for line in incomplete), incomplete)
+        coverage = scanner_completion(self.root)
+        self.assertEqual([row["file"] for row in coverage["incomplete"]], [oversized_text.name])
+        self.assertEqual(coverage["policy_excluded_files"], 2)
 
     def test_path_timeout_is_bounded_before_file_read_without_history(self):
         from wave_lint_lib import betterleaks_worker as worker
