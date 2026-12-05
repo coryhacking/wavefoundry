@@ -12108,6 +12108,7 @@ class WaveCouncilPolicyTests(unittest.TestCase):
                 # Wave 22upa (22ubf): a waived or pre-rule security candidate is reported,
                 # never blocking; an unsettled one blocks separately.
                 ("_security_candidate_diagnostics", "_diagnostic", "security_candidate_waived"),
+                ("operator_waiver_diagnostics", "_diagnostic", "operator_finding_waived"),
                 ("_security_candidate_diagnostics", "_diagnostic", "security_candidate_predates_rule"),
                 # Change 23z8z: a finding shown unreachable with a gate factor still
                 # unknown is named with its trigger; it is accepted and never blocks.
@@ -14725,6 +14726,46 @@ class TypedExclusiveGateDerivationTests(unittest.TestCase):
                 re.match(r"^-\s*[a-z][a-z-]*(-signoff)?:\s*approved", line.strip()),
                 f"fixture must carry zero prose signoff lines, found: {line!r}",
             )
+
+    def test_waiver_with_owed_delivery_check_preserves_current_readiness_approval(self):
+        receipt = self.review.current_policy_receipt(self._records())["receipt_id"]
+        finding = self.srv.wf_review_event_response(
+            self.root, self.wave_id, "finding", "code-reviewer", "scope-check",
+            mode="create", run_kind="readiness", finding_id="owed-check",
+            judgment=ReviewEventExecutionStatusTests.JUDGMENT,
+            evidence=ReviewEventExecutionStatusTests.EVIDENCE,
+            integrity_checks=integrity_checks(),
+            source_lanes=["code-reviewer"], blocking_required_lanes=["code-reviewer"],
+            approval_recheck_lanes=["code-reviewer"],
+        )
+        self.assertEqual(finding["status"], "ok", finding)
+        blocked = self._run(self.srv.wf_prepare_wave_response, self.root, self.wave_id, mode="ready")
+        self.assertIn("code-reviewer", blocked["data"]["pending_readiness_lanes"])
+        blocked_open = self._run(self.srv.wf_implement_wave_response, self.root, self.wave_id, mode="dry_run")
+        self.assertEqual(blocked_open["status"], "error", blocked_open)
+        head = self.review.current_synthesis_heads(self._records())["owed-check"]
+        waived = self.srv.wf_review_event_response(
+            self.root, self.wave_id, "finding", "operator", "scoped-decision",
+            mode="create", run_kind="reverification", finding_id="owed-check", cycle=1,
+            evidence={
+                "observed": "the decision requires a delivery check", "artifact_or_test_id": "test:owed",
+                "waiver": {
+                    "waiver_id": "W-1", "waiver_scope": "one check", "waiver_reason": "needed at delivery",
+                    "waiver_risk": "readiness accepts incomplete evidence for one check",
+                    "expected_head_id": head["record_id"], "verify_at_delivery": True,
+                },
+            },
+        )
+        self.assertEqual(waived["status"], "ok", waived)
+        records = self._records()
+        ready = self._run(self.srv.wf_prepare_wave_response, self.root, self.wave_id, mode="ready")
+        self.assertEqual(ready["status"], "ok", ready)
+        self.assertEqual(self.review.current_policy_receipt(self._records())["receipt_id"], receipt)
+        self.assertEqual(self._records(), records, "no substitute review or receipt was recorded")
+        [lane] = self.review.review_authority_projection(
+            self._records(), ["code-reviewer"], approval_phase="readiness",
+        )["approval_facts"]
+        self.assertTrue(lane["approval_current"])
 
     def test_specialist_readiness_approval_uses_valid_phase_after_activation(self):
         """A valid specialist phase remains authoritative on an OPEN wave."""
@@ -18433,6 +18474,7 @@ class SharedDeliveryEvaluatorContractTests(unittest.TestCase):
                 "unsettled_security_candidate",
                 # Change 23q1h: a delivery approval that predates a deferral.
                 "delivery_approval_predates_deferral",
+                "waiver_delivery_verification_pending",
             ),
         )
         self.assertEqual(len(self.srv.CLOSURE_ONLY_DIAGNOSTIC_CODES), 11)
@@ -21240,7 +21282,7 @@ class ReviewEventExecutionStatusTests(unittest.TestCase):
     def finding(self, finding_id, run_kind, *, actor="qa-reviewer", cycle=0,
                 lanes=("qa-reviewer",), status=OMIT, judgment=None, mode="create",
                 fresh=True, context=None, checks=None, source_lanes=("qa-reviewer",),
-                extra=None):
+                extra=None, recheck_lanes=None):
         self.contexts += 1
         evidence = dict(self.EVIDENCE, **(extra or {}))
         if status is not self.OMIT:
@@ -21253,7 +21295,8 @@ class ReviewEventExecutionStatusTests(unittest.TestCase):
             finding_id=finding_id, run_kind=run_kind, cycle=cycle,
             judgment=dict(self.JUDGMENT if judgment is None else judgment),
             source_lanes=list(source_lanes), blocking_required_lanes=list(lanes),
-            approval_recheck_lanes=list(lanes), fresh_context=fresh, independent=fresh,
+            approval_recheck_lanes=list(lanes if recheck_lanes is None else recheck_lanes),
+            fresh_context=fresh, independent=fresh,
             evidence=evidence, integrity_checks=checks)
 
     def ok(self, response):
@@ -21593,6 +21636,190 @@ class ReviewEventExecutionStatusTests(unittest.TestCase):
         return self.srv.wf_review_event_response(
             self.root, self.wave_id, "finding", "operator", context, mode="create",
             finding_id="F-1", run_kind="reverification", cycle=1, evidence=evidence)
+
+    def ordinary_waiver(self, context, head_id, *, verify=False, mode="create", actor="operator", cycle=1):
+        waiver = {
+            "waiver_id": "W-ordinary", "waiver_scope": "the migration check",
+            "waiver_reason": "check during delivery", "waiver_risk": "old records remain unchecked",
+        }
+        if head_id is not None:
+            waiver["expected_head_id"] = head_id
+        if verify:
+            waiver["verify_at_delivery"] = True
+        return self.srv.wf_review_event_response(
+            self.root, self.wave_id, "finding", actor, context, mode=mode,
+            finding_id="F-1", run_kind="reverification", cycle=cycle,
+            evidence={"observed": "operator accepted the scope", "artifact_or_test_id": "test:waiver",
+                      "waiver": waiver},
+        )
+
+    def test_ordinary_waiver_binds_the_head_and_replays_without_a_repair(self):
+        lanes = ("qa-reviewer", "code-reviewer")
+        self.ok(self.finding("F-1", "readiness", lanes=lanes, source_lanes=lanes))
+        self.ok(self.finding(
+            "F-1", "repair_start", cycle=1, actor="implementer", fresh=False,
+            lanes=lanes, source_lanes=lanes,
+        ))
+        head = self.head("F-1")
+        original_id = head["record_id"]
+        ledger = self.record.with_name("events.jsonl")
+        original = ledger.read_bytes()
+        review = self.srv.wf_review_wave_response(self.root, self.wave_id, phase="prepare")
+        actions = review["data"]["review_actions"]
+        [waiver_action] = actions["operator_waiver_options"]
+        self.assertEqual(waiver_action["action_kind"], "operator_waiver")
+        self.assertEqual(waiver_action["blocking_constraint"]["expected_head_id"], original_id)
+        self.assertEqual(actions["recommended_next_action"]["action_kind"], "reverification")
+        self.assertEqual(self.ordinary_waiver("preview", original_id, mode="dry_run")["status"], "dry_run")
+        for refusal in (
+            self.ordinary_waiver("missing-head", None),
+            self.ordinary_waiver("wrong-actor", original_id, actor="qa-reviewer"),
+        ):
+            self.assertEqual(refusal["status"], "error", refusal)
+            self.assertEqual(ledger.read_bytes(), original)
+
+        self.ok(self.finding(
+            "F-1", "reverification", cycle=1, lanes=("code-reviewer",), source_lanes=lanes,
+        ))
+        replacement = self.head("F-1")
+        self.assertEqual(replacement["cycle"], head["cycle"])
+        self.assertEqual(replacement["repair_execution_state"], "completed")
+        self.assertEqual(replacement["blocking_required_lanes"], ["code-reviewer"])
+        before_refusal = ledger.read_bytes()
+        stale = self.ordinary_waiver("preview", original_id)
+        self.assertEqual(stale["status"], "error", stale)
+        self.assertIn("renewed explicit operator direction", self.messages(stale))
+        self.assertEqual(ledger.read_bytes(), before_refusal)
+        fresh = self.ok(self.ordinary_waiver("grant", replacement["record_id"]))
+        after = ledger.read_bytes()
+        waived = self.head("F-1")
+        self.assertEqual(waived["disposition"], "do_now")
+        self.assertTrue(waived["blocking"])
+        self.assertEqual(waived["source_lanes"], replacement["source_lanes"])
+        self.assertEqual(waived["blocking_required_lanes"], [])
+        self.assertEqual(waived["repair_execution_state"], "operator_waived")
+        self.assertEqual(waived["supersedes_record_id"], replacement["record_id"])
+        self.assertEqual(fresh["data"]["appended_records"][0]["verification_context"]["actor"], "operator")
+        retry = self.ok(self.ordinary_waiver("grant", replacement["record_id"]))
+        self.assertTrue(retry["data"]["replayed"])
+        conflict = self.ordinary_waiver("grant", original_id)
+        self.assertIn("review_event_identity_conflict", {item["code"] for item in conflict["diagnostics"]})
+        self.assertEqual(ledger.read_bytes(), after)
+
+    def test_waiver_keeps_acceptance_visible_and_refreshes_only_affected_delivery_approvals(self):
+        self.ok(self.approval("approval-before-waiver"))
+        self.ok(self.srv.wf_review_event_response(
+            self.root, self.wave_id, "approval", "code-reviewer", "unaffected-delivery",
+            mode="create", signoff_key="code-reviewer", approval_phase="delivery",
+            fresh_context=True, independent=True, integrity_checks=integrity_checks(),
+            evidence={"observed": "other scope inspected", "artifact_or_test_id": "test:unaffected"},
+        ))
+        self.ok(self.finding("F-1", "readiness"))
+        self.ok(self.ordinary_waiver("grant", self.head("F-1")["record_id"]))
+        self.assertFalse(any(row.get("run_kind") == "repair_start" for row in self.records()))
+        authority = sys.modules["review_evidence"]
+        facts = authority.review_authority_projection(
+            self.records(), ["qa-reviewer", "code-reviewer"], approval_phase="delivery",
+        )["approval_facts"]
+        self.assertFalse(facts[0]["approval_current"])
+        self.assertIn("predates an affected operator waiver", facts[0]["why"])
+        self.assertTrue(facts[1]["approval_current"])
+        review = self.srv.wf_review_wave_response(self.root, self.wave_id, phase="implementation")
+        close = self.srv.wf_close_wave_response(self.root, wave_id=self.wave_id, mode="dry_run")
+        for result in (review, close):
+            [advisory] = [d for d in result["diagnostics"] if d["code"] == "operator_finding_waived"]
+            self.assertTrue(advisory["advisory"])
+            self.assertIn("old records remain unchecked", advisory["message"])
+            self.assertNotIn("waiver_delivery_verification_pending", {d["code"] for d in result["diagnostics"]})
+        rerecorded = self.ok(self.approval("approval-after-waiver"))
+        self.assertIn("old records remain unchecked", rerecorded["data"]["appended_records"][0]["limitations"])
+        [fact] = authority.review_authority_projection(
+            self.records(), ["qa-reviewer"], approval_phase="delivery",
+        )["approval_facts"]
+        self.assertTrue(fact["approval_current"])
+
+    def test_waiver_verification_waits_for_the_open_cycle_and_independent_delivery_repair(self):
+        self.ok(self.finding("F-1", "readiness", recheck_lanes=()))
+        self.ok(self.finding("F-1", "repair_start", cycle=1, actor="implementer", fresh=False, recheck_lanes=()))
+        self.open_repair("F-2", "readiness", ("qa-reviewer",))
+        ready_head = self.head("F-1")["record_id"]
+        waiver = self.ok(self.ordinary_waiver("promise", ready_head, verify=True))
+        self.assertEqual(waiver["data"]["review_actions"]["phase"], "readiness")
+        before = self.records()
+        waiver_retry = self.ok(self.ordinary_waiver("promise", ready_head, verify=True))
+        self.assertTrue(waiver_retry["data"]["replayed"])
+        self.assertEqual(waiver_retry["data"]["review_actions"]["phase"], "readiness")
+        self.assertEqual(self.records(), before)
+        planned_launch = self.srv.wf_review_event_response(
+            self.root, self.wave_id, "run", "wave-coordinator", "premature-delivery",
+            mode="create", run_kind="initial_delivery",
+        )
+        self.assertIn("waiver_delivery_requires_open_wave", {d["code"] for d in planned_launch["diagnostics"]})
+        self.assertEqual(self.records(), before)
+        self.set_status("implementing")
+        self.ok(self.srv.wf_review_event_response(
+            self.root, self.wave_id, "run", "wave-coordinator", "launch-delivery",
+            mode="create", run_kind="initial_delivery",
+        ))
+        review = self.srv.wf_review_wave_response(self.root, self.wave_id, phase="implementation")
+        self.assertNotIn("repair_start:F-1", [a["action_id"] for a in review["data"]["review_actions"]["next_actions"]])
+        self.ok(self.finding("F-2", "reverification", cycle=1, lanes=()))
+        review = self.srv.wf_review_wave_response(self.root, self.wave_id, phase="implementation")
+        [start] = [a for a in review["data"]["review_actions"]["next_actions"] if a["action_id"] == "repair_start:F-1"]
+        self.assertEqual(start["state_args"]["cycle"], 2)
+        self.assertEqual(start["state_args"]["blocking_required_lanes"], ["qa-reviewer"])
+        self.assertIn("complete the delivery verification", self.messages(self.approval("too-early-before-start")))
+        started = self.ok(self.finding(
+            "F-1", "repair_start", cycle=2, actor="implementer", fresh=False, recheck_lanes=(),
+        ))
+        self.assertEqual(started["data"]["appended_records"][0]["phase"], "delivery")
+        self.assertEqual(started["data"]["review_actions"]["phase"], "delivery")
+        self.assertEqual(self.head("F-1")["repair_execution_state"], "pending")
+
+        before = self.records()
+        disproportionate = dict(
+            self.NONBLOCKING, introduced_or_worsened_by_wave=False, optional_value="none",
+            repair_scope_bounded=True, repair_safety="safe", benefit_vs_fix_risk="less",
+            fix_risk="higher", rejection_basis="disproportionate_repair",
+        )
+        still_owed = self.finding(
+            "F-1", "reverification", cycle=2, lanes=(), judgment=disproportionate,
+            extra={"promotion_trigger": "if values increase", "observed": "confirmed finding still applies and no repair ran"},
+        )
+        self.assertIn("requires proof of repair", self.messages(still_owed))
+        for refusal in (
+            self.approval("too-early"),
+            self.ordinary_waiver("second-waiver", self.head("F-1")["record_id"], cycle=2),
+            self.finding("F-1", "reverification", cycle=2, actor="code-reviewer", lanes=()),
+        ):
+            self.assertEqual(refusal["status"], "error", refusal)
+        self.assertEqual(self.records(), before)
+        for result in (
+            self.srv.wf_review_wave_response(self.root, self.wave_id, phase="implementation"),
+            self.srv.wf_close_wave_response(self.root, wave_id=self.wave_id, mode="dry_run"),
+        ):
+            self.assertIn("waiver_delivery_verification_pending", {d["code"] for d in result["diagnostics"]})
+        done = self.ok(self.finding("F-1", "reverification", cycle=2, lanes=(), context="delivery-verifies"))
+        self.assertEqual(done["data"]["appended_records"][0]["phase"], "delivery")
+        self.assertEqual(done["data"]["review_actions"]["phase"], "delivery")
+        after = self.records()
+        replay = self.ok(self.finding("F-1", "reverification", cycle=2, lanes=(), context="delivery-verifies"))
+        self.assertTrue(replay["data"]["replayed"])
+        self.assertEqual(replay["data"]["review_actions"]["phase"], "delivery")
+        self.assertEqual(self.records(), after)
+        self.ok(self.approval("settled-approval"))
+        review = self.srv.wf_review_wave_response(self.root, self.wave_id, phase="implementation")
+        self.assertNotIn("waiver_delivery_verification_pending", {d["code"] for d in review["diagnostics"]})
+        self.assertEqual(self.head("F-1")["repair_execution_state"], "completed")
+
+    def test_waiver_completing_cycle_two_appends_one_checkpoint_in_the_same_event(self):
+        self.open_repair("first", "readiness", ("qa-reviewer",))
+        self.ok(self.finding("first", "reverification", cycle=1, lanes=()))
+        self.open_repair("F-1", "readiness", ("qa-reviewer",), cycle=2)
+        grant = self.ok(self.ordinary_waiver("grant", self.head("F-1")["record_id"], verify=True, cycle=2))
+        [checkpoint] = [row for row in grant["data"]["appended_records"] if row.get("run_kind") == "convergence_checkpoint"]
+        self.assertEqual(checkpoint["frozen_boundary"], ["F-1", "first"])
+        self.assertEqual(checkpoint["verification_context"]["actor"], "operator")
 
     def test_operator_close_refuses_a_contrary_status_and_records_when_it_is_omitted(self):
         self.ok(self.finding("F-1", "initial_delivery", actor="security-reviewer", lanes=(),

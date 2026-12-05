@@ -644,6 +644,8 @@ from review_evidence import (
     derive_review_event_identity,
     empty_external_finding_synthesis_section,
     finding_origin_phase,
+    operator_waiver_history,
+    pending_waiver_verification,
     parse_review_evidence_source,
     project_state_publication_lock,
     read_review_event_ledger,
@@ -11794,6 +11796,9 @@ def _guided_review_actions(
         "action_cap": projection["action_cap"],
         "caller_input_schema": review_action_input_schema(),
     }
+    if "operator_waiver_options" in projection:
+        payload["operator_waiver_options"] = list(projection["operator_waiver_options"])
+        payload["omitted_operator_waiver_options"] = projection["omitted_operator_waiver_options"]
     if small and small["effective_lane"] == "small":
         payload["caller_input_schema"]["evidence"]["small_change_approval"] = {
             "signoff_key": "code-reviewer", "small_change_impact": "internal",
@@ -12111,6 +12116,8 @@ def _review_event_recovery_phase(
     if run_kind == "initial_delivery":
         return "implementation"
     if run_kind in {"repair_start", "reverification"} and finding_id:
+        if pending_waiver_verification(records, finding_id):
+            return "implementation"
         origin = finding_origin_phase(records, finding_id)
         if origin == "readiness":
             return "prepare"
@@ -12719,6 +12726,10 @@ def wf_review_event_response(
                 )
             appended = existing_bundle
             proposed_records = tuple(current.records)
+            if event == "finding":
+                transaction_review_phase = _REVIEW_PHASE_ALIASES.get(
+                    appended[0].get("phase"), transaction_review_phase
+                )
             if attested_name is not None:
                 stored_name = next(
                     (
@@ -12738,6 +12749,30 @@ def wf_review_event_response(
                         advisory=True,
                     ))
         else:
+            if event == "finding" and "waiver" in semantic_event and wave_record_closed(original):
+                return _response(
+                    "error", {"wave_id": wave_id, "mode": mode_s, "event": event},
+                    diagnostics=[_diagnostic("wave_closed", "A new finding waiver requires a wave that is not closed.")],
+                )
+            launch_with_owed_verification = run_kind == "initial_delivery" and any(
+                history[-1]["pending"] for history in operator_waiver_history(current.records).values()
+            )
+            waiver_followup = (
+                run_kind in {"repair_start", "reverification"}
+                and pending_waiver_verification(current.records, finding_id) is not None
+            )
+            wave_status = wave_status_match(original, allow_backticks=True)
+            if (launch_with_owed_verification or waiver_followup) and (
+                wave_status is None or wave_status.group(1).lower() not in OPEN_CONTAINER_STATUSES
+            ):
+                return _response(
+                    "error", {"wave_id": wave_id, "mode": mode_s, "event": event},
+                    diagnostics=[_diagnostic(
+                        "waiver_delivery_requires_open_wave",
+                        "Open the wave before launching or recording the delivery check required by its waiver.",
+                        recovery_tools=["wf_implement_wave", "wf_review_wave"],
+                    )],
+                )
             # Attribution is metadata of the first write, never retry identity.
             # Keep lookup below the replay branch so retries retain the stored
             # contributor even when local configuration has changed.
@@ -14089,6 +14124,7 @@ def wf_review_wave_response(root: Path, wave_id: str, phase: str = "implementati
         missing = lanes_result.data["missing"]
         if empty_roster_advisory is not None:
             diagnostics.append(empty_roster_advisory)
+        diagnostics.extend(lifecycle_gates.operator_waiver_diagnostics(authority, delivery=False))
         action_blocker = _guided_review_authority_blocker(
             review_evidence_diagnostics
         )
@@ -26541,7 +26577,14 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
         ``artifact_or_test_id``, and no ``judgment``: the head keeps its
         judgment and ``promotion_trigger`` and becomes ``operator_waived``.
         Record the operator close only on the operator's explicit instruction
-        in the current request, the same rule as Wave Close. Lane lists
+        in the current request, the same rule as Wave Close. Review lists
+        named choices in ``data.review_actions.operator_waiver_options``.
+        The same event waives an ordinary unresolved blocking finding when
+        ``evidence.waiver.expected_head_id`` names the still-current synthesis.
+        If the head changed, obtain renewed operator direction. An ordinary
+        readiness waiver may set ``evidence.waiver.verify_at_delivery`` to
+        require a post-waiver repair with independent delivery verification.
+        Lane lists
         (``source_lanes``, ``blocking_required_lanes``,
         ``approval_recheck_lanes``) are top-level parameters. ``approval_recheck_lanes`` names only the approvals affected
         by that finding; unrelated lane approvals remain current. Approval events require the exact

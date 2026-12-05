@@ -3613,6 +3613,7 @@ class GuidedReviewAuthorityProjectionTests(unittest.TestCase):
                     "source_lanes", "blocking_required_lanes",
                     "approval_recheck_lanes",
                 ),
+                "operator_waiver": ("event", "finding_id", "run_kind", "cycle"),
                 "approval": ("event", "signoff_key", "approval_phase"),
             },
         )
@@ -3626,6 +3627,7 @@ class GuidedReviewAuthorityProjectionTests(unittest.TestCase):
                     "context_id", "judgment", "evidence", "integrity_checks",
                     "fresh_context", "independent",
                 ),
+                "operator_waiver": ("context_id", "evidence"),
                 "approval": (
                     "context_id", "evidence", "integrity_checks",
                     "fresh_context", "independent",

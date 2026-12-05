@@ -2,9 +2,17 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-04
+Last verified: 2026-12-05
 
 ## Current state
+
+The operator signed off and closed wave [257gm](../waves/257gm%20operator-finding-waivers/wave.md). It delivers named, exact-head operator waivers for ordinary blocking findings and independently verified delivery follow-up when the operator requires it. The full framework suite ran 13,788 tests across 264 files with 17 skips. The green receipt covers framework input hash `1149aa5be25cdbeb3ed6a67b614861eef8169b82cd9431d995fdf026e8e78b3f`.
+
+## Open questions / Deferred decisions for 257gm
+
+Downstream deployment and operator time savings remain unmeasured. The 1.59.0 reader rejected both ordinary waiver forms in the released-reader check.
+
+## 1.59.0 verification
 
 The operator signed off and closed wave [25466](../waves/25466%20visual-explanations-in-reviews/wave.md). Prepare and Review plan include planning Explain. Review wave includes delivery Explain with its result. Both work in a terminal. The [rehearsal](../waves/25466%20visual-explanations-in-reviews/evidence/rehearsal.md) records the terminal, upgrade and optional standalone browser checks. The full framework run passed 13,783 tests across 264 files with 17 skips. The receipt records input hash `53049916707fab1d90ce1f0575484cd541b59c5368e6fb82f56d9c7a2fcc6f3f`.
 

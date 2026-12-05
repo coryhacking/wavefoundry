@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: council-chair
 Category: specialist
-Last verified: 2026-11-28
+Last verified: 2026-12-05
 
 ## Operating Identity
 
@@ -59,7 +59,7 @@ Perform one bounded repair pass, publish the repaired packet with `wf_prepare_wa
 
 The packet includes original findings, the repair diff, and directly affected requirements, code and contracts, including unchanged context needed to detect contradictions and regressions. Do not solicit unrelated findings or repeat a whole-document sweep. Never suppress an already discovered blocker because it lies outside the packet. Reverification preserves the original judgment unless evidence changes it; the boundary excludes unrelated exploration, not context needed to check the repair.
 
-At the end of focused verification, escalate every remaining blocker to the operator, whether an unsuccessful repair or a new defect. No further automatic repair/review round begins. The operator chooses another bounded repair and focused verification, or replanning; record that decision and its scope in `## Review Checkpoints`. Material scope or authority changes follow existing replanning/full-council rules. Approval is not promised; this protocol never waives required-lane authority. Carry notes in the wave record as implementation notes instead of triggering another plan edit/publication.
+At the end of focused verification, escalate every remaining blocker to the operator, whether an unsuccessful repair or a new defect. No further automatic repair/review round begins. The operator chooses a scoped repair and focused verification, replanning, a pause for evidence or an applicable named waiver. Record that decision and its scope in `## Review Checkpoints`. Material scope or authority changes follow existing replanning/full-council rules. Approval is not promised; this protocol never waives required-lane authority. Carry notes in the wave record as implementation notes instead of triggering another plan edit/publication.
 
 A wording preference or a different valid design is an untyped note. A demonstrated build-changing defect remains blocking and follows the stop/escalation rule even when expressed as disagreement with an accepted decision. A substantive unresolved choice that prevents correct implementation is not a wording preference.
 
@@ -67,7 +67,9 @@ Review rounds are not repair-cycle numbers. Existing aggregate repair-cycle book
 
 Use `wf_review_wave(phase="prepare")` for `data.review_actions.readiness_decision_packet` and its `focused_rereview` navigation. The compact packet exposes existing canonical finding/approval facts, not a second classifier or approval. Distinguish unresolved required blockers, nonblocking notes, ordinary missing approvals and unavailable/omitted detail; inspect the named full authority when the summary is incomplete. Do not infer readiness from empty actions or a review-round stop from receipt-publication counts.
 
-After the actual bounded repair and focused verification, give the operator a short decision handoff before any further automatic round: each remaining blocking finding and unmet obligation, decisive evidence or uncertainty, affected lanes/current approvals, advisory notes separately, and the next safe options. Offer another explicitly scoped bounded repair/verification, a plan/scope amendment with re-Prepare, or needed evidence with dependent work paused. An applicable explicit residual-risk waiver uses the existing `waiver_id`, `waiver_scope`, `waiver_reason` and `waiver_risk` protocol; it is neither independent verification nor specialist approval. Do not select an option, waive a requirement or accept sensitive-data risk on the operator's behalf. Ordinary unfinished readiness alone is not this stop boundary.
+After the actual bounded repair and focused verification, give the operator a short decision handoff before any further automatic round: each remaining blocking finding and unmet obligation, decisive evidence or uncertainty, affected lanes/current approvals, advisory notes separately, and the next safe options. Offer another explicitly scoped bounded repair/verification, a plan/scope amendment with re-Prepare, or needed evidence with dependent work paused. Ordinary unfinished readiness alone is not this stop boundary.
+
+Use the named choice in Review’s `operator_waiver_options` to present the current finding head, scope, accepted risk and the option of delivery verification for an ordinary readiness blocker. Record the waiver only on the operator's explicit instruction in the current request. If the finding head moves, inspect it and obtain renewed direction. Use the successful write's continuation and re-Prepare with the approvals that are still current.
 
 ### Focused readiness briefing
 

@@ -261,6 +261,7 @@ SHARED_DELIVERY_DIAGNOSTIC_CODES = (
     "review_policy_reprepare_required",
     "unsettled_security_candidate",
     "delivery_approval_predates_deferral",
+    "waiver_delivery_verification_pending",
 )
 
 
@@ -361,6 +362,34 @@ def _security_candidate_diagnostics(authority) -> list[dict[str, Any]]:
 
 # Change 230k6: change close names the same candidates Review and Close name.
 security_candidate_diagnostics = _security_candidate_diagnostics
+
+
+def operator_waiver_diagnostics(authority, *, delivery: bool) -> list[dict[str, Any]]:
+    """Describe the same risk decision and delivery obligation at Review and Close."""
+    if not authority.typed:
+        return []
+    diagnostics = []
+    for waiver in review_evidence.operator_waiver_details(authority.records):
+        message = (
+            f"Finding `{waiver['finding_id']}` carries operator waiver `{waiver['waiver_id']}`. "
+            f"Scope: {waiver['waiver_scope']}. Reason: {waiver['waiver_reason']}. "
+            f"Accepted risk: {waiver['waiver_risk']}."
+        )
+        if waiver["pending"] and delivery:
+            diagnostics.append(lifecycle_gate_support._diagnostic(
+                "waiver_delivery_verification_pending",
+                message + " Verify it independently after the delivery review opens its repair cycle.",
+                recovery_tools=["wf_review_wave"],
+            ))
+        else:
+            if waiver["pending"]:
+                message += " Delivery verification is required."
+            elif waiver["verification_record_id"]:
+                message += f" Delivery verification: `{waiver['verification_record_id']}`."
+            diagnostics.append(lifecycle_gate_support._diagnostic(
+                "operator_finding_waived", message, advisory=True,
+            ))
+    return diagnostics
 
 
 def _delivery_deferral_diagnostics(
@@ -684,6 +713,7 @@ def _evaluate_shared_delivery_state(
             )
         )
     diagnostics.extend(_security_candidate_diagnostics(authority))
+    diagnostics.extend(operator_waiver_diagnostics(authority, delivery=True))
     if not operator_current and "operator-signoff" not in rerecord_keys:
         remedy = (
             "Record wf_review_event(event='approval', signoff_key='operator-signoff', "

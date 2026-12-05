@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-04
+Last verified: 2026-12-05
 
 ## Runtime advisory boundary
 
@@ -712,6 +712,10 @@ signoff lines and standalone severity words are inert narrative in both
 directions, and human prose outside the owned marker is preserved but is
 never approval authority. Legacy waves without the source declaration keep
 the prose mechanism, their only one, inside the facade's legacy branch.
+
+**Operator finding waivers (change `257gl`).** Review derives a named choice in `operator_waiver_options` from the current synthesis and gives the coordinator its `expected_head_id`. On an ordinary waiver, the event writer checks that ID under the publication lock before appending. An identical committed request replays its original records. The new synthesis preserves the judgment and recheck scope, clears the required-lane hold, and links the waiver attribution to the same finding. Prepare can reuse a current readiness approval. Review and wave Close surface the risk, and affected delivery approvals record the risk and must follow the waiver in ledger order.
+
+For an expressly owed delivery check, the waiver synthesis records `waiver_verify_at_delivery` and links to its predecessor. The reader uses that predecessor to recover the lanes still blocking at waiver time. Delivery Review offers a repair start for the same finding after `initial_delivery`. The gate follows the obligation through later finding heads until fresh independent reverification settles every owed lane. Upgrade keeps historical ledger records and receipts in place.
 
 **Security reconsideration (change `230k6`).** `derive_disposition` keeps a real
 finding `security_unsettled` while `unsettled_security_factors` names an

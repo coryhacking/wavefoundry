@@ -633,6 +633,10 @@ class LifecycleGoldenTests(unittest.TestCase):
         def strip(old, new, path="$"):
             if isinstance(old, dict) and isinstance(new, dict):
                 for key in set(new) - set(old):
+                    if key == "operator_waiver":
+                        self.assertTrue(path.endswith(".caller_input_schema.action_required_inputs"), path)
+                        self.assertEqual(new[key], ["context_id", "evidence"], path)
+                        continue
                     if key == "conditional_fields":
                         self.assertIn(path, trigger_paths)
                         self.assertEqual(new[key], {"promotion_trigger": {
@@ -642,15 +646,17 @@ class LifecycleGoldenTests(unittest.TestCase):
                             "refused_otherwise": True,
                             "meaning": "what evidence would reopen an accepted finding",
                         },
-                            # Wave 22upa (22ubf): the operator close of a
-                            # security_unsettled head is the second declared entry.
                             "waiver": {
                             "kind": "object",
                             "fields": ["waiver_id", "waiver_scope", "waiver_reason", "waiver_risk"],
-                            "required_when": {"actor": "operator", "run_kind": "reverification",
-                                              "head_disposition": "security_unsettled"},
+                            "required_when": {
+                                "actor": "operator", "run_kind": "reverification", "head_state": "unresolved",
+                                "head_any_of": [{"blocking": True}, {"disposition": "security_unsettled"}],
+                            },
+                            "expected_head_id": "required for ordinary blocking findings",
+                            "verify_at_delivery": "optional boolean for ordinary readiness findings",
                             "refused_otherwise": True,
-                            "meaning": ("the operator closes an unsettled security candidate by name; "
+                            "meaning": ("the operator accepts the named finding's scoped risk; "
                                         "record it only on the operator's explicit instruction in the "
                                         "current request"),
                         }}, path)

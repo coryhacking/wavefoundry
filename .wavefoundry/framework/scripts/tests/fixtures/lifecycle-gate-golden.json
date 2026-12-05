@@ -602,6 +602,10 @@
                   "fresh_context",
                   "independent"
                 ],
+                "operator_waiver": [
+                  "context_id",
+                  "evidence"
+                ],
                 "repair_start": [
                   "context_id",
                   "judgment",
@@ -666,6 +670,7 @@
                       }
                     },
                     "waiver": {
+                      "expected_head_id": "required for ordinary blocking findings",
                       "fields": [
                         "waiver_id",
                         "waiver_scope",
@@ -673,13 +678,22 @@
                         "waiver_risk"
                       ],
                       "kind": "object",
-                      "meaning": "the operator closes an unsettled security candidate by name; record it only on the operator's explicit instruction in the current request",
+                      "meaning": "the operator accepts the named finding's scoped risk; record it only on the operator's explicit instruction in the current request",
                       "refused_otherwise": true,
                       "required_when": {
                         "actor": "operator",
-                        "head_disposition": "security_unsettled",
+                        "head_any_of": [
+                          {
+                            "blocking": true
+                          },
+                          {
+                            "disposition": "security_unsettled"
+                          }
+                        ],
+                        "head_state": "unresolved",
                         "run_kind": "reverification"
-                      }
+                      },
+                      "verify_at_delivery": "optional boolean for ordinary readiness findings"
                     }
                   },
                   "field_kind": "non-empty string",
@@ -1697,6 +1711,10 @@
                   "fresh_context",
                   "independent"
                 ],
+                "operator_waiver": [
+                  "context_id",
+                  "evidence"
+                ],
                 "repair_start": [
                   "context_id",
                   "judgment",
@@ -1761,6 +1779,7 @@
                       }
                     },
                     "waiver": {
+                      "expected_head_id": "required for ordinary blocking findings",
                       "fields": [
                         "waiver_id",
                         "waiver_scope",
@@ -1768,13 +1787,22 @@
                         "waiver_risk"
                       ],
                       "kind": "object",
-                      "meaning": "the operator closes an unsettled security candidate by name; record it only on the operator's explicit instruction in the current request",
+                      "meaning": "the operator accepts the named finding's scoped risk; record it only on the operator's explicit instruction in the current request",
                       "refused_otherwise": true,
                       "required_when": {
                         "actor": "operator",
-                        "head_disposition": "security_unsettled",
+                        "head_any_of": [
+                          {
+                            "blocking": true
+                          },
+                          {
+                            "disposition": "security_unsettled"
+                          }
+                        ],
+                        "head_state": "unresolved",
                         "run_kind": "reverification"
-                      }
+                      },
+                      "verify_at_delivery": "optional boolean for ordinary readiness findings"
                     }
                   },
                   "field_kind": "non-empty string",
@@ -2760,6 +2788,10 @@
                   "fresh_context",
                   "independent"
                 ],
+                "operator_waiver": [
+                  "context_id",
+                  "evidence"
+                ],
                 "repair_start": [
                   "context_id",
                   "judgment",
@@ -2824,6 +2856,7 @@
                       }
                     },
                     "waiver": {
+                      "expected_head_id": "required for ordinary blocking findings",
                       "fields": [
                         "waiver_id",
                         "waiver_scope",
@@ -2831,13 +2864,22 @@
                         "waiver_risk"
                       ],
                       "kind": "object",
-                      "meaning": "the operator closes an unsettled security candidate by name; record it only on the operator's explicit instruction in the current request",
+                      "meaning": "the operator accepts the named finding's scoped risk; record it only on the operator's explicit instruction in the current request",
                       "refused_otherwise": true,
                       "required_when": {
                         "actor": "operator",
-                        "head_disposition": "security_unsettled",
+                        "head_any_of": [
+                          {
+                            "blocking": true
+                          },
+                          {
+                            "disposition": "security_unsettled"
+                          }
+                        ],
+                        "head_state": "unresolved",
                         "run_kind": "reverification"
-                      }
+                      },
+                      "verify_at_delivery": "optional boolean for ordinary readiness findings"
                     }
                   },
                   "field_kind": "non-empty string",

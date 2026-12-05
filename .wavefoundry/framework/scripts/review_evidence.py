@@ -493,8 +493,7 @@ REPAIR_CHAIN_DISPOSITIONS = frozenset({"do_now", "maybe_later", SECURITY_UNSETTL
 # The four counts every "Machine review state" line has always carried; the fifth is
 # appended only when non-zero so every existing line re-renders byte for byte.
 _SUMMARY_DISPOSITIONS = ("do_now", "maybe_later", "dont_do_later", "not_issue")
-# The operator close of a `security_unsettled` head (requirement 5) carries these fields in
-# a review event's `evidence.waiver` object.
+# The four risk-decision fields are shared by ordinary and security finding waivers.
 OPERATOR_CLOSE_WAIVER_FIELDS = ("waiver_id", "waiver_scope", "waiver_reason", "waiver_risk")
 DECISION_AUTHORITIES = frozenset({"moderator", "required_specialist", "operator"})
 REVIEW_DEPTHS = frozenset({"none", "focused", "full"})
@@ -614,16 +613,28 @@ def is_operator_approval_record(record: Mapping[str, Any]) -> bool:
 
 
 def is_operator_finding_evidence(record: Mapping[str, Any]) -> bool:
-    """Finding evidence recorded by the operator: the operator close (wave 22upa, 22ubf).
-
-    The relationship validator requires such evidence to back an `operator_waived`
-    `security_unsettled` synthesis whenever it carries a non-true integrity check.
-    """
+    """Identify operator finding evidence from its claim and recorded role."""
     context = record.get("verification_context")
     return (
         record.get("claim_kind") == "finding"
         and isinstance(context, Mapping)
         and context.get("actor") == "operator"
+    )
+
+
+def _waivable_finding(head: Mapping[str, Any]) -> bool:
+    repair_state = head.get("repair_execution_state")
+    if head.get("disposition") == SECURITY_UNSETTLED:
+        return repair_state == "pending"
+    return head.get("blocking") is True and (
+        repair_state == "pending"
+        or (repair_state == "completed" and bool(head.get("blocking_required_lanes")))
+    )
+
+
+def _operator_waiver_evidence(record: Mapping[str, Any]) -> bool:
+    return is_operator_finding_evidence(record) and any(
+        record.get(field) is not True for field in INTEGRITY_CHECK_BOOLEAN_FIELDS
     )
 
 
@@ -726,7 +737,7 @@ REVIEW_APPROVAL_REQUIRED_EVIDENCE_FIELDS = (
     "artifact_or_test_id",
 )
 REVIEW_ACTION_CAP = 50
-REVIEW_ACTION_KINDS = ("repair_start", "reverification", "approval")
+REVIEW_ACTION_KINDS = ("repair_start", "reverification", "operator_waiver", "approval")
 REVIEW_ACTION_FIELDS = (
     "action_id",
     "action_kind",
@@ -749,6 +760,7 @@ REVIEW_ACTION_STATE_FIELDS = {
         "event", "finding_id", "run_kind", "cycle", "source_lanes",
         "blocking_required_lanes", "approval_recheck_lanes",
     ),
+    "operator_waiver": ("event", "finding_id", "run_kind", "cycle"),
     "approval": ("event", "signoff_key", "approval_phase"),
 }
 REVIEW_ACTION_CALLER_INPUTS = {
@@ -757,6 +769,7 @@ REVIEW_ACTION_CALLER_INPUTS = {
         "context_id", "judgment", "evidence", "integrity_checks",
         "fresh_context", "independent",
     ),
+    "operator_waiver": ("context_id", "evidence"),
     "approval": (
         "context_id", "evidence", "integrity_checks", "fresh_context", "independent",
     ),
@@ -831,18 +844,20 @@ def review_action_input_schema() -> dict[str, Any]:
                         "refused_otherwise": True,
                         "meaning": "what evidence would reopen an accepted finding",
                     },
-                    # Wave 22upa (22ubf): the operator close of a security_unsettled head.
                     "waiver": {
                         "kind": "object",
                         "fields": list(OPERATOR_CLOSE_WAIVER_FIELDS),
                         "required_when": {
                             "actor": "operator",
                             "run_kind": "reverification",
-                            "head_disposition": SECURITY_UNSETTLED,
+                            "head_state": "unresolved",
+                            "head_any_of": [{"blocking": True}, {"disposition": SECURITY_UNSETTLED}],
                         },
+                        "expected_head_id": "required for ordinary blocking findings",
+                        "verify_at_delivery": "optional boolean for ordinary readiness findings",
                         "refused_otherwise": True,
                         "meaning": (
-                            "the operator closes an unsettled security candidate by name; "
+                            "the operator accepts the named finding's scoped risk; "
                             "record it only on the operator's explicit instruction in the "
                             "current request"
                         ),
@@ -1087,6 +1102,7 @@ _SYNTHESIS_OPTIONAL = frozenset(
         "waiver_scope",
         "waiver_reason",
         "waiver_risk",
+        "waiver_verify_at_delivery",
         "follow_on_id",
     }
 )
@@ -1927,6 +1943,130 @@ def current_synthesis_heads(records: Iterable[Mapping[str, Any]]) -> dict[str, M
     return heads
 
 
+def _waiver_verification_settled(head: Mapping[str, Any]) -> bool:
+    if head.get("blocking_required_lanes"):
+        return False
+    return head.get("repair_execution_state") == "completed" or (
+        head.get("repair_execution_state") == "not_required"
+        and (head.get("disposition") == "not_issue" or _shown_unreachable(head))
+    )
+
+
+def operator_waiver_history(
+    records: Iterable[Mapping[str, Any]],
+) -> dict[str, list[dict[str, Any]]]:
+    """Project ordinary waivers and linked delivery proof from ledger order."""
+    rows = tuple(records)
+    if not any(
+        row.get("record_type") == "finding_synthesis" and row.get("blocking") is True
+        and row.get("repair_execution_state") == "operator_waived"
+        for row in rows
+    ):
+        return {}
+    heads: dict[str, Mapping[str, Any]] = {}
+    evidence_by_id: dict[str, Mapping[str, Any]] = {}
+    run_kinds: dict[str, Any] = {}
+    waivers: dict[str, list[dict[str, Any]]] = {}
+    delivery_started = False
+    for position, row in enumerate(rows):
+        record_type = row.get("record_type")
+        if record_type == "executable_evidence":
+            evidence_by_id[str(row.get("evidence_record_id"))] = row
+        elif record_type == "review_run":
+            kind = row.get("run_kind")
+            run_kinds[str(row.get("review_run_id"))] = kind
+            delivery_started |= kind == "initial_delivery"
+        elif record_type == "finding_synthesis":
+            finding_id = row.get("finding_id")
+            if not isinstance(finding_id, str):
+                continue
+            previous = heads.get(finding_id)
+            heads[finding_id] = row
+            evidence = evidence_by_id.get(str(row.get("evidence_record_id")), {})
+            kind = run_kinds.get(str(row.get("review_run_id")))
+            history = waivers.get(finding_id, [])
+            obligation = history[-1] if history and history[-1]["pending"] else None
+            if obligation is not None:
+                context = evidence.get("verification_context") or {}
+                if (
+                    kind == "repair_start"
+                    and delivery_started
+                    and evidence.get("phase") == "delivery"
+                    and set(_string_items(row.get("blocking_required_lanes")))
+                    == set(obligation["required_lanes"])
+                ):
+                    obligation["repair_cycle"] = row.get("cycle")
+                if (
+                    kind == "reverification"
+                    and obligation["repair_cycle"] is not None
+                    and obligation["repair_cycle"] == row.get("cycle")
+                    and evidence.get("phase") == "delivery"
+                    and evidence.get("execution_status") == "executed"
+                    and context.get("actor") != "operator"
+                    and context.get("fresh_context") is True
+                    and context.get("independent") is True
+                    and _waiver_verification_settled(row)
+                ):
+                    obligation["pending"] = False
+                    obligation["verification_record_id"] = row.get("record_id")
+                continue
+            if (
+                previous is not None and row.get("blocking") is True
+                and row.get("repair_execution_state") == "operator_waived"
+                and _operator_waiver_evidence(evidence)
+            ):
+                waivers.setdefault(finding_id, []).append({
+                    "head": row,
+                    "position": position,
+                    "required_lanes": _string_items(previous.get("blocking_required_lanes")),
+                    "pending": row.get("waiver_verify_at_delivery") is True,
+                    "repair_cycle": None,
+                    "verification_record_id": None,
+                })
+    return waivers
+
+
+def pending_waiver_verification(
+    records: Iterable[Mapping[str, Any]], finding_id: str | None,
+) -> dict[str, Any] | None:
+    if not finding_id:
+        return None
+    history = operator_waiver_history(records).get(finding_id)
+    return history[-1] if history and history[-1]["pending"] else None
+
+
+def _waiver_affects_delivery(waiver: Mapping[str, Any], signoff_key: str) -> bool:
+    head = waiver["head"]
+    return _finding_affects_signoff(head, signoff_key, approval_phase="delivery") or (
+        head.get("waiver_verify_at_delivery") is True
+        and canonical_signoff_key(signoff_key)
+        in {canonical_signoff_key(lane) for lane in waiver["required_lanes"]}
+    )
+
+
+def operator_waiver_details(
+    records: Iterable[Mapping[str, Any]], *, signoff_key: str | None = None,
+) -> list[dict[str, Any]]:
+    """Current risk decisions and the follow-up state they still carry."""
+    rows = tuple(records)
+    heads = current_synthesis_heads(rows)
+    details = []
+    for finding_id, history in operator_waiver_history(rows).items():
+        waiver = history[-1]
+        head = waiver["head"]
+        if head is not heads[finding_id] and not head.get("waiver_verify_at_delivery"):
+            continue
+        if signoff_key and not _waiver_affects_delivery(waiver, signoff_key):
+            continue
+        details.append({
+            "finding_id": finding_id,
+            **{field: head[field] for field in OPERATOR_CLOSE_WAIVER_FIELDS},
+            "pending": waiver["pending"],
+            "verification_record_id": waiver["verification_record_id"],
+        })
+    return details
+
+
 def review_evidence_summary(records: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     """Produce the compact human-facing summary for the detailed machine ledger."""
 
@@ -2730,6 +2870,7 @@ def review_authority_projection(
         raise ValueError("approval_phase must be readiness or delivery")
     selected_projection_phase = approval_phase or "delivery"
     heads = current_synthesis_heads(rows)
+    waiver_history = operator_waiver_history(rows)
     finding_origin_phases = _finding_origin_phases(rows)
     current_receipt = current_policy_receipt(rows)
     selection = (current_receipt or {}).get("small_change")
@@ -2928,11 +3069,37 @@ def review_authority_projection(
         )
         blocking: list[dict[str, Any]] = []
         for fact in finding_facts:
+            head = heads[fact["finding_id"]]
+            history = waiver_history.get(fact["finding_id"], ())
+            if history:
+                latest = history[-1]
+                if selected_phase == "readiness" and (
+                    latest["pending"] or latest["head"] is head
+                    or latest["verification_record_id"] == head.get("record_id")
+                ):
+                    continue
+                if selected_phase == "delivery":
+                    affected_waivers = [
+                        item for item in history
+                        if _waiver_affects_delivery(item, key)
+                    ]
+                    verification_owed = any(item["pending"] for item in affected_waivers)
+                    predates_waiver = approval_position >= 0 and any(
+                        item["position"] > approval_position for item in affected_waivers
+                    )
+                    if verification_owed or predates_waiver:
+                        blocking.append({
+                            **fact, "terminal": not verification_owed,
+                            "waiver_verification_owed": verification_owed,
+                            "approval_predates_waiver": predates_waiver,
+                        })
+                        continue
+                    if latest["head"] is head:
+                        continue
             if fact["blocking"] is not True:
                 continue
             if key not in fact["affected_signoff_keys"]:
                 continue
-            head = heads[fact["finding_id"]]
             head_position = positions.get(id(head), -1)
             unresolved_head = not fact["terminal"]
             # An approval cannot paper over a still-open current head merely
@@ -2955,13 +3122,21 @@ def review_authority_projection(
                 why = "blocking findings: " + ", ".join(
                     fact["finding_id"] for fact in unresolved_facts[:8]
                 )
+                if any(fact.get("waiver_verification_owed") for fact in unresolved_facts):
+                    why += "; delivery verification is still owed under an operator waiver"
+            elif any(fact.get("approval_predates_waiver") for fact in repaired_facts):
+                why = "approval predates an affected operator waiver: " + ", ".join(
+                    fact["finding_id"] for fact in repaired_facts[:8]
+                )
             else:
                 why = "repaired findings require fresh approval: " + ", ".join(
                     fact["finding_id"] for fact in repaired_facts[:8]
                 )
             if len(finding_ids) > 8:
                 why += f" (+{len(finding_ids) - 8} more; see events.jsonl)"
-            if unresolved:
+            if any(fact.get("waiver_verification_owed") for fact in unresolved_facts):
+                next_action = "complete the owed delivery verification, then record approval for " + key
+            elif unresolved:
                 why += "; unresolved lanes: " + ", ".join(unresolved)
                 next_action = (
                     "record independent reverification for "
@@ -3103,15 +3278,48 @@ def review_authority_projection(
         )
 
     actions: list[dict[str, Any]] = []
+    waiver_actions: list[dict[str, Any]] = []
     continuation = {
         "source": "wf_review_event.create_response.data.review_actions",
         "fallback": "wf_review_wave",
         "fallback_when": "write_failed_or_state_became_stale",
     }
     for fact in finding_facts:
-        if fact["origin_phase"] != selected_projection_phase:
+        finding_id = fact["finding_id"]
+        head = heads[finding_id]
+        history = waiver_history.get(finding_id, ())
+        obligation = history[-1] if history and history[-1]["pending"] else None
+        action_phase = "delivery" if obligation else fact["origin_phase"]
+        if action_phase != selected_projection_phase:
             continue
-        if fact["terminal"] or fact["blocking"] is not True:
+        if not wave_closed and not obligation and _waivable_finding(head):
+            kind = "operator_waiver"
+            waiver_actions.append({
+                "action_id": f"{kind}:{finding_id}",
+                "action_kind": kind,
+                "actor_role": "operator",
+                "phase": selected_projection_phase,
+                "state_args": _review_action_state_args(kind, {
+                    "event": "finding", "finding_id": finding_id, "run_kind": "reverification",
+                    "cycle": fact["cycle"] if fact["run_kind"] in {"repair_start", "reverification"}
+                    else guided_repair_cycle,
+                }),
+                "required_caller_inputs": list(REVIEW_ACTION_CALLER_INPUTS[kind]),
+                "input_schema_ref": "review_event_inputs",
+                "judgment_template": None,
+                "blocking_constraint": {
+                    "requires_explicit_operator_instruction": True,
+                    "expected_head_id": fact["head_record_id"],
+                    "verify_at_delivery_available": (
+                        fact["origin_phase"] == "readiness" and fact["blocking"] is True
+                    ),
+                },
+                "legal_alternatives": [],
+                "reinspect_after_success": dict(continuation),
+            })
+        if not obligation and (fact["terminal"] or fact["blocking"] is not True):
+            continue
+        if obligation and not required_run_present:
             continue
         common_state = {
             "event": "finding",
@@ -3119,14 +3327,20 @@ def review_authority_projection(
             "source_lanes": list(fact["source_lanes"]),
             "approval_recheck_lanes": list(fact["approval_recheck_lanes"]),
         }
-        if fact["run_kind"] in {"readiness", "initial_delivery"}:
+        awaiting_delivery_start = obligation is not None and obligation["repair_cycle"] is None
+        if awaiting_delivery_start and _resolving_repair_start_context(rows, finding_id, guided_repair_cycle):
+            # An older start for this finding already occupied the current aggregate cycle.
+            continue
+        if awaiting_delivery_start or fact["run_kind"] in {"readiness", "initial_delivery"}:
             kind = "repair_start"
             actor = "implementer"
             state_args = _review_action_state_args(kind, {
                 **common_state,
                 "run_kind": kind,
                 "cycle": guided_repair_cycle,
-                "blocking_required_lanes": list(fact["unresolved_required_lanes"]),
+                "blocking_required_lanes": (
+                    list(obligation["required_lanes"]) if awaiting_delivery_start else list(fact["unresolved_required_lanes"])
+                ),
             })
             actions.append(
                 {
@@ -3137,7 +3351,7 @@ def review_authority_projection(
                     "state_args": state_args,
                     "required_caller_inputs": list(REVIEW_ACTION_CALLER_INPUTS[kind]),
                     "input_schema_ref": "review_event_inputs",
-                    "judgment_template": None,
+                    "judgment_template": dict(fact["judgment_template"]) if awaiting_delivery_start else None,
                     "blocking_constraint": None,
                     "legal_alternatives": [],
                     "reinspect_after_success": dict(continuation),
@@ -3291,6 +3505,10 @@ def review_authority_projection(
         "action_cap": REVIEW_ACTION_CAP,
         "required_run_kind": required_run_kind,
         "required_run_present": required_run_present,
+        **({
+            "operator_waiver_options": tuple(waiver_actions[:REVIEW_ACTION_CAP]),
+            "omitted_operator_waiver_options": max(0, len(waiver_actions) - REVIEW_ACTION_CAP),
+        } if waiver_actions else {}),
     }
 
 
@@ -4393,13 +4611,11 @@ def repair_independence_violations(
         )
         if not isinstance(context, Mapping):
             continue
-        if (
-            row.get("disposition") == SECURITY_UNSETTLED
-            and row.get("repair_execution_state") == "operator_waived"
-            and context.get("actor") == "operator"
+        if row.get("repair_execution_state") == "operator_waived" and (
+            (row.get("disposition") == SECURITY_UNSETTLED and context.get("actor") == "operator")
+            or _operator_waiver_evidence(evidence)
         ):
-            # Wave 22upa (change 22ubf): the operator close is a decision, not a
-            # repair verification; it needs no repair_start anchor.
+            # Risk acceptance does not require a repair_start anchor.
             continue
         code = _reverification_independence_defect(
             rows[:evidence_positions[str(row.get("evidence_record_id"))]],
@@ -4581,6 +4797,21 @@ def build_compact_review_event(
                 errors.append(f"approval event requires {field}")
         if errors:
             return (), tuple(errors)
+        waiver_details = (
+            operator_waiver_details(prior, signoff_key=signoff_key) if approval_phase == "delivery" else []
+        )
+        owed = [item["finding_id"] for item in waiver_details if item["pending"]]
+        if owed:
+            return (), (
+                "complete the delivery verification required by the operator waiver for "
+                + ", ".join(owed) + " before recording this approval",
+            )
+        limitations = str(event.get("limitations") or "Approval remains scoped to the recorded actor and affected review boundary.")
+        for item in waiver_details:
+            limitations += (
+                f"\nOperator waiver {item['waiver_id']} for {item['finding_id']}. "
+                f"Scope: {item['waiver_scope']}. Accepted risk: {item['waiver_risk']}"
+            )
         evidence_id = _unique_record_id(prior, "ev-approval", str(signoff_key))
         repair_id = _retained_review_context_start(prior, context_id, event.get("fresh_context"))
         if repair_id is not None:
@@ -4629,7 +4860,7 @@ def build_compact_review_event(
                     for field in INTEGRITY_CHECK_BOOLEAN_FIELDS
                 },
                 "known_bad_detection_method": integrity_checks[INTEGRITY_CHECK_METHOD_FIELD],
-                "limitations": str(event.get("limitations") or "Approval remains scoped to the recorded actor and affected review boundary."),
+                "limitations": limitations,
                 "safety_and_authorization": str(event.get("safety_and_authorization") or "Local review evidence only; no external side effects."),
                 "probe_class": "none",
                 "authorization_status": "not_required",
@@ -4754,6 +4985,21 @@ def build_compact_review_event(
     recheck_lanes = list(event["approval_recheck_lanes"])
     heads = current_synthesis_heads(prior)
     prior_head = heads.get(str(finding_id))
+    waiver_obligation = pending_waiver_verification(prior, str(finding_id))
+    if waiver_obligation is not None:
+        if run_kind == "repair_start":
+            if not any(
+                row.get("record_type") == "review_run" and row.get("run_kind") == "initial_delivery"
+                for row in prior
+            ):
+                return (), ("waiver verification requires the initial_delivery review run before repair_start",)
+            if set(blocking_lanes) != set(waiver_obligation["required_lanes"]):
+                return (), ("waiver verification repair_start must restore the lanes that the waiver released",)
+        elif run_kind == "reverification":
+            if waiver_obligation["repair_cycle"] != cycle:
+                return (), ("waiver verification requires a post-waiver delivery repair_start in this cycle",)
+        elif run_kind == "convergence_checkpoint":
+            return (), ("complete owed waiver verification through the finding's delivery reverification",)
     if run_kind in {"readiness", "initial_delivery"} and prior_head is not None:
         return (), (
             "readiness/initial_delivery may introduce only a new finding; "
@@ -4830,7 +5076,7 @@ def build_compact_review_event(
                 "evidence settles it (or the operator closes it)",
             )
     origin_phase = _finding_origin_phases(prior).get(str(finding_id))
-    evidence_phase = (
+    evidence_phase = "delivery" if waiver_obligation is not None else (
         "readiness"
         if run_kind == "readiness"
         or (
@@ -4974,6 +5220,8 @@ def build_compact_review_event(
             "terminal reverification requires fresh_context=true and "
             "independent=true unless a distinct operator waiver is recorded",
         )
+    if waiver_obligation is not None and terminal_reverification and not _waiver_verification_settled(synthesis):
+        return (), ("the waiver requires proof of repair or evidence the finding no longer applies",)
     if prior_head is not None:
         synthesis["supersedes_record_id"] = prior_head["record_id"]
     if _nonempty_string(promotion_trigger):
@@ -5002,9 +5250,18 @@ def build_compact_review_event(
             rows.append(reassessment)
             synthesis["lane_reassessment_evidence_id"] = reassessment_id
     rows.extend([run, synthesis])
+    if run_kind == "reverification":
+        _append_convergence_checkpoint(prior, rows, cycle, evidence["verification_context"])
+    return tuple(rows), ()
+
+
+def _append_convergence_checkpoint(
+    prior: tuple[dict[str, Any], ...], rows: list[dict[str, Any]], cycle: int,
+    context: Mapping[str, Any],
+) -> None:
+    """Seal the second aggregate cycle in the event that completes it."""
     if (
-        run_kind == "reverification"
-        and cycle == 2
+        cycle == 2
         and not any(
             record.get("record_type") == "review_run"
             and record.get("run_kind") == "convergence_checkpoint"
@@ -5027,16 +5284,9 @@ def build_compact_review_event(
                     "source_record_ids": [],
                     "dedup_evidence_id": None,
                     "frozen_boundary": sorted(current_synthesis_heads(combined)),
-                    "verification_context": {
-                        "actor": actor,
-                        "context_id": context_id,
-                        "fresh_context": bool(event.get("fresh_context")),
-                        "independent": bool(event.get("independent")),
-                        **_identity_context(operator, attested_by, local_user),
-                    },
+                    "verification_context": dict(context),
                 }
             )
-    return tuple(rows), ()
 
 
 def _contrary_execution_status_errors(
@@ -5105,7 +5355,7 @@ def _build_operator_close(
     attested_by: str | None,
     local_user: Mapping[str, Any] | None,
 ) -> tuple[tuple[dict[str, Any], ...], tuple[str, ...]]:
-    """The operator close of a `security_unsettled` head (wave 22upa, change 22ubf).
+    """Record an operator's decision on the current head of one finding.
 
     A `finding` event with `run_kind: reverification`, `actor: operator` and a `waiver`
     object in its evidence. It writes its own operator evidence (identity resolved as for
@@ -5139,11 +5389,15 @@ def _build_operator_close(
         )
     else:
         missing = [field for field in OPERATOR_CLOSE_WAIVER_FIELDS if not _nonempty_string(waiver.get(field))]
-        unknown = sorted(set(waiver) - set(OPERATOR_CLOSE_WAIVER_FIELDS))
+        unknown = sorted(set(waiver) - {*OPERATOR_CLOSE_WAIVER_FIELDS, "expected_head_id", "verify_at_delivery"})
         if missing:
             errors.append("operator close waiver requires non-empty: " + ", ".join(missing))
         if unknown:
             errors.append("operator close waiver has unknown fields: " + ", ".join(unknown))
+        if "expected_head_id" in waiver and not _nonempty_string(waiver["expected_head_id"]):
+            errors.append("expected_head_id must identify the reviewed finding synthesis")
+        if "verify_at_delivery" in waiver and not isinstance(waiver["verify_at_delivery"], bool):
+            errors.append("verify_at_delivery must be a boolean")
     if event.get("judgment") is not None:
         errors.append("an operator close keeps the current head's judgment; omit `judgment`")
     if event.get("integrity_checks") is not None:
@@ -5159,20 +5413,31 @@ def _build_operator_close(
         return (), tuple(errors)
     finding_id = str(finding_id)
     head = current_synthesis_heads(prior).get(finding_id)
-    if (
-        head is None
-        or head.get("disposition") != SECURITY_UNSETTLED
-        or head.get("repair_execution_state") != "pending"
-    ):
+    if head is None or not _waivable_finding(head):
         state = (
             "has no current head"
             if head is None
             else f"is `{head.get('disposition')}` with repair state `{head.get('repair_execution_state')}`"
         )
         return (), (
-            f"an operator close applies only to a current {SECURITY_UNSETTLED} head that is "
-            f"still pending; `{finding_id}` {state}",
+            f"an operator close applies only to a current {SECURITY_UNSETTLED} head or "
+            f"an unresolved ordinary blocking head; `{finding_id}` {state}",
         )
+    security_candidate = head.get("disposition") == SECURITY_UNSETTLED
+    expected_head_id = waiver.get("expected_head_id")
+    if not security_candidate and expected_head_id is None:
+        return (), ("ordinary finding waiver requires expected_head_id from the current review action",)
+    if expected_head_id is not None and expected_head_id != head["record_id"]:
+        return (), (
+            f"waiver head for `{finding_id}` changed; inspect the current finding and obtain "
+            "renewed explicit operator direction before recording the waiver",
+        )
+    origin_phase = _finding_origin_phases(prior).get(finding_id)
+    verify_at_delivery = waiver.get("verify_at_delivery") is True
+    if "verify_at_delivery" in waiver and (security_candidate or origin_phase != "readiness"):
+        return (), ("verify_at_delivery applies only to ordinary readiness finding waivers",)
+    if pending_waiver_verification(prior, finding_id):
+        return (), ("delivery verification is still owed for this finding; use its delivery repair action",)
     runs_by_id = {
         str(record.get("review_run_id")): record
         for record in prior
@@ -5197,7 +5462,6 @@ def _build_operator_close(
         return (), (
             f"an operator close of `{finding_id}` is recorded in {where}: cycle {expected_cycle}",
         )
-    origin_phase = _finding_origin_phases(prior).get(finding_id)
     evidence_id = _unique_record_id(prior, "ev-operator-close", finding_id)
     run_id = _unique_record_id(prior, "run", f"reverification-{cycle}-{finding_id}")
     synthesis_id = _unique_record_id(prior, "syn", f"{finding_id}-{cycle}")
@@ -5210,7 +5474,7 @@ def _build_operator_close(
         "required_for_approval": False,
         "phase": "readiness" if origin_phase == "readiness" else "delivery",
         "proposition": str(event.get("proposition") or (
-            f"the operator closes unsettled security candidate {finding_id} by name"
+            f"the operator accepts the scoped risk of finding {finding_id}"
         )),
         "counterexample_or_failure_condition": str(event.get("failure_condition") or (
             "the candidate is closed without the operator's explicit, attributed decision"
@@ -5229,7 +5493,7 @@ def _build_operator_close(
             "not applicable: an operator close records a decision and runs no check"
         ),
         "limitations": str(event.get("limitations") or (
-            "The candidate's security factor remains unverified; the operator accepts the waiver risk."
+            "The waiver records risk acceptance. The operator ran no independent verification."
         )),
         "safety_and_authorization": str(event.get("safety_and_authorization") or (
             "Local review evidence only; recorded on the operator's explicit instruction."
@@ -5270,7 +5534,6 @@ def _build_operator_close(
         *REVIEW_FINDING_REPAIR_JUDGMENT_FIELDS,
         *FULL_COUNCIL_TRIGGERS,
         "source_lanes",
-        "blocking_required_lanes",
         "approval_recheck_lanes",
         "disposition_rationale",
         "promotion_trigger",
@@ -5287,15 +5550,19 @@ def _build_operator_close(
             if field in head
         },
         "repair_execution_state": "operator_waived",
+        "blocking_required_lanes": [],
         "evidence_record_id": evidence_id,
         "decision_authority": "operator",
         **{field: str(waiver[field]) for field in OPERATOR_CLOSE_WAIVER_FIELDS},
+        **({"waiver_verify_at_delivery": True} if verify_at_delivery else {}),
         "supersedes_record_id": head["record_id"],
     }
     synthesis["disposition"] = derive_disposition(synthesis)
     synthesis["blocking"] = derive_blocking(synthesis)
     synthesis["review_depth"] = derive_review_depth(synthesis)
-    return (evidence, run, synthesis), ()
+    rows = [evidence, run, synthesis]
+    _append_convergence_checkpoint(prior, rows, cycle, evidence["verification_context"])
+    return tuple(rows), ()
 
 
 def _marker_version(text: str) -> tuple[int | None, list[str]]:
@@ -5900,7 +6167,7 @@ def _validate_synthesis_shape(
             errors.append(f"{label}: {disposition} must not create follow-on debt")
     elif repair_state not in {"pending", "completed", "operator_waived"}:
         errors.append(f"{label}: actionable disposition requires pending, completed, or operator_waived repair state")
-    waiver_fields = ("waiver_id", "waiver_scope", "waiver_reason", "waiver_risk")
+    waiver_fields = OPERATOR_CLOSE_WAIVER_FIELDS
     if repair_state == "operator_waived":
         if record.get("decision_authority") != "operator":
             errors.append(f"{label}: operator_waived requires decision_authority `operator`")
@@ -5909,6 +6176,11 @@ def _validate_synthesis_shape(
                 errors.append(f"{label}: operator_waived requires `{field}`")
     elif any(field in record for field in waiver_fields):
         errors.append(f"{label}: waiver fields are valid only for operator_waived state")
+    if "waiver_verify_at_delivery" in record and not (
+        repair_state == "operator_waived" and record.get("blocking") is True
+        and record["waiver_verify_at_delivery"] is True
+    ):
+        errors.append(f"{label}: waiver_verify_at_delivery requires an ordinary blocking operator waiver")
 
     if record.get("blocking_required_lanes") and not expected_blocking:
         # Name the COUPLING, not just the field. The observed failure is a caller
@@ -6047,8 +6319,14 @@ def _repair_cycle_progress(
                     continue
                 start_position = cycle_starts.get(finding_id)
                 operator_close = (
-                    disposition_of(row) == SECURITY_UNSETTLED
-                    and row.get("repair_execution_state") == "operator_waived"
+                    row.get("repair_execution_state") == "operator_waived"
+                    and (
+                        disposition_of(row) == SECURITY_UNSETTLED
+                        or (
+                            row.get("blocking") is True
+                            and _operator_waiver_evidence(evidence_by_id.get(str(row.get("evidence_record_id")), {}))
+                        )
+                    )
                 )
                 if operator_close and (start_position is None or start_position >= position):
                     # Wave 22upa (change 22ubf): an operator close with no open cycle for
@@ -6418,12 +6696,7 @@ def _validate_relationships(
 def _validate_operator_close_links(
     records: list[dict[str, Any]], *, closed: bool
 ) -> list[str]:
-    """The operator close is attributed (wave 22upa, change 22ubf).
-
-    An `operator_waived` `security_unsettled` synthesis must link evidence recorded by
-    the operator, and operator finding evidence carrying a non-true integrity check is
-    valid only as such a close.
-    """
+    """Link typed waivers to the operator and the exact finding they supersede."""
 
     errors: list[str] = []
     syntheses = [record for record in records if record.get("record_type") == "finding_synthesis"]
@@ -6431,33 +6704,59 @@ def _validate_operator_close_links(
     evidence_ids = {
         str(record.get("evidence_record_id")): record for record in evidence_rows
     }
+    synthesis_ids = {str(row.get("record_id")): row for row in syntheses}
+    run_kinds = {
+        str(row.get("review_run_id")): row.get("run_kind")
+        for row in records if row.get("record_type") == "review_run"
+    }
+    origin_phases = _finding_origin_phases(records)
     operator_close_evidence: set[str] = set()
     for synthesis in syntheses:
-        if not (
-            _validation_disposition(synthesis, closed=closed) == SECURITY_UNSETTLED
-            and synthesis.get("repair_execution_state") == "operator_waived"
-        ):
+        if synthesis.get("repair_execution_state") != "operator_waived":
             continue
-        evidence = evidence_ids.get(str(synthesis.get("evidence_record_id")))
-        context = evidence.get("verification_context") if isinstance(evidence, Mapping) else None
-        if not isinstance(context, Mapping) or context.get("actor") != "operator":
+        security_candidate = _validation_disposition(synthesis, closed=closed) == SECURITY_UNSETTLED
+        evidence_id = str(synthesis.get("evidence_record_id"))
+        evidence = evidence_ids.get(evidence_id, {})
+        operator_evidence = is_operator_finding_evidence(evidence)
+        verify_at_delivery = synthesis.get("waiver_verify_at_delivery") is True
+        if not (security_candidate or _operator_waiver_evidence(evidence) or verify_at_delivery):
+            # Historical ordinary waiver rows can predate the typed operator-close event.
+            continue
+        if not operator_evidence:
             errors.append(
                 f"synthesis `{synthesis.get('record_id')}`: an operator_waived "
-                f"{SECURITY_UNSETTLED} synthesis requires linked evidence whose "
+                f"{synthesis.get('disposition')} synthesis requires linked evidence whose "
                 "verification_context.actor is `operator` (the operator close)"
             )
-        else:
-            operator_close_evidence.add(str(synthesis.get("evidence_record_id")))
+            continue
+        operator_close_evidence.add(evidence_id)
+        if security_candidate:
+            continue
+        previous = synthesis_ids.get(str(synthesis.get("supersedes_record_id")))
+        unchanged_fields = (
+            *REVIEW_FINDING_CORE_JUDGMENT_FIELDS, *REVIEW_FINDING_REPAIR_JUDGMENT_FIELDS,
+            *FULL_COUNCIL_TRIGGERS, "source_lanes", "approval_recheck_lanes", "promotion_trigger",
+        )
+        if not (
+            previous and previous.get("blocking") is True and _waivable_finding(previous)
+            and run_kinds.get(str(synthesis.get("review_run_id"))) == "reverification"
+            and not synthesis.get("blocking_required_lanes")
+            and all(synthesis.get(field) == previous.get(field) for field in unchanged_fields)
+            and (not verify_at_delivery or origin_phases.get(str(synthesis.get("finding_id"))) == "readiness")
+        ):
+            errors.append(
+                f"synthesis `{synthesis.get('record_id')}`: an ordinary typed waiver must "
+                "preserve the judgment and review scope of the unresolved blocking head it supersedes"
+            )
     for evidence in evidence_rows:
         if (
-            is_operator_finding_evidence(evidence)
-            and any(evidence.get(field) is not True for field in INTEGRITY_CHECK_BOOLEAN_FIELDS)
+            _operator_waiver_evidence(evidence)
             and str(evidence.get("evidence_record_id")) not in operator_close_evidence
         ):
             errors.append(
                 f"executable evidence `{evidence.get('evidence_record_id')}`: operator finding "
                 "evidence without affirmed integrity checks is valid only as the operator "
-                f"close of a {SECURITY_UNSETTLED} finding"
+                "close of an eligible finding"
             )
 
     return errors
@@ -6534,6 +6833,10 @@ def validate_review_evidence_records(
         receipt_ids.add(receipt_id)
     errors.extend(_validate_relationships(rows, closure=closure, closed=closed))
     errors.extend(_validate_operator_close_links(rows, closed=closed))
+    if closure and not errors:
+        for finding_id, history in operator_waiver_history(rows).items():
+            if history[-1]["pending"]:
+                errors.append(f"finding `{finding_id}` still requires the waiver's delivery verification")
     return tuple(errors)
 
 
