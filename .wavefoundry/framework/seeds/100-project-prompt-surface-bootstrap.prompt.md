@@ -170,6 +170,8 @@ owned marker byte-for-byte.
 
 Seed 180 owns **Host-neutral orchestration** throughout Prepare-to-Close. In prepare-wave, implement-spec, implement-wave, review-wave, pause-wave, close-wave and agent-routing-concurrency, add a concise pointer to that policy plus the phase's allocation, integration or handoff obligation. Team workflow, platform mapping and coordinator guidance point to the same owner; host entry files and skills remain thin pointers. Reconcile actual worker-tool access in seed 050's entry/coordinator guidance, never presumed inheritance. Missing-only lifecycle templates cover fresh prepare/implement/review/close prompts; preserve customized destinations and use seed 160's authored editing pass for existing projects.
 
+In the host-neutral orchestration section of `docs/agents/platform-mapping.md`, link to `../../.wavefoundry/framework/docs/task-model-guidance.md` for Codex and Claude Code examples. Keep the examples in the framework reference so later updates reach installed projects.
+
 ## Distribution lifecycle compatibility guidance
 
 Repository-wide single-OPEN activation is the default. Distributions may set `record_paths.OPEN_CONTAINER_SCOPE = "parent"` only with `NESTED = True`: each canonical immediate parent of a wave directory has one OPEN slot, and direct children share the waves root. Prepare activation, Implement and Reopen share this guard; repository publication and lifecycle locks remain global. When several waves are OPEN, implicit current-wave selection reports ambiguity and requires an explicit ID; it never selects the first parent or falls back to a planned wave.

@@ -6,6 +6,10 @@ Last verified: 2026-12-05
 
 ## Current state
 
+Wave [257go](../waves/257go%20task-model-guidance/wave.md) is closed. The operator signed off on the reviewed Codex and Claude Code model guidance. Full qualification passed with 13,788 tests across 264 files and 17 skips. Haiku remains an optional trial pending task-specific evidence.
+
+## Previous wave
+
 The operator signed off and closed wave [257gm](../waves/257gm%20operator-finding-waivers/wave.md). It delivers named, exact-head operator waivers for ordinary blocking findings and independently verified delivery follow-up when the operator requires it. The full framework suite ran 13,788 tests across 264 files with 17 skips. The green receipt covers framework input hash `1149aa5be25cdbeb3ed6a67b614861eef8169b82cd9431d995fdf026e8e78b3f`.
 
 ## Open questions / Deferred decisions for 257gm
