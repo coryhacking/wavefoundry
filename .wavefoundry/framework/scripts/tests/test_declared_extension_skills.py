@@ -714,7 +714,12 @@ def _head_document(skill: "ras.Skill", host: "str | None" = None) -> str:
         if host == ".claude" and skill.name in MANUAL_ONLY_CLAUDE_SKILLS
         else ""
     )
-    return f"---\nname: {skill.name}\ndescription: {skill.description}\n{manual_only}---\n\n{skill.body}"
+    body = skill.body
+    if skill.scripted_orchestration:
+        # Wave 25a5t: the review and implementation skills append a per-host line.
+        line = ras.scripted_orchestration_line(f"{host}/skills" if host else None)
+        body = f"{body.rstrip(chr(10))}\n{line}\n"
+    return f"---\nname: {skill.name}\ndescription: {skill.description}\n{manual_only}---\n\n{body}"
 
 
 def _render_capturing(func, root: Path) -> "tuple[list[str], str]":

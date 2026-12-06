@@ -2989,8 +2989,52 @@ class OperatorSkillPolicyTests(unittest.TestCase):
                     header = f"---\nname: {skill.name}\ndescription: {skill.description}\n"
                     if host == ".claude" and skill.name in self._names():
                         header += "disable-model-invocation: true\n"
-                    expected = f"{header}---\n\n{skill.body}"
+                    body = skill.body
+                    if skill.scripted_orchestration:
+                        line = ras.scripted_orchestration_line(f"{host}/skills")
+                        body = f"{body.rstrip(chr(10))}\n{line}\n"
+                    expected = f"{header}---\n\n{body}"
                     self.assertEqual((root / host / "skills" / skill.name / "SKILL.md").read_bytes(), expected.encode())
+
+
+class ScriptedOrchestrationSkillLineTests(unittest.TestCase):
+    """Wave 25a5t (spec 25a5s, AC-3): four skills call for scripted orchestration."""
+
+    HOSTS = (".codex/skills", ".claude/skills", ".agents/skills")
+
+    def _flagged_names(self):
+        council = next(skill.name for skill in ras.SKILL_REGISTRY if skill.body == ras.WF_COUNCIL_SKILL_BODY)
+        return {ras._vp_skill("prepare-wave"), ras._vp_skill("implement-wave"), ras._vp_skill("review-wave"), council}
+
+    def test_exactly_the_four_review_and_implementation_skills_carry_the_line(self):
+        flagged = {skill.name for skill in ras.SKILL_REGISTRY if skill.scripted_orchestration}
+        self.assertEqual(flagged, self._flagged_names())
+        self.assertFalse(any(skill.declared for skill in ras.SKILL_REGISTRY if skill.scripted_orchestration))
+
+    def test_each_host_gets_its_own_wording(self):
+        for skill in ras.SKILL_REGISTRY:
+            for skills_dir in self.HOSTS:
+                with self.subTest(skill=skill.name, host=skills_dir):
+                    document = ras.skill_document(skill, skills_dir)
+                    if skill.name not in self._flagged_names():
+                        self.assertNotIn("Scripted orchestration", document)
+                        self.assertNotIn("Workflow tool", document)
+                        continue
+                    self.assertIn("Scripted orchestration", document)
+                    self.assertIn("two or more independent lanes or tasks", document)
+                    self.assertIn("unless the operator or the project says not to", document)
+                    self.assertIn("helps", document)
+                    self.assertIn("sized to the task", document)
+                    self.assertIn("180-implement-spec.prompt.md", document)
+                    if skills_dir == ".claude/skills":
+                        self.assertIn("Workflow tool", document)
+                    else:
+                        self.assertNotIn("Workflow tool", document)
+
+    def test_the_shared_body_does_not_carry_the_line(self):
+        for skill in ras.SKILL_REGISTRY:
+            with self.subTest(skill=skill.name):
+                self.assertNotIn("Scripted orchestration", skill.body)
 
 
 class RetiredOperatorPolicyTests(unittest.TestCase):

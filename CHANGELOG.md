@@ -8,6 +8,14 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.60.0] - Unreleased
+
+### Added
+
+- Operators can waive a named blocking finding, record the scope and risk they accept, and require independent verification at delivery. Wave 257gm.
+- Coordinators can consult task-specific Codex and Claude Code model guidance and evaluate new models against the same acceptance criteria. Wave 257go.
+- Agents can run independent review or implementation lanes as one scripted multi-agent run where the host allows it, unless the operator or the project says not to. Seed 180 sets the rules: workers return data and the coordinator records every review event, each worker gets the MCP-first brief, a narrow remit and a task-fit model and effort, reviewers inspect a fixed tree, lanes that did not return give no approval, and checker stages pass every finding through unfiltered. The council, prepare, implement and review skills call for it for two or more independent lanes or tasks; on Claude Code that line names the Workflow tool. If you override seed 180, merge the new **Scripted orchestration** bullet. Wave 25a5t.
+
 ## [1.59.0] - 2026-12-04
 
 ### Added

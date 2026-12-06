@@ -10,3 +10,4 @@ This skill is a thin pointer: the workflow lives in `docs/prompts/implement-wave
 - Prefer the `wf_implement_wave` MCP tool to open the readied wave and receive the ordered spec list and watchpoints.
 - Gate reminder: the stage gate applies before any code edit (spec, wave admission, recorded readiness); mark ACs and tasks as work completes, not at wave end.
 - Single-spec variant: Implement spec (`docs/prompts/implement-spec.prompt.md`).
+- When this work has two or more independent lanes or tasks, the host can run them as one scripted multi-agent run and that helps, use it, sized to the task, unless the operator or the project says not to; follow the **Scripted orchestration** bullet in seed 180 (`.wavefoundry/framework/seeds/180-implement-spec.prompt.md`) for briefs, recording and the fixed tree.

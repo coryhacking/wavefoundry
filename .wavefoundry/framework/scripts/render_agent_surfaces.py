@@ -746,6 +746,10 @@ class Skill:
     # runs it. Codex-compatible roots receive a separate agents/openai.yaml;
     # their SKILL.md remains unchanged.
     operator_only: bool = False
+    # Wave 25a5t (spec 25a5s): a review or implementation skill whose work
+    # often splits into independent lanes. skill_document appends a per-host
+    # line calling for scripted orchestration; the body itself stays shared.
+    scripted_orchestration: bool = False
 
 
 WF_GURU_SKILL_BODY = dedent(
@@ -882,6 +886,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                     f"Gate reminder: only one {_vp_wave()} may be OPEN at a time; readiness alone never takes that slot.",
                 ),
             ),
+            scripted_orchestration=True,
         ),
         Skill(
             name=_vp_skill("implement-wave"),
@@ -895,6 +900,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                     f"Single-{_vp_change()} variant: {_vp_shortcut('implement-change')} (`{_vp_doc('implement-change')}`).",
                 ),
             ),
+            scripted_orchestration=True,
         ),
         Skill(
             name=_vp_skill("review-wave"),
@@ -908,6 +914,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                     "Include the delivery walkthrough from `wf-explain` in the review report.",
                 ),
             ),
+            scripted_orchestration=True,
         ),
         Skill(
             name=_vp_skill("close-wave"),
@@ -995,6 +1002,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
             description=f"Convene an on-demand review on one artifact, choosing among the role-based {vocabulary_profile.COUNCIL_DISPLAY_NAME}, the stance-based Archetype Council, and standalone Red-team review. "
             f"Not the open {_vp_wave()}'s required lanes ({_vp_shortcut('review-wave')}) and not Review plan, the optional {_vp_planning('hyphen')} or current-{_vp_wave()} stress test whose aliases are Interrogate this plan and Stress-test this plan.",
             body=WF_COUNCIL_SKILL_BODY,
+            scripted_orchestration=True,
         ),
         Skill(
             name="wf-guru",
@@ -1186,6 +1194,34 @@ def _skill_registry():
 DECLARED_SKILL_MARKER = "<!-- wavefoundry:declared-skill -->"
 
 
+SCRIPTED_ORCHESTRATION_SEED = "`.wavefoundry/framework/seeds/180-implement-spec.prompt.md`"
+
+
+def scripted_orchestration_line(skills_dir: "str | None") -> str:
+    """The skill bullet that calls for scripted orchestration (wave 25a5t).
+
+    The Claude host names its Workflow tool, because that host runs a workflow
+    when a skill's instructions call for one; other skill roots keep the
+    host-neutral wording. Both point to seed 180 for the rules.
+    """
+
+    rules = (
+        f"follow the **Scripted orchestration** bullet in seed 180 ({SCRIPTED_ORCHESTRATION_SEED}) "
+        "for briefs, recording and the fixed tree."
+    )
+    if skills_dir == ".claude/skills":
+        return (
+            "- When this work has two or more independent lanes or tasks and running them together helps, "
+            "run them with the Workflow tool, sized to the task, "
+            f"unless the operator or the project says not to; {rules}"
+        )
+    return (
+        "- When this work has two or more independent lanes or tasks, the host can run them as one "
+        "scripted multi-agent run and that helps, use it, sized to the task, "
+        f"unless the operator or the project says not to; {rules}"
+    )
+
+
 def skill_document(skill: Skill, skills_dir: "str | None" = None) -> str:
     """Assemble the standard SKILL.md text for one registry entry.
 
@@ -1194,6 +1230,8 @@ def skill_document(skill: Skill, skills_dir: "str | None" = None) -> str:
     """
 
     body = f"{DECLARED_SKILL_MARKER}\n\n{skill.body}" if skill.declared else skill.body
+    if skill.scripted_orchestration:
+        body = f"{body.rstrip(chr(10))}\n{scripted_orchestration_line(skills_dir)}\n"
     manual_only = (
         "disable-model-invocation: true\n"
         if skill.operator_only and skills_dir == ".claude/skills"

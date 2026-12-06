@@ -542,6 +542,46 @@ class GuruQuestionTypeContractParityTests(unittest.TestCase):
                 self.assertIn("precedence over assessment nouns", normalized)
 
 
+class ScriptedOrchestrationGuidanceTests(unittest.TestCase):
+    """Wave 25a5t (spec 25a5s, AC-1 and AC-2)."""
+
+    SEED = REPO_ROOT / ".wavefoundry/framework/seeds/180-implement-spec.prompt.md"
+    GUIDE = REPO_ROOT / ".wavefoundry/framework/docs/task-model-guidance.md"
+    LEAD = "- **Scripted orchestration.**"
+
+    def _bullet(self):
+        section = self.SEED.read_text("utf-8").split("## Host-neutral orchestration", 1)[1]
+        section = section.split("For a consequential engineering decision", 1)[0]
+        lines = [line for line in section.splitlines() if line.startswith(self.LEAD)]
+        self.assertEqual(len(lines), 1)
+        return lines[0]
+
+    def test_bullet_states_each_rule(self):
+        bullet = self._bullet().lower()
+        for clause in (
+            "unless the operator or the project",
+            "not a default for every task",
+            "size the run to the task",
+            "where the host lets the agent start it",
+            "typed authoring and human view",
+            "delegating code work to a subagent",
+            "fixed tree",
+            "did not return",
+            "unfiltered",
+        ):
+            with self.subTest(clause=clause):
+                self.assertIn(clause, bullet)
+
+    def test_bullet_names_no_host_or_product(self):
+        bullet = self._bullet()
+        for name in ("Claude", "Codex", "Cursor", "Copilot", "Workflow tool"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, bullet)
+
+    def test_model_guidance_covers_each_worker(self):
+        self.assertIn("each worker in a scripted run", self.GUIDE.read_text("utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
 

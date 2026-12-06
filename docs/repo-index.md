@@ -35,29 +35,29 @@ between the markers is machine-maintained; the surrounding narrative is not.
 
 | Area | Path | Kind | Size (nodes) |
 | ---- | ---- | ---- | ------------ |
-| tests | `.wavefoundry/framework/scripts/tests` | code | 24897 |
-| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1284 |
-| review_evidence | `.wavefoundry/framework/scripts` | code | 792 |
-| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 676 |
-| upgrade | `.wavefoundry/framework/scripts` | code | 521 |
-| store | `.wavefoundry/framework/scripts` | code | 496 |
-| graph | `.wavefoundry/framework/scripts` | code | 428 |
-| scripts/run_tests | `.wavefoundry/framework/scripts` | code | 391 |
-| workflow-config | `.wavefoundry/framework/scripts` | code | 286 |
-| wave_lint_lib | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 279 |
-| indexer | `.wavefoundry/framework/scripts` | code | 272 |
-| record_paths | `.wavefoundry/framework/scripts` | code | 267 |
+| tests | `.wavefoundry/framework/scripts/tests` | code | 24911 |
+| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1753 |
+| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 554 |
+| store | `.wavefoundry/framework/scripts` | code | 539 |
+| scripts/run_tests | `.wavefoundry/framework/scripts` | code | 521 |
+| upgrade | `.wavefoundry/framework/scripts` | code | 509 |
+| graph | `.wavefoundry/framework/scripts` | code | 423 |
+| docs | `docs` | code | 410 |
+| 1xny3 sqlite-graph-consolidation-evaluation | `docs/waves/1xny3 sqlite-graph-consolidation-evaluation` | code | 338 |
+| wave_lint_lib | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 250 |
 | dashboard | `.wavefoundry/framework/dashboard` | code | 236 |
 | chunker | `.wavefoundry/framework/scripts` | code | 229 |
-| run_tests | `.wavefoundry/framework/scripts` | code | 218 |
+| run_tests | `.wavefoundry/framework/scripts` | code | 210 |
+| workflow-config | `.wavefoundry/framework/scripts` | code | 187 |
 | scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 118 |
-| mcp_tool_extensions | `.wavefoundry/framework/scripts` | code | 87 |
+| memory_records | `.wavefoundry/framework/scripts` | code | 116 |
+| memory_eval | `.wavefoundry/framework/scripts` | code | 100 |
+| record_paths | `.wavefoundry/framework/scripts` | code | 76 |
 | oracle | `.wavefoundry/framework/scripts/tests/oracle` | code | 52 |
+| gen_codebase_map | `.wavefoundry/framework/scripts` | code | 50 |
 | graph_cluster | `.wavefoundry/framework/scripts` | code | 47 |
 | graph_di_signals | `.wavefoundry/framework/scripts` | code | 44 |
-| vendored_integrity | `.wavefoundry/framework/scripts` | code | 30 |
-| ann_reference_eval | `.wavefoundry/framework/scripts` | code | 19 |
-| 1yd24 fixture-fidelity | `docs/waves/1yd24 fixture-fidelity` | code | 7 |
+| design_token_build | `.wavefoundry/framework/scripts` | code | 25 |
 | configuration | `(root)` | config | 15 |
 <!-- wave:repo-index-modules end -->
 

@@ -18,7 +18,7 @@ The table uses family names. At dispatch, select an available model from that fa
 
 Use a deterministic command directly when it answers the question. For visual verification, give the reviewer the original requirement and access to the running interface. If the tools are missing, route the check to an equipped worker or report the observation as outstanding. Select a capable available alternative when a suggested model is unavailable. Keep review independent and state any effect on coverage.
 
-Use per-assignment model and reasoning-effort controls when available. Start at the host’s supported default effort and increase it for unresolved hypotheses or consequential tradeoffs. Record requested settings and observed identity in existing work notes when the host reports them. Record unknown identity as unknown.
+Use per-assignment model and reasoning-effort controls when available. Start at the host’s supported default effort and increase it for unresolved hypotheses or consequential tradeoffs. Record requested settings and observed identity in existing work notes when the host reports them. Record unknown identity as unknown. The same per-assignment choice applies to each worker in a scripted run: set model and effort per worker, not once for the whole run. Use lower effort for narrow checks on small changes and high effort for adversarial and synthesis roles.
 
 ## Evaluate a new model
 

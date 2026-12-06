@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-05
+Last verified: 2026-12-06
 
 Maps Wave Framework agent docs, personas, specialists, and factor agents to native agent platform files.
 
@@ -80,7 +80,7 @@ When an existing profile migration retires a default operator-skill path, the re
 | `wf-plan-arc` (optional outcome record and continuation) | `docs/prompts/plan-arc.prompt.md` | backing prompt present; seed 100 authors from seed 171 missing-only, seed 160 reconciles changes, then render |
 | `wf-envision` (product vision and roadmap) | `docs/prompts/envision-project.prompt.md` | backing prompt present (seed 100 authors it from seed 179 when missing; seed 160 guides changed-seed179 reconciliation; render surfaces afterward) |
 
-Every skill emits to each active host dir among `.codex/skills/`, `.claude/skills/`, `.agents/skills/` (all three active here; 19 skill directories in each as of 2026-11-10). Skills render on `wf setup` and **Upgrade Wavefoundry**; rendering is independent of `enabled_agent_roles`, which gates agent-role wrappers, not skills. A skill with a `requires_doc` gate (wave `1ve3a`) emits only where that repo-relative doc exists, so the skill follows the capability rather than a repo identity. Workflow bodies are thin pointers; workflow content stays in the backing prompt docs. Tool-only skills such as `wf-stats` name the tool and structure its returned data without a backing prompt or recounting. Stale-cleaned legacy paths: `.claude/skills/upgrade-wave.md` (flat, frontmatter-less), `.codex/skills/auto-guru/` (pre-namespace), the retired interrogate-plan skill (renamed `wf-review-plan`) and the feature-named planning skill (renamed `wf-plan-spec`, wave 1zyc5).
+Every skill emits to each active host dir among `.codex/skills/`, `.claude/skills/`, `.agents/skills/` (all three active here; 19 skill directories in each as of 2026-11-10). Skills render on `wf setup` and **Upgrade Wavefoundry**; rendering is independent of `enabled_agent_roles`, which gates agent-role wrappers, not skills. A skill with a `requires_doc` gate (wave `1ve3a`) emits only where that repo-relative doc exists, so the skill follows the capability rather than a repo identity. Workflow bodies are thin pointers; workflow content stays in the backing prompt docs. The review and implementation skills (`wf-council`, `wf-prepare-wave`, `wf-implement-wave`, `wf-review-wave`) also carry one line calling for scripted orchestration of two or more independent lanes or tasks unless the operator or the project says not to; it points to the **Scripted orchestration** bullet in seed 180, and only the Claude host's copy names that host's Workflow tool. Tool-only skills such as `wf-stats` name the tool and structure its returned data without a backing prompt or recounting. Stale-cleaned legacy paths: `.claude/skills/upgrade-wave.md` (flat, frontmatter-less), `.codex/skills/auto-guru/` (pre-namespace), the retired interrogate-plan skill (renamed `wf-review-plan`) and the feature-named planning skill (renamed `wf-plan-spec`, wave 1zyc5).
 
 ## Host launcher contracts
 

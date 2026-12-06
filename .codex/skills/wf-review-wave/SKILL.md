@@ -10,3 +10,4 @@ This skill is a thin pointer: the workflow lives in `docs/prompts/review-wave.pr
 - Start from the `wf_review_wave` MCP tool for guided actions; record evidence with `wf_review_event` (dry-run first, then create).
 - Reminder: review evidence is typed and executable; approvals bind to the current receipt and lapse when the reviewed surface changes.
 - Include the delivery walkthrough from `wf-explain` in the review report.
+- When this work has two or more independent lanes or tasks, the host can run them as one scripted multi-agent run and that helps, use it, sized to the task, unless the operator or the project says not to; follow the **Scripted orchestration** bullet in seed 180 (`.wavefoundry/framework/seeds/180-implement-spec.prompt.md`) for briefs, recording and the fixed tree.
