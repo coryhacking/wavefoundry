@@ -1783,6 +1783,133 @@ def claude_context_efficiency_source() -> str:
     )
 
 
+HONEST_ACCOUNT_BODY_REL = ".wavefoundry/framework/scripts/honest_account_hook.py"
+HONEST_ACCOUNT_BODY_NAME = "honest_account_hook.py"
+HONEST_ACCOUNT_STOP_TIMEOUT = 30
+HONEST_ACCOUNT_BASELINE_TIMEOUT = 5
+
+
+def codex_honest_account_command(event: str) -> str:
+    """Codex launcher for the honest-account body (spec 259kb Requirement 6.3).
+
+    Root-only, like ``launcher_command``: it resolves the body under the session
+    working directory (Codex runs hook commands with the session ``cwd``) and never
+    searches upward. A missing body exits 0 silently; stdin passes through because
+    the body runs in this process. It fails open like the Claude shim: ``-I`` keeps
+    the session directory (and ``PYTHON*`` variables) off ``sys.path``, so a
+    project-root module cannot shadow a standard-library module, and any exception
+    while resolving the working directory (which may have been deleted), importing
+    ``os`` or ``runpy``, or loading or running the body, ``SystemExit`` included, is
+    swallowed so the process exits 0 with no output. Outside the guard there are
+    only literal assignments. ``try`` cannot follow ``;`` in a one-line ``-c``, so
+    the guarded part runs through ``exec`` with ``\\n`` escapes inside a Python
+    string literal. The text avoids ``$``, ``%`` and inner double quotes so POSIX
+    shells, PowerShell and ``cmd`` pass it through unchanged; ``commandWindows`` is
+    the same text."""
+    parts = ", ".join(repr(part) for part in HONEST_ACCOUNT_BODY_REL.split("/"))
+    return (
+        'python3 -I -c "import sys; '
+        f"t=({parts}); e=('codex', {event!r}); n='__main__'; "
+        "exec('try:\\n import os,runpy\\n p=os.path.join(os.getcwd(), *t)\\n"
+        " if os.path.isfile(p):\\n  sys.argv=[p, *e]\\n  runpy.run_path(p, run_name=n)\\n"
+        "except BaseException:\\n pass')\""
+    )
+
+
+CODEX_HONEST_ACCOUNT_STOP_STATUS = "Wavefoundry honest-account check"
+CODEX_HONEST_ACCOUNT_BASELINE_STATUS = "Wavefoundry honest-account baseline"
+
+
+def _codex_owned_command(command: object) -> bool:
+    return isinstance(command, dict) and any(
+        HONEST_ACCOUNT_BODY_NAME in str(command.get(key, ""))
+        for key in ("command", "commandWindows")
+    )
+
+
+def merge_codex_hooks(existing: object) -> dict:
+    """Return ``existing`` (parsed ``.codex/hooks.json``) with only the owned entries replaced.
+
+    Owned commands are those naming ``HONEST_ACCOUNT_BODY_NAME``; every other entry,
+    event and top-level key is preserved as parsed. The owned Stop and SessionStart
+    entries are appended after the preserved ones."""
+    merged = copy.deepcopy(existing) if isinstance(existing, dict) else {}
+    prior = merged.get("hooks")
+    hooks: dict[str, object] = {}
+    if isinstance(prior, dict):
+        for event, entries in prior.items():
+            if not isinstance(entries, list):
+                hooks[event] = entries
+                continue
+            kept_entries: list[object] = []
+            for entry in entries:
+                commands = entry.get("hooks") if isinstance(entry, dict) else None
+                if not isinstance(commands, list) or not commands:
+                    kept_entries.append(entry)
+                    continue
+                kept = [command for command in commands if not _codex_owned_command(command)]
+                if kept:
+                    kept_entries.append({**entry, "hooks": kept})
+            hooks[event] = kept_entries
+    # Wave 2591h: Codex's /hooks review lists a hook without statusMessage as
+    # "Unnamed hook"; the message names the hook so the operator knows what to trust.
+    for event, hook_event, matcher, timeout, status in (
+        ("Stop", "stop", None, HONEST_ACCOUNT_STOP_TIMEOUT, CODEX_HONEST_ACCOUNT_STOP_STATUS),
+        ("SessionStart", "baseline", "startup|resume|clear", HONEST_ACCOUNT_BASELINE_TIMEOUT,
+         CODEX_HONEST_ACCOUNT_BASELINE_STATUS),
+    ):
+        command = codex_honest_account_command(hook_event)
+        entry: dict[str, object] = {"hooks": [{
+            "type": "command",
+            "command": command,
+            "commandWindows": command,
+            "timeout": timeout,
+            "statusMessage": status,
+        }]}
+        if matcher is not None:
+            entry = {"matcher": matcher, **entry}
+        existing_entries = hooks.get(event)
+        if not isinstance(existing_entries, list):
+            existing_entries = []
+        hooks[event] = [*existing_entries, entry]
+    merged["hooks"] = hooks
+    return merged
+
+
+def render_codex_hooks(repo_root: Path) -> None:
+    """Merge the honest-account Stop and SessionStart entries into ``.codex/hooks.json``.
+
+    Entry-owned merge target (spec 259kb Requirement 6.4): only commands naming the
+    hook body are owned. Parsed values are compared before writing, so a correctly
+    populated file in any formatting keeps its bytes. An existing file that is not
+    valid JSON (or not an object) is reported on stderr and left unchanged; the rest
+    of the render continues."""
+    target = repo_root / ".codex" / "hooks.json"
+    disk = ""
+    existing: object = {}
+    if target.exists():
+        try:
+            disk = read_repo_text(repo_root, target, translate_newlines=False)
+            existing = json.loads(disk)
+        except (ValueError, RecursionError):
+            existing = None
+        if not isinstance(existing, dict) or (
+            "hooks" in existing and not isinstance(existing["hooks"], dict)
+        ):
+            print(
+                f"render_platform_surfaces: WARNING — left {_rel_label(repo_root, target)} unchanged "
+                "(not a JSON object with a hooks object); fix it so the honest-account hook "
+                "entries can be merged",
+                file=sys.stderr,
+            )
+            return
+    merged = merge_codex_hooks(existing)
+    if disk and merged == existing:
+        return
+    new_lf = json.dumps(merged, indent=2) + "\n"
+    write_text(target, line_endings.merge(disk, new_lf), root=repo_root)
+
+
 def claude_stop_source() -> str:
     """Session-end capture hook (wave 1p5ti).
 
@@ -3325,6 +3452,7 @@ def render_platform_entrypoints(repo_root: Path, platform: str) -> None:
         render_antigravity_mcp_json(repo_root)
     elif platform == "codex":
         render_codex_mcp_config(repo_root)
+        render_codex_hooks(repo_root)
 
 
 # Change 22r96: the fixed prefix of the one partial-delivery summary line.
@@ -3444,6 +3572,7 @@ def main(argv: list[str] | None = None) -> int:
             # platform: a Codex-only project migrates as well.
             migrate_spec_tool_permissions(repo_root)
         render_codex_mcp_config(repo_root)
+        render_codex_hooks(repo_root)
         for platform in sorted(platforms - {"codex"}):
             render_platform_entrypoints(repo_root, platform)
         # Wave 1u2b0 (1u2az): permissions rendering is upgrade/install-only:

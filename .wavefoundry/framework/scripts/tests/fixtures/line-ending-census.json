@@ -1503,6 +1503,39 @@
       "class": "in_place",
       "primitive_calls": 0,
       "wrapper_calls": 2
+    },
+    "honest_account_hook:append_log": {
+      "callers": [
+        "honest_account_hook:_codex_trial",
+        "honest_account_hook:_reserve_review",
+        "honest_account_hook:update_session"
+      ],
+      "class": "generated",
+      "primitive_calls": 1,
+      "wrapper_calls": 0
+    },
+    "render_platform_surfaces:render_codex_hooks": {
+      "class": "in_place",
+      "primitive_calls": 0,
+      "wrapper_calls": 1
+    },
+    "honest_account_hook:_store_session": {
+      "callers": [
+        "honest_account_hook:_codex_trial",
+        "honest_account_hook:_reserve_review",
+        "honest_account_hook:store_fingerprint"
+      ],
+      "class": "generated",
+      "primitive_calls": 1,
+      "wrapper_calls": 0
+    },
+    "codex_stop_reviewer:_invoke": {
+      "callers": [
+        "codex_stop_reviewer:review"
+      ],
+      "class": "generated",
+      "primitive_calls": 1,
+      "wrapper_calls": 0
     }
   },
   "wrapper_call_sites": {
@@ -1775,6 +1808,9 @@
       "class": "in_place"
     },
     "wf_server.server_impl:wf_review_event_response.transact -> wf_server.server_impl:_atomic_replace_text #1": {
+      "class": "in_place"
+    },
+    "render_platform_surfaces:render_codex_hooks -> render_platform_surfaces:write_text #1": {
       "class": "in_place"
     }
   }

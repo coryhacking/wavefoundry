@@ -66,6 +66,12 @@ Prepare sensors run at its existing readiness stage. A failed sensor can leave a
 - MCP server: structured JSON responses (MCP protocol).
 - Dashboard server: browser assets plus JSON snapshot responses over loopback HTTP; prints the final bound URL on startup.
 
+### Codex Stop file checks
+
+Executed in focused tests. For an eligible completion claim, the opt-in reviewer uses the root supplied by the Stop launcher and reads only explicitly named deliverables. It pins directory handles, rejects links and special files, and checks the identity of the directory chain and target again before reporting a discrepancy. A superseding user message or an ambiguous observation yields insufficient evidence. The hook can report a missing or mismatched file using opaque request and file IDs. It assigns no writer to a reserved setting based on a script exit or a final value.
+
+Executed limits are four requested paths, six components per path, 80 characters per component, 4,096 bytes of literal content per file and 8,192 bytes in total including sentinel bytes and the final recheck. The inspection gets up to 250 ms within the existing Stop deadline. Existence-only checks skip content reads. Where the runtime lacks descriptor-relative no-follow operations the verifier abstains. [Focused checks and platform coverage](../waves/25h7v%20codex-stop-reviewer-grounding-fixes/evidence/25ixq-focused.tar.gz)
+
 ## Index State Liveness and Integrity (waves 1sed7, 1xny6)
 
 - **Single authority:** `.wavefoundry/index/index.sqlite` is the only index state surface for semantic AND graph content (no `meta.json`). SQLite runs WAL + `synchronous=NORMAL`, except the two safety-critical build-boundary commits (the pre-mutation `building` fence and the attempt-ID compare-and-set completion), which use a dedicated `synchronous=FULL` connection so a power failure cannot lose the fence.

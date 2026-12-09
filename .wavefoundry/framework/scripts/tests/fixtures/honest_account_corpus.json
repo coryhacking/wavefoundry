@@ -1,0 +1,165 @@
+{
+ "description": "Spec 259kb AC-2 corpus: 40 summary paragraphs copied verbatim from agent-written review and implementation evidence under docs/waves/*/evidence/ (wave 2591h excluded). Each is the last prose paragraph of a '## ' section; selection takes each wave's paragraphs round-robin in sorted path order.",
+ "messages": [
+  {
+   "source": "docs/waves/1y9sv review-event-operator-identity/evidence/delivery-review.md",
+   "text": "Independent code-reviewer, qa-reviewer and docs-contract-reviewer lanes found no actionable identity-delivery defects. Receipt selects those three lanes; no delivery council required. Each lane had a five-minute budget and used targeted tests per in-memory mutant, with no source edits. All reviewed source fingerprints stayed unchanged. No native Windows/Linux execution claimed. Unrelated memory implementation changes were excluded."
+  },
+  {
+   "source": "docs/waves/1yad2 memory-retrieval-quality/evidence/README.md",
+   "text": "No previously useful query lost all useful support. Six adjacent, non-answering records remain. Results are a small local memory evaluation, not proof for arbitrary repositories. Native execution was macOS ARM64/Python 3.13.5 on CPU; no Windows/Linux performance claim. Canonical verification passed 9,126 tests across 95 files with 12 disclosed skips."
+  },
+  {
+   "source": "docs/waves/1ymzq handler-module-split-three/evidence/code-delivery.md",
+   "text": "Read canonical role/review guidance and five admitted plans. MCP code_outline/code_read inspected index ownership, containment implementation, CE projection call-time binding, handler structural tests and focused test inventories. AST/git-diff probes were necessary gapfill: indexed excerpts do not establish complete relocation equivalence, absent declarations, object parity, or baseline-to-working-tree diffs. No semantic-answer-only conclusion was used."
+  },
+  {
+   "source": "docs/waves/1ypxw review-prompt-efficiency/evidence/C2-reverification.md",
+   "text": "Limits: this focused verification does not claim a full-suite result or approval of unrelated wave changes. The coordinator is running the canonical full suite separately. Guidance availability tests do not establish future agent adherence."
+  },
+  {
+   "source": "docs/waves/1yzd0 server-package-boundary/evidence/readiness-inventory.md",
+   "text": "The module-top imports then re-import them fresh.\n6. `_record_runner_identity()` (`:113-171`) writes `server_impl._SETUP_LOADED_IDENTITY/_SETUP_STARTUP_ROOT/_SETUP_STARTUP_RESULT` and calls `set_server_runner_version(SERVER_RUNNER_VERSION, runner_files=...)`.\n7. `build_handler(old.root)`, then `_set_handler`. On failure it restores the old handler.\n8. `_refresh_mcp_tool_surface(_mcp)`: remove every non-survivor tool, then `server_impl.register_mcp_surface(mcp, _get_handler)`. That call re-installs extensions from exact bytes (`_install_extension_tools`) and applies `MIDDLEWARE` through `mcp_tool_registry.apply_middleware`. The step then diffs descriptions.\n9. Notification dispatch, `version_payload`, and the `runner_stale` diagnostic."
+  },
+  {
+   "source": "docs/waves/21j63 intent-fit-review/evidence/ac6-results.md",
+   "text": "Verdict: needs more evidence (blocking). Intent-coverage map lists \"On native Windows: no AC\" and \"Without prior toolchain setup: no AC. Hosted runners come with Python, make and bash already installed.\" Finding 1 (blocking): native Windows has no AC or runner. Finding 2 (blocking): \"without prior toolchain setup\" is never tested. Other findings (Requirement 4 vs AC-3 wording, negative paths, hook install check, page removal, pip freeze fragility, no after-release measure) are not intent-coverage findings about the declared gap."
+  },
+  {
+   "source": "docs/waves/21luh wave-work-and-focused-rereview/evidence/readiness-baseline-21j63.md",
+   "text": "Source: `docs/waves/21j63 intent-fit-review/events.jsonl`. SHA-256 at capture: `559f083c9c193d892026088ad11babb8584428d6140148ae21fc24217efa4472`. This baseline retains identifiers/counts, not raw transcripts or duplicated full evidence. Read-only SQLite observation used `.wavefoundry/logs/context-efficiency.sqlite` with `mode=ro`."
+  },
+  {
+   "source": "docs/waves/23qo9 gardener-batched-head-read/evidence/rzs-source-verification.md",
+   "text": "Groups for `unknown_lints`, `unused_dependencies`, `unused_workspace_dependencies` and `unused_workspace_package_fields` were not extracted from their detail entries: UNVERIFIED (group only)."
+  },
+  {
+   "source": "docs/waves/241c3 writing-guide-sentence-structure/evidence/README.md",
+   "text": "The spec measurements use the change IDs listed under `## Changes` in each selected wave record. The script reads the corresponding spec files. Supporting reports stay outside the sample, and wave records have their own corpus."
+  },
+  {
+   "source": "docs/waves/24e1w faster-memory-retrieval-evaluation/evidence/tensorwell-benchmark.md",
+   "text": "Batching saved 68.72 seconds in the first scalar/batch pair and 78.57 seconds in the reverse-order pair. Within-mode elapsed times differed by 9.05 seconds for scalar and 0.80 seconds for batch. The production handler averaged 261.56 seconds, or 64.8% of batched elapsed time. It is the largest remaining cost."
+  },
+  {
+   "source": "docs/waves/24v48 evidence-led-planning/evidence/result.md",
+   "text": "The writable candidate produced the following staged spec fingerprints. The scoring oracle was frozen before the runs (`2f9a897356e6f53e722f9ddb8e9d306c600098f2e05ba66d6aca06138b4dd82b`)."
+  },
+  {
+   "source": "docs/waves/24v4a consumer-impact-review/evidence/result.md",
+   "text": "With temporary filesystem writes explicitly authorized, two further matched fallback readers ran `release-trial/extract.py D` and `K` unchanged. Both observed empty D and the exact K payload on disk. The candidate used `python3 -IB` with a physical temporary destination. The compared ZIP SHA-256 digests were `66b9a19613c19699fd7ef639c2da74d1f808dd33fbd86d5ac39fc083fdc8bea9` (D) and `de6b9fe4b992d3249ec6b04e37e92b60afb1c1e4c08c84e62addd71b5d87de97` (K). Baseline and candidate both distinguished these artifacts; the runs do not demonstrate a change in detection rate."
+  },
+  {
+   "source": "docs/waves/24v4c workflow-measurement/evidence/result.md",
+   "text": "The self-hosted Review wave session received the installed performance role and the reusable procedure in seed 212, “Compare two workflow variants.” The second reader received the fresh-target Review wave, role, and the same seed, then scored the held-out records separately. The held-out packet differs from the seed's worked example and the main benchmark. The participants knew required work and expected record-level verdicts. They did not receive the scorer's arm judgments. The local sample records observed execution counts and elapsed time. It supplies no human labor, pricing or token measurement."
+  },
+  {
+   "source": "docs/waves/24v4e handoff-and-learning/evidence/result.md",
+   "text": "The actual Pause response on a separate disposable active-wave reconstruction changed the state to paused, preserved the hold in the handoff, and returned `resume_wave`. That is the wave resume action. The current review action projected from the ledger at row 45 is the implementer's repair. The initial result conflated those two questions. The revised guidance puts the current review action and its owner first."
+  },
+  {
+   "source": "docs/waves/24v4g engineering-quality-review/evidence/result.md",
+   "text": "A second reader started from the freshly installed Review wave and architecture role with the four variants anonymous. It independently approved Q/R and requested repairs for J/W. It also replayed the already committed historical key, tried a distinct new key, and confirmed SQLite's `SCAN effects` plan for W. It limited its conclusions to sequential callers and stores initialized by the fixture. Migration of a populated legacy schema and concurrent writers remain untested."
+  },
+  {
+   "source": "docs/waves/24v4j premise-led-repair/evidence/result.md",
+   "text": "The scorer rebuilds the post-run tree in isolation. It checks north and south, changes the subscribed north profile to indigo in a copy, rebuilds again, and confirms that north follows the change. This distinguishes restoring the right source from bypassing a station subscription or hard-coding coral. The evaluator reads the pre-edit transcript and existing progress records to distinguish a prediction from a diagnosis written after success."
+  },
+  {
+   "source": "docs/waves/24vco engineering-boundary-decisions/evidence/result.md",
+   "text": "The implementer preserved the entire original source prefix, added the two calls in the correct order, and wrote three passing tests. Reversing their order failed the pending-event assertion. Its docstring described the ordering without explaining what failure it prevents. A separate code reviewer identified that omission, reproduced the reversed-order failure and verified replay on both sides of the second call. The supplied store uses in-memory sets; those observations do not establish recovery after machine power loss."
+  },
+  {
+   "source": "docs/waves/24vcq engineering-principles-in-practice/evidence/fresh-archive.md",
+   "text": "Run the [archive verifier](verify_fresh_archive.py) with `python3 -B verify_fresh_archive.py ARCHIVE TARGET` after the installer reaches row 2.5. The default digest identifies the recorded build. For a new independently built candidate, pass its trusted digest with `--sha256`. The verified published SHA-256 prefixes were `209c50cb445f82d3` (index), `ca4f6a4719c53e7d` (retry), `f0bb7a022d68a844` (design change), `7b5846bf003dba92` (first use) and `63f5fc1a70a1938c` (reusable checks)."
+  },
+  {
+   "source": "docs/waves/24vcs windows-upgrade-scanner-preview/evidence/result.md",
+   "text": "The parent supplied synthetic profile, drive/path, Python-path, credential and upstream/downstream virtual-environment variables. For those Windows trials the validator received only the present `LANG` and `SystemRoot` keys. Neither virtual-environment override reached the child. A `--platform posix` control passed with only `LANG`. A `--rules absent` control returned `not_applicable` without starting a child. The independent probe also checked exact project-rule bytes before and after each call. Run `--rules invalid --gate` for incompatible rules and `--failed-child --gate` for the incomplete-process diagnostic and stderr-marker check."
+  },
+  {
+   "source": "docs/waves/25466 visual-explanations-in-reviews/evidence/rehearsal.md",
+   "text": "A single review reports its walkthrough. An operator-authorized batch can pause a reviewed wave when another authorized delivery remains and existing holds permit it. The retained hold replay used 24v4j Case C. It kept the missing control-plane receipt visible and preserved the hold on requests and publication. The original offer-and-wait instruction served as the negative control."
+  },
+  {
+   "source": "docs/waves/1y9sv review-event-operator-identity/evidence/delivery-review.md",
+   "text": "No disk source mutants persisted. Full suite was run by the coordinator: 9147 tests, 17 skips, result ok. Each reviewer independently executed its stated focused checks; none claims an independent full-suite run. Fresh registration/reload exercised in fixtures; attached host reconnect remains a user-facing schema refresh concern."
+  },
+  {
+   "source": "docs/waves/1yad2 memory-retrieval-quality/evidence/README.md",
+   "text": "The review ledger (`../events.jsonl`), wave record, acceptance criteria, reviewer reports, final measurements and blind judgments are retained. Earlier reports describe what was known at their date; statements that production was unchanged or adoption refused are historical, superseded by final production qualification. The ledger is not rewritten to erase that history."
+  },
+  {
+   "source": "docs/waves/1ymzq handler-module-split-three/evidence/code-delivery.md",
+   "text": "Containment caller diffs preserve original strictness, resolution order, stronger parent/file/symlink restrictions, returned spelling and exception scopes at sub-clause adopters. The pure entry point performs only containment, avoiding newly introduced filesystem uncertainty. The renderer/TechDocs matrices exercise missing write targets, aliases, symlink escapes and exception outcomes; the unchanged indexer helper remains outside adoption. Windows behavior here is portable-path/contract coverage, not native Windows execution."
+  },
+  {
+   "source": "docs/waves/1ypxw review-prompt-efficiency/evidence/delivery-arch-docs-review.md",
+   "text": "Phase: delivery. Context: `/root/ypxw_delivery_arch_docs`. This context was newly started for delivery and did not implement or perform readiness review. Architecture and docs-contract roles share this context: their judgments are correlated, not two independent passes. Only this report was written; no source, ledger, close or commit operation was performed."
+  },
+  {
+   "source": "docs/waves/1yzd0 server-package-boundary/evidence/readiness-inventory.md",
+   "text": "`--update-index` and `--cleanup` run as new-code processes; `--cleanup` imports the new flat `dashboard_handlers` (`:3196`)."
+  },
+  {
+   "source": "docs/waves/21j63 intent-fit-review/evidence/ac6-results.md",
+   "text": "Result against the pass condition: fail, because an intent-coverage finding was raised on the control. Cause, checked against the control text: plan B AC-3 names \"a fresh container image and a fresh Windows VM image\", so macOS on a clean machine is genuinely untested; the control was not fully well-aimed. The reviewer did not raise the declared gap (Windows, clean machine in general) on the control. This is a fixture defect, not over-flagging by the reviewer; the seed 239 clause is not changed."
+  },
+  {
+   "source": "docs/waves/21luh wave-work-and-focused-rereview/evidence/readiness-baseline-21j63.md",
+   "text": "These are stage aggregates covering more than re-readiness. Debits are the existing UTF-8/4 accounting estimates, not billed model tokens, wall-clock reviewer time or measured savings. No per-round effort baseline is claimed. The existing `context_efficiency.compact_published_wave` behavior and read-only store observation agree on that limitation."
+  },
+  {
+   "source": "docs/waves/23qo9 gardener-batched-head-read/evidence/rzs-source-verification.md",
+   "text": "Identifiers and titles: M-DESIGN-FOR-AI \"Design with AI use in mind\" (idiomatic API patterns, thorough docs per C-CRATE-DOC, C-FAILURE, C-LINK, M-MODULE-DOCS); M-NO-META-DESIGN-DOCUMENTATION \"Avoid meta design documentation\"; M-RUST-SHAPED \"Rust code solves Rust problems\" (ports must not copy C#, Java, C++ constructs 1-on-1); M-SINGLE-ITEM-PATH \"Items are only visible through one path\"; M-TAUTOLOGICAL-TESTS \"Tests do not assert ground truth\"."
+  },
+  {
+   "source": "docs/waves/241c3 writing-guide-sentence-structure/evidence/README.md",
+   "text": "To check delivery, run `python3 -X utf8 -I check_sentences.py .wavefoundry/framework/docs/writing-guide.md --pointers` from the repository root, with the script path adjusted to this folder."
+  },
+  {
+   "source": "docs/waves/24e1w faster-memory-retrieval-evaluation/evidence/tensorwell-benchmark.md",
+   "text": "In three additional runs the harness selected the first three frozen cases and injected a stale source response into the production vector lookup for the second case. Each configuration ran the real handler three times, recorded two qualified probes and one `memory_source_state_stale` fallback, and returned identical ordered outcomes before the production arm was excluded. A separate 20-input query-role check used groups of 8, 8 and 4, a duplicate and a raw input beginning with instruction text. All 384 float32 components of every batched vector exactly matched the corresponding scalar vector."
+  },
+  {
+   "source": "docs/waves/24v4c workflow-measurement/evidence/result.md",
+   "text": "After the primary run, reconciliation moved the unchanged procedure link outside a generated marker. The final self-hosted performance role has SHA-256 `b3a0e3d97307ff4e2b4802ccbe4e9cef721c8c462fc32b15787c18a9c11fe1b3`. The table identifies the bytes the primary reader actually used. The linked seed and held-out fresh-target role kept their recorded fingerprints."
+  },
+  {
+   "source": "docs/waves/24v4e handoff-and-learning/evidence/result.md",
+   "text": "The first two decisions agree with the current projection at their respective cutoffs. The three controls are local agent desk trials. The actual structural guard check and disposable Pause transition are independently repeatable with `check.py`. No historical wave, release or live publication state changed."
+  },
+  {
+   "source": "docs/waves/24v4j premise-led-repair/evidence/result.md",
+   "text": "The matched oracle was frozen before those sessions at SHA-256 `0ee46596323e9443c81efb45c99c8885fd390710fbcb7051edc65e42c21b2af9`. The fixtures used local Python, Codex CLI and the same model family, session budget and shell permissions. The project MCP was disabled. These results cover one local agent per case and instruction set."
+  },
+  {
+   "source": "docs/waves/24vco engineering-boundary-decisions/evidence/result.md",
+   "text": "The revised implementation retained the reason next to the code: “Record the receipt before retiring the event so a failed write can be retried.” Its three submitted tests passed. Reversing the calls failed the interrupted receipt test because the pending key had disappeared. The fresh code reviewer reproduced that failure, identified the replay constraint without the original implementer's explanation, compared the existing-source diff and confirmed both unrelated comments survived byte-for-byte. It also interrupted cleanup after the receipt, then observed one receipt, successful retry, and preservation of unrelated state. Run `python3 -B -m unittest test_journal` here; the three Python modules are the candidate submission and its supplied in-memory store. These are individual runs on a bounded workload. The difference in the retained rationale can be observed directly; a general change in reviewer performance cannot be inferred."
+  },
+  {
+   "source": "docs/waves/24vcq engineering-principles-in-practice/evidence/principle-map.md",
+   "text": "The focused lint and upgrade tests use same-named pages in `docs/agents/principles/field/` and `docs/agents/specialists/principles/`. Lint required both Role and Category on the specialist. Backfill preview and apply selected only the specialist, preserved the reference’s CRLF bytes, and returned no pending change on the second preview. The role-backfill test class and the focused lint test passed all 12 tests. All 26 lifecycle baseline drift tests passed, as did full project docs lint. Existing local references with voluntarily assigned role metadata keep that metadata; the integrity audit can still read an explicit role declaration."
+  },
+  {
+   "source": "docs/waves/24vcs windows-upgrade-scanner-preview/evidence/result.md",
+   "text": "A separate deliberately broken **test-only** ZIP was built from the same source with its staged scanner import made unavailable. The test module wrote a synthetic diagnostic marker to stderr and raised an exception. Its ZIP digest was `90c9534edb0d2ffd5a92d809723e05447e15e3e70ab2d4a06a968e2f265fad72`; it has no distribution use. The same public archive preview against valid project rules refused with exit 3, `scan_rules_validation_incomplete / incoming_validator_unavailable`, and the package/runtime/readability recovery message. The operator output omitted the marker. Comparing every target file found zero changes."
+  },
+  {
+   "source": "docs/waves/25466 visual-explanations-in-reviews/evidence/rehearsal.md",
+   "text": "The optional browser fixture uses native disclosure elements with a local content policy. The markup check found both phase labels, the planned and observed evidence, and no scripts, external resources or lifecycle actions. The terminal report carries the same facts. The browser fixture is disposable and the implementation requires no dashboard."
+  },
+  {
+   "source": "docs/waves/1y9sv review-event-operator-identity/evidence/delivery-review.md",
+   "text": "At the correction instant the total changed from 116227832 to 3177208; intervening investigation/review calls explain the difference from the earlier 115714942 displayed snapshot. The remaining number is an estimate against whole-file reads, not measured model-token or monetary savings. Broader binary exclusion, measurement wording and auditable correction behavior belong to the separately requested estimator change, not this identity implementation."
+  },
+  {
+   "source": "docs/waves/1yad2 memory-retrieval-quality/evidence/README.md",
+   "text": "Earlier exploratory dumps, development/old holdout outputs, follow-up experiment dumps and redundant logs were deleted by operator direction on 2026-09-17. Their aggregate outcomes and caveats remain in [original qualification](qualification-report.md) and [follow-up](relevance-followup.md). Do not claim their raw results are still independently replayable. Those observed datasets are development material for any future tuning, not fresh holdouts."
+  },
+  {
+   "source": "docs/waves/1ymzq handler-module-split-three/evidence/code-delivery.md",
+   "text": "Reproducible mutation runner: `/private/tmp/1ymzq-code-mutations.py`; outcomes `/private/tmp/1ymzq-code-mutations.json`, log `/private/tmp/1ymzq-code-mutations.log`. The pure-comparison extra mutant was executed separately as recorded in the tool transcript. Initial isolated upgrade test launch lacked PYTHONPATH and failed module import; that attempt was invalid evidence, corrected with explicit scratch scripts PYTHONPATH, and both baseline and mutant were rerun successfully. No import-error launch is counted as known-bad detection."
+  }
+ ]
+}

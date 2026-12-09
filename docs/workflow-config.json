@@ -1,6 +1,8 @@
 {
   "schema_version": "1.0",
   "generated_at": "2026-04-28",
+  "honest_account_check": true,
+  "codex_stop_reviewer": true,
   "lifecycle_id_policy": {
     "epoch_utc": "2026-07-03T00:00:00Z",
     "hour_offset": 0,
