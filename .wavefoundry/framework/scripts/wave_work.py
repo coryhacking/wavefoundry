@@ -35,6 +35,11 @@ _SAFE_DELETE = (
 _FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 
 
+def can_remove_work() -> bool:
+    """Whether close on this host removes an owned work folder (descriptor-relative deletion)."""
+    return _SAFE_DELETE
+
+
 class _Refused(Exception):
     pass
 
@@ -750,6 +755,83 @@ def inventory_work_folder(root, key: str, *, entry_limit: int | None = None) -> 
     return items[0] if items else None
 
 
+REMOVAL_ENTRY_LIST_CAP = 20
+
+
+def work_folder_contents(root, key: str, *, cap: int = REMOVAL_ENTRY_LIST_CAP,
+                         entry_limit: int | None = None) -> dict | None:
+    """Top-level entries of one work folder with their sizes (change 25h7u).
+
+    The close dry run reports what a successful close would remove. Returns
+    ``None`` when the work root is absent or a link, or ``key`` is not an
+    immediate plain child directory. Otherwise ``{"path", "count", "entries",
+    "more", "bytes", "complete", "reason"}``: ``entries`` lists at most ``cap``
+    top-level entries largest first as ``{"name", "kind", "bytes"}`` (``kind``
+    ``file``, ``directory`` or ``link``; a directory's ``bytes`` is the logical
+    size of everything under it, a link's is ``None`` and it is never
+    followed), ``more`` counts the rest, and ``bytes`` is the folder total.
+    The framework's owner file is not listed. Every walked entry counts
+    against ``entry_limit`` (default ``INVENTORY_ENTRY_LIMIT``); a stopped or
+    unreadable walk reports ``complete: false`` with ``reason`` and lower-bound
+    sizes. Reads only and never raises for filesystem conditions.
+    """
+    root = Path(root)
+    present, refusal = _work_root_state(root)
+    if refusal is not None or not present or not WORK_KEY_PATTERN.fullmatch(str(key or "")):
+        return None
+    folder = root / WORK_ROOT / key
+    try:
+        folder_info = os.lstat(folder)
+    except OSError:
+        return None
+    if _is_link_metadata(folder_info) or not stat.S_ISDIR(folder_info.st_mode):
+        return None
+    budget = _Budget(INVENTORY_ENTRY_LIMIT if entry_limit is None else entry_limit)
+    listed: list[dict] = []
+    reason: str | None = None
+    try:
+        with os.scandir(folder) as listing:
+            for entry in listing:
+                if entry.name == OWNER_FILE:
+                    continue
+                if not budget.take():
+                    reason = reason or "entry_limit"
+                    break
+                try:
+                    info = entry.stat(follow_symlinks=False)
+                except OSError as exc:
+                    reason = reason or "unreadable:" + _errno_name(exc)
+                    continue
+                name = display_name(entry.name)
+                if _is_link_metadata(info):
+                    listed.append({"name": name, "kind": "link", "bytes": None})
+                elif stat.S_ISDIR(info.st_mode):
+                    try:
+                        full = _stat_dir(Path(entry.path), info)
+                    except OSError as exc:
+                        reason = reason or "unreadable:" + _errno_name(exc)
+                        listed.append({"name": name, "kind": "directory", "bytes": 0})
+                        continue
+                    if full.st_dev != folder_info.st_dev:
+                        reason = reason or "other_filesystem"
+                        size = 0
+                    else:
+                        _entries, size, walk_reason = _measure(Path(entry.path), full, budget)
+                        reason = reason or walk_reason
+                    listed.append({"name": name, "kind": "directory", "bytes": size})
+                else:
+                    listed.append({"name": name, "kind": "file",
+                                   "bytes": info.st_size if stat.S_ISREG(info.st_mode) else 0})
+    except OSError as exc:
+        reason = reason or "unreadable:" + _errno_name(exc)
+    listed.sort(key=lambda item: (-(item["bytes"] or 0), item["name"]))
+    shown = listed[:max(0, int(cap))]
+    return {"path": WORK_ROOT.as_posix() + "/" + display_name(key), "count": len(listed),
+            "entries": shown, "more": len(listed) - len(shown),
+            "bytes": sum(item["bytes"] or 0 for item in listed),
+            "complete": reason is None, "reason": reason}
+
+
 def _inventory(root, *, keys, measure, entry_limit) -> tuple[dict, list[dict]]:
     root = Path(root)
     limit = INVENTORY_ENTRY_LIMIT if entry_limit is None else entry_limit
@@ -817,7 +899,10 @@ def _inventory(root, *, keys, measure, entry_limit) -> tuple[dict, list[dict]]:
             else:
                 live_record = classified["record"] if classified.get("live") else None
                 item["ownership"] = _owner_state(folder, folder_info, live_record)
-                if folder_info.st_dev != work_info.st_dev:
+                if _is_link_metadata(folder_info) or not stat.S_ISDIR(folder_info.st_mode):
+                    # Replaced by a link or a file since the listing: never measured.
+                    entries, size, reason = 0, 0, "not_a_directory"
+                elif folder_info.st_dev != work_info.st_dev:
                     entries, size, reason = 0, 0, "other_filesystem"
                 else:
                     entries, size, reason = _measure(folder, folder_info, budget)

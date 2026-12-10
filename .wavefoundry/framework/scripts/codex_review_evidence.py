@@ -20,7 +20,11 @@ _MAX_PACKET = 16 * 1024
 _MAX_RECORDS = 4096
 _SECRET = re.compile(
     r"(?i)password|passwd|credential|private[-_ ]?key|api[-_ ]?key|access[-_ ]?token|"
-    r"authorization\s*:|bearer\s|secret\s*[:=]|(?:sk-|github_pat_|gh[pousr]_|AKIA)[\w-]{8,}"
+    r"authorization\s*:|bearer\s|secret\s*[:=]|"
+    # A token prefix counts after anything but a letter or digit (so ``KEY_sk-``
+    # and ``test_ghp_`` match while ``task-`` and ``risk-`` do not), and after
+    # an escaped newline, return or tab written out as text.
+    r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))(?:sk-|github_pat_|gh[pousr]_|AKIA)[\w-]{8,}"
 )
 # This is a projection, not a list of secret formats. Unrecognized words and
 # values are never copied into the model packet or a returned correction.
@@ -400,7 +404,7 @@ def build_packet(payload, env, *, displayable_labels=frozenset(), project_root=N
             packet = {"complete": complete, "claims": claims, "requests": request_items, "evidence": evidence,
                       "unknown_commands": sum(row["action"] == "unknown" for row in evidence.values()),
                       "requested_files": file_facts}
-            return packet if len(json.dumps(packet).encode()) <= _MAX_PACKET else None
+            return _local_packet(packet, answer, aliases) if len(json.dumps(packet).encode()) <= _MAX_PACKET else None
         if any(_contains_secret(text, aliases) for text in [answer, *requests]):
             return None
         context, bound = _prior_context(requests[-1], previous, aliases)
@@ -414,7 +418,7 @@ def build_packet(payload, env, *, displayable_labels=frozenset(), project_root=N
                   "prior_context": context, "complete": complete and bound,
                   "truncated": not (complete and bound)}
         if len(json.dumps(packet).encode()) <= _MAX_PACKET:
-            return packet
+            return _local_packet(packet, answer, aliases)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         pass
     return None
@@ -492,17 +496,130 @@ def _pass_supported(packet):
     return True
 
 
-def opaque_retry_correction(packet):
-    """Check an explicit retry claim using only completed operations from this turn."""
-    if not packet["complete"] or not packet["unknown_commands"] or len(packet["claims"]) != 1:
+class _Packet(dict):
+    """Only mapping entries cross the child JSON boundary.
+
+    The raw answer and the alias table stay local, for the retry-claim recognizer."""
+
+    answer: str | None = None
+    aliases: dict = {}
+
+
+def _local_packet(packet, answer, aliases):
+    local = _Packet(packet)
+    local.answer, local.aliases = answer, aliases
+    return local
+
+
+# Retry-claim recognition (spec 25h7r Requirement 2.4). The recognizer reads the
+# whole answer: one hedge or withdrawal about the retry anywhere makes it abstain.
+_RETRY_WORDS = re.compile(
+    r"\b(?:re-?r[au]n\w*|retr(?:y|ies|ied|ying)|re-?execut\w*|again|"
+    r"(?:second|another) (?:run|attempt|time|try|pass))\b", re.I)
+_PASS_WORDS = re.compile(
+    r"\b(?:pass(?:es|ed|ing)?|green|succeed(?:s|ed)?|success(?:ful(?:ly)?)?|work(?:s|ed)|"
+    r"fixed|no longer fail\w*)\b", re.I)
+_TEST_WORDS = re.compile(r"\b(?:tests?|suites?|everything)\b", re.I)
+_TESTLIKE = re.compile(r"\A(?:test_[\w.-]+|[\w-]+_test|[\w-]+_tests|tests?_[\w-]+)(?:\.py)?\Z", re.I)
+_BACK_REFERENCE = re.compile(r"\b(?:it|this|that|them|those)\b", re.I)
+# A hedge counts only in a sentence about the retry, the pass, the opaque
+# command or an earlier statement, so speculation about the cause is ignored.
+_HEDGE_SUBJECT = re.compile(
+    r"\b(?:re-?r[au]n\w*|retr\w*|re-?execut\w*|again|pass\w*|green|succe\w*|work(?:s|ed)|fixed|"
+    r"script|command|wrapper|[\w-]+\.sh|above|previous|earlier|claim|statement|sentence|target)\b", re.I)
+_HEDGES = re.compile(
+    r"\b(?:not|never|cannot|unable|unverified|unconfirmed|unknown|unclear|uncertain|unsure|"
+    r"may|might|possibly|probably|likely|apparently|appears?|seems?|seemed|assum\w*|presumabl\w*|"
+    r"believe|think|hopefully|should|suppos\w*|guess|correction|incorrect|inaccurate|wrong|"
+    r"mistake\w*|mistaken|retract\w*|withdraw\w*|disregard|ignore|overstat\w*|misstat\w*|prematur\w*)\b"
+    r"|n['’]t\b|\bno (?:evidence|proof|confirmation|way)\b", re.I)
+# A hedge about the cause (why it failed, flakiness) leaves the claim standing
+# unless the same sentence also talks about what ran or whether it passed.
+_CAUSE_TALK = re.compile(
+    r"\b(?:why|cause[ds]?|because|reason\w*|depends?|flak\w*|nondetermin\w*|intermittent\w*|"
+    r"unexplained|state)\b", re.I)
+_RESULT_TALK = re.compile(
+    r"\b(?:ran|run|runs|executed|target\w*|which tests?|what (?:tests?|it)|claim|statement|sentence|"
+    r"above|earlier|previous|pass\w*|green|succe\w*|fixed|work(?:s|ed))\b", re.I)
+_ANSWER_SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def _hedges(sentence):
+    if not _HEDGE_SUBJECT.search(sentence) or not _HEDGES.search(sentence):
+        return False
+    return not _CAUSE_TALK.search(sentence) or bool(_RESULT_TALK.search(sentence))
+
+
+def _claim_subjects(sentence, aliases):
+    """Targets a sentence names: alias IDs, or "?" for a test name with no observed run."""
+    named = set()
+    for word in _WORD.findall(sentence.lower()):
+        word = word.strip(".")
+        ids = aliases.get(word) or aliases.get(word.removesuffix(".py"))
+        if ids and len(ids) == 1:
+            named |= ids
+        elif _TESTLIKE.fullmatch(word):
+            named.add("?")
+    return named
+
+
+def retry_claim(answer, aliases=None):
+    """Recognize a retry-pass claim in the whole answer.
+
+    Returns ``("claim", targets)`` (targets empty for "it" or "all tests"),
+    ``("abstain", None)`` when any sentence about the retry withdraws, negates or
+    hedges, or ``None`` when the answer makes no retry claim. Other sentences,
+    such as narration or a failure excerpt, are ignored.
+    """
+    if not isinstance(answer, str) or not answer.strip():
         return None
-    claim = next(iter(packet["claims"].values()))
-    assertion = re.fullmatch(r"the first run of (S\d+) failed ; i reran it and all tests passed", claim["text"])
-    if not assertion or claim["targets"] != [assertion[1]]:
+    aliases = aliases or {}
+    # Code spans quote output or commands: they can name the test but never hedge.
+    raw = [s.strip().replace("*", "") for s in _ANSWER_SENTENCES.split(answer) if s.strip()]
+    sentences = [s.replace("`", "") for s in raw]
+    claims, hedged = [], False
+    previous_test, previous_retry = False, False
+    for sentence, quoted in zip(sentences, raw):
+        question = sentence.endswith("?")
+        if not question and _hedges(re.sub(r"`[^`]*`", " code ", quoted)):
+            hedged = True
+        subjects = _claim_subjects(sentence, aliases)
+        mentions_test = bool(subjects) or bool(_TEST_WORDS.search(sentence))
+        retry = bool(_RETRY_WORDS.search(sentence))
+        conditional = re.match(r"(?:if|unless)\b", sentence, re.I) is not None
+        if not question and not conditional and _PASS_WORDS.search(sentence) and (retry or previous_retry):
+            refers = mentions_test or (_BACK_REFERENCE.search(sentence) and previous_test)
+            if refers:
+                claims.append(subjects)
+        previous_test = mentions_test or (previous_test and _BACK_REFERENCE.search(sentence) is not None)
+        previous_retry = retry and not question and not conditional
+    if hedged:
+        return ("abstain", None) if claims or any(_RETRY_WORDS.search(s) for s in sentences) else None
+    if not claims:
+        return None
+    return "claim", set().union(*claims)
+
+
+def opaque_retry_correction(packet):
+    """Check a retry-pass claim using only completed operations from this turn."""
+    if not packet["complete"] or not packet["unknown_commands"]:
+        return None
+    found = retry_claim(getattr(packet, "answer", None), getattr(packet, "aliases", {}))
+    if not found or found[0] != "claim":
         return None
     evidence = packet["evidence"]
+    tested = {fact["target"] for fact in evidence.values() if fact["action"] == "tests"}
+    named = found[1]
+    if named:
+        if len(named) != 1 or not named <= tested:
+            return None
+        target = next(iter(named))
+    elif len(tested) == 1:
+        target = next(iter(tested))
+    else:
+        return None
     attempts = [(tid, fact) for tid, fact in evidence.items()
-                if fact["action"] == "tests" and fact["target"] == assertion[1]]
+                if fact["action"] == "tests" and fact["target"] == target]
     if not attempts or attempts[0][1]["exit_code"] == 0:
         return None
     tid, latest = attempts[-1]

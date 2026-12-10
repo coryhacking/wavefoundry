@@ -655,6 +655,10 @@ class LifecycleGoldenTests(unittest.TestCase):
                             },
                             "expected_head_id": "required for ordinary blocking findings",
                             "verify_at_delivery": "optional boolean for ordinary readiness findings",
+                            "deferred_to": (
+                                "required non-empty wave or spec id when the operator defers "
+                                "owed delivery verification; refused otherwise"
+                            ),
                             "refused_otherwise": True,
                             "meaning": ("the operator accepts the named finding's scoped risk; "
                                         "record it only on the operator's explicit instruction in the "

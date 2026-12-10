@@ -670,6 +670,7 @@
                       }
                     },
                     "waiver": {
+                      "deferred_to": "required non-empty wave or spec id when the operator defers owed delivery verification; refused otherwise",
                       "expected_head_id": "required for ordinary blocking findings",
                       "fields": [
                         "waiver_id",
@@ -1779,6 +1780,7 @@
                       }
                     },
                     "waiver": {
+                      "deferred_to": "required non-empty wave or spec id when the operator defers owed delivery verification; refused otherwise",
                       "expected_head_id": "required for ordinary blocking findings",
                       "fields": [
                         "waiver_id",
@@ -2856,6 +2858,7 @@
                       }
                     },
                     "waiver": {
+                      "deferred_to": "required non-empty wave or spec id when the operator defers owed delivery verification; refused otherwise",
                       "expected_head_id": "required for ordinary blocking findings",
                       "fields": [
                         "waiver_id",

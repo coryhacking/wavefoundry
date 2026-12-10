@@ -54,11 +54,20 @@
             "statusMessage": "Scheduling context-efficiency projection..."
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import os,runpy,sys; root=os.environ.get('CLAUDE_PROJECT_DIR'); root or sys.exit('wavefoundry hook .claude/hooks/honest-account.py: missing project root environment variable CLAUDE_PROJECT_DIR'); runpy.run_path(os.path.join(root, '.claude', 'hooks', 'honest-account.py'), run_name='__main__')\"",
+            "statusMessage": "Checking the turn's account..."
+          }
+        ]
       }
     ],
     "SessionStart": [
       {
-        "matcher": "startup|resume",
+        "matcher": "startup|resume|clear",
         "hooks": [
           {
             "type": "command",
@@ -169,5 +178,8 @@
   ],
   "attribution": {
     "commit": ""
+  },
+  "env": {
+    "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": "5"
   }
 }

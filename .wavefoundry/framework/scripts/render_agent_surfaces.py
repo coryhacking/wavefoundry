@@ -872,6 +872,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                     f"Gate reminder: planning writes docs only; no repository code edits until the stage gate ({_vp_planning()}, {_vp_wave()} admission, recorded readiness) is satisfied.",
                 ),
             ),
+            scripted_orchestration=True,
         ),
         Skill(
             name=_vp_skill("prepare-wave"),
@@ -971,6 +972,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                     "Frame two specific options before running; a poorly framed question produces a confident but useless evaluation.",
                 ),
             ),
+            scripted_orchestration=True,
         ),
         Skill(
             name="wf-memory-review",
@@ -1045,6 +1047,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                 ),
             ),
             requires_doc="docs/prompts/codebase-cleanup-review.prompt.md",
+            scripted_orchestration=True,
         ),
         Skill(
             name="wf-envision",
@@ -1059,6 +1062,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                 ),
             ),
             requires_doc="docs/prompts/envision-project.prompt.md",
+            scripted_orchestration=True,
         ),
         Skill(
             name="wf-techdocs",
@@ -1073,6 +1077,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                 ),
             ),
             requires_doc="docs/prompts/refresh-techdocs.prompt.md",
+            scripted_orchestration=True,
         ),
         Skill(
             name=_vp_skill("plan-arc"),

@@ -1301,6 +1301,11 @@ _MANDATORY_FILES = (
     ".cursor/rules/auto-guru.mdc", ".mcp.json", ".cursor/mcp.json",
     ".junie/mcp/mcp.json", ".agents/mcp_config.json", ".windsurf/hooks.json",
     ".codex/config.toml",
+    # Spec 259kb: a renderer-owned merge target. The renderer owns only the entries
+    # whose command names the framework-owned body honest_account_hook.py (under the
+    # excluded .wavefoundry/framework tree) and preserves every other entry, so the
+    # file is scanned like the other merged host configs even when ignored.
+    ".codex/hooks.json",
 )
 _MANDATORY_DIRECTORIES = (
     "docs/prompts", "docs/agents", "docs/agents/specialists", "docs/agents/personas",

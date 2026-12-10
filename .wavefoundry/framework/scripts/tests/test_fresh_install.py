@@ -178,6 +178,7 @@ class FreshInstallTests(unittest.TestCase):
         def setup(argv, **kwargs):
             import render_platform_surfaces as renderer
             renderer.render_codex_mcp_config(self.root)
+            renderer.render_codex_hooks(self.root)
             renderer.render_platform_entrypoints(self.root, "claude")
             config = self.root / "docs/workflow-config.json"
             config.parent.mkdir()
@@ -192,6 +193,67 @@ class FreshInstallTests(unittest.TestCase):
         data = (self.root / install.LOG).read_bytes()
         self.assertEqual(3, data.count(b"- [x]"))
         self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
+
+    def _setup_side_effect(self):
+        def setup(argv, **kwargs):
+            import render_platform_surfaces as renderer
+            renderer.render_codex_mcp_config(self.root)
+            renderer.render_codex_hooks(self.root)
+            renderer.render_platform_entrypoints(self.root, "claude")
+            config = self.root / "docs/workflow-config.json"
+            config.parent.mkdir()
+            defaults = dict.fromkeys(("wave_implement", "wave_review", "agent_memory", "project_persona_generation",
+                                      "prompt_generation", "factor_review_policy", "persona_review_policy"), {})
+            defaults["lifecycle_id_policy"] = {"scheme_version": "v2"}
+            config.write_text(json.dumps(defaults))
+            return subprocess.CompletedProcess(argv, 0)
+        return setup
+
+    def test_existing_codex_hooks_are_merged_and_verified_by_the_owned_entry(self):
+        # Spec 259kb AC-6: .codex/hooks.json is an entry-owned merge target, not a
+        # whole-file conflict; verification checks the owned entries, not mcpServers.
+        hooks = self.root / install.CODEX_HOOKS
+        hooks.parent.mkdir()
+        foreign = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3 mine.py"}]}]},
+                   "note": "operator"}
+        hooks.write_text(json.dumps(foreign))
+        report = self.preview()
+        self.assertEqual(report["conflicts"], [])
+        self.assertEqual({a["path"]: a["action"] for a in report["actions"]}[install.CODEX_HOOKS], "merge")
+        with patch.object(subprocess, "run", side_effect=self._setup_side_effect()):
+            status, out = self.invoke("install-apply", "--fingerprint", report["fingerprint"])
+        self.assertEqual(0, status, out)
+        merged = json.loads(hooks.read_text())
+        self.assertEqual(merged["note"], "operator")
+        self.assertEqual(merged["hooks"]["Stop"][0], foreign["hooks"]["Stop"][0])
+        self.assertTrue(install._honest_account_registered(merged))
+
+    def test_codex_hooks_without_the_owned_entry_fail_verification(self):
+        hooks = self.root / install.CODEX_HOOKS
+        hooks.parent.mkdir()
+        hooks.write_text('{"hooks": {}}')
+        import render_platform_surfaces as renderer
+        renderer.render_codex_mcp_config(self.root)
+        with self.assertRaisesRegex(ValueError, "honest-account hook entries"):
+            install._verify_host_outputs(self.root, ["codex"])
+        self.assertNotIn(install.CODEX_HOOKS, install.FULL_FILE_CONFIGS)
+
+    def test_unparseable_codex_hooks_are_a_preview_conflict(self):
+        hooks = self.root / install.CODEX_HOOKS
+        hooks.parent.mkdir()
+        hooks.write_text("{bad")
+        rc, result = self.invoke("install-preview", "--json")
+        self.assertEqual(1, rc)
+        self.assertIn(".codex/hooks.json: cannot merge", json.loads(result)["conflicts"][0])
+
+    def test_honest_account_shim_name_is_framework_owned(self):
+        existing = self.root / ".claude/hooks/honest-account.py"
+        existing.parent.mkdir(parents=True)
+        existing.write_text("print('mine')\n")
+        rc, result = self.invoke("install-preview", "--json")
+        self.assertEqual(1, rc)
+        self.assertTrue(any("honest-account.py: existing hook uses a framework-owned name" in c
+                            for c in json.loads(result)["conflicts"]), result)
 
 
 if __name__ == "__main__":

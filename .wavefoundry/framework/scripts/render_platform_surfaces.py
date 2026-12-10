@@ -324,6 +324,29 @@ CLAUDE_MODERNIZATION_MATCHER = r"^code-modernization:[A-Za-z0-9][A-Za-z0-9_-]*$"
 
 SESSION_START_TIMEOUT = 15
 
+# Spec 259kb: one host-neutral honest-account hook body, framework-owned. Each
+# rendered command passes the host and event; the body owns the fingerprint and
+# claim logic. Codex entries are identified by the body's file name.
+HONEST_ACCOUNT_BODY_REL = ".wavefoundry/framework/scripts/honest_account_hook.py"
+HONEST_ACCOUNT_BODY_NAME = "honest_account_hook.py"
+HONEST_ACCOUNT_STOP_TIMEOUT = 30
+HONEST_ACCOUNT_BASELINE_TIMEOUT = 5
+
+# Spec 25frl registered a native prompt-type Claude Stop reviewer, owned by type
+# plus this statusMessage. Spec 25h7r replaced it with the honest-account command
+# hook, which runs the local evidence reviewer itself when `claude_stop_reviewer`
+# is selected; the renderer keeps this key only to remove a prompt entry left by
+# an earlier render.
+CLAUDE_STOP_REVIEWER_STATUS = "Wavefoundry Stop reviewer"
+CLAUDE_STOP_REVIEWER_CONFIG_KEY = "claude_stop_reviewer"
+# Spec 25h7r Requirement 9.3: a host backstop above the reviewer's own bound of
+# four blocks per request. Experiment E1 (Claude Code 2.1.341, print mode):
+# with the cap at N the host honours N blocks and ignores the next. The
+# renderer owns the key only while the reviewer is selected and only at this
+# value; an operator value is kept, and reported while the reviewer is selected.
+CLAUDE_STOP_BLOCK_CAP_KEY = "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP"
+CLAUDE_STOP_BLOCK_CAP = "5"
+
 CLAUDE_HOOKS: tuple[dict[str, object], ...] = (
     {
         "name": "wf-modernization-briefing",
@@ -360,12 +383,23 @@ CLAUDE_HOOKS: tuple[dict[str, object], ...] = (
         "matcher": None,
         "status_message": "Scheduling context-efficiency projection...",
     },
+    # Spec 259kb — end-of-turn honest-account check; a thin shim that runs the
+    # framework body (HONEST_ACCOUNT_BODY_REL) with the `claude stop` arguments.
+    {
+        "name": "honest-account",
+        "event": "Stop",
+        "matcher": None,
+        "status_message": "Checking the turn's account...",
+    },
     # Wave 1yzcz — report setup readiness into the session context (report and ask;
-    # never runs setup). Startup and resume only; clear/compact would repeat it.
+    # never runs setup). Startup, resume and clear; not compact, which would repeat
+    # the report in a context that still holds it.
+    # Spec 259kb: it also stores the honest-account baseline fingerprint, which a
+    # session begun with /clear needs too (Requirement 6.1).
     {
         "name": "wf-session-start",
         "event": "SessionStart",
-        "matcher": "startup|resume",
+        "matcher": "startup|resume|clear",
         "status_message": "Checking Wavefoundry setup readiness...",
         "timeout": SESSION_START_TIMEOUT,
     },
@@ -1056,6 +1090,28 @@ def claude_session_start_source() -> str:
             return render(result, setup_readiness.format_command)
 
 
+        def store_honest_account_baseline():
+            # Spec 259kb: the framework honest-account body stores this session's baseline
+            # fingerprint. It reads the host payload from the inherited stdin; this hook never
+            # reads stdin itself. Bounded by the remaining hook time; any failure is ignored.
+            body = _SCRIPTS / "__HONEST_ACCOUNT_BODY__"
+            remaining = DEADLINE - time.monotonic()
+            if remaining <= 0 or not body.is_file():
+                return
+            import subprocess
+
+            child = subprocess.Popen(
+                [sys.executable, str(body), "claude", "baseline"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=str(_ROOT),
+                creationflags=(getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0),
+            )
+            try:
+                child.wait(timeout=min(__BASELINE_TIMEOUT__, remaining))
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+
+
         if __name__ == "__main__":
             try:
                 for _line in main():
@@ -1066,8 +1122,15 @@ def claude_session_start_source() -> str:
                                  + str(exc) + "); restore the framework scripts and retry this check."))
                 except BaseException:
                     pass
+            try:
+                sys.stdout.flush()
+                store_honest_account_baseline()
+            except BaseException:
+                pass
             raise SystemExit(0)
         """.replace("__HOOK_TIMEOUT__", str(SESSION_START_TIMEOUT))
+        .replace("__HONEST_ACCOUNT_BODY__", HONEST_ACCOUNT_BODY_NAME)
+        .replace("__BASELINE_TIMEOUT__", str(HONEST_ACCOUNT_BASELINE_TIMEOUT))
     )
 
 
@@ -1783,10 +1846,34 @@ def claude_context_efficiency_source() -> str:
     )
 
 
-HONEST_ACCOUNT_BODY_REL = ".wavefoundry/framework/scripts/honest_account_hook.py"
-HONEST_ACCOUNT_BODY_NAME = "honest_account_hook.py"
-HONEST_ACCOUNT_STOP_TIMEOUT = 30
-HONEST_ACCOUNT_BASELINE_TIMEOUT = 5
+def claude_honest_account_source() -> str:
+    """Thin Claude Stop shim for the framework honest-account body (spec 259kb).
+
+    The body owns all logic and its own bootstrap; this shim only locates it in the
+    installation that holds the shim, passes ``claude stop`` and exits 0 when the body
+    is absent or fails. The host payload reaches the body on the inherited stdin."""
+    return compose_preactivation_script(
+        """
+        import sys
+
+        sys.dont_write_bytecode = True
+
+        import runpy
+        from pathlib import Path
+
+        BODY = Path(__file__).resolve().parents[2] / ".wavefoundry" / "framework" / "scripts" / "__BODY__"
+
+
+        if __name__ == "__main__":
+            try:
+                if BODY.is_file():
+                    sys.argv = [str(BODY), "claude", "stop"]
+                    runpy.run_path(str(BODY), run_name="__main__")
+            except BaseException:
+                pass
+            raise SystemExit(0)
+        """.replace("__BODY__", HONEST_ACCOUNT_BODY_NAME)
+    )
 
 
 def codex_honest_account_command(event: str) -> str:
@@ -2185,6 +2272,46 @@ def claude_stop_source() -> str:
     )
 
 
+def claude_stop_reviewer_selected(repo_root: Path) -> bool:
+    """True only when both `honest_account_check` and `claude_stop_reviewer` are true.
+
+    A missing or unreadable config, a missing key, `false` or a non-boolean
+    leaves the reviewer unselected."""
+    try:
+        data = json.loads(read_repo_text(repo_root, repo_root / "docs" / "workflow-config.json"))
+    except (OSError, ValueError, UnicodeError, RecursionError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    return data.get("honest_account_check") is True and data.get(CLAUDE_STOP_REVIEWER_CONFIG_KEY) is True
+
+
+def _render_stop_block_cap(repo_root: Path, settings: dict) -> None:
+    env = settings.get("env")
+    if claude_stop_reviewer_selected(repo_root):
+        if env is None:
+            settings["env"] = {CLAUDE_STOP_BLOCK_CAP_KEY: CLAUDE_STOP_BLOCK_CAP}
+        elif not isinstance(env, dict):
+            print(f"Claude settings: `env` is not an object; {CLAUDE_STOP_BLOCK_CAP_KEY} not set", file=sys.stderr)
+        elif CLAUDE_STOP_BLOCK_CAP_KEY not in env:
+            env[CLAUDE_STOP_BLOCK_CAP_KEY] = CLAUDE_STOP_BLOCK_CAP
+        elif env[CLAUDE_STOP_BLOCK_CAP_KEY] != CLAUDE_STOP_BLOCK_CAP:
+            print(f"Claude settings: kept operator {CLAUDE_STOP_BLOCK_CAP_KEY}={env[CLAUDE_STOP_BLOCK_CAP_KEY]!r} "
+                  f"(framework value {CLAUDE_STOP_BLOCK_CAP!r})", file=sys.stderr)
+    elif isinstance(env, dict) and env.get(CLAUDE_STOP_BLOCK_CAP_KEY) == CLAUDE_STOP_BLOCK_CAP:
+        del env[CLAUDE_STOP_BLOCK_CAP_KEY]
+        if not env:
+            del settings["env"]
+
+
+def _is_owned_claude_stop_reviewer(command: object) -> bool:
+    return (
+        isinstance(command, dict)
+        and command.get("type") == "prompt"
+        and command.get("statusMessage") == CLAUDE_STOP_REVIEWER_STATUS
+    )
+
+
 def render_claude_settings(repo_root: Path) -> None:
     import mcp_tool_extensions
     legacy_commands = mcp_tool_extensions.legacy_claude_hook_commands(str(repo_root.resolve()))
@@ -2225,7 +2352,8 @@ def render_claude_settings(repo_root: Path) -> None:
                 kept_commands = [
                     copy.deepcopy(command)
                     for command in commands
-                    if not (
+                    if not _is_owned_claude_stop_reviewer(command)
+                    and not (
                         isinstance(command, dict)
                         and (any(
                             marker in str(command.get("command", ""))
@@ -2240,6 +2368,8 @@ def render_claude_settings(repo_root: Path) -> None:
                     preserved_entries.append(preserved)
             if preserved_entries:
                 hooks[event] = preserved_entries
+    # Spec 25h7r: the honest-account command is registered whatever the reviewer
+    # selection; the hook reads `claude_stop_reviewer` at each Stop.
     for hook in CLAUDE_HOOKS:
         entry_hook = {
             "type": "command",
@@ -2260,6 +2390,7 @@ def render_claude_settings(repo_root: Path) -> None:
             entry = {"matcher": hook["matcher"], **entry}
         hooks.setdefault(str(hook["event"]), []).append(entry)
     existing["hooks"] = hooks
+    _render_stop_block_cap(repo_root, existing)
     # Wave 2136r (change 2136n): an empty commit attribution stops Claude Code
     # adding a co-author trailer, matching the run contract's commit-message
     # rule. Only an absent value is filled; an operator value, sibling keys and
@@ -3390,6 +3521,7 @@ def render_platform_entrypoints(repo_root: Path, platform: str) -> None:
         write_hook_bundle(repo_root / ".claude" / "hooks" / "simulate-hooks", claude_simulate_hooks_source(), root=repo_root)
         write_hook_bundle(repo_root / ".claude" / "hooks" / "session-capture", claude_stop_source(), root=repo_root)
         write_hook_bundle(repo_root / ".claude" / "hooks" / "wf-session-start", claude_session_start_source(), root=repo_root)
+        write_hook_bundle(repo_root / ".claude" / "hooks" / "honest-account", claude_honest_account_source(), root=repo_root)
         write_hook_bundle(
             repo_root / ".claude" / "hooks" / "wf-modernization-briefing",
             claude_modernization_briefing_source(), root=repo_root,
@@ -3572,7 +3704,7 @@ def main(argv: list[str] | None = None) -> int:
             # platform: a Codex-only project migrates as well.
             migrate_spec_tool_permissions(repo_root)
         render_codex_mcp_config(repo_root)
-        render_codex_hooks(repo_root)
+        render_codex_hooks(repo_root)  # spec 259kb: baseline like the Codex MCP region
         for platform in sorted(platforms - {"codex"}):
             render_platform_entrypoints(repo_root, platform)
         # Wave 1u2b0 (1u2az): permissions rendering is upgrade/install-only:

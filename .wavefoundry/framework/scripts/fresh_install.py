@@ -40,7 +40,7 @@ SETUP = ".wavefoundry/framework/scripts/setup_wavefoundry.py"
 # These are the host choices of render_platform_surfaces.parse_args.
 HOST_CONFIGS = {
     "claude": (".claude/settings.json", ".mcp.json"),
-    "codex": (".codex/config.toml",),
+    "codex": (".codex/config.toml", ".codex/hooks.json"),
     "cursor": (".cursor/hooks.json", ".cursor/mcp.json"),
     "copilot": (".github/hooks/hooks.json",),
     "junie": (".junie/mcp/mcp.json", ".aiignore"),
@@ -54,13 +54,19 @@ HOST_CONFIGS = {
 HOOK_NAMES = {
     "claude": (".claude/hooks", {"common", "pre-edit", "post-edit", "pycache-cleanup",
                                  "simulate-hooks", "session-capture", "wf-session-start",
-                                 "wf-modernization-briefing", "context-efficiency-project"}),
+                                 "wf-modernization-briefing", "context-efficiency-project",
+                                 "honest-account"}),
     "cursor": (".cursor/hooks", {"after-file-edit", "seed-warn", "framework-plan-warn",
                                  "docs-lint", "reformat"}),
     "copilot": (".github/hooks", {"pre-tool-use", "post-tool-use"}),
     "windsurf": (".windsurf/hooks", {"seed-protect", "docs-lint"}),
 }
 FULL_FILE_CONFIGS = {".cursor/hooks.json", ".github/hooks/hooks.json", ".windsurf/hooks.json"}
+# Spec 259kb: entry-owned merge targets. The renderer owns only the entries whose
+# command names this marker and preserves every other entry, so an existing file
+# is merged, never a whole-file conflict.
+CODEX_HOOKS = ".codex/hooks.json"
+HONEST_ACCOUNT_MARKER = "honest_account_hook.py"
 
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -145,6 +151,21 @@ def _registered(entry: object, argument: str = SERVER_SCRIPT) -> bool:
             and entry.get("args") == [argument] and entry.get("enabled") is not False)
 
 
+def _honest_account_registered(settings: object) -> bool:
+    """True when the renderer-owned Stop and SessionStart entries are present."""
+    hooks = settings.get("hooks") if isinstance(settings, dict) else None
+    if not isinstance(hooks, dict):
+        return False
+    return all(
+        isinstance(hooks.get(event), list) and any(
+            isinstance(command, dict) and HONEST_ACCOUNT_MARKER in str(command.get("command", ""))
+            for entry in hooks[event] if isinstance(entry, dict)
+            for command in (entry.get("hooks") if isinstance(entry.get("hooks"), list) else [])
+        )
+        for event in ("Stop", "SessionStart")
+    )
+
+
 def _codex_merge_possible(text: str) -> None:
     """Decide whether a fresh registration can coexist with the operator's TOML."""
     config = tomllib.loads(text)
@@ -166,7 +187,8 @@ def _host_footprint(root: Path, hosts: list[str]) -> tuple[list[dict], dict, lis
     # Setup always maintains the Codex MCP baseline. Agent carriers also
     # reconcile in existing host folders independently of explicit --platform.
     configs = {c for host in hosts for c in HOST_CONFIGS[host]}
-    configs.update((".codex/config.toml", "docs/workflow-config.json", ".gitignore", ".gitattributes"))
+    configs.update((".codex/config.toml", CODEX_HOOKS, "docs/workflow-config.json", ".gitignore",
+                    ".gitattributes"))
     configs.update(("docs/contributing/review-and-evals.md", "docs/scan-findings.json",
                     f"{record_paths.load_record_roots(root).plans_rel}/plan-template.md"))
     bounds = {"docs/prompts", "docs/agents"}
@@ -221,11 +243,11 @@ def _host_footprint(root: Path, hosts: list[str]) -> tuple[list[dict], dict, lis
                         raise ValueError("expected an object")
                     if "mcpServers" in value and not isinstance(value["mcpServers"], dict):
                         raise ValueError("expected an mcpServers object")
-                    if rel == ".claude/settings.json":
+                    if rel in (".claude/settings.json", CODEX_HOOKS):
                         hooks = value.get("hooks", {})
                         if not isinstance(hooks, dict) or not all(isinstance(v, list) for v in hooks.values()):
                             raise ValueError("expected hook event lists")
-                        if not isinstance(value.get("permissions", {}), dict):
+                        if rel == ".claude/settings.json" and not isinstance(value.get("permissions", {}), dict):
                             raise ValueError("expected a permissions object")
                 except (ValueError, UnicodeError) as exc:
                     conflicts.append(f"{rel}: cannot merge existing JSON ({exc})")
@@ -381,6 +403,11 @@ def _verify_host_outputs(root: Path, hosts: list[str]) -> None:
                                                        follow_links=False)
             if rel == ".codex/config.toml":
                 servers = tomllib.loads(raw.decode("utf-8")).get("mcp_servers")
+            elif rel == CODEX_HOOKS:
+                if not _honest_account_registered(json.loads(raw)):
+                    raise ValueError(f"setup did not register the honest-account hook entries at {rel}; "
+                                     "resolve the conflict and follow the install log's Phase 1 recovery")
+                continue
             else:
                 settings = json.loads(raw)
                 if not isinstance(settings, dict):

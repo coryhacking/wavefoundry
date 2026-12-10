@@ -316,7 +316,7 @@ class GeneratedAndIgnoredScopeTests(unittest.TestCase):
             root = Path(td)
             self.git(root, "init", "-q")
             self.write(root, ".gitignore", "docs/\n.claude/\n.codex/\n.cursor/\n.agents/\n.junie/\n.windsurf/\n.mcp.json\nAGENTS.md\n")
-            live = {"AGENTS.md", ".codex/config.toml", ".mcp.json", ".agents/mcp_config.json",
+            live = {"AGENTS.md", ".codex/config.toml", ".codex/hooks.json", ".mcp.json", ".agents/mcp_config.json",
                     ".junie/mcp/mcp.json", ".windsurf/hooks.json", ".cursor/settings.json",
                     ".claude/settings.local.json", "docs/prompts/project-extra.prompt.md",
                     "docs/agents/specialists/project-role.md", "docs/agents/personas/project-stance.md",

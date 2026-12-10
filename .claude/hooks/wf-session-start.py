@@ -105,6 +105,28 @@ def main():
     return render(result, setup_readiness.format_command)
 
 
+def store_honest_account_baseline():
+    # Spec 259kb: the framework honest-account body stores this session's baseline
+    # fingerprint. It reads the host payload from the inherited stdin; this hook never
+    # reads stdin itself. Bounded by the remaining hook time; any failure is ignored.
+    body = _SCRIPTS / "honest_account_hook.py"
+    remaining = DEADLINE - time.monotonic()
+    if remaining <= 0 or not body.is_file():
+        return
+    import subprocess
+
+    child = subprocess.Popen(
+        [sys.executable, str(body), "claude", "baseline"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=str(_ROOT),
+        creationflags=(getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0),
+    )
+    try:
+        child.wait(timeout=min(5, remaining))
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+
+
 if __name__ == "__main__":
     try:
         for _line in main():
@@ -115,4 +137,9 @@ if __name__ == "__main__":
                          + str(exc) + "); restore the framework scripts and retry this check."))
         except BaseException:
             pass
+    try:
+        sys.stdout.flush()
+        store_honest_account_baseline()
+    except BaseException:
+        pass
     raise SystemExit(0)

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: closed
-Last verified: 2026-11-28
+Last verified: 2026-12-06
 review-evidence-source: events.jsonl
 
 review-policy-reprepare-required: false
@@ -118,10 +118,10 @@ Estimated context avoided uses whole eligible text-file, workflow-prompt and der
 | --- | ---: | ---: |
 | plan | 55 | 2,902,087 |
 | implement | 23 | 436,979 |
-| review | 32 | 2,072,371 |
-| **Total** | **110** | **5,411,437** |
+| review | 34 | 2,074,879 |
+| **Total** | **112** | **5,413,945** |
 
-<!-- wave:context-efficiency-state {"generation":82,"measurement_status":"healthy","pending":false,"schema_version":1,"stages":{"implement":{"calls":23,"content_source_credit":449075,"derived_artifact_credit":0,"direct_net":436979,"estimated_tokens_saved":436979,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":533,"response_debit":15648,"source_credit_count":6,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":4085},"plan":{"calls":55,"content_source_credit":3027855,"derived_artifact_credit":4208,"direct_net":2902087,"estimated_tokens_saved":2902087,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":4682,"response_debit":137561,"source_credit_count":65,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":12267},"review":{"calls":32,"content_source_credit":2195226,"derived_artifact_credit":0,"direct_net":2072371,"estimated_tokens_saved":2072371,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":811,"response_debit":122044,"source_credit_count":17,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":0}},"store_instance_id":"f294635fbf24489a9a50af63451b2532","totals":{"calls":110,"content_source_credit":5672156,"derived_artifact_credit":4208,"direct_net":5411437,"estimated_tokens_saved":5411437,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":6026,"response_debit":275253,"source_credit_count":88,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":16352},"wave_id":"24onj current-verdict-and-approval-attribution"} -->
+<!-- wave:context-efficiency-state {"generation":84,"measurement_status":"healthy","pending":false,"schema_version":1,"stages":{"implement":{"calls":23,"content_source_credit":449075,"derived_artifact_credit":0,"direct_net":436979,"estimated_tokens_saved":436979,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":533,"response_debit":15648,"source_credit_count":6,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":4085},"plan":{"calls":55,"content_source_credit":3027855,"derived_artifact_credit":4208,"direct_net":2902087,"estimated_tokens_saved":2902087,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":4682,"response_debit":137561,"source_credit_count":65,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":12267},"review":{"calls":34,"content_source_credit":2195226,"derived_artifact_credit":2794,"direct_net":2074879,"estimated_tokens_saved":2074879,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":835,"response_debit":122306,"source_credit_count":17,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":0}},"store_instance_id":"f294635fbf24489a9a50af63451b2532","totals":{"calls":112,"content_source_credit":5672156,"derived_artifact_credit":7002,"direct_net":5413945,"estimated_tokens_saved":5413945,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":6050,"response_debit":275515,"source_credit_count":88,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":16352},"wave_id":"24onj current-verdict-and-approval-attribution"} -->
 <!-- wave:context-efficiency end -->
 
 ## Estimated Exploration Avoided

@@ -51,7 +51,7 @@ class SessionStartRenderTests(unittest.TestCase):
         settings = self._render()
         entries = settings['hooks']['SessionStart']
         self.assertEqual(len(entries), 1)
-        self.assertEqual(entries[0]['matcher'], 'startup|resume')
+        self.assertEqual(entries[0]['matcher'], 'startup|resume|clear')
         command = entries[0]['hooks'][0]
         self.assertEqual(command['timeout'], 15)
         self.assertIn('.claude', command['command'])

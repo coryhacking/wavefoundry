@@ -76,6 +76,14 @@ briefed subagent.
    so search the ledger, the record and the specs for its path, name and
    directories, and keep it unless nothing refers to it. Follow seed 190's **Wave-folder cleanup** for the full rules;
    the tool removes nothing and blocks nothing.
+10. Before the real close, review what it would delete. When the wave's own
+    work folder holds anything, the dry run's advisory `work_folder_will_be_removed`
+    names it with its top-level entries, sizes and total, and a blocked dry
+    run carries it and `work_path_cited` too. Copy into the wave folder's
+    `evidence/` only what the records cite or what proves a result, compressed
+    when bulky, and give each copied file a disposition under step 9; leave
+    working drafts, payload copies and scratch output to be removed. Neither
+    advisory blocks close.
 
 Before closure, explicitly author one concise `Intent outcome:` paragraph under `### Current delivery assessment` inside the existing exact `## Review Checkpoints` section. State achieved, partial or not established, cite evidence, and retain material limitations. When the plan states a measure of success, cite it and say whether it can be read yet. Put supporting paragraphs in that subsection and historical assessments under a sibling heading. Close carries the designated assessment and its qualifications into Wave Summary. A legacy record with one assessment keeps it. Close any unterminated Markdown fence or HTML comment in the selected assessment before publishing it. Legacy records without this assessment remain closable under the existing gates. For an active wave with competing verdicts, designate the current assessment before retrying. An already closed wave with a populated summary preserves that summary. When the current `council-delivery` approval records `intent_fit: does_not`, Review and Close report the `delivery_intent_not_established` advisory; it does not block, and the operator's sign-off accepts that outcome.
 

@@ -1506,6 +1506,7 @@
     },
     "honest_account_hook:append_log": {
       "callers": [
+        "honest_account_hook:_claude_review",
         "honest_account_hook:_codex_trial",
         "honest_account_hook:_reserve_review",
         "honest_account_hook:update_session"

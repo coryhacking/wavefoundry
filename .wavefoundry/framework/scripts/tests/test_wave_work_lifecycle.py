@@ -674,9 +674,140 @@ class WaveWorkLifecycleTests(unittest.TestCase):
             self.assertEqual(cited["detail"]["coverage"], "incomplete")
             self.assertEqual(cited["detail"]["unreadable"], [change_doc.relative_to(self.root).as_posix()])
 
+    # --- Change 25h7u: the dry run warns what the real close removes --------
+
+    def removal(self, result):
+        return [d for d in result["diagnostics"] or () if d["code"] == "work_folder_will_be_removed"]
+
+    def walked_bytes(self, wid):
+        """Independent oracle: regular-file bytes under the folder, owner file excluded."""
+        import wave_work
+
+        folder = self.work(wid)
+        return sum(path.stat().st_size for path in folder.rglob("*")
+                   if path.is_file() and not path.is_symlink() and path != folder / wave_work.OWNER_FILE)
+
+    def test_dry_run_warns_that_close_removes_the_work_folder(self):
+        import wave_work
+
+        wid, wave_md, cid = self.wave(slug="warned")
+        self.finish(wid, cid)
+        key = wid.split()[0]
+        self.scratch(wid, "s" * 300)
+        (self.work(wid) / "payload-copy.json").write_bytes(b"p" * 900)
+        before = self.snapshot(self.root / ".wavefoundry/work")
+        preview = close_container(self.call, self.root, wid, mode="dry_run")
+        self.assertEqual(preview["status"], "dry_run", preview)
+        found = self.removal(preview)
+        self.assertEqual(len(found), 1, preview["diagnostics"])
+        warning = found[0]
+        self.assertIs(warning["advisory"], True)
+        detail = warning["detail"]
+        self.assertEqual(detail["path"], f".wavefoundry/work/{key}")
+        self.assertEqual(detail["bytes"], self.walked_bytes(wid))
+        self.assertTrue(detail["complete"])
+        listed = {item["name"]: item for item in detail["entries"]}
+        self.assertEqual(listed["payload-copy.json"], {"name": "payload-copy.json", "kind": "file", "bytes": 900})
+        self.assertEqual((listed["scratch"]["kind"], listed["scratch"]["bytes"]), ("directory", 300))
+        self.assertNotIn(wave_work.OWNER_FILE, listed)
+        top = [p for p in self.work(wid).iterdir() if p.name != wave_work.OWNER_FILE]
+        self.assertEqual((detail["count"], detail["more"]), (len(top), 0))
+        self.assertEqual([item["bytes"] for item in detail["entries"]],
+                         sorted((item["bytes"] for item in detail["entries"]), reverse=True))
+        for phrase in (f".wavefoundry/work/{key}/", "evidence/", "only what the records cite",
+                       "what proves a result", "compressed when bulky", "scratch"):
+            self.assertIn(phrase, warning["message"])
+        self.assertEqual(self.snapshot(self.root / ".wavefoundry/work"), before, "the dry run writes nothing")
+        with self.subTest(case="cap"):
+            for index in range(wave_work.REMOVAL_ENTRY_LIST_CAP + 3):
+                (self.work(wid) / f"bulk-{index:02d}.txt").write_bytes(b"b" * (index + 1))
+            capped = self.removal(close_container(self.call, self.root, wid, mode="dry_run"))[0]["detail"]
+            self.assertEqual(len(capped["entries"]), wave_work.REMOVAL_ENTRY_LIST_CAP)
+            self.assertEqual(capped["count"], len(top) + wave_work.REMOVAL_ENTRY_LIST_CAP + 3)
+            self.assertEqual(capped["more"], capped["count"] - wave_work.REMOVAL_ENTRY_LIST_CAP)
+            self.assertEqual(capped["bytes"], self.walked_bytes(wid))
+            self.assertIn(f"and {capped['more']} more", self.removal(
+                close_container(self.call, self.root, wid, mode="dry_run"))[0]["message"])
+        with self.subTest(case="unsupported host"), patch.object(wave_work, "_SAFE_DELETE", False):
+            self.assertEqual(self.removal(close_container(self.call, self.root, wid, mode="dry_run")), [])
+        with self.subTest(case="absent"):
+            aside = self.root / "moved-aside"
+            self.work(wid).rename(aside)
+            try:
+                self.assertEqual(self.removal(close_container(self.call, self.root, wid, mode="dry_run")), [])
+            finally:
+                aside.rename(self.work(wid))
+        closed = close_container(self.call, self.root, wid, mode="create")
+        self.ok(closed)
+        self.assertEqual(self.removal(closed), [], "the real close reports what it did, not a warning")
+        self.assertFalse(self.work(wid).exists(), "the real close still removes the owned folder")
+
+    def test_dry_run_reports_citations_of_its_own_work_folder(self):
+        wid, wave_md, cid = self.wave(slug="precited")
+        self.finish(wid, cid)
+        key = wid.split()[0]
+        citation = f"Proof: `.wavefoundry/work/{key}/impl/verify.log`"
+        wave_md.write_text(wave_md.read_text().rstrip("\n") + f"\n\n{citation}\n")
+        preview = close_container(self.call, self.root, wid, mode="dry_run")
+        self.assertEqual(preview["status"], "dry_run", preview)
+        cited = self.diagnostic(preview, "work_path_cited")
+        line = wave_md.read_text().splitlines().index(citation) + 1
+        self.assertEqual(cited["detail"]["hits"], [{"path": wave_md.relative_to(self.root).as_posix(), "line": line}])
+        self.assertIs(cited["advisory"], True)
+
+    def test_blocked_dry_runs_carry_both_work_advisories(self):
+        def blockers(result):
+            return sorted(d["code"] for d in result["diagnostics"] if not d.get("advisory"))
+
+        cases = (
+            # The hard-gate return: the operator's approval is missing.
+            ("missing_operator_signoff", ("operator-signoff",), None, None),
+            # The summary-failure return, reached only after nothing blocks.
+            ("change_doc_unreadable", (), "_generate_wf_close_wave_summary", OSError("denied")),
+        )
+        for code, skip, producer, error in cases:
+            with self.subTest(code=code), contextlib.ExitStack() as stack:
+                wid, wave_md, cid = self.wave(slug="blocked-" + code.split("_")[0])
+                self.finish(wid, cid, skip=skip)
+                if not producer:
+                    # Leave the single OPEN slot free for the next case's wave.
+                    stack.callback(self.call, "wf_pause_wave", wave_id=wid, mode="create")
+                key = wid.split()[0]
+                self.scratch(wid, "kept until close")
+                citation = f"Notes: `.wavefoundry/work/{key}/scratch/result.txt`"
+                wave_md.write_text(wave_md.read_text().rstrip("\n") + f"\n\n{citation}\n")
+                if producer:
+                    stack.enter_context(patch.object(self.srv, producer, side_effect=error))
+                result = close_container(self.call, self.root, wid, mode="dry_run")
+                self.assertEqual(result["status"], "error", result)
+                if producer:
+                    self.assertEqual(blockers(result)[:1], [code], result["diagnostics"])
+                else:
+                    self.assertIn(code, blockers(result), result["diagnostics"])
+                warning = self.diagnostic(result, "work_folder_will_be_removed")
+                self.assertIs(warning["advisory"], True)
+                self.assertEqual(warning["detail"]["path"], f".wavefoundry/work/{key}")
+                self.assertEqual(warning["detail"]["bytes"], self.walked_bytes(wid))
+                cited = self.diagnostic(result, "work_path_cited")
+                self.assertEqual([hit["path"] for hit in cited["detail"]["hits"]],
+                                 [wave_md.relative_to(self.root).as_posix()])
+                aside = self.root / "moved-aside"
+                self.work(wid).rename(aside)
+                try:
+                    without = close_container(self.call, self.root, wid, mode="dry_run")
+                finally:
+                    aside.rename(self.work(wid))
+                self.assertEqual(blockers(without), blockers(result), "the advisories never block")
+                self.assertEqual(self.removal(without), [])
+                if not producer:
+                    blocked_create = close_container(self.call, self.root, wid, mode="create")
+                    self.assertEqual(blocked_create["status"], "error", blocked_create)
+                    self.assertEqual(self.removal(blocked_create), [], "only the dry run warns")
+                    self.assertTrue(self.work(wid).exists())
+
     # --- Change 23rzt: loose files directly in the work root ----------------
 
-    LOOSE = {"23abc-reviewer-brief.md": 1200, "build.log": 40, ".DS_Store": 6}
+    LOOSE ={"23abc-reviewer-brief.md": 1200, "build.log": 40, ".DS_Store": 6}
 
     def loose(self, root=None):
         work_root = (root or self.root) / ".wavefoundry/work"
@@ -779,7 +910,9 @@ class WaveWorkLifecycleTests(unittest.TestCase):
 
         def others(result):
             return [d["code"] for d in result["diagnostics"] or ()
-                    if d["code"] not in ("work_root_loose_files", "record_extras_present")]
+                    if d["code"] not in ("work_root_loose_files", "record_extras_present",
+                                         # The twin has no work folder to warn about (change 25h7u).
+                                         "work_folder_will_be_removed")]
 
         preview = close_container(self.call, self.root, wid, mode="dry_run")
         self.assertEqual(preview["status"], "dry_run", preview)
@@ -1448,6 +1581,130 @@ class RecordCitationRuleTests(unittest.TestCase):
         # A sibling's path is not a mention of the directory.
         sibling = self.state("evidence/a.json", ledger="evidence/b.json")
         self.assertFalse(sibling["directory_in_ledger"])
+
+
+
+class WorkFolderInventoryGuardTests(unittest.TestCase):
+    """Wave 25h7s delivery finding: the close dry run's read-only listing never
+    follows a link and never walks into another file system."""
+
+    def setUp(self):
+        import wave_work
+        self.wave_work = wave_work
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.folder = self.root / ".wavefoundry/work/25zzz"
+        (self.folder / "scratch").mkdir(parents=True)
+        (self.folder / "scratch" / "note.txt").write_bytes(b"n" * 40)
+        (self.folder / "kept.txt").write_bytes(b"k" * 10)
+
+    def test_links_are_listed_as_links_and_never_followed(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "big.bin").write_bytes(b"x" * 5000)
+        try:
+            os.symlink(outside / "big.bin", self.folder / "file-link")
+            os.symlink(outside, self.folder / "dir-link", target_is_directory=True)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"symbolic links unavailable: {exc}")
+        report = self.wave_work.work_folder_contents(self.root, "25zzz")
+        listed = {item["name"]: item for item in report["entries"]}
+        self.assertEqual(listed["file-link"], {"name": "file-link", "kind": "link", "bytes": None})
+        self.assertEqual(listed["dir-link"], {"name": "dir-link", "kind": "link", "bytes": None})
+        self.assertEqual(report["bytes"], 50)
+        self.assertTrue(report["complete"], report)
+
+    def test_a_directory_on_another_file_system_is_not_walked(self):
+        real = self.wave_work._stat_dir
+
+        def other_device(path, info):
+            found = real(path, info)
+            return os.stat_result((found.st_mode, found.st_ino, found.st_dev + 1, *tuple(found)[3:10]))
+
+        with patch.object(self.wave_work, "_stat_dir", other_device):
+            report = self.wave_work.work_folder_contents(self.root, "25zzz")
+        listed = {item["name"]: item for item in report["entries"]}
+        self.assertEqual(listed["scratch"], {"name": "scratch", "kind": "directory", "bytes": 0})
+        self.assertEqual(report["bytes"], 10)
+        self.assertFalse(report["complete"])
+        self.assertEqual(report["reason"], "other_filesystem")
+
+    def test_a_nested_directory_on_another_file_system_is_not_walked(self):
+        (self.folder / "scratch" / "inner").mkdir()
+        (self.folder / "scratch" / "inner" / "mounted.bin").write_bytes(b"m" * 700)
+        real = self.wave_work._stat_dir
+
+        def other_device_below(path, info):
+            found = real(path, info)
+            if path.name != "inner":
+                return found
+            return os.stat_result((found.st_mode, found.st_ino, found.st_dev + 1, *tuple(found)[3:10]))
+
+        with patch.object(self.wave_work, "_stat_dir", other_device_below):
+            report = self.wave_work.work_folder_contents(self.root, "25zzz")
+        listed = {item["name"]: item for item in report["entries"]}
+        self.assertEqual(listed["scratch"]["bytes"], 40)
+        self.assertEqual(report["bytes"], 50)
+        self.assertFalse(report["complete"])
+        self.assertEqual(report["reason"], "other_filesystem")
+
+    def test_nested_links_are_never_followed(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "big.bin").write_bytes(b"x" * 5000)
+        try:
+            os.symlink(outside / "big.bin", self.folder / "scratch" / "file-link")
+            os.symlink(outside, self.folder / "scratch" / "dir-link", target_is_directory=True)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"symbolic links unavailable: {exc}")
+        report = self.wave_work.work_folder_contents(self.root, "25zzz")
+        self.assertEqual(report["bytes"], 50)
+        self.assertTrue(report["complete"], report)
+        item = self.wave_work.inventory_work_folder(self.root, "25zzz")
+        self.assertEqual(item["bytes"], 50)
+        self.assertTrue(item["complete"], item)
+
+    def test_a_folder_replaced_by_a_link_after_listing_is_not_measured(self):
+        # The inventory re-reads the folder's metadata before measuring it; a
+        # link or file found there is never walked.
+        import stat as stat_module
+        import sys
+        real = os.lstat
+
+        def lstat(path, *args, **kwargs):
+            found = real(path, *args, **kwargs)
+            if Path(path) == self.folder and sys._getframe(1).f_code.co_name == "_inventory":
+                fields = list(found)
+                fields[0] = stat_module.S_IFLNK | 0o777
+                return os.stat_result(fields)
+            return found
+
+        with patch.object(self.wave_work.os, "lstat", lstat):
+            item = self.wave_work.inventory_work_folder(self.root, "25zzz")
+        self.assertEqual(item["bytes"], 0)
+        self.assertEqual(item["entries"], 0)
+        self.assertFalse(item["complete"])
+        self.assertEqual(item["reason"], "not_a_directory")
+
+    def test_the_entry_budget_stops_a_flat_listing(self):
+        for index in range(6):
+            (self.folder / f"top-{index}.txt").write_bytes(b"t")
+        report = self.wave_work.work_folder_contents(self.root, "25zzz", entry_limit=3)
+        self.assertFalse(report["complete"])
+        self.assertEqual(report["reason"], "entry_limit")
+        self.assertLessEqual(report["count"], 3)
+
+    def test_the_entry_budget_stops_the_walk(self):
+        for index in range(5):
+            (self.folder / "scratch" / f"extra-{index}.txt").write_bytes(b"e")
+        report = self.wave_work.work_folder_contents(self.root, "25zzz", entry_limit=3)
+        self.assertFalse(report["complete"])
+        self.assertEqual(report["reason"], "entry_limit")
+        self.assertLess(report["bytes"], 50 + 5)
+        full = self.wave_work.work_folder_contents(self.root, "25zzz")
+        self.assertTrue(full["complete"], full)
+        self.assertEqual(full["bytes"], 55)
 
 
 if __name__ == "__main__":

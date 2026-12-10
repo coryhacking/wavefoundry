@@ -334,6 +334,10 @@ class ReceiptTests(unittest.TestCase):
             ('wave_work', '_delete_explicit', 'os.fstat(fd).st_dev != os.fstat(parent).st_dev'),
             ('wave_work', 'explicit_cleanup', 'directory.st_dev == os.fstat(parent).st_dev'),
             ('wave_work', 'explicit_cleanup', 'directory.st_ino != listed.st_ino'),
+            # Change 25h7u: the close dry run's read-only listing does not
+            # enter a directory on another device; both stats are taken
+            # within the one call.
+            ('wave_work', 'work_folder_contents', 'full.st_dev != folder_info.st_dev'),
         })
         observed = set().union(*(scan(name, source) for name, source in sources.items()))
         self.assertEqual(observed, allowed)

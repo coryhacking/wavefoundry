@@ -620,7 +620,7 @@ from review_evidence import (
     LEGACY_COUNCIL_ACTORS,
     legacy_council_actor_spellings,
     EVENT_IDENTITY_FIELD,
-    INDEPENDENCE_DIAGNOSTIC_CODES,
+    NAMED_REVIEW_EVENT_DIAGNOSTIC_CODES,
     PROTOCOL_VERSION,
     ProjectPublicationUnavailable,
     publication_unavailable_detail,
@@ -12068,12 +12068,14 @@ def _review_event_build_error_diagnostic(
     Wave 1tmb2: the chain-aware independence rejections carry their own
     diagnostic codes (`reverification_context_not_fresh`,
     `reverification_actor_not_distinct`) as the leading token of the
-    validator error string; everything else stays `invalid_review_event`.
+    validator error string, and so do the change 25h7t deferral refusals
+    (`NAMED_REVIEW_EVENT_DIAGNOSTIC_CODES`); everything else stays
+    `invalid_review_event`.
     """
 
     code = "invalid_review_event"
     message = error
-    for known in INDEPENDENCE_DIAGNOSTIC_CODES:
+    for known in NAMED_REVIEW_EVENT_DIAGNOSTIC_CODES:
         prefix = f"{known}: "
         if error.startswith(prefix):
             code = known
@@ -15444,7 +15446,7 @@ def _work_root_loose_diagnostics(inventory: Optional[dict[str, Any]]) -> list[di
 
 
 def _close_work_reporting(
-    root: Path, wave_md: Path, text: str, work_cleanup: Optional[dict[str, Any]]
+    root: Path, wave_md: Path, text: str, work_cleanup: Optional[dict[str, Any]], *, dry_run: bool = False,
 ) -> tuple[list[dict[str, Any]], Optional[dict[str, Any]]]:
     """Advisory close diagnostics for disposable work (change 23phc).
 
@@ -15452,7 +15454,8 @@ def _close_work_reporting(
     left the closed record's own work folder in place, ``work_leftovers_present``
     for other leftover folders (immediate children only, no sizing walk),
     ``work_root_loose_files`` for plain files and links directly in the work
-    root (change 23rzt), and
+    root (change 23rzt), ``work_folder_will_be_removed`` on a dry run when this
+    record's own work folder exists (change 25h7u), and
     ``work_path_cited`` when the record, its admitted change documents or the
     handoff cite this record's own work folder. Reports only; never writes
     and never raises.
@@ -15512,44 +15515,125 @@ def _close_work_reporting(
         diagnostics.append(diagnostic)
     diagnostics.extend(_work_root_loose_diagnostics(inventory))
     if key:
-        documents: list[tuple[Path, bool]] = [(wave_md, True)]
+        if dry_run:
+            diagnostics.extend(_work_folder_removal_diagnostics(root, key))
+        diagnostics.extend(_close_work_citation_diagnostics(root, wave_md, text, key))
+    return diagnostics, work_cleanup
+
+
+def _close_work_citation_diagnostics(
+    root: Path, wave_md: Path, text: Optional[str], key: str
+) -> list[dict[str, Any]]:
+    """``work_path_cited`` when the record, its admitted change documents or the
+    handoff cite this record's own work folder (change 23phc). ``text`` may be
+    ``None`` for an unreadable record, which the search then reports."""
+    import wave_work
+
+    documents: list[tuple[Path, bool]] = [(wave_md, True)]
+    if text is not None:
         try:
             for change_id in _extract_change_ids_from_wave_text(text):
                 documents.append((_wave_change_doc_path(root, wave_md, change_id), True))
         except Exception:  # noqa: BLE001
             pass
-        documents.append((root / "docs" / "agents" / "session-handoff.md", False))
-        # A document that resolves to a runtime lock is never opened; it is
-        # reported as an input the search could not read.
-        refused: list[str] = []
-        readable: list[tuple[Path, bool]] = []
-        for path, required in documents:
-            try:
-                _refuse_runtime_lock_target(root, path)
-            except RuntimeLockTargetRefused:
-                refused.append(_repo_rel(root, path))
-                continue
-            readable.append((path, required))
+    documents.append((root / "docs" / "agents" / "session-handoff.md", False))
+    # A document that resolves to a runtime lock is never opened; it is
+    # reported as an input the search could not read.
+    refused: list[str] = []
+    readable: list[tuple[Path, bool]] = []
+    for path, required in documents:
         try:
-            cited = wave_work.find_work_path_citations(root, key, readable)
-        except Exception:  # noqa: BLE001
-            cited = {"hits": [], "coverage": "complete", "unreadable": []}
-        if refused:
-            cited = {**cited, "coverage": "incomplete", "unreadable": [*cited["unreadable"], *refused]}
-        if cited["hits"] or cited["unreadable"]:
-            where = ", ".join(f"{hit['path']}:{hit['line']}" for hit in cited["hits"][:20]) or "no lines found"
-            gap = ("; coverage incomplete, could not read: " + ", ".join(cited["unreadable"])
-                   if cited["unreadable"] else "")
-            diagnostic = _diagnostic(
-                "work_path_cited",
-                f"Maintained records cite the disposable work folder {wave_work.WORK_ROOT.as_posix()}/{key}/ "
-                f"({where}{gap}). Copy any unique proof to durable evidence before the folder is cleaned up.",
-                advisory=True,
-            )
-            diagnostic["detail"] = {"hits": cited["hits"], "coverage": cited["coverage"],
-                                    "unreadable": cited["unreadable"]}
-            diagnostics.append(diagnostic)
-    return diagnostics, work_cleanup
+            _refuse_runtime_lock_target(root, path)
+        except RuntimeLockTargetRefused:
+            refused.append(_repo_rel(root, path))
+            continue
+        readable.append((path, required))
+    try:
+        cited = wave_work.find_work_path_citations(root, key, readable)
+    except Exception:  # noqa: BLE001
+        cited = {"hits": [], "coverage": "complete", "unreadable": []}
+    if refused:
+        cited = {**cited, "coverage": "incomplete", "unreadable": [*cited["unreadable"], *refused]}
+    if not (cited["hits"] or cited["unreadable"]):
+        return []
+    where = ", ".join(f"{hit['path']}:{hit['line']}" for hit in cited["hits"][:20]) or "no lines found"
+    gap = ("; coverage incomplete, could not read: " + ", ".join(cited["unreadable"])
+           if cited["unreadable"] else "")
+    diagnostic = _diagnostic(
+        "work_path_cited",
+        f"Maintained records cite the disposable work folder {wave_work.WORK_ROOT.as_posix()}/{key}/ "
+        f"({where}{gap}). Copy any unique proof to durable evidence before the folder is cleaned up.",
+        advisory=True,
+    )
+    diagnostic["detail"] = {"hits": cited["hits"], "coverage": cited["coverage"],
+                            "unreadable": cited["unreadable"]}
+    return [diagnostic]
+
+
+def _work_folder_removal_diagnostics(root: Path, key: str) -> list[dict[str, Any]]:
+    """``work_folder_will_be_removed`` for the close dry run (change 25h7u).
+
+    Names the record's own work folder, its top-level entries with sizes
+    (capped, with a count of the rest and a total) and what to keep. Emitted
+    only when the folder holds something besides its owner file and this host
+    can remove work: on a host
+    without descriptor-relative deletion close preserves the folder and
+    reports ``work_retained`` instead. Advisory; never raises.
+    """
+    import wave_work
+
+    try:
+        if not wave_work.can_remove_work():
+            return []
+        contents = wave_work.work_folder_contents(root, key)
+    except Exception:  # noqa: BLE001 - an advisory never fails its caller
+        return []
+    if contents is None or (contents["count"] == 0 and contents["complete"]):
+        return []  # no folder, or nothing in it besides the owner file
+    container = _vocab.tier_noun("container")
+    shown = ", ".join(
+        f"{item['name']}{'/' if item['kind'] == 'directory' else ''} "
+        f"({'link' if item['kind'] == 'link' else str(item['bytes']) + ' bytes'})"
+        for item in contents["entries"]
+    ) or "no entries"
+    if contents["more"]:
+        shown += f" and {contents['more']} more"
+    bound = "" if contents["complete"] else f" (a lower bound: {contents['reason']})"
+    next_action = (
+        f"Before the real close, copy into this {container} folder's evidence/ only what the records cite "
+        "or what proves a result, compressed when bulky; leave working drafts, payload copies and scratch "
+        "output to be removed."
+    )
+    diagnostic = _diagnostic(
+        "work_folder_will_be_removed",
+        f"A successful real close removes the work folder {contents['path']}/ with everything in it: "
+        f"{contents['count']} top-level entries, {contents['bytes']} logical bytes{bound}: {shown}. "
+        f"{next_action}",
+        advisory=True,
+    )
+    diagnostic["detail"] = {**contents, "next_action": next_action}
+    return [diagnostic]
+
+
+def _close_dry_run_work_advisories(
+    root: Path, wave_md: Path, text: Optional[str], mode: str
+) -> list[dict[str, Any]]:
+    """The dry-run work advisories for a close that returns before its work
+    report (change 25h7u): ``work_folder_will_be_removed`` and
+    ``work_path_cited``. Applied at each early return of
+    ``wf_close_wave_response`` once the record is resolved; empty outside
+    dry run. Advisory; never raises."""
+    if mode != "dry_run":
+        return []
+    import wave_work
+
+    try:
+        key = wave_work.work_key_for(root, wave_md)
+    except Exception:  # noqa: BLE001
+        return []
+    if not key:
+        return []
+    return _work_folder_removal_diagnostics(root, key) + _close_work_citation_diagnostics(root, wave_md, text, key)
 
 
 _CLEANUP_WORK_MODES = ["dry_run", "apply"]
@@ -15745,12 +15829,17 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
         return _wave_record_unreadable_response(
             root, wave_md, wave_read_error,
             data={"wave_id": wave_id, "mode": mode_s},
-            sibling_diagnostics=_close_record_extras(root, wave_md, None),
+            sibling_diagnostics=_close_record_extras(root, wave_md, None)
+            + _close_dry_run_work_advisories(root, wave_md, None, mode_s),
         )
+    # Change 25h7u: a dry run that returns before the work report still warns
+    # what the real close would remove and which maintained lines cite it.
     if diagnostic := _superseded_wave_diagnostic(text):
-        return _close_envelope("error", {"wave_id": wave_id, "mode": mode_s}, diagnostics=[diagnostic])
+        return _close_envelope("error", {"wave_id": wave_id, "mode": mode_s},
+                               diagnostics=[diagnostic, *_close_dry_run_work_advisories(root, wave_md, text, mode_s)])
     if diagnostic := _roster_diagnostic(text):
-        return _response("error", {"wave_id": wave_id, "mode": mode_s}, diagnostics=[diagnostic])
+        return _response("error", {"wave_id": wave_id, "mode": mode_s},
+                         diagnostics=[diagnostic, *_close_dry_run_work_advisories(root, wave_md, text, mode_s)])
     gate_ctx = lifecycle_gates.GateContext(root, wave_md, text, mode_s, lint_result, "close")
     shared_result = lifecycle_gates.CLOSE_SHARED_GATES[0](gate_ctx)
     shared = {**shared_result.data, "diagnostics": shared_result.diagnostics}
@@ -15897,7 +15986,7 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
         _close_next_tools, _close_usage = _blocked_envelope_hint(
             diagnostics, ["wf_validate_docs", "wf_current_wave"], "wf_validate_docs()"
         )
-        return _close_envelope("error", {"wave_id": wave_id, "mode": mode_s, "lint_passed": lint_result["passed"], "garden_passed": garden_passed, "required_council_signoffs": required_council_signoffs, "framework_test_receipt": framework_test_receipt, **secrets_notice, **scanner_skip_notice(root)}, diagnostics=diagnostics + ([empty_roster_advisory] if empty_roster_advisory else []) + _close_record_extras(root, wave_md, text) + gate_diagnostics, next_tools=_close_next_tools, usage=_close_usage)
+        return _close_envelope("error", {"wave_id": wave_id, "mode": mode_s, "lint_passed": lint_result["passed"], "garden_passed": garden_passed, "required_council_signoffs": required_council_signoffs, "framework_test_receipt": framework_test_receipt, **secrets_notice, **scanner_skip_notice(root)}, diagnostics=diagnostics + ([empty_roster_advisory] if empty_roster_advisory else []) + _close_record_extras(root, wave_md, text) + _close_dry_run_work_advisories(root, wave_md, text, mode_s) + gate_diagnostics, next_tools=_close_next_tools, usage=_close_usage)
     # Generate the wave summary from structured spec fields (12sq4).
     status_match = wave_status_match(text, allow_backticks=True)
     _already_closed = bool(status_match and status_match.group(1) == "closed")
@@ -15919,7 +16008,8 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
             return _close_envelope(
                 "error", {"wave_id": wave_id, "mode": mode_s, "lint_passed": lint_result["passed"],
                           "garden_passed": garden_passed},
-                diagnostics=[*advisory_diagnostics, diagnostic, *gate_diagnostics],
+                diagnostics=[*advisory_diagnostics, diagnostic,
+                             *_close_dry_run_work_advisories(root, wave_md, text, mode_s), *gate_diagnostics],
                 next_tools=["wf_close_wave"],
             )
         wave_summary = stored_summary
@@ -15936,7 +16026,8 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
                 f"Could not read an admitted {_vocab.tier_noun('item')} while generating the close summary: {exc}",
                 recovery_tools=["wf_validate_docs"],
                 recovery_usage="wf_validate_docs()",
-            )] + _close_record_extras(root, wave_md, text) + gate_diagnostics,
+            )] + _close_record_extras(root, wave_md, text)
+            + _close_dry_run_work_advisories(root, wave_md, text, mode_s) + gate_diagnostics,
             next_tools=["wf_validate_docs", "wf_current_wave"],
             usage="wf_validate_docs()",
         )
@@ -16014,7 +16105,8 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
     # Change 23phc: retained and leftover work, and citations of this record's
     # own work folder, as advisory diagnostics. Reports only; dry-run has no
     # cleanup result and so never reports `work_retained`.
-    work_diagnostics, work_cleanup = _close_work_reporting(root, wave_md, text, work_cleanup)
+    work_diagnostics, work_cleanup = _close_work_reporting(
+        root, wave_md, text, work_cleanup, dry_run=mode_s == "dry_run")
     # Change 23p9t: extra files in the record folder, advisory. In create mode
     # ``text`` is the closed record just written, so it equals the disk.
     work_diagnostics = work_diagnostics + _close_record_extras(root, wave_md, text)
@@ -26584,6 +26676,10 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
         If the head changed, obtain renewed operator direction. An ordinary
         readiness waiver may set ``evidence.waiver.verify_at_delivery`` to
         require a post-waiver repair with independent delivery verification.
+        An operator delivery waiver may instead defer that owed verification by
+        setting a non-empty ``evidence.waiver.deferred_to`` naming the wave or
+        spec that takes it; review and close then report the finding as
+        operator-deferred, not verified.
         Lane lists
         (``source_lanes``, ``blocking_required_lanes``,
         ``approval_recheck_lanes``) are top-level parameters. ``approval_recheck_lanes`` names only the approvals affected

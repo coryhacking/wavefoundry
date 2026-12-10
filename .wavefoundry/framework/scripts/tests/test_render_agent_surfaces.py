@@ -3004,9 +3004,13 @@ class ScriptedOrchestrationSkillLineTests(unittest.TestCase):
 
     def _flagged_names(self):
         council = next(skill.name for skill in ras.SKILL_REGISTRY if skill.body == ras.WF_COUNCIL_SKILL_BODY)
-        return {ras._vp_skill("prepare-wave"), ras._vp_skill("implement-wave"), ras._vp_skill("review-wave"), council}
+        return {
+            ras._vp_skill("prepare-wave"), ras._vp_skill("implement-wave"), ras._vp_skill("review-wave"), council,
+            # Wave 2591h (spec 2591g): five more multi-lane skills.
+            ras._vp_skill("plan-change"), "wf-code-cleanup", "wf-techdocs", "wf-evaluate-decision", "wf-envision",
+        }
 
-    def test_exactly_the_four_review_and_implementation_skills_carry_the_line(self):
+    def test_exactly_the_nine_flagged_skills_carry_the_line(self):
         flagged = {skill.name for skill in ras.SKILL_REGISTRY if skill.scripted_orchestration}
         self.assertEqual(flagged, self._flagged_names())
         self.assertFalse(any(skill.declared for skill in ras.SKILL_REGISTRY if skill.scripted_orchestration))
@@ -3393,7 +3397,10 @@ class SkillRegistryTests(unittest.TestCase):
                         "an explicit read-only request writes nothing",
                     ):
                         self.assertIn(literal, body)
-                    self.assertEqual(sum(line.startswith("- ") for line in body.splitlines()), 3)
+                    # Wave 2591h (spec 2591g): three Envision bullets plus the scripted-orchestration line.
+                    bullets = [line for line in body.splitlines() if line.startswith("- ")]
+                    self.assertEqual(len(bullets), 4)
+                    self.assertEqual(sum("Scripted orchestration" in line for line in bullets), 1)
                 for host in set((".codex", ".claude", ".agents")) - set(hosts):
                     self.assertFalse((root / host).exists(), "inactive hosts stay absent")
                 self.assertEqual(prompt.read_bytes(), prompt_bytes)
@@ -6723,17 +6730,29 @@ class CodexPatchWorkflowCarrierTests(unittest.TestCase):
             self.assertFalse((root / ".codex/config.toml").exists())
             self.assertFalse((root / "AGENTS.md").exists())
 
-    def test_actual_codex_platform_render_has_no_native_hook_output(self):
+    def test_actual_codex_platform_render_has_no_native_edit_gate_hook(self):
+        # Wave 2591h (spec 259kb): Codex now receives the honest-account Stop and
+        # SessionStart entries in .codex/hooks.json, and still no native edit-gate hook.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             rps.render_platform_entrypoints(root, "codex")
             config = root / ".codex/config.toml"
+            hooks = root / ".codex/hooks.json"
             before = config.read_bytes()
+            hooks_before = hooks.read_bytes()
             self.assertIn(b"mcp_servers.wavefoundry", before)
             self.assertEqual({p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()},
-                             {".codex/config.toml"})
+                             {".codex/config.toml", ".codex/hooks.json"})
+            entries = json.loads(hooks_before)["hooks"]
+            self.assertEqual(set(entries), {"Stop", "SessionStart"})
+            commands = [hook["command"] for groups in entries.values() for group in groups for hook in group["hooks"]]
+            self.assertTrue(commands)
+            for command in commands:
+                self.assertIn("honest_account_hook.py", command)
+                self.assertNotIn("pre-edit", command)
             rps.render_platform_entrypoints(root, "codex")
             self.assertEqual(config.read_bytes(), before)
+            self.assertEqual(hooks.read_bytes(), hooks_before)
 
     def test_profile_resolved_prompt_uses_actual_managed_reconciler(self):
         import json

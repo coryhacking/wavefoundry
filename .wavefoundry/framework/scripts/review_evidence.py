@@ -855,6 +855,10 @@ def review_action_input_schema() -> dict[str, Any]:
                         },
                         "expected_head_id": "required for ordinary blocking findings",
                         "verify_at_delivery": "optional boolean for ordinary readiness findings",
+                        "deferred_to": (
+                            "required non-empty wave or spec id when the operator defers "
+                            "owed delivery verification; refused otherwise"
+                        ),
                         "refused_otherwise": True,
                         "meaning": (
                             "the operator accepts the named finding's scoped risk; "
@@ -1103,6 +1107,7 @@ _SYNTHESIS_OPTIONAL = frozenset(
         "waiver_reason",
         "waiver_risk",
         "waiver_verify_at_delivery",
+        "waiver_deferred_to",
         "follow_on_id",
     }
 )
@@ -1986,7 +1991,18 @@ def operator_waiver_history(
             kind = run_kinds.get(str(row.get("review_run_id")))
             history = waivers.get(finding_id, [])
             obligation = history[-1] if history and history[-1]["pending"] else None
-            if obligation is not None:
+            settled_deferral = obligation is not None and (
+                row.get("repair_execution_state") == "operator_waived"
+                and _nonempty_string(row.get("waiver_deferred_to"))
+                and is_operator_finding_evidence(evidence)
+            )
+            if settled_deferral:
+                # Change 25h7t: the operator deferred the owed verification to a
+                # named wave or spec. It is settled for this wave, never verified.
+                obligation["pending"] = False
+                obligation["deferred_to"] = row["waiver_deferred_to"]
+                obligation["deferral_record_id"] = row.get("record_id")
+            elif obligation is not None:
                 context = evidence.get("verification_context") or {}
                 if (
                     kind == "repair_start"
@@ -2018,10 +2034,16 @@ def operator_waiver_history(
                 waivers.setdefault(finding_id, []).append({
                     "head": row,
                     "position": position,
-                    "required_lanes": _string_items(previous.get("blocking_required_lanes")),
+                    "required_lanes": (
+                        list(obligation["required_lanes"])
+                        if settled_deferral
+                        else _string_items(previous.get("blocking_required_lanes"))
+                    ),
                     "pending": row.get("waiver_verify_at_delivery") is True,
                     "repair_cycle": None,
                     "verification_record_id": None,
+                    "deferred_to": row["waiver_deferred_to"] if settled_deferral else None,
+                    "deferral_record_id": row.get("record_id") if settled_deferral else None,
                 })
     return waivers
 
@@ -2038,7 +2060,7 @@ def pending_waiver_verification(
 def _waiver_affects_delivery(waiver: Mapping[str, Any], signoff_key: str) -> bool:
     head = waiver["head"]
     return _finding_affects_signoff(head, signoff_key, approval_phase="delivery") or (
-        head.get("waiver_verify_at_delivery") is True
+        (head.get("waiver_verify_at_delivery") is True or bool(waiver.get("deferred_to")))
         and canonical_signoff_key(signoff_key)
         in {canonical_signoff_key(lane) for lane in waiver["required_lanes"]}
     )
@@ -2063,6 +2085,7 @@ def operator_waiver_details(
             **{field: head[field] for field in OPERATOR_CLOSE_WAIVER_FIELDS},
             "pending": waiver["pending"],
             "verification_record_id": waiver["verification_record_id"],
+            "deferred_to": waiver["deferred_to"],
         })
     return details
 
@@ -4332,6 +4355,11 @@ REVERIFICATION_ACTOR_NOT_DISTINCT = "reverification_actor_not_distinct"
 REVERIFICATION_ANCHOR_UNRESOLVED = "reverification_anchor_unresolved"
 REVIEW_EVIDENCE_INDEPENDENCE_INVALID = "review_evidence_independence_invalid"
 REVIEW_CONTEXT_RETAINED = "review_context_retained"
+# Change 25h7t: refusals of an operator deferral of owed delivery verification.
+WAIVER_DEFERRAL_DESTINATION_MISSING = "waiver_deferral_destination_missing"
+WAIVER_DEFERRAL_REQUIRES_OPERATOR = "waiver_deferral_requires_operator"
+WAIVER_DEFERRAL_NOT_OWED = "waiver_deferral_not_owed"
+WAIVER_DEFERRAL_REQUIRES_DELIVERY = "waiver_deferral_requires_delivery"
 
 INDEPENDENCE_DIAGNOSTIC_CODES = frozenset(
     {
@@ -4341,6 +4369,18 @@ INDEPENDENCE_DIAGNOSTIC_CODES = frozenset(
         REVIEW_CONTEXT_RETAINED,
     }
 )
+# Change 25h7t: refusals of an operator deferral of owed delivery verification.
+DEFERRAL_DIAGNOSTIC_CODES = frozenset(
+    {
+        WAIVER_DEFERRAL_DESTINATION_MISSING,
+        WAIVER_DEFERRAL_REQUIRES_OPERATOR,
+        WAIVER_DEFERRAL_NOT_OWED,
+        WAIVER_DEFERRAL_REQUIRES_DELIVERY,
+    }
+)
+# Every refusal the review-event writer reports under its own code instead of
+# the generic `invalid_review_event`.
+NAMED_REVIEW_EVENT_DIAGNOSTIC_CODES = INDEPENDENCE_DIAGNOSTIC_CODES | DEFERRAL_DIAGNOSTIC_CODES
 
 
 def _evidence_run_kinds(records: Iterable[Mapping[str, Any]]) -> dict[str, str]:
@@ -4812,6 +4852,11 @@ def build_compact_review_event(
                 f"\nOperator waiver {item['waiver_id']} for {item['finding_id']}. "
                 f"Scope: {item['waiver_scope']}. Accepted risk: {item['waiver_risk']}"
             )
+            if item["deferred_to"]:
+                limitations += (
+                    f" Owed delivery verification deferred by the operator to {item['deferred_to']}; "
+                    "it was not verified in this wave."
+                )
         evidence_id = _unique_record_id(prior, "ev-approval", str(signoff_key))
         repair_id = _retained_review_context_start(prior, context_id, event.get("fresh_context"))
         if repair_id is not None:
@@ -5364,6 +5409,12 @@ def _build_operator_close(
     the original `promotion_trigger`. It is recorded in the head's open repair cycle, or
     in the cycle the wave's next repair_start would use. An agent records it only on the
     operator's explicit instruction in the current request.
+
+    A delivery waiver on a finding whose readiness waiver still owes delivery verification
+    must carry a non-empty `deferred_to` naming the wave or spec that takes the verification
+    (spec 25h7t); `verification_record_id` stays null, and review and close report the
+    finding as operator-deferred, not verified. `deferred_to` on a finding with nothing owed
+    is refused.
     """
 
     errors: list[str] = []
@@ -5372,9 +5423,14 @@ def _build_operator_close(
     finding_id = event.get("finding_id")
     cycle = event.get("cycle")
     waiver = event.get("waiver")
+    deferral = isinstance(waiver, Mapping) and "deferred_to" in waiver
     if actor != "operator":
         errors.append(
-            "an operator close (a reverification carrying `waiver`) requires actor `operator`"
+            f"{WAIVER_DEFERRAL_REQUIRES_OPERATOR}: only the operator defers owed delivery "
+            "verification; record it with actor `operator` on the operator's explicit "
+            "instruction in the current request"
+            if deferral
+            else "an operator close (a reverification carrying `waiver`) requires actor `operator`"
         )
     if event.get("run_kind") != "reverification":
         errors.append("an operator close is recorded with run_kind `reverification`")
@@ -5389,7 +5445,9 @@ def _build_operator_close(
         )
     else:
         missing = [field for field in OPERATOR_CLOSE_WAIVER_FIELDS if not _nonempty_string(waiver.get(field))]
-        unknown = sorted(set(waiver) - {*OPERATOR_CLOSE_WAIVER_FIELDS, "expected_head_id", "verify_at_delivery"})
+        unknown = sorted(
+            set(waiver) - {*OPERATOR_CLOSE_WAIVER_FIELDS, "expected_head_id", "verify_at_delivery", "deferred_to"}
+        )
         if missing:
             errors.append("operator close waiver requires non-empty: " + ", ".join(missing))
         if unknown:
@@ -5413,7 +5471,35 @@ def _build_operator_close(
         return (), tuple(errors)
     finding_id = str(finding_id)
     head = current_synthesis_heads(prior).get(finding_id)
-    if head is None or not _waivable_finding(head):
+    # Change 25h7t: while a readiness waiver's delivery verification is owed, the
+    # operator may defer it to a named wave or spec. Nothing else changes.
+    obligation = pending_waiver_verification(prior, finding_id)
+    if obligation is not None and not _nonempty_string(waiver.get("deferred_to")):
+        return (), (
+            f"{WAIVER_DEFERRAL_DESTINATION_MISSING}: delivery verification is still owed for "
+            "this finding; use its delivery repair action, or, on the operator's explicit "
+            "direction, defer it with a non-empty `evidence.waiver.deferred_to` naming the "
+            "wave or spec that takes the owed verification",
+        )
+    if obligation is None and deferral:
+        return (), (
+            f"{WAIVER_DEFERRAL_NOT_OWED}: `deferred_to` applies only to a finding whose "
+            f"readiness waiver still owes delivery verification; `{finding_id}` owes none",
+        )
+    if obligation is not None and not any(
+        row.get("record_type") == "review_run" and row.get("run_kind") == "initial_delivery"
+        for row in prior
+    ):
+        return (), (
+            f"{WAIVER_DEFERRAL_REQUIRES_DELIVERY}: an operator deferral of owed delivery "
+            "verification is recorded after the initial_delivery review run",
+        )
+    deferred_head = (
+        obligation is not None
+        and head is not None
+        and head.get("record_id") == obligation["head"].get("record_id")
+    )
+    if head is None or not (_waivable_finding(head) or deferred_head):
         state = (
             "has no current head"
             if head is None
@@ -5436,8 +5522,9 @@ def _build_operator_close(
     verify_at_delivery = waiver.get("verify_at_delivery") is True
     if "verify_at_delivery" in waiver and (security_candidate or origin_phase != "readiness"):
         return (), ("verify_at_delivery applies only to ordinary readiness finding waivers",)
-    if pending_waiver_verification(prior, finding_id):
-        return (), ("delivery verification is still owed for this finding; use its delivery repair action",)
+    if obligation is not None and "verify_at_delivery" in waiver:
+        return (), ("verify_at_delivery cannot be set on a deferral of owed delivery verification",)
+    deferred_to = str(waiver.get("deferred_to") or "").strip() if obligation is not None else None
     runs_by_id = {
         str(record.get("review_run_id")): record
         for record in prior
@@ -5450,6 +5537,7 @@ def _build_operator_close(
         if head_run.get("run_kind") in {"repair_start", "reverification"}
         and isinstance(head_cycle, int)
         and head_cycle >= 1
+        and not deferred_head
         else None
     )
     expected_cycle = open_cycle if open_cycle is not None else _guided_repair_cycle(prior)
@@ -5472,7 +5560,7 @@ def _build_operator_close(
         "claim_id": finding_id,
         "claim_kind": "finding",
         "required_for_approval": False,
-        "phase": "readiness" if origin_phase == "readiness" else "delivery",
+        "phase": "readiness" if origin_phase == "readiness" and deferred_to is None else "delivery",
         "proposition": str(event.get("proposition") or (
             f"the operator accepts the scoped risk of finding {finding_id}"
         )),
@@ -5494,7 +5582,11 @@ def _build_operator_close(
         ),
         "limitations": str(event.get("limitations") or (
             "The waiver records risk acceptance. The operator ran no independent verification."
-        )),
+        )) + (
+            f"\nThe operator deferred the owed delivery verification to {deferred_to}. "
+            "No delivery verification ran in this wave."
+            if deferred_to is not None else ""
+        ),
         "safety_and_authorization": str(event.get("safety_and_authorization") or (
             "Local review evidence only; recorded on the operator's explicit instruction."
         )),
@@ -5555,6 +5647,7 @@ def _build_operator_close(
         "decision_authority": "operator",
         **{field: str(waiver[field]) for field in OPERATOR_CLOSE_WAIVER_FIELDS},
         **({"waiver_verify_at_delivery": True} if verify_at_delivery else {}),
+        **({"waiver_deferred_to": deferred_to} if deferred_to is not None else {}),
         "supersedes_record_id": head["record_id"],
     }
     synthesis["disposition"] = derive_disposition(synthesis)
@@ -6181,6 +6274,11 @@ def _validate_synthesis_shape(
         and record["waiver_verify_at_delivery"] is True
     ):
         errors.append(f"{label}: waiver_verify_at_delivery requires an ordinary blocking operator waiver")
+    if "waiver_deferred_to" in record and not (
+        repair_state == "operator_waived" and _nonempty_string(record["waiver_deferred_to"])
+        and "waiver_verify_at_delivery" not in record
+    ):
+        errors.append(f"{label}: waiver_deferred_to requires an operator waiver naming its destination")
 
     if record.get("blocking_required_lanes") and not expected_blocking:
         # Name the COUPLING, not just the field. The observed failure is a caller
@@ -6710,6 +6808,12 @@ def _validate_operator_close_links(
         for row in records if row.get("record_type") == "review_run"
     }
     origin_phases = _finding_origin_phases(records)
+    deferral_record_ids = {
+        entry["deferral_record_id"]
+        for history in operator_waiver_history(records).values()
+        for entry in history
+        if entry.get("deferral_record_id")
+    }
     operator_close_evidence: set[str] = set()
     for synthesis in syntheses:
         if synthesis.get("repair_execution_state") != "operator_waived":
@@ -6730,6 +6834,13 @@ def _validate_operator_close_links(
             )
             continue
         operator_close_evidence.add(evidence_id)
+        deferral = "waiver_deferred_to" in synthesis
+        if deferral and synthesis.get("record_id") not in deferral_record_ids:
+            errors.append(
+                f"synthesis `{synthesis.get('record_id')}`: waiver_deferred_to is valid only on "
+                "an operator waiver that settles owed delivery verification"
+            )
+            continue
         if security_candidate:
             continue
         previous = synthesis_ids.get(str(synthesis.get("supersedes_record_id")))
@@ -6738,7 +6849,11 @@ def _validate_operator_close_links(
             *FULL_COUNCIL_TRIGGERS, "source_lanes", "approval_recheck_lanes", "promotion_trigger",
         )
         if not (
-            previous and previous.get("blocking") is True and _waivable_finding(previous)
+            previous and previous.get("blocking") is True
+            and (
+                _waivable_finding(previous)
+                or (deferral and previous.get("repair_execution_state") == "operator_waived")
+            )
             and run_kinds.get(str(synthesis.get("review_run_id"))) == "reverification"
             and not synthesis.get("blocking_required_lanes")
             and all(synthesis.get(field) == previous.get(field) for field in unchanged_fields)

@@ -30,6 +30,13 @@ a triggered Stop then asks a bounded reviewer for an evidence-backed correction.
 A pass, insufficient evidence, or unavailable reviewer ends quietly. Trial
 verdicts log elapsed time and model calls without retaining the review packet.
 
+An opted-in project may set ``claude_stop_reviewer`` to true. For Claude Code, a
+triggered Stop is then checked against local evidence (``claude_review_evidence``)
+with the rule shared with Codex, with no model call: a grounded gap blocks with a
+correction built in code, and a pass or abstain ends quietly. Each such Stop logs a
+start row and an outcome row (spec 25h7r). On the reviewer paths, a retry-pass
+claim recognized by ``codex_review_evidence.retry_claim`` also triggers a review.
+
 The root is the installation that holds this file
 (``<root>/.wavefoundry/framework/scripts/``); the hook never searches upward.
 """
@@ -64,6 +71,7 @@ EVENTS = ("stop", "baseline")
 
 CONFIG_KEY = "honest_account_check"
 REVIEW_CONFIG_KEY = "codex_stop_reviewer"
+CLAUDE_REVIEW_CONFIG_KEY = "claude_stop_reviewer"
 # Leave headroom inside the registered Stop handler's 30-second timeout.
 STOP_BUDGET_SECONDS = 26.0
 PUBLISH_MARGIN_SECONDS = 1.0
@@ -632,6 +640,8 @@ def run(host: str, event: str, raw: str, *, root: Path = ROOT, env=None,
 
     if host == "codex" and config.get(REVIEW_CONFIG_KEY) is True:
         return _codex_trial(root, key, event, payload, env, started, now)
+    if host == "claude" and event == "stop" and config.get(CLAUDE_REVIEW_CONFIG_KEY) is True:
+        return _claude_review(root, key, payload, env, started, now)
     current = fingerprint(root, env)
     message, turn = final_message(host, payload) if event == "stop" else (None, None)
     # Separate carrier: replacing the JSON file must never replace its lock.
@@ -676,9 +686,18 @@ def update_session(root: Path, key: str, current: str | None, event: str, host: 
     return None
 
 
-def _trigger(current: str | None, prior: str | None, message: str | None) -> str | None:
+def _trigger(current: str | None, prior: str | None, message: str | None,
+             *, review: bool = False) -> str | None:
+    """Return the trigger, or ``None``. ``review`` (the reviewer paths only) also
+    counts a retry-pass claim from the shared recognizer (spec 25h7r Requirement 2.5);
+    the plain honest-account continuation keeps ``makes_claim`` alone."""
     changed = current is not None and prior is not None and prior != current
     claim = makes_claim(message)
+    if review and not claim:
+        from codex_review_evidence import retry_claim
+
+        found = retry_claim(message)
+        claim = found is not None and found[0] == "claim"
     if changed:
         return "both" if claim else "files"
     return "claim" if claim else None
@@ -754,7 +773,7 @@ def _reserve_review(root: Path, key: str, event: str, payload: dict, current: st
             return None
         trigger = pending["trigger"]  # Reclaim even if this was a file-only trigger.
     else:
-        trigger = _trigger(current, prior, message)
+        trigger = _trigger(current, prior, message, review=True)
     recent[turn] = now
     if trigger is not None:
         state["pending"] = {"turn": turn, "token": token, "trigger": trigger,
@@ -819,6 +838,46 @@ def _codex_trial(root: Path, key: str, event: str, payload: dict, env, started: 
             "elapsed_ms": round((time.monotonic() - started) * 1000), "model_calls": calls,
         })
         return output
+
+
+def _claude_review(root: Path, key: str, payload: dict, env, started: float,
+                   now: float | None) -> dict | None:
+    """Claude Code reviewer path: local evidence only, a start and an outcome per Stop."""
+    from runtime_lock import RuntimeFileLock
+
+    def stamp() -> str:
+        return datetime.fromtimestamp(time.time() if now is None else now, timezone.utc).isoformat(
+            timespec="milliseconds")
+
+    session = payload.get("session_id")
+    base = {"event": "review", "host": "claude", "stop_id": uuid.uuid4().hex,
+            "session_id": session if isinstance(session, str) else None}
+    append_log(root, {**base, "time": stamp(), "phase": "start"})
+    outcome_name, reason, output = "error", None, None
+    try:
+        message = payload.get("last_assistant_message")
+        message = message if isinstance(message, str) else None
+        current = fingerprint(root, env, stop_deadline=started + STOP_BUDGET_SECONDS)
+        with RuntimeFileLock((root / CACHE_REL).with_suffix(".lock"), blocking=True):
+            previous = load_cache(root / CACHE_REL).get(key)
+            prior = previous.get("fp") if isinstance(previous, dict) and isinstance(previous.get("fp"), str) else None
+            store_fingerprint(root, key, current if current is not None else prior, now)
+        # Spec 25h7r Requirement 9: a continuation Stop is re-evaluated, and
+        # `decide` bounds the rounds from the transcript (the plain
+        # honest-account path keeps its single continuation).
+        if _trigger(current, prior, message, review=True) is None:
+            outcome_name, reason = "abstain", "no_trigger"
+        else:
+            from claude_review_evidence import decide
+
+            outcome_name, correction, reason = decide(payload)
+            if outcome_name == "gap":
+                output = {"decision": "block", "reason": correction}
+    except Exception as exc:
+        outcome_name, reason, output = "error", type(exc).__name__, None
+    append_log(root, {**base, "time": stamp(), "phase": "outcome", "outcome": outcome_name,
+                      "reason": reason, "elapsed_ms": round((time.monotonic() - started) * 1000)})
+    return output
 
 
 def safe_run(host: str, event: str, raw: str, **kwargs) -> dict | None:

@@ -562,6 +562,7 @@ class ScriptedOrchestrationGuidanceTests(unittest.TestCase):
             "unless the operator or the project",
             "not a default for every task",
             "size the run to the task",
+            "timing-sensitive",
             "where the host lets the agent start it",
             "typed authoring and human view",
             "delegating code work to a subagent",
@@ -580,6 +581,32 @@ class ScriptedOrchestrationGuidanceTests(unittest.TestCase):
 
     def test_model_guidance_covers_each_worker(self):
         self.assertIn("each worker in a scripted run", self.GUIDE.read_text("utf-8"))
+
+
+class CoverageStatementGuidanceTests(unittest.TestCase):
+    """Wave 2591h (spec 259ka, AC-1): universal claims in reports state their coverage."""
+
+    SEED = REPO_ROOT / ".wavefoundry/framework/seeds/209-agent-harness-core.prompt.md"
+    LEAD = "**Coverage behind universal claims in reports.**"
+
+    def _paragraph(self):
+        section = self.SEED.read_text("utf-8").split("## Code-Grounded Verification (All Phases)", 1)[1]
+        section = section.split("\n## ", 1)[0]
+        paragraphs = [p for p in section.split("\n\n") if p.startswith(self.LEAD)]
+        self.assertEqual(len(paragraphs), 1)
+        return paragraphs[0]
+
+    def test_paragraph_states_the_rule(self):
+        paragraph = self._paragraph()
+        for clause in ("hand-back", "out of how many", "treats a bare universal claim"):
+            with self.subTest(clause=clause):
+                self.assertIn(clause, paragraph)
+
+    def test_paragraph_names_no_host_or_product(self):
+        paragraph = self._paragraph()
+        for name in ("Claude", "Codex", "Cursor", "Copilot"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, paragraph)
 
 
 if __name__ == "__main__":

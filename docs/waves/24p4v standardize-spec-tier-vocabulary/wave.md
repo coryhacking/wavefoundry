@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: closed
-Last verified: 2026-11-28
+Last verified: 2026-12-06
 review-evidence-source: events.jsonl
 
 review-policy-reprepare-required: false
@@ -106,12 +106,12 @@ Estimated context avoided uses whole eligible text-file, workflow-prompt and der
 
 | Stage | Tool calls | Estimated context avoided |
 | --- | ---: | ---: |
-| plan | 28 | 0 |
+| plan | 29 | 0 |
 | implement | 1 | 0 |
 | review | 11 | 165,348 |
-| **Total** | **40** | **165,348** |
+| **Total** | **41** | **165,348** |
 
-<!-- wave:context-efficiency-state {"generation":41,"measurement_status":"healthy","pending":false,"schema_version":1,"stages":{"implement":{"calls":1,"content_source_credit":1213,"derived_artifact_credit":0,"direct_net":-295,"estimated_tokens_saved":0,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":43,"response_debit":1465,"source_credit_count":1,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":0},"plan":{"calls":28,"content_source_credit":25647,"derived_artifact_credit":1393,"direct_net":-1489,"estimated_tokens_saved":0,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":1734,"response_debit":28596,"source_credit_count":12,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":1801},"review":{"calls":11,"content_source_credit":179729,"derived_artifact_credit":0,"direct_net":165348,"estimated_tokens_saved":165348,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":344,"response_debit":14037,"source_credit_count":11,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":0}},"store_instance_id":"f294635fbf24489a9a50af63451b2532","totals":{"calls":40,"content_source_credit":206589,"derived_artifact_credit":1393,"direct_net":163564,"estimated_tokens_saved":165348,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":2121,"response_debit":44098,"source_credit_count":24,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":1801},"wave_id":"24p4v standardize-spec-tier-vocabulary"} -->
+<!-- wave:context-efficiency-state {"generation":42,"measurement_status":"healthy","pending":false,"schema_version":1,"stages":{"implement":{"calls":1,"content_source_credit":1213,"derived_artifact_credit":0,"direct_net":-295,"estimated_tokens_saved":0,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":43,"response_debit":1465,"source_credit_count":1,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":0},"plan":{"calls":29,"content_source_credit":25647,"derived_artifact_credit":1393,"direct_net":-3333,"estimated_tokens_saved":0,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":1735,"response_debit":30439,"source_credit_count":12,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":1801},"review":{"calls":11,"content_source_credit":179729,"derived_artifact_credit":0,"direct_net":165348,"estimated_tokens_saved":165348,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":344,"response_debit":14037,"source_credit_count":11,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":0}},"store_instance_id":"f294635fbf24489a9a50af63451b2532","totals":{"calls":41,"content_source_credit":206589,"derived_artifact_credit":1393,"direct_net":161720,"estimated_tokens_saved":165348,"matched_pair_residual":0,"paired_evaluation_count":0,"request_debit":2122,"response_debit":45941,"source_credit_count":24,"source_credit_drop_count":0,"structural_source_credit":0,"workflow_prompt_credit":1801},"wave_id":"24p4v standardize-spec-tier-vocabulary"} -->
 <!-- wave:context-efficiency end -->
 
 ## Estimated Exploration Avoided

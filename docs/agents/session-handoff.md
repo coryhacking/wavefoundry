@@ -2,9 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-06
+Last verified: 2026-12-10
 
 ## Current state
+
+Wave [2591h](../waves/2591h%20scripted-orchestration-more-skills/wave.md) closed with operator signoff. It delivered orchestration guidance, coverage reporting and the opt-in honest-account hook. Its current framework receipt covers 13,866 tests. Wave [25h8s](../waves/25h8s%20codex-stop-review-trial/wave.md) closed with operator sign-off. Its Codex reviewer is enabled here. All five specialist lanes and Council approved delivery. Full qualification ran 13,900 tests with 17 skips. The final registered pair took 20.380 seconds for a quiet pass and 11.567 seconds for one specific correction. Claude Code adaptation remains a separate follow-up.
+
+## Earlier delivery
 
 Wave [257go](../waves/257go%20task-model-guidance/wave.md) is closed. The operator signed off on the reviewed Codex and Claude Code model guidance. Full qualification passed with 13,788 tests across 264 files and 17 skips. Haiku remains an optional trial pending task-specific evidence.
 

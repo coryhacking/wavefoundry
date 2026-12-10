@@ -416,7 +416,7 @@ Seed or update `.claude/settings.json` with the hooks below. **Merge with any ex
  { "hooks": [ { "type": "command", "command": "python3 \".claude/hooks/context-efficiency-project.py\"", "statusMessage": "Scheduling context-efficiency projection..." } ] }
  ],
  "SessionStart": [
- { "matcher": "startup|resume", "hooks": [ { "type": "command", "command": "python3 \".claude/hooks/wf-session-start.py\"", "statusMessage": "Checking Wavefoundry setup readiness...", "timeout": 15 } ] }
+ { "matcher": "startup|resume|clear", "hooks": [ { "type": "command", "command": "python3 \".claude/hooks/wf-session-start.py\"", "statusMessage": "Checking Wavefoundry setup readiness...", "timeout": 15 } ] }
  ]
  }
 }

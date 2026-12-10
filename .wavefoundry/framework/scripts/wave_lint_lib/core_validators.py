@@ -366,6 +366,11 @@ def check_workflow_config(root: Path) -> list[str]:
         project_required_review_lanes(data)
     except ProjectLanesConfigError as exc:
         policy_failures.append(str(exc))
+    for key in ("honest_account_check", "codex_stop_reviewer", "claude_stop_reviewer"):
+        if key in data and not isinstance(data[key], bool):
+            policy_failures.append(
+                f"docs/workflow-config.json: `{key}` must be a boolean (true or false)"
+            )
 
     # Wave 1p337 (1p336): `WORKFLOW_REQUIRED_KEYS` entries are either strings (single
     # canonical key) or tuples (alias groups where any one key satisfies the requirement).

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-03
+Last verified: 2026-12-08
 
 ## Repository Summary
 
@@ -35,29 +35,29 @@ between the markers is machine-maintained; the surrounding narrative is not.
 
 | Area | Path | Kind | Size (nodes) |
 | ---- | ---- | ---- | ------------ |
-| tests | `.wavefoundry/framework/scripts/tests` | code | 24911 |
-| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1753 |
-| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 554 |
-| store | `.wavefoundry/framework/scripts` | code | 539 |
-| scripts/run_tests | `.wavefoundry/framework/scripts` | code | 521 |
-| upgrade | `.wavefoundry/framework/scripts` | code | 509 |
+| tests | `.wavefoundry/framework/scripts/tests` | code | 25238 |
+| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1727 |
+| sqlite_runtime | `.wavefoundry/framework/scripts` | code | 578 |
+| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 535 |
+| upgrade_extensions | `.wavefoundry/framework/scripts` | code | 510 |
+| scripts/scripts/run_tests 1 | `.wavefoundry/framework/scripts` | code | 482 |
+| memory_records | `.wavefoundry/framework/scripts` | code | 449 |
 | graph | `.wavefoundry/framework/scripts` | code | 423 |
-| docs | `docs` | code | 410 |
-| 1xny3 sqlite-graph-consolidation-evaluation | `docs/waves/1xny3 sqlite-graph-consolidation-evaluation` | code | 338 |
+| 1xny3 sqlite-graph-consolidation-evaluation | `docs/waves/1xny3 sqlite-graph-consolidation-evaluation` | code | 337 |
+| framework/scripts | `.wavefoundry/framework/scripts` | code | 307 |
 | wave_lint_lib | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 250 |
-| dashboard | `.wavefoundry/framework/dashboard` | code | 236 |
+| framework/dashboard | `.wavefoundry/framework/dashboard` | code | 236 |
 | chunker | `.wavefoundry/framework/scripts` | code | 229 |
-| run_tests | `.wavefoundry/framework/scripts` | code | 210 |
-| workflow-config | `.wavefoundry/framework/scripts` | code | 187 |
-| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 118 |
-| memory_records | `.wavefoundry/framework/scripts` | code | 116 |
+| upgrade_bridge_bootstrap | `.wavefoundry/framework/scripts` | code | 210 |
+| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 123 |
 | memory_eval | `.wavefoundry/framework/scripts` | code | 100 |
-| record_paths | `.wavefoundry/framework/scripts` | code | 76 |
+| contained_files | `.wavefoundry/framework/scripts` | code | 76 |
+| gen_codebase_map | `.wavefoundry/framework/scripts` | code | 66 |
 | oracle | `.wavefoundry/framework/scripts/tests/oracle` | code | 52 |
-| gen_codebase_map | `.wavefoundry/framework/scripts` | code | 50 |
 | graph_cluster | `.wavefoundry/framework/scripts` | code | 47 |
+| codex_review_evidence | `.wavefoundry/framework/scripts` | code | 44 |
 | graph_di_signals | `.wavefoundry/framework/scripts` | code | 44 |
-| design_token_build | `.wavefoundry/framework/scripts` | code | 25 |
+| scripts/ann_reference_eval | `.wavefoundry/framework/scripts` | code | 19 |
 | configuration | `(root)` | config | 15 |
 <!-- wave:repo-index-modules end -->
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 import ast
 import asyncio
 import contextlib
+import copy
 import hashlib
 import importlib.util
 import inspect
@@ -12109,6 +12110,8 @@ class WaveCouncilPolicyTests(unittest.TestCase):
                 # never blocking; an unsettled one blocks separately.
                 ("_security_candidate_diagnostics", "_diagnostic", "security_candidate_waived"),
                 ("operator_waiver_diagnostics", "_diagnostic", "operator_finding_waived"),
+                # Change 25h7t: operator-deferred owed delivery verification.
+                ("operator_waiver_diagnostics", "_diagnostic", "operator_verification_deferred"),
                 ("_security_candidate_diagnostics", "_diagnostic", "security_candidate_predates_rule"),
                 # Change 23z8z: a finding shown unreachable with a gate factor still
                 # unknown is named with its trigger; it is accepted and never blocks.
@@ -12190,7 +12193,10 @@ class WaveCouncilPolicyTests(unittest.TestCase):
                 # closed whatever they say; wf_audit gates nothing.
                 ("_close_work_reporting", "_diagnostic", "work_retained"),
                 ("_close_work_reporting", "_diagnostic", "work_leftovers_present"),
-                ("_close_work_reporting", "_diagnostic", "work_path_cited"),
+                ("_close_work_citation_diagnostics", "_diagnostic", "work_path_cited"),
+                # Change 25h7u: the close dry run names what a real close would
+                # remove; blocked dry runs carry it too. It never blocks.
+                ("_work_folder_removal_diagnostics", "_diagnostic", "work_folder_will_be_removed"),
                 ("wf_audit_response", "_diagnostic", "work_leftovers_present"),
                 # Change 23rzt reports loose files without authorizing cleanup.
                 ("_work_root_loose_diagnostics", "_diagnostic", "work_root_loose_files"),
@@ -21637,7 +21643,8 @@ class ReviewEventExecutionStatusTests(unittest.TestCase):
             self.root, self.wave_id, "finding", "operator", context, mode="create",
             finding_id="F-1", run_kind="reverification", cycle=1, evidence=evidence)
 
-    def ordinary_waiver(self, context, head_id, *, verify=False, mode="create", actor="operator", cycle=1):
+    def ordinary_waiver(self, context, head_id, *, verify=False, mode="create", actor="operator", cycle=1,
+                        deferred_to=OMIT, drop=()):
         waiver = {
             "waiver_id": "W-ordinary", "waiver_scope": "the migration check",
             "waiver_reason": "check during delivery", "waiver_risk": "old records remain unchecked",
@@ -21646,6 +21653,10 @@ class ReviewEventExecutionStatusTests(unittest.TestCase):
             waiver["expected_head_id"] = head_id
         if verify:
             waiver["verify_at_delivery"] = True
+        if deferred_to is not self.OMIT:
+            waiver["deferred_to"] = deferred_to
+        for field in drop:
+            waiver.pop(field)
         return self.srv.wf_review_event_response(
             self.root, self.wave_id, "finding", actor, context, mode=mode,
             finding_id="F-1", run_kind="reverification", cycle=cycle,
@@ -21811,6 +21822,205 @@ class ReviewEventExecutionStatusTests(unittest.TestCase):
         review = self.srv.wf_review_wave_response(self.root, self.wave_id, phase="implementation")
         self.assertNotIn("waiver_delivery_verification_pending", {d["code"] for d in review["diagnostics"]})
         self.assertEqual(self.head("F-1")["repair_execution_state"], "completed")
+
+    # --- Change 25h7t: the operator defers owed delivery verification ------------
+
+    def codes(self, response):
+        return {d["code"] for d in response.get("diagnostics", [])}
+
+    def waive_with_owed_verification(self):
+        """Readiness finding, operator waiver with verify_at_delivery, delivery launched."""
+        self.ok(self.finding("F-1", "readiness", recheck_lanes=()))
+        self.ok(self.finding("F-1", "repair_start", cycle=1, actor="implementer", fresh=False, recheck_lanes=()))
+        self.ok(self.ordinary_waiver("promise", self.head("F-1")["record_id"], verify=True))
+        self.set_status("implementing")
+        self.ok(self.srv.wf_review_event_response(
+            self.root, self.wave_id, "run", "wave-coordinator", "launch-delivery",
+            mode="create", run_kind="initial_delivery",
+        ))
+
+    def delivery_repair_start(self):
+        review = self.srv.wf_review_wave_response(self.root, self.wave_id, phase="implementation")
+        [start] = [a for a in review["data"]["review_actions"]["next_actions"] if a["action_id"] == "repair_start:F-1"]
+        cycle = start["state_args"]["cycle"]
+        self.ok(self.finding("F-1", "repair_start", cycle=cycle, actor="implementer", fresh=False, recheck_lanes=()))
+        return cycle
+
+    def test_operator_defers_owed_verification_after_a_delivery_repair_start(self):
+        authority = sys.modules["review_evidence"]
+        self.waive_with_owed_verification()
+        cycle = self.delivery_repair_start()
+        head_id = self.head("F-1")["record_id"]
+        [before_fact] = authority.review_authority_projection(
+            self.records(), ["qa-reviewer"], approval_phase="delivery")["approval_facts"]
+        self.assertIn("F-1", before_fact["blocking_finding_ids"])
+        before = self.records()
+        missing = self.ordinary_waiver("defer-missing", head_id, cycle=cycle)
+        empty = self.ordinary_waiver("defer-empty", head_id, cycle=cycle, deferred_to="  ")
+        agent = self.ordinary_waiver("defer-agent", head_id, cycle=cycle, deferred_to="25h7s", actor="qa-reviewer")
+        for refusal, code in (
+            (missing, "waiver_deferral_destination_missing"),
+            (empty, "waiver_deferral_destination_missing"),
+            (agent, "waiver_deferral_requires_operator"),
+        ):
+            self.assertEqual(refusal["status"], "error", refusal)
+            self.assertIn(code, self.codes(refusal))
+        self.assertEqual(self.records(), before)
+
+        deferred = self.ok(self.ordinary_waiver("defer", head_id, cycle=cycle, deferred_to="25h7s"))
+        evidence = deferred["data"]["appended_records"][0]
+        self.assertEqual(evidence["phase"], "delivery")
+        self.assertIn("deferred the owed delivery verification to 25h7s", evidence["limitations"])
+        head = self.head("F-1")
+        self.assertEqual(head["repair_execution_state"], "operator_waived")
+        self.assertEqual(head["waiver_deferred_to"], "25h7s")
+        self.assertNotIn("waiver_verify_at_delivery", head)
+        records = self.records()
+        self.assertIsNone(authority.pending_waiver_verification(records, "F-1"))
+        history = authority.operator_waiver_history(records)["F-1"]
+        self.assertEqual(history[0]["deferred_to"], "25h7s")
+        self.assertIsNone(history[0]["verification_record_id"])
+        [detail] = authority.operator_waiver_details(records)
+        self.assertEqual(detail["deferred_to"], "25h7s")
+        self.assertIsNone(detail["verification_record_id"])
+        self.assertEqual(authority.validate_review_evidence_records(records), ())
+        self.assertFalse([e for e in authority.validate_review_evidence_records(records, closure=True)
+                          if "delivery verification" in e])
+        self.assertTrue(self.ok(self.ordinary_waiver("defer", head_id, cycle=cycle, deferred_to="25h7s"))["data"]["replayed"])
+        self.assertEqual(self.records(), records)
+
+        facts = authority.review_authority_projection(
+            records, ["qa-reviewer", "council-delivery"], approval_phase="delivery")["approval_facts"]
+        for fact in facts:
+            self.assertNotIn("F-1", fact["blocking_finding_ids"], fact)
+            self.assertNotEqual(fact["state"], "withheld", fact)
+        review = self.srv.wf_review_wave_response(self.root, self.wave_id, phase="implementation")
+        close = self.srv.wf_close_wave_response(self.root, wave_id=self.wave_id, mode="dry_run")
+        for result in (review, close):
+            [advisory] = [d for d in result["diagnostics"] if d["code"] == "operator_verification_deferred"]
+            self.assertTrue(advisory["advisory"])
+            self.assertIn("`F-1`", advisory["message"])
+            self.assertIn("deferred by the operator to `25h7s`", advisory["message"])
+            self.assertIn("not verified", advisory["message"])
+            self.assertNotIn("Delivery verification:", advisory["message"])
+            self.assertNotIn("waiver_delivery_verification_pending", self.codes(result))
+            self.assertNotIn("operator_finding_waived", self.codes(result))
+        approved = self.ok(self.approval("approval-after-deferral"))
+        limitations = approved["data"]["appended_records"][0]["limitations"]
+        self.assertIn("deferred by the operator to 25h7s", limitations)
+        self.assertIn("not verified in this wave", limitations)
+        [fact] = authority.review_authority_projection(
+            self.records(), ["qa-reviewer"], approval_phase="delivery")["approval_facts"]
+        self.assertTrue(fact["approval_current"], fact)
+
+    def test_operator_defers_owed_verification_on_the_waived_head(self):
+        self.waive_with_owed_verification()
+        waived = self.head("F-1")
+        review = self.srv.wf_review_wave_response(self.root, self.wave_id, phase="implementation")
+        [start] = [a for a in review["data"]["review_actions"]["next_actions"] if a["action_id"] == "repair_start:F-1"]
+        deferred = self.ok(self.ordinary_waiver(
+            "defer", waived["record_id"], cycle=start["state_args"]["cycle"], deferred_to="25h7z"))
+        head = self.head("F-1")
+        self.assertEqual(head["supersedes_record_id"], waived["record_id"])
+        self.assertEqual(head["waiver_deferred_to"], "25h7z")
+        self.assertEqual(deferred["data"]["appended_records"][0]["phase"], "delivery")
+        authority = sys.modules["review_evidence"]
+        self.assertIsNone(authority.pending_waiver_verification(self.records(), "F-1"))
+        self.assertEqual(authority.validate_review_evidence_records(self.records()), ())
+        self.assertFalse([e for e in authority.validate_review_evidence_records(self.records(), closure=True)
+                          if "delivery verification" in e])
+
+    def test_reader_settles_a_deferral_only_on_operator_evidence(self):
+        # Wave 25h7s delivery finding: the ledger reader, not only the writer, requires
+        # the deferral to be operator evidence.
+        authority = sys.modules["review_evidence"]
+        self.waive_with_owed_verification()
+        cycle = self.delivery_repair_start()
+        self.ok(self.ordinary_waiver("defer", self.head("F-1")["record_id"], cycle=cycle, deferred_to="25h7s"))
+        records = self.records()
+        self.assertIsNone(authority.pending_waiver_verification(records, "F-1"))
+        tampered = copy.deepcopy(records)
+        evidence_id = self.head("F-1")["evidence_record_id"]
+        [evidence] = [row for row in tampered if row.get("record_type") == "executable_evidence"
+                      and row.get("evidence_record_id") == evidence_id]
+        evidence["verification_context"]["actor"] = "qa-reviewer"
+        self.assertIsNotNone(authority.pending_waiver_verification(tampered, "F-1"))
+
+    def test_deferral_requires_the_waiver_head_or_a_waivable_head(self):
+        # Wave 25h7s delivery finding: a head that moved past the waiver head into a
+        # state no waiver applies to is not deferrable.
+        authority = sys.modules["review_evidence"]
+        self.waive_with_owed_verification()
+        cycle = self.delivery_repair_start()
+        records = copy.deepcopy(self.records())
+        head_id = self.head("F-1")["record_id"]
+        [head] = [row for row in records if row.get("record_id") == head_id]
+        head.update(repair_execution_state="completed", blocking_required_lanes=[])
+        self.assertIsNotNone(authority.pending_waiver_verification(records, "F-1"))
+        event = {
+            "event": "finding", "actor": "operator", "context_id": "defer-moved", "finding_id": "F-1",
+            "run_kind": "reverification", "cycle": cycle,
+            "observed": "operator accepted the scope", "artifact_or_test_id": "test:waiver",
+            "waiver": {"waiver_id": "W-ordinary", "waiver_scope": "the migration check",
+                       "waiver_reason": "check during delivery", "waiver_risk": "old records remain unchecked",
+                       "expected_head_id": head_id, "deferred_to": "25h7s"},
+        }
+        appended, errors = authority._build_operator_close(
+            tuple(records), event, operator=None, attested_by=None, local_user=None)
+        self.assertEqual(appended, ())
+        self.assertTrue(any("an operator close applies only" in error for error in errors), errors)
+
+    def test_validator_refuses_a_stray_deferral_destination(self):
+        # Wave 25h7s delivery finding: a ledger row naming a destination on a
+        # waiver that settles nothing owed is invalid, even though the reader
+        # would ignore it.
+        authority = sys.modules["review_evidence"]
+        self.ok(self.finding("F-1", "readiness", recheck_lanes=()))
+        self.ok(self.finding("F-1", "repair_start", cycle=1, actor="implementer", fresh=False, recheck_lanes=()))
+        self.ok(self.ordinary_waiver("plain", self.head("F-1")["record_id"]))
+        records = copy.deepcopy(self.records())
+        self.assertEqual(authority.validate_review_evidence_records(records), ())
+        head_id = self.head("F-1")["record_id"]
+        [head] = [row for row in records if row.get("record_id") == head_id]
+        self.assertEqual(head["repair_execution_state"], "operator_waived")
+        head["waiver_deferred_to"] = "25h7s"
+        errors = authority.validate_review_evidence_records(records)
+        self.assertTrue(any("waiver_deferred_to is valid only on an operator waiver that settles owed delivery"
+                            in error for error in errors), errors)
+
+    def test_deferral_is_refused_when_nothing_is_owed_or_before_delivery(self):
+        self.ok(self.finding("F-1", "readiness", recheck_lanes=()))
+        self.ok(self.finding("F-1", "repair_start", cycle=1, actor="implementer", fresh=False, recheck_lanes=()))
+        head_id = self.head("F-1")["record_id"]
+        not_owed = self.ordinary_waiver("defer-plain", head_id, deferred_to="25h7s")
+        self.assertIn("waiver_deferral_not_owed", self.codes(not_owed))
+        self.ok(self.ordinary_waiver("promise", head_id, verify=True))
+        self.set_status("implementing")
+        before = self.records()
+        early = self.ordinary_waiver("defer-early", self.head("F-1")["record_id"], cycle=1, deferred_to="25h7s")
+        self.assertIn("waiver_deferral_requires_delivery", self.codes(early))
+        self.assertEqual(self.records(), before)
+
+    def test_deferral_on_a_security_unsettled_head_keeps_the_security_waiver_requirements(self):
+        self.waive_with_owed_verification()
+        cycle = self.delivery_repair_start()
+        unsettled = self.ok(self.finding(
+            "F-1", "reverification", cycle=cycle, lanes=(), judgment=self.UNSETTLED,
+            extra=self.TRIGGER, recheck_lanes=()))
+        head = self.head("F-1")
+        self.assertEqual(head["disposition"], "security_unsettled", unsettled)
+        authority = sys.modules["review_evidence"]
+        self.assertIsNotNone(authority.pending_waiver_verification(self.records(), "F-1"))
+        before = self.records()
+        for refusal in (
+            self.ordinary_waiver("defer-no-risk", head["record_id"], cycle=cycle, deferred_to="25h7s", drop=("waiver_risk",)),
+            self.ordinary_waiver("defer-verify", head["record_id"], cycle=cycle, deferred_to="25h7s", verify=True),
+        ):
+            self.assertEqual(refusal["status"], "error", refusal)
+        self.assertEqual(self.records(), before)
+        self.ok(self.ordinary_waiver("defer", head["record_id"], cycle=cycle, deferred_to="25h7s"))
+        self.assertEqual(self.head("F-1")["repair_execution_state"], "operator_waived")
+        self.assertIsNone(authority.pending_waiver_verification(self.records(), "F-1"))
 
     def test_waiver_completing_cycle_two_appends_one_checkpoint_in_the_same_event(self):
         self.open_repair("first", "readiness", ("qa-reviewer",))

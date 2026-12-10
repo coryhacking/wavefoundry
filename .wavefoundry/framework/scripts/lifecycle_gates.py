@@ -381,6 +381,16 @@ def operator_waiver_diagnostics(authority, *, delivery: bool) -> list[dict[str, 
                 message + " Verify it independently after the delivery review opens its repair cycle.",
                 recovery_tools=["wf_review_wave"],
             ))
+        elif waiver.get("deferred_to"):
+            # Change 25h7t: operator-deferred, never reported as verified.
+            diagnostics.append(lifecycle_gate_support._diagnostic(
+                "operator_verification_deferred",
+                message + (
+                    f" Owed delivery verification deferred by the operator to "
+                    f"`{waiver['deferred_to']}`; it was not verified in this wave."
+                ),
+                advisory=True,
+            ))
         else:
             if waiver["pending"]:
                 message += " Delivery verification is required."

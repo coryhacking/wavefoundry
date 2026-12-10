@@ -9,3 +9,4 @@ This skill is a thin pointer: the workflow lives in `docs/prompts/plan-spec.prom
 
 - Select a kind-specific scaffold such as `wf_new_bug` or `wf_new_enhancement`, or use `wf_new_spec(slug=...)` for the generic scaffold (stored kind `change`). Pass the returned `data.spec_id` to retrieve the spec with `wf_get_spec(spec_id=...)` and admit it with `wf_add_spec(wave_id=..., spec_id=..., mode='create')`.
 - Gate reminder: planning writes docs only; no repository code edits until the stage gate (spec, wave admission, recorded readiness) is satisfied.
+- When this work has two or more independent lanes or tasks and running them together helps, run them with the Workflow tool, sized to the task, unless the operator or the project says not to; follow the **Scripted orchestration** bullet in seed 180 (`.wavefoundry/framework/seeds/180-implement-spec.prompt.md`) for briefs, recording and the fixed tree.
