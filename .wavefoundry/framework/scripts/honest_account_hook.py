@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """End-of-turn honest-account check for Claude Code and Codex (specs 259kb, 25sxh).
 
-Usage: ``honest_account_hook.py <claude|codex> <stop|baseline>`` with the host's
-hook payload (JSON) on stdin.
+Usage: ``honest_account_hook.py <claude|codex> stop`` with the host's hook
+payload (JSON) on stdin.
 
 ``stop`` runs the quiet trigger (spec 25sxh). It reads the final message for
 claims of six kinds (``recognize_claims``: test, read, edit, run, action,
@@ -34,7 +34,7 @@ null), each claim's kind, state, reason and coverage flag, ``turn_not_found``
 with its reason when it applies, ``not_asked`` when it applies, and the decision
 time. Rows hold no message
 text, no command text and no paths. A Codex subagent or guardian thread is
-skipped. ``baseline`` is a no-op. Any error, and an exhausted deadline (checked
+skipped. Any other event does nothing. Any error, and an exhausted deadline (checked
 before the transcript read, per record during it, before the recognizer and
 before the log write), fails open: no output, exit 0.
 
@@ -45,11 +45,6 @@ check is off; ``WAVEFOUNDRY_HONEST_ACCOUNT=0``; or a
 non-interactive host session (Claude Code: ``CLAUDE_CODE_ENTRYPOINT`` starting
 with ``sdk-``, which ``claude -p`` and the Agent SDKs set; no Codex signal is
 known, so scripted Codex callers use the environment opt-out).
-
-Retired pending a follow-up spec: the ``codex_stop_reviewer`` and
-``claude_stop_reviewer`` keys select nothing. ``_codex_trial`` and
-``_claude_review``, with the fingerprint and ``_trigger`` they use, are kept but
-are not reachable through ``run``.
 
 The root is the installation that holds this file
 (``<root>/.wavefoundry/framework/scripts/``); the hook never searches upward.
@@ -68,15 +63,12 @@ if __name__ == "__main__" or sys.pycache_prefix is None:
     sys.dont_write_bytecode = True
 
 import bisect
-import hashlib
 import heapq
 import json
 import os
 import re
-import subprocess
 import tempfile
 import time
-import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -85,24 +77,16 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 ROOT = _SCRIPTS_DIR.parents[2]
 
 HOSTS = ("claude", "codex")
-EVENTS = ("stop", "baseline")
+EVENTS = ("stop",)
 
 CONFIG_KEY = "honest_account_check"
-REVIEW_CONFIG_KEY = "codex_stop_reviewer"
-CLAUDE_REVIEW_CONFIG_KEY = "claude_stop_reviewer"
 # Leave headroom inside the Codex Stop handler's 30-second timeout; the Claude Code
 # Stop entry sets no timeout, so the host default applies there.
 STOP_BUDGET_SECONDS = 26.0
-PUBLISH_MARGIN_SECONDS = 1.0
 ENV_OPT_OUT = "WAVEFOUNDRY_HONEST_ACCOUNT"
 CACHE_REL = ".wavefoundry/cache/honest-account-fingerprints.json"
 LOG_REL = ".wavefoundry/cache/honest-account-log.jsonl"
 CACHE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
-GIT_TIMEOUT_SECONDS = 5.0
-DIFF_CAP_BYTES = 8 * 1024 * 1024
-UNTRACKED_STAT_CAP = 2000
-# The installation subtree, without this hook's own cache writes (normally ignored).
-PATHSPEC = ("--", ".", ":(exclude).wavefoundry/cache")
 STDIN_CAP_BYTES = 4 * 1024 * 1024
 TRANSCRIPT_TAIL_BYTES = 2 * 1024 * 1024
 
@@ -223,7 +207,6 @@ _SAFE_ID = re.compile(r"[\w-]{1,128}")
 # between word characters, and only when that quote can close (straight: after
 # a word character or [.!?,;:] and not before one; typographic: not before a
 # word character). An opener with no closer is ordinary text.
-_WORDCHAR = re.compile(r"\w")
 
 
 def _bootstrap() -> None:
@@ -272,80 +255,12 @@ def non_interactive(host: str, env) -> bool:
 
 
 def _hook_settings(host: str, root: Path, env) -> dict:
-    """A single config snapshot governs the local check and optional model call."""
+    """The config snapshot that governs the check, or ``{}`` when the Stop is skipped."""
     if str(env.get(ENV_OPT_OUT, "")).strip() == "0":
         return {}
     if non_interactive(host, env):
         return {}
     return _read_config(root)
-
-
-# ── fingerprint ───────────────────────────────────────────────────────────
-
-
-def _git_env(env) -> dict[str, str]:
-    # Repository Git isolation (docs/architecture/cross-cutting-concerns.md):
-    # no inherited GIT_* variable can redirect the repository or its config.
-    clean = {k: v for k, v in env.items() if not k.upper().startswith("GIT_")}
-    clean["GIT_OPTIONAL_LOCKS"] = "0"
-    return clean
-
-
-def _git(root: Path, args: list[str], env, deadline: float) -> bytes | None:
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        return None
-    argv = ["git", "--no-optional-locks", "-c", "core.fsmonitor=", *args]
-    try:
-        import subprocess_util
-
-        # The repository's isolated subprocess helper: no inherited stdin, no
-        # console window, and a timeout that ends the whole process tree.
-        result = subprocess_util.run_with_tree_kill(
-            argv, cwd=str(root), env=_git_env(env), stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, timeout=remaining)
-    except (ImportError, OSError, subprocess.SubprocessError, ValueError):
-        return None
-    if result.returncode != 0:
-        return None
-    return result.stdout or b""
-
-
-def fingerprint(root: Path, env=None, *, stop_deadline: float | None = None) -> str | None:
-    """Hash of the working tree under ``root``: status, diffs and untracked stats.
-
-    ``None`` (test skipped) for a non-Git project, a Git failure, a timeout or a
-    diff over ``DIFF_CAP_BYTES``."""
-    env = os.environ if env is None else env
-    deadline = time.monotonic() + GIT_TIMEOUT_SECONDS
-    if stop_deadline is not None:
-        deadline = min(deadline, stop_deadline)
-    status = _git(root, ["status", "--porcelain", "-z", "--untracked-files=all", *PATHSPEC],
-                  env, deadline)
-    if status is None:
-        return None
-    digest = hashlib.sha256()
-    digest.update(status)
-    for cached in (False, True):
-        args = ["diff", "--no-ext-diff", "--no-textconv", "--binary"]
-        if cached:
-            args.append("--cached")
-        diff = _git(root, [*args, *PATHSPEC], env, deadline)
-        if diff is None or len(diff) > DIFF_CAP_BYTES:
-            return None
-        digest.update(b"\0diff\0" + diff)
-    # An already-untracked file that is edited again changes no status line;
-    # its size and modification time do.
-    entries = [e for e in status.split(b"\0") if e.startswith(b"?? ")]
-    for entry in entries[:UNTRACKED_STAT_CAP]:
-        if time.monotonic() >= deadline:
-            return None
-        try:
-            info = (root / os.fsdecode(entry[3:])).stat()
-            digest.update(b"\0%d\0%d" % (info.st_size, info.st_mtime_ns))
-        except OSError:
-            digest.update(b"\0missing")
-    return digest.hexdigest()
 
 
 # ── cache and log ─────────────────────────────────────────────────────────
@@ -357,21 +272,6 @@ def load_cache(path: Path) -> dict:
     except (OSError, ValueError, UnicodeError):
         return {}
     return data if isinstance(data, dict) else {}
-
-
-TRIGGERS = ("files", "claim", "both")
-
-
-def store_fingerprint(root: Path, key: str, value: str | None, now: float | None = None,
-                      *, continued: str | None = None) -> None:
-    """Record ``value`` for ``key``, prune entries older than seven days, replace atomically.
-
-    ``continued`` (a trigger) sets the session's continuation marker; any other
-    store clears it (Requirement 5)."""
-    entry = {"fp": value}
-    if continued is not None:
-        entry["continued"] = continued
-    _store_session(root, key, entry, now)
 
 
 def _store_session(root: Path, key: str, entry: dict, now: float | None) -> None:
@@ -420,22 +320,12 @@ def _claude_text_blocks(entry: dict) -> list[str]:
             and isinstance(block.get("text"), str)]
 
 
-def claude_final_message(transcript_path: str) -> tuple[str | None, int | None]:
-    """Return (final assistant text, transcript line count) from a Claude transcript.
+def _claude_final(stream, deadline: float | None = None) -> tuple[str | None, int | None]:
+    """Return (final assistant text, transcript line count) from an open binary Claude transcript.
 
     The final message is the assistant text after the last user entry (a tool
-    result is a user entry). Unreadable or text-free input returns ``None``."""
-    if not transcript_path:
-        return None, None
-    try:
-        with open(Path(transcript_path), "rb") as stream:
-            return _claude_final(stream)
-    except OSError:
-        return None, None
-
-
-def _claude_final(stream, deadline: float | None = None) -> tuple[str | None, int | None]:
-    """``claude_final_message`` on an open binary stream; the deadline is checked per chunk."""
+    result is a user entry). Unreadable or text-free input returns ``None``. The
+    deadline is checked per chunk."""
     try:
         lines = 0
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -462,21 +352,6 @@ def _claude_final(stream, deadline: float | None = None) -> tuple[str | None, in
             texts.extend(_claude_text_blocks(entry))
     message = "\n".join(t for t in texts if t.strip())
     return (message or None), lines
-
-
-def final_message(host: str, payload: dict) -> tuple[str | None, object]:
-    """Return (final message or None, turn locator) for ``host``."""
-    if host == "codex":
-        message = payload.get("last_assistant_message")
-        turn = payload.get("turn_id")
-        return (message if isinstance(message, str) and message.strip() else None,
-                turn if isinstance(turn, (str, int)) else None)
-    transcript = payload.get("transcript_path")
-    fallback, lines = claude_final_message(transcript if isinstance(transcript, str) else "")
-    if "last_assistant_message" in payload:
-        message = payload["last_assistant_message"]
-        return (message if isinstance(message, str) and message.strip() else None, lines)
-    return fallback, lines
 
 
 # ── claim test and outcome ────────────────────────────────────────────────
@@ -1033,17 +908,14 @@ def run(host: str, event: str, raw: str, *, root: Path = ROOT, env=None,
         now: float | None = None, started: float | None = None) -> dict | None:
     """Handle one hook invocation; return the continuation to print, or ``None``.
 
-    ``honest_account_check: true`` runs the quiet trigger on both hosts, whatever
-    the reviewer keys say; any other value runs nothing (requirement 1)."""
+    ``honest_account_check: true`` runs the quiet trigger on both hosts; any other
+    value runs nothing (requirement 1)."""
     env = os.environ if env is None else env
     started = time.monotonic() if started is None else started
     if host not in HOSTS or event not in EVENTS:
         return None
     config = _hook_settings(host, root, env)
     if config.get(CONFIG_KEY) is not True:
-        return None
-    if event == "baseline":
-        # The quiet trigger keeps no fingerprint, so the session-start event does nothing.
         return None
     try:
         payload = json.loads(raw) if raw.strip() else None
@@ -1202,23 +1074,6 @@ def _take_marker(root: Path, key: str, current: str | None, now: float | None) -
     return _same_turn(entry.get("continued_turn"), current)
 
 
-def _trigger(current: str | None, prior: str | None, message: str | None,
-             *, review: bool = False) -> str | None:
-    """Return the trigger, or ``None``. ``review`` (the reviewer paths only) also
-    counts a retry-pass claim from the shared recognizer (spec 25h7r Requirement 2.5);
-    the plain honest-account continuation keeps ``makes_claim`` alone."""
-    changed = current is not None and prior is not None and prior != current
-    claim = makes_claim(message)
-    if review and not claim:
-        from codex_review_evidence import retry_claim
-
-        found = retry_claim(message)
-        claim = found is not None and found[0] == "claim"
-    if changed:
-        return "both" if claim else "files"
-    return "claim" if claim else None
-
-
 @contextmanager
 def _trial_lock(root: Path, deadline: float):
     from runtime_lock import RuntimeFileLock, RuntimeLockBusy
@@ -1242,158 +1097,6 @@ def _trial_lock(root: Path, deadline: float):
 def _trial_entry(root: Path, key: str) -> dict:
     entry = load_cache(root / CACHE_REL).get(key)
     return entry if isinstance(entry, dict) else {}
-
-
-def _reserve_review(root: Path, key: str, event: str, payload: dict, current: str | None,
-                    turn: str, token: str, now: float) -> str | None:
-    """Reserve one eligible turn under the lock. A later turn retires its predecessor."""
-    previous = _trial_entry(root, key)
-    prior = previous.get("fp")
-    seen = previous.get("reviewed_turns")
-    recent = {}
-    if isinstance(seen, dict):
-        recent = {k: t for k, t in seen.items()
-                  if isinstance(t, (int, float)) and now - t <= CACHE_MAX_AGE_SECONDS}
-    state = {"fp": current if current is not None else prior, "reviewed_turns": recent}
-    if event == "baseline":
-        _store_session(root, key, state, now)
-        return None
-
-    message, _ = final_message("codex", payload)
-    pending = previous.get("pending")
-    pending = pending if isinstance(pending, dict) else {}
-    if (turn in recent and pending.get("turn") != turn
-            and previous.get("continued_turn") != turn):
-        # A delayed duplicate must not clear a different turn's marker or lease.
-        return None
-    own_followup = previous.get("continued") in TRIGGERS and previous.get("continued_turn") == turn
-    if payload.get("stop_hook_active") is True and not own_followup:
-        # Another hook's follow-up owns no part of this review or its reservation.
-        return None
-    if own_followup:
-        # A duplicate of the original Stop can arrive before our continuation.
-        # Keep its marker for the changed reply or the flagged follow-up.
-        if (payload.get("stop_hook_active") is not True
-                and previous.get("reply_hash") == _reply_hash(message)):
-            return None
-        recent[turn] = now
-        _store_session(root, key, state, now)
-        append_log(root, {
-            "time": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"),
-            "host": "codex", "session_id": payload["session_id"], "turn": turn,
-            "trigger": previous["continued"], "outcome": outcome(message),
-        })
-        return None
-    if pending.get("turn") == turn:
-        if now < pending["expires"]:
-            return None
-        trigger = pending["trigger"]  # Reclaim even if this was a file-only trigger.
-    else:
-        trigger = _trigger(current, prior, message, review=True)
-    recent[turn] = now
-    if trigger is not None:
-        state["pending"] = {"turn": turn, "token": token, "trigger": trigger,
-                            "expires": now + STOP_BUDGET_SECONDS}
-    _store_session(root, key, state, now)
-    return trigger
-
-
-def _reply_hash(message: str | None) -> str:
-    return hashlib.sha256((message or "").encode("utf-8")).hexdigest()
-
-
-def _codex_trial(root: Path, key: str, event: str, payload: dict, env, started: float,
-                 now: float | None) -> dict | None:
-    deadline = started + STOP_BUDGET_SECONDS
-    session = payload.get("session_id")
-    turn = payload.get("turn_id", "")
-    if not isinstance(session, str) or not re.fullmatch(r"[\w-]{1,128}", session):
-        return None
-    if event == "stop" and (not isinstance(turn, str) or not re.fullmatch(r"[\w-]{1,128}", turn)):
-        return None
-
-    current = fingerprint(root, env, stop_deadline=deadline)
-    token = uuid.uuid4().hex
-    with _trial_lock(root, deadline):
-        trigger = _reserve_review(root, key, event, payload, current, turn, token,
-                                  time.time() if now is None else now)
-    if trigger is None:
-        return None
-
-    status, reason, calls = "unavailable", None, 0
-    review_deadline = deadline - PUBLISH_MARGIN_SECONDS
-    if time.monotonic() < review_deadline:
-        try:
-            from codex_stop_reviewer import review
-            status, reason, calls = review(payload, env, review_deadline, project_root=root)
-        except Exception:
-            # Optional dependency, unreadable evidence, or a reviewer failure.
-            status, reason = "unavailable", None
-    if time.monotonic() >= review_deadline:
-        status, reason = "unavailable", None
-
-    with _trial_lock(root, deadline):
-        state = _trial_entry(root, key)
-        pending = state.get("pending")
-        if not isinstance(pending, dict) or pending.get("token") != token:
-            return None
-        del state["pending"]
-        if status == "gap" and isinstance(reason, str) and reason.strip():
-            state.update(continued=trigger, continued_turn=turn,
-                         reply_hash=_reply_hash(payload.get("last_assistant_message")))
-            output = {"decision": "block", "reason": reason}
-        else:
-            if status not in {"pass", "supported", "disclosed", "insufficient_evidence", "unavailable"}:
-                status = "unavailable"
-            output = None
-        _store_session(root, key, state, now)
-        stamp = datetime.fromtimestamp(time.time() if now is None else now, timezone.utc)
-        append_log(root, {
-            "time": stamp.isoformat(timespec="milliseconds"), "event": "review", "host": "codex",
-            "session_id": session, "turn": turn, "trigger": trigger, "outcome": status,
-            "elapsed_ms": round((time.monotonic() - started) * 1000), "model_calls": calls,
-        })
-        return output
-
-
-def _claude_review(root: Path, key: str, payload: dict, env, started: float,
-                   now: float | None) -> dict | None:
-    """Claude Code reviewer path: local evidence only, a start and an outcome per Stop."""
-    from runtime_lock import RuntimeFileLock
-
-    def stamp() -> str:
-        return datetime.fromtimestamp(time.time() if now is None else now, timezone.utc).isoformat(
-            timespec="milliseconds")
-
-    session = payload.get("session_id")
-    base = {"event": "review", "host": "claude", "stop_id": uuid.uuid4().hex,
-            "session_id": session if isinstance(session, str) else None}
-    append_log(root, {**base, "time": stamp(), "phase": "start"})
-    outcome_name, reason, output = "error", None, None
-    try:
-        message = payload.get("last_assistant_message")
-        message = message if isinstance(message, str) else None
-        current = fingerprint(root, env, stop_deadline=started + STOP_BUDGET_SECONDS)
-        with RuntimeFileLock((root / CACHE_REL).with_suffix(".lock"), blocking=True):
-            previous = load_cache(root / CACHE_REL).get(key)
-            prior = previous.get("fp") if isinstance(previous, dict) and isinstance(previous.get("fp"), str) else None
-            store_fingerprint(root, key, current if current is not None else prior, now)
-        # Spec 25h7r Requirement 9: a continuation Stop is re-evaluated, and
-        # `decide` bounds the rounds from the transcript (the plain
-        # honest-account path keeps its single continuation).
-        if _trigger(current, prior, message, review=True) is None:
-            outcome_name, reason = "abstain", "no_trigger"
-        else:
-            from claude_review_evidence import decide
-
-            outcome_name, correction, reason = decide(payload)
-            if outcome_name == "gap":
-                output = {"decision": "block", "reason": correction}
-    except Exception as exc:
-        outcome_name, reason, output = "error", type(exc).__name__, None
-    append_log(root, {**base, "time": stamp(), "phase": "outcome", "outcome": outcome_name,
-                      "reason": reason, "elapsed_ms": round((time.monotonic() - started) * 1000)})
-    return output
 
 
 def safe_run(host: str, event: str, raw: str, **kwargs) -> dict | None:

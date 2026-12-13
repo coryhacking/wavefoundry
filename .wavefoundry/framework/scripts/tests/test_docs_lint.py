@@ -1394,36 +1394,12 @@ class DocsLintFixtureTests(_DocsLintFixture, unittest.TestCase):
         try:
             config = root / "docs/workflow-config.json"
             data = json.loads(config.read_text(encoding="utf-8"))
-            for key in ("honest_account_check", "codex_stop_reviewer"):
-                for value in ("false", True, False):
-                    with self.subTest(key=key, value=value):
-                        data[key] = value
-                        config.write_text(json.dumps(data, indent=2), encoding="utf-8")
-                        errors = [line for line in check_workflow_config(root) if key in line]
-                        if isinstance(value, bool):
-                            self.assertEqual(errors, [])
-                        else:
-                            self.assertEqual(len(errors), 1)
-                            self.assertIn("must be a boolean", errors[0])
-        finally:
-            shutil.rmtree(root)
-
-    def test_workflow_config_claude_stop_reviewer_must_be_boolean(self) -> None:
-        """Spec 25frl AC-3: a string `claude_stop_reviewer` is an error; true and false pass."""
-        from wave_lint_lib.core_validators import check_workflow_config
-
-        root = self.copy_fixture()
-        try:
-            config = root / "docs/workflow-config.json"
-            data = json.loads(config.read_text(encoding="utf-8"))
-            for value in ("true", True, False):
+            key = "honest_account_check"
+            for value in ("false", True, False):
                 with self.subTest(value=value):
-                    data["claude_stop_reviewer"] = value
+                    data[key] = value
                     config.write_text(json.dumps(data, indent=2), encoding="utf-8")
-                    errors = [
-                        line for line in check_workflow_config(root)
-                        if "claude_stop_reviewer" in line
-                    ]
+                    errors = [line for line in check_workflow_config(root) if key in line]
                     if isinstance(value, bool):
                         self.assertEqual(errors, [])
                     else:

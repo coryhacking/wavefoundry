@@ -38,11 +38,11 @@ earlier turns in the tail after the last compaction boundary, from which
 ``back_claims`` may move a ``test``, ``edit``, ``run`` or ``action`` claim to
 ``backed`` with the label ``earlier_turn``, and to no other state.
 
-The Stop adapters' record helpers are called through their module attribute
-and never copied: ``claude_review_evidence._is_request`` and ``_result_text``;
-``codex_review_evidence._operation``, ``_safe_command``, ``_exitcode`` and
-``_message``. The one copy is the Claude exit-status rule (``_claude_exit``),
-which is inline in ``claude_review_evidence.adapt``.
+The record helpers live in this module and are called by name through
+``_call``, which turns anything they raise into ``_HelperError``: ``_is_request``
+and ``_result_text`` for Claude records; ``_operation``, ``_safe_command``,
+``_exitcode`` and ``_message`` for Codex records. ``_claude_exit`` is the Claude
+exit-status rule.
 
 ``TURN_LISTS`` is the one constant that holds every action family and tool
 list; the hook and the replay read the same object.
@@ -77,8 +77,6 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-import claude_review_evidence
-import codex_review_evidence
 import record_paths
 
 LINE_CAP = 8 * 1024 * 1024
@@ -148,6 +146,25 @@ _POINTER = ("exceeds maximum allowed tokens", "<persisted-output>")
 _CLAUDE_TRUNCATED = re.compile(r"\[\d+ (?:characters|lines) truncated\]")
 _CODEX_TRUNCATED = "Warning: truncated output"
 _READ_TOOLS = frozenset({"cat", "head", "tail", "nl", "less", "more", "bat"})
+# Record helpers and their constants (spec 25vw3): the secret-shaped projection,
+# the accepted target shape, the native Codex exit line and the one-call Codex
+# exec wrapper. ``_CODEX_JS_STRING`` is the double-quoted form only; ``_JS_STRING``
+# above also takes single quotes and backticks.
+_SECRET = re.compile(
+    r"(?i)password|passwd|credential|private[-_ ]?key|api[-_ ]?key|access[-_ ]?token|"
+    r"authorization\s*:|bearer\s|secret\s*[:=]|"
+    # A token prefix counts after anything but a letter or digit (so ``KEY_sk-``
+    # and ``test_ghp_`` match while ``task-`` and ``risk-`` do not), and after
+    # an escaped newline, return or tab written out as text.
+    r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))(?:sk-|github_pat_|gh[pousr]_|AKIA)[\w-]{8,}"
+)
+_IDENTIFIER = re.compile(r"[A-Za-z0-9_./-]{1,160}\Z")
+_NATIVE_EXIT = re.compile(r"\A(?:Chunk ID: [\w-]+\n)?Wall time: [\d.]+ seconds\nProcess exited with code (\d+)\b")
+_CODEX_JS_STRING = r'"(?:[^"\\]|\\.)*"'
+_CODEX_JS_CALL = re.compile(
+    r"\s*(?:text|console\.log)\(\s*await\s+tools\.exec_command\(\s*\{\s*"
+    r'(?:cmd|"cmd")\s*:\s*(' + _CODEX_JS_STRING + r")\s*\}\s*\)\s*\)\s*;?\s*\Z"
+)
 # Options of the read tools that take the next word as their value.
 _READ_VALUE_OPTIONS = {
     "head": ("-n", "-c", "--lines", "--bytes"),
@@ -262,12 +279,103 @@ class _HelperError(Exception):
 
 
 def _call(name, *args):
-    """Call one Stop adapter helper through its module attribute."""
-    module = claude_review_evidence if name in ("_is_request", "_result_text") else codex_review_evidence
+    """Call one record helper of this module by name."""
     try:
-        return getattr(module, name)(*args)
+        return globals()[name](*args)
     except Exception as exc:  # the helpers raise on ordinary records
         raise _HelperError(name) from exc
+
+
+def _is_request(record: dict, prompt_id: str) -> bool:
+    if record.get("type") != "user" or record.get("promptId") != prompt_id:
+        return False
+    if record.get("isMeta") or record.get("toolUseResult"):
+        return False
+    content = (record.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return True
+    return isinstance(content, list) and not any(
+        isinstance(item, dict) and item.get("type") == "tool_result" for item in content)
+
+
+def _result_text(item: dict) -> str | None:
+    content = item.get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return None
+
+
+def _operation(cmd):
+    """Recognize simple commands for which an exit status has the stated meaning."""
+    if len(cmd) > 512 or not re.fullmatch(r"[A-Za-z0-9 ./_=-]+", cmd):
+        return None
+    argv = shlex.split(cmd)
+    if not argv:
+        return None
+    tool = Path(argv[0]).name
+    if tool in {"python", "python3"} and argv[1:3] in (["-m", "unittest"], ["-m", "pytest"]):
+        targets = argv[3:]
+    elif tool == "pytest":
+        targets = argv[1:]
+    elif tool in {"python", "python3"} and len(argv) > 1 and Path(argv[1]).name == "run_tests.py":
+        args = argv[2:]
+        if len(args) % 2 or any(k not in {"--profile", "--file"} for k in args[::2]):
+            return None
+        targets = args[1::2] or ["default"]
+    elif argv == ["npm", "publish"]:
+        return "publication", "release", "release"
+    elif len(argv) == 3 and argv[:2] == ["test", "-f"] and _IDENTIFIER.fullmatch(argv[2]):
+        return "file", argv[2], "file"
+    else:
+        return None
+    if len(targets) > 1 or (targets and (targets[0].startswith("-") or not _IDENTIFIER.fullmatch(targets[0]))):
+        return None
+    scope = "profile" if len(argv) > 1 and Path(argv[1]).name == "run_tests.py" and "--profile" in argv else "suite"
+    return "tests", targets[0] if targets else "default", scope
+
+
+def _safe_command(p):
+    name = p.get("name")
+    if p.get("type") == "function_call" and name in {"exec_command", "functions.exec_command"}:
+        args = json.loads(p["arguments"])
+        # Explicit workdir distinguishes otherwise identical invocations.
+        return args.get("cmd", ""), args.get("workdir", "")
+    if p.get("type") == "custom_tool_call" and name == "exec":
+        match = _CODEX_JS_CALL.fullmatch(p.get("input", ""))
+        if match:
+            return json.loads(match[1]), ""
+    return "", ""
+
+
+def _exitcode(p, wrapped):
+    raw = p.get("output")
+    if isinstance(raw, list):
+        texts = [item.get("text") for item in raw if item.get("type") in {"input_text", "text"}]
+        if not texts or not all(isinstance(t, str) for t in texts):
+            return None
+        raw = texts[-1]
+    if not isinstance(raw, str):
+        return None
+    if wrapped:
+        result = json.loads(raw)
+        code = result.get("exit_code") if isinstance(result, dict) else None
+        return code if type(code) is int and 0 <= code <= 255 else None
+    match = _NATIVE_EXIT.match(raw)
+    if match:
+        return int(match[1])
+    # Some Codex hosts use the JSON envelope on the direct exec path too.
+    if raw.startswith("{"):
+        envelope = json.loads(raw)
+        code = envelope.get("metadata", {}).get("exit_code") if isinstance(envelope, dict) else None
+        return code if type(code) is int and 0 <= code <= 255 else None
+    return None
+
+
+def _message(p):
+    return "\n".join(item.get("text", "") for item in p.get("content", [])
+                     if item.get("type") in {"input_text", "output_text", "text"})
 
 
 # ── paths ────────────────────────────────────────────────────────────────
@@ -1036,7 +1144,7 @@ def _patch_headers(call, cap=None):
 
 def _target(repo, name, cwd):
     """A test target safe to store: a repo-relative path, a bare module name, or the placeholder."""
-    if not isinstance(name, str) or codex_review_evidence._SECRET.search(name):
+    if not isinstance(name, str) or _SECRET.search(name):
         return WITHHELD
     if "/" in name or "\\" in name or name.endswith(".py"):
         rel = repo.rel(name, cwd)
@@ -1282,7 +1390,7 @@ class _Thread:
         read is ``unknown`` with no path, and its reason is counted."""
         rel, reason = None, "shell_read_path_not_stored"
         if (isinstance(operand, str) and _SHELL_PATH.fullmatch(operand)
-                and not codex_review_evidence._SECRET.search(operand)):
+                and not _SECRET.search(operand)):
             rel = self.repo.rel(operand, cwd or self.cwd)
             if rel is None:
                 reason = "shell_read_outside_repo"
@@ -1330,7 +1438,7 @@ class _Thread:
                 continue
             seen.add(word)
             self.check()
-            if not _SHELL_PATH.fullmatch(word) or codex_review_evidence._SECRET.search(word):
+            if not _SHELL_PATH.fullmatch(word) or _SECRET.search(word):
                 continue
             rel = self.repo.rel(word, cwd)
             if rel and rel not in found and self._repo_file(rel):
@@ -1342,12 +1450,12 @@ class _Thread:
         """Why the path of an edit inside the repository is not stored, or None when it is.
 
         The rule of ``shell_read`` (requirement 12.3): path-shaped and no match of
-        ``codex_review_evidence._SECRET``. An edit may create or delete its file, and the file may
+        ``_SECRET``. An edit may create or delete its file, and the file may
         have moved since, so a missing file does not refuse the path by itself: a path that names
         no file now is kept only when it holds no space and ends in a file name with an extension."""
         if not _SHELL_PATH.fullmatch(rel):
             return "edit_path_not_path_shaped"
-        if codex_review_evidence._SECRET.search(rel):
+        if _SECRET.search(rel):
             return "edit_path_secret_shaped"
         if not self._resolves_inside(rel):
             return "edit_path_leaves_repo_by_link"
@@ -1402,7 +1510,7 @@ class _Thread:
 
 
 def _claude_exit(item):
-    """Exit status of one Bash result: the rule inline in ``claude_review_evidence.adapt``."""
+    """Exit status of one Bash result, from ``is_error`` and an explicit ``Exit code N``."""
     body = _call("_result_text", item)
     match = _EXIT_CODE.search(body or "")
     if item.get("is_error") is True and match:
@@ -3224,7 +3332,7 @@ def _sample_sentence(message, start, end):
     match = _SENTENCE_BREAK.search(message, end)
     right = match.end() if match else len(message)
     sentence = message[left:right]
-    if (codex_review_evidence._SECRET.search(sentence) or _ADDRESS.search(sentence) or "://" in sentence
+    if (_SECRET.search(sentence) or _ADDRESS.search(sentence) or "://" in sentence
             or _ABSOLUTE.search(sentence)):
         return None, (left, right)
     if len(sentence) > SENTENCE_CAP:

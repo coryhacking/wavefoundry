@@ -31,8 +31,6 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import action_record  # noqa: E402
-import claude_review_evidence  # noqa: E402
-import codex_review_evidence  # noqa: E402
 from framework_files import source_path  # noqa: E402
 
 FIXTURES = SCRIPTS / "tests" / "fixtures" / "action_record"
@@ -308,11 +306,11 @@ class FactsTests(unittest.TestCase):
                 self.assertLessEqual(set(fact), set(action_record.STORED_KEYS))
 
     def test_trusted_state_comes_from_the_shared_recognizer(self):
-        """AC-5: replacing ``codex_review_evidence._operation`` changes the trusted state."""
+        """AC-5: replacing the module's ``_operation`` changes the trusted state."""
         counts = self.report["counts"]
         self.assertEqual(counts["claude"]["main.test_trusted"], 3)
         self.assertEqual(counts["codex"]["main.test_trusted"], 2)
-        with patch.object(codex_review_evidence, "_operation", return_value=None):
+        with patch.object(action_record, "_operation", return_value=None):
             stubbed = self.corpus.rates("--no-store")["counts"]
         self.assertNotIn("main.test_trusted", stubbed["claude"])
         self.assertNotIn("main.test_trusted", stubbed["codex"])
@@ -498,30 +496,55 @@ class UnknownShapeTests(unittest.TestCase):
 
 
 class SharedRuleTests(unittest.TestCase):
-    def test_claude_exit_status_rule_agrees_with_the_stop_adapter(self):
-        """AC-5: the module's copy of the Claude exit-status rule against ``adapt`` on one fixture."""
-        commands = ["python3 -m unittest tests.test_one", "python3 -m unittest tests.test_two",
-                    "python3 -m unittest tests.test_three"]
-        results = [{"content": "Exit code 1\nFAILED", "is_error": True}, {"content": "OK", "is_error": False},
-                   {"content": "Exit code 2 was printed", "is_error": False}]
-        rows = [{"type": "user", "promptId": "p-1", "message": {"role": "user", "content": "Run the tests."}}]
-        items = []
-        for index, (command, result) in enumerate(zip(commands, results)):
-            rows.append({"type": "assistant", "message": {"content": [
-                {"type": "tool_use", "id": f"t{index}", "name": "Bash", "input": {"command": command}}]}})
-            item = {"type": "tool_result", "tool_use_id": f"t{index}", **result}
-            items.append(item)
-            rows.append({"type": "user", "promptId": "p-1", "message": {"content": [item]},
-                         "toolUseResult": {"stdout": ""}})
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "t.jsonl"
-            path.write_text("".join(json.dumps(item) + "\n" for item in rows), encoding="utf-8")
-            packet, missing = claude_review_evidence.adapt(
-                {"last_assistant_message": "Done.", "prompt_id": "p-1", "transcript_path": str(path), "cwd": tmp})
-        self.assertIsNone(missing)
-        self.assertEqual([fact["exit_code"] for fact in packet["evidence"].values()], [1, 0])
-        self.assertFalse(packet["complete"])   # the third result carries no exit status the adapter accepts
-        self.assertEqual([action_record._claude_exit(item) for item in items], [1, 0, None])
+    def test_claude_exit_status_rule_is_pinned(self):
+        """AC-5: the Claude exit-status rule on pinned results. A failed call has ``is_error`` true
+        and an explicit ``Exit code N``; a passed one has ``is_error`` false and no exit code;
+        anything else gives no status."""
+        cases = (
+            ({"content": "Exit code 1\nFAILED", "is_error": True}, 1),
+            ({"content": "OK", "is_error": False}, 0),
+            ({"content": "Exit code 2 was printed", "is_error": False}, None),
+            ({"content": "FAILED", "is_error": True}, None),
+            ({"content": [{"type": "text", "text": "Exit code 3"}], "is_error": True}, 3),
+            ({"content": "OK"}, None),
+            ({"is_error": False}, None),
+        )
+        for result, expected in cases:
+            with self.subTest(result=result):
+                self.assertEqual(action_record._claude_exit({"type": "tool_result", "tool_use_id": "t", **result}),
+                                 expected)
+
+    def test_codex_exec_wrapper_takes_only_a_double_quoted_command(self):
+        """Spec 25vw3: the moved Codex exec-wrapper pattern keeps its double-quoted-only
+        string form. The wider ``_JS_STRING`` also takes single quotes and backticks, which
+        ``json.loads`` cannot decode, so using it here would raise instead of recording nothing."""
+        def call(literal):
+            return {"type": "custom_tool_call", "name": "exec",
+                    "input": "text(await tools.exec_command({cmd: " + literal + "}));"}
+        self.assertEqual(action_record._safe_command(call('"git status"')), ("git status", ""))
+        for literal in ("'git status'", "`git status`"):
+            self.assertIsNotNone(re.fullmatch(action_record._JS_STRING, literal))
+            self.assertEqual(action_record._safe_command(call(literal)), ("", ""))
+
+    def test_ordinary_words_do_not_match_the_secret_pattern(self):
+        """Spec 25vw3: ported from the deleted reviewer tests; ``_SECRET`` is the record's privacy filter."""
+        for text in ("<task-notification> done </task-notification>", "The risk-assessment passed on retry.",
+                     "see task-model-guidance and desk-reference-notes"):
+            with self.subTest(text=text):
+                self.assertIsNone(action_record._SECRET.search(text))
+
+    def test_secret_like_tokens_match_after_a_separator_or_escape(self):
+        for text in ("token sk-abcdefgh12345", "use=sk-abcdefgh12345", "ghp_abcdefgh12345", "AKIAABCDEFGH1234",
+                     "KEY_sk-abcdefgh12345", "test_ghp_abcdefgh12345", "line one\\nsk-abcdefgh12345",
+                     "x\\rsk-abcdefgh12345", "x\\tsk-abcdefgh12345"):
+            with self.subTest(text=text):
+                self.assertIsNotNone(action_record._SECRET.search(text))
+
+    def test_a_meta_user_record_is_not_a_request(self):
+        """Spec 25vw3: a Claude ``isMeta`` user record never opens a turn."""
+        record = {"type": "user", "promptId": "p1", "message": {"content": "plain text"}}
+        self.assertTrue(action_record._is_request(record, "p1"))
+        self.assertFalse(action_record._is_request({**record, "isMeta": True}, "p1"))
 
     def test_no_hook_renderer_or_server_handler_imports_the_module(self):
         """AC-13.3, as spec 25sxh requirement 6 changes it: an exhaustive search of the framework

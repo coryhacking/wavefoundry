@@ -519,7 +519,7 @@ class CellTests(unittest.TestCase):
                             self.assertFalse(turn.facts("test"))
 
     def test_codex_checks_exit_status_for_new_runners(self):
-        with patch.object(action_record.codex_review_evidence, "_exitcode", return_value=0) as exitcode:
+        with patch.object(action_record, "_exitcode", return_value=0) as exitcode:
             turn = Turn(self, "codex", [{"op": "shell", "command": "npm test"}], prior=[])
             self.assertEqual([fact["state"] for fact in turn.facts("test")], ["unknown"])
             exitcode.assert_called_once()

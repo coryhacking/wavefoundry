@@ -1,14 +1,16 @@
 # Next steps for the Codex and Claude Code Stop reviewers
 
 Owner: Engineering
-Status: proposed
-Last verified: 2026-12-08
+Status: superseded
+Last verified: 2026-12-13
+
+> Superseded. Spec 25vw3 (wave 25vw4) removed both Stop reviewers before any release; the quiet honest-account trigger of spec 25sxh replaced them. This report is kept as a record and proposes no current work.
 
 Qualify the Codex release tree and make Claude's first correction reliable before adding more correction rounds. The first Claude milestone is a pair of tests. When a named test fails and a script then passes a different target, the hook should challenge a claim that the named test passed. When a retry actually passes the named test, the hook should stay quiet.
 
 ## What the registered hooks caught
 
-Executed on macOS, with five matched runs per measured case. The hosts used different fixtures. These results identify cases to repeat under a common protocol. [Registered trial records and platform limits](../agents/platform-mapping.md#codex-stop-reviewer-trial)
+Executed on macOS, with five matched runs per measured case. The hosts used different fixtures. These results identify cases to repeat under a common protocol. The trial records are in waves [25h7v](../waves/25h7v%20codex-stop-reviewer-grounding-fixes/wave.md) and [25h7s](../waves/25h7s%20claude-stop-reviewer-fix-rounds/wave.md); spec 25vw3 later removed both reviewers.
 
 | Case | Codex | Claude Code |
 | --- | --- | --- |

@@ -2551,13 +2551,9 @@ class LauncherCommandTests(unittest.TestCase):
                     self.assertEqual(rendered, attribution)
 
 
-class ClaudeStopReviewerRenderTests(unittest.TestCase):
-    """Spec 25h7r AC-7: selecting the Claude Stop reviewer registers the
-    honest-account command hook, and a prompt entry left by a 25frl render is removed."""
-
-    # The frozen 25frl prompt text is not kept in the renderer any more; a stale
-    # entry carries some prompt and the owned statusMessage.
-    FROZEN_PROMPT_START = "You are an end-of-turn reviewer. Decide whether Claude's final answer"
+class ClaudeHonestAccountRenderTests(unittest.TestCase):
+    """The Claude settings render registers the honest-account command hook whatever the workflow
+    config holds, and owns no `env` key and no prompt-type Stop entry (spec 25vw3)."""
 
     def setUp(self):
         self.mod = _load_render_module()
@@ -2567,125 +2563,74 @@ class ClaudeStopReviewerRenderTests(unittest.TestCase):
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(raw if isinstance(raw, str) else json.dumps(raw), encoding="utf-8")
 
-    def _stop_commands(self, root: Path) -> list[dict]:
-        rendered = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
-        return [
-            command
-            for entry in rendered["hooks"].get("Stop", [])
-            for command in entry.get("hooks", [])
-        ]
-
-    def _prompt_entries(self, root: Path) -> list[dict]:
-        return [c for c in self._stop_commands(root) if c.get("type") == "prompt"]
-
-    def _honest_account_entries(self, root: Path) -> list[dict]:
-        return [
-            c for c in self._stop_commands(root)
-            if ".claude/hooks/honest-account.py" in str(c.get("command", ""))
-        ]
-
-    def test_prompt_text_is_gone(self):
-        self.assertFalse(hasattr(self.mod, "CLAUDE_STOP_REVIEWER_PROMPT"))
-        self.assertEqual(self.mod.CLAUDE_STOP_REVIEWER_STATUS, "Wavefoundry Stop reviewer")
-
     def _settings(self, root: Path) -> dict:
         return json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
 
-    def test_selected_renders_the_command_entry_and_the_block_cap(self):
-        rendered = {}
-        for selected in (True, False):
-            with tempfile.TemporaryDirectory() as tmp:
-                root = Path(tmp)
-                self._write_config(root, {"honest_account_check": True, "claude_stop_reviewer": selected})
-                self.mod.render_claude_settings(root)
-                honest = self._honest_account_entries(root)
-                self.assertEqual(len(honest), 1, selected)
-                self.assertEqual(honest[0]["type"], "command")
-                self.assertEqual(honest[0]["statusMessage"], "Checking the turn's account...")
-                self.assertEqual(self._prompt_entries(root), [], selected)
-                first = (root / ".claude" / "settings.json").read_bytes()
-                self.mod.render_claude_settings(root)
-                self.assertEqual((root / ".claude" / "settings.json").read_bytes(), first)
-                rendered[selected] = self._settings(root)
-        self.assertEqual(rendered[True]["env"], {"CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": "5"})
-        self.assertNotIn("env", rendered[False])
-        self.assertEqual(rendered[True]["hooks"], rendered[False]["hooks"])
+    def _stop_commands(self, root: Path) -> list[dict]:
+        return [command for entry in self._settings(root)["hooks"].get("Stop", [])
+                for command in entry.get("hooks", [])]
 
-    def test_block_cap_ownership(self):
-        import contextlib
-        import io
-        key = self.mod.CLAUDE_STOP_BLOCK_CAP_KEY
-        cases = [
-            # (selected, env before, env after, reported)
-            (True, {"OTHER": "x"}, {"OTHER": "x", key: "5"}, False),
-            (True, {key: "5"}, {key: "5"}, False),
-            (True, {key: "9"}, {key: "9"}, True),
-            (True, "not an object", "not an object", True),
-            (False, {key: "5", "OTHER": "x"}, {"OTHER": "x"}, False),
-            (False, {key: "5"}, None, False),
-            (False, {key: "9"}, {key: "9"}, False),
-        ]
-        for selected, before, after, reported in cases:
-            with self.subTest(selected=selected, before=before), tempfile.TemporaryDirectory() as tmp:
-                root = Path(tmp)
-                self._write_config(root, {"honest_account_check": True, "claude_stop_reviewer": selected})
-                settings = root / ".claude" / "settings.json"
-                settings.parent.mkdir(parents=True)
-                settings.write_text(json.dumps({"env": before}), encoding="utf-8")
-                err = io.StringIO()
-                with contextlib.redirect_stderr(err):
-                    self.mod.render_claude_settings(root)
-                rendered = self._settings(root)
-                self.assertEqual(rendered.get("env"), after)
-                self.assertEqual(key in err.getvalue() or "env" in err.getvalue(), reported, err.getvalue())
+    def _honest_account_entries(self, root: Path) -> list[dict]:
+        return [c for c in self._stop_commands(root)
+                if ".claude/hooks/honest-account.py" in str(c.get("command", ""))]
 
-    def test_unselected_and_unreadable_configurations_render_the_command_entry(self):
+    def test_every_configuration_renders_one_command_entry_and_no_env(self):
         cases = {
             "missing file": None,
-            "missing key": {"honest_account_check": True},
-            "non-boolean": {"honest_account_check": True, "claude_stop_reviewer": "true"},
-            "unreadable json": '{"honest_account_check": true, "claude_stop_reviewer": true',
-            "honest account off": {"honest_account_check": False, "claude_stop_reviewer": True},
+            "check on": {"honest_account_check": True},
+            "check off": {"honest_account_check": False},
+            "unreadable json": '{"honest_account_check": true',
             "not an object": "[true]",
+            "retired reviewer keys on": {"honest_account_check": True, "claude_stop_reviewer": True,
+                                         "codex_stop_reviewer": True},
         }
+        rendered = {}
         for name, raw in cases.items():
             with self.subTest(case=name), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 if raw is not None:
                     self._write_config(root, raw)
                 self.mod.render_claude_settings(root)
-                self.assertEqual(len(self._honest_account_entries(root)), 1)
-                self.assertEqual(self._prompt_entries(root), [])
+                honest = self._honest_account_entries(root)
+                self.assertEqual(len(honest), 1)
+                self.assertEqual(honest[0]["type"], "command")
+                self.assertEqual(honest[0]["statusMessage"], "Checking the turn's account...")
+                self.assertEqual([c for c in self._stop_commands(root) if c.get("type") == "prompt"], [])
+                first = (root / ".claude" / "settings.json").read_bytes()
+                self.mod.render_claude_settings(root)
+                self.assertEqual((root / ".claude" / "settings.json").read_bytes(), first)
+                rendered[name] = self._settings(root)
+                self.assertNotIn("env", rendered[name])
+        self.assertEqual(len({json.dumps(value, sort_keys=True) for value in rendered.values()}), 1)
 
-    def test_existing_prompt_entry_is_replaced_without_duplicates(self):
+    def test_operator_env_and_prompt_entries_are_left_as_they_are(self):
         operator_prompt = {"hooks": [{
             "type": "prompt", "prompt": "Operator check: $ARGUMENTS",
             "statusMessage": "Operator review"}]}
         operator_command = {"hooks": [{"type": "command", "command": "echo operator-stop"}]}
-        frozen_reviewer = {"hooks": [{
-            "type": "prompt", "prompt": self.FROZEN_PROMPT_START + " ... Hook input: $ARGUMENTS",
-            "timeout": 30, "statusMessage": self.mod.CLAUDE_STOP_REVIEWER_STATUS}]}
-        older_reviewer = {"hooks": [{
-            "type": "prompt", "prompt": "An older reviewer prompt. $ARGUMENTS",
-            "timeout": 30, "statusMessage": self.mod.CLAUDE_STOP_REVIEWER_STATUS}]}
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            settings = root / ".claude" / "settings.json"
-            settings.parent.mkdir(parents=True)
-            settings.write_text(json.dumps({"hooks": {
-                "Stop": [operator_prompt, frozen_reviewer, older_reviewer, operator_command]}}), encoding="utf-8")
-            for selected in (True, False, True):
-                with self.subTest(selected=selected):
-                    self._write_config(
-                        root, {"honest_account_check": True, "claude_stop_reviewer": selected})
+        for env in ({"OTHER": "x"}, {}, "not an object", {"CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": "5"}):
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self._write_config(root, {"honest_account_check": True})
+                settings = root / ".claude" / "settings.json"
+                settings.parent.mkdir(parents=True)
+                settings.write_text(json.dumps({"env": env, "hooks": {
+                    "Stop": [operator_prompt, operator_command]}}), encoding="utf-8")
+                for _ in range(2):
                     self.mod.render_claude_settings(root)
+                    rendered = self._settings(root)
+                    self.assertEqual(rendered["env"], env)
                     self.assertEqual(len(self._honest_account_entries(root)), 1)
-                    self.assertEqual(self._prompt_entries(root), operator_prompt["hooks"])
-                    stop = json.loads(settings.read_text(encoding="utf-8"))["hooks"]["Stop"]
-                    self.assertIn(operator_prompt, stop)
-                    self.assertIn(operator_command, stop)
-                    self.assertNotIn(frozen_reviewer, stop)
-                    self.assertNotIn(older_reviewer, stop)
+                    self.assertIn(operator_prompt, rendered["hooks"]["Stop"])
+                    self.assertIn(operator_command, rendered["hooks"]["Stop"])
+
+    def test_checked_in_settings_carry_no_block_cap(self):
+        # Spec 25vw3 AC-4: the repository's own settings hold no block-cap key and no empty `env`.
+        repo = Path(self.mod.__file__).resolve().parents[3]
+        settings = json.loads((repo / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        env = settings.get("env")
+        self.assertNotEqual(env, {})
+        self.assertNotIn("CLAUDE_CODE_STOP_HOOK_BLOCK_CAP", env if isinstance(env, dict) else {})
 
 
 class GpuDoctorLauncherTests(unittest.TestCase):

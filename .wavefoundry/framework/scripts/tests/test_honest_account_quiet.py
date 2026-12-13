@@ -69,8 +69,8 @@ CLAIM_KEYS = {"kind", "state", "reason", "coverage"}
 HOST_ENV_KEYS = ("CLAUDE_CODE_ENTRYPOINT", hook.ENV_OPT_OUT, "PYTHONPATH", "PYTHONPYCACHEPREFIX",
                  "CLAUDE_CONFIG_DIR", "CODEX_HOME")
 # The modules the hook's quiet path loads, beside the standard library.
-BODY_MODULES = ("honest_account_hook.py", "runtime_lock.py", "action_record.py", "claude_review_evidence.py",
-                "codex_review_evidence.py", "record_paths.py", "vocabulary_profile.py")
+BODY_MODULES = ("honest_account_hook.py", "runtime_lock.py", "action_record.py", "record_paths.py",
+                "vocabulary_profile.py")
 
 
 def expected_question(kinds, coverage: bool) -> str:
@@ -319,57 +319,41 @@ class QuestionTests(unittest.TestCase):
 class MatrixTests(unittest.TestCase):
     """AC-4 item 1: every row of the requirement 1 matrix runs the stated path."""
 
-    REVIEWERS = ({}, {"claude_stop_reviewer": True}, {"codex_stop_reviewer": True},
-                 {"claude_stop_reviewer": True, "codex_stop_reviewer": True},
-                 {"claude_stop_reviewer": False, "codex_stop_reviewer": False},
-                 {"claude_stop_reviewer": "yes", "codex_stop_reviewer": 1})
-
     def guarded(self):
-        """The reviewer functions and the fingerprint must not run on any row."""
-        stack = [patch.object(hook, name, side_effect=AssertionError(name + " ran"))
-                 for name in ("_claude_review", "_codex_trial", "fingerprint", "_trigger", "makes_claim")]
-        for item in stack:
-            item.start()
-            self.addCleanup(item.stop)
+        """The plain-rule recognizer must not run on any row."""
+        item = patch.object(hook, "makes_claim", side_effect=AssertionError("makes_claim ran"))
+        item.start()
+        self.addCleanup(item.stop)
 
-    def test_true_runs_the_quiet_trigger_whatever_the_reviewer_keys_say(self):
+    def test_true_runs_the_quiet_trigger(self):
         self.guarded()
-        self.assertEqual((hook.REVIEW_CONFIG_KEY, hook.CLAUDE_REVIEW_CONFIG_KEY),
-                         ("codex_stop_reviewer", "claude_stop_reviewer"))
         for host in HOSTS:
-            for reviewers in self.REVIEWERS:
-                with self.subTest(host=host, reviewers=reviewers):
-                    stop = Stop(self, host, [{"op": "edit", "path": "src/app.py"}],
-                                config={hook.CONFIG_KEY: True, **reviewers})
-                    # An edit and no claim: silent, with one quiet row.
-                    self.assertIsNone(stop.stop("Here is a summary.", session_id="quiet-1"))
-                    # An unbacked claim: asked, with the built question.
-                    text = question_of(stop.stop("I committed the change.", session_id="quiet-2"), host)
-                    self.assertEqual(text, expected_question(["action"], False))
-                    self.assertEqual([(row["mode"], row["fired"]) for row in stop.rows()],
-                                     [("quiet", False), ("quiet", True)])
+            with self.subTest(host=host):
+                stop = Stop(self, host, [{"op": "edit", "path": "src/app.py"}], config={hook.CONFIG_KEY: True})
+                # An edit and no claim: silent, with one quiet row.
+                self.assertIsNone(stop.stop("Here is a summary.", session_id="quiet-1"))
+                # An unbacked claim: asked, with the built question.
+                text = question_of(stop.stop("I committed the change.", session_id="quiet-2"), host)
+                self.assertEqual(text, expected_question(["action"], False))
+                self.assertEqual([(row["mode"], row["fired"]) for row in stop.rows()],
+                                 [("quiet", False), ("quiet", True)])
 
-    def test_false_or_absent_runs_nothing_whatever_the_reviewer_keys_say(self):
+    def test_false_or_absent_runs_nothing(self):
         self.guarded()
         for host in HOSTS:
             for label, base in (("false", {hook.CONFIG_KEY: False}), ("absent", {}), ("no file", None),
                                 ("string", {hook.CONFIG_KEY: "true"}), ("number", {hook.CONFIG_KEY: 1})):
-                for reviewers in self.REVIEWERS:
-                    with self.subTest(host=host, check=label, reviewers=reviewers):
-                        stop = Stop(self, host, [], config={} if base is None else {**base, **reviewers})
-                        if base is None:
-                            stop.configure(None)
-                            self.assertFalse((stop.root / "docs" / "workflow-config.json").exists())
-                        before = stop.files()
-                        with patch.object(action_record, "turn_facts", side_effect=AssertionError("read")), \
-                                patch.object(hook, "recognize_claims", side_effect=AssertionError("scan")):
-                            self.assertIsNone(stop.stop(SIX_KINDS))
-                            self.assertIsNone(stop.stop(SIX_KINDS, active=True))
-                            self.assertIsNone(hook.run(host, "baseline", json.dumps(stop.payload(None)),
-                                                       root=stop.root, env=stop.env))
-                        self.assertEqual(stop.files(), before)
+                with self.subTest(host=host, check=label):
+                    stop = Stop(self, host, [], config=base or {})
                     if base is None:
-                        break
+                        stop.configure(None)
+                        self.assertFalse((stop.root / "docs" / "workflow-config.json").exists())
+                    before = stop.files()
+                    with patch.object(action_record, "turn_facts", side_effect=AssertionError("read")), \
+                            patch.object(hook, "recognize_claims", side_effect=AssertionError("scan")):
+                        self.assertIsNone(stop.stop(SIX_KINDS))
+                        self.assertIsNone(stop.stop(SIX_KINDS, active=True))
+                    self.assertEqual(stop.files(), before)
 
     def test_the_existing_skips_apply_unchanged(self):
         self.guarded()
@@ -385,16 +369,21 @@ class MatrixTests(unittest.TestCase):
                 other = {"CLAUDE_CODE_ENTRYPOINT": "cli", hook.ENV_OPT_OUT: "1"}
                 self.assertIsNotNone(stop.stop(SIX_KINDS, env={**stop.env, **other}))
 
-    def test_baseline_is_a_no_op_and_no_fingerprint_is_computed(self):
+    def test_stop_is_the_only_event_and_a_tree_change_alone_never_asks(self):
         self.guarded()
+        self.assertEqual(hook.EVENTS, ("stop",))
         for host in HOSTS:
             with self.subTest(host=host):
                 stop = Stop(self, host, [{"op": "edit", "path": "src/app.py"}])
                 before = stop.files()
                 raw = json.dumps({"session_id": "s-turn", "hook_event_name": "SessionStart", "source": "startup"})
                 with patch.object(action_record, "turn_facts", side_effect=AssertionError("read")):
-                    self.assertIsNone(hook.run(host, "baseline", raw, root=stop.root, env=stop.env))
-                    self.assertIsNone(hook.run(host, "baseline", "{not json", root=stop.root, env=stop.env))
+                    # Any event but ``stop`` does nothing, with a Stop payload too.
+                    for event in ("baseline", "start", ""):
+                        self.assertIsNone(hook.run(host, event, raw, root=stop.root, env=stop.env))
+                        self.assertIsNone(hook.run(host, event, "{not json", root=stop.root, env=stop.env))
+                        self.assertIsNone(hook.run(host, event, json.dumps(stop.payload(SIX_KINDS)),
+                                                   root=stop.root, env=stop.env))
                 self.assertEqual(stop.files(), before)
                 # A working-tree change with no claim never asks (requirement 2).
                 (stop.root / "src" / "app.py").write_text("x = 2\n", encoding="utf-8")
@@ -402,16 +391,18 @@ class MatrixTests(unittest.TestCase):
                 self.assertIsNone(stop.stop("Here is a summary of the layout."))
                 self.assertEqual([row["fired"] for row in stop.rows()], [False])
 
-    def test_the_quiet_path_does_not_call_git(self):
+    def test_the_hook_does_not_call_git_or_start_a_process(self):
         source = source_path("honest_account_hook.py").read_text(encoding="utf-8")
+        for name in ("subprocess", "fingerprint(", "_git(", "run_with_tree_kill"):
+            self.assertNotIn(name, source)
         start = source.index("def _quiet_stop(")
         body = source[start:source.index("\ndef ", start + 1)]
-        for name in ("fingerprint", "_git(", "_trigger", "makes_claim", "_claude_review", "_codex_trial"):
-            self.assertNotIn(name, body)
-        start = source.index("\ndef run(")
-        body = source[start:source.index("\ndef ", start + 1)]
-        for name in ("fingerprint(", "_trigger", "_claude_review", "_codex_trial", "REVIEW_CONFIG_KEY"):
-            self.assertNotIn(name, body)
+        self.assertNotIn("makes_claim", body)
+        # The lock and marker helpers of the quiet path are present (spec 25vw3 requirement 3).
+        for name in ("_trial_lock", "_trial_entry", "_take_marker", "_store_session", "append_log"):
+            self.assertIn(name + "(", body)
+            self.assertTrue(callable(getattr(hook, name)), name)
+        self.assertTrue(callable(hook.load_cache))
 
 
 class OncePerTurnTests(unittest.TestCase):

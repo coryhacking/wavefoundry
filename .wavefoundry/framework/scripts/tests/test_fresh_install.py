@@ -211,7 +211,7 @@ class FreshInstallTests(unittest.TestCase):
 
     def test_existing_codex_hooks_are_merged_and_verified_by_the_owned_entry(self):
         # Spec 259kb AC-6: .codex/hooks.json is an entry-owned merge target, not a
-        # whole-file conflict; verification checks the owned entries, not mcpServers.
+        # whole-file conflict; verification checks the owned Stop entry, not mcpServers.
         hooks = self.root / install.CODEX_HOOKS
         hooks.parent.mkdir()
         foreign = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3 mine.py"}]}]},
@@ -227,6 +227,16 @@ class FreshInstallTests(unittest.TestCase):
         self.assertEqual(merged["note"], "operator")
         self.assertEqual(merged["hooks"]["Stop"][0], foreign["hooks"]["Stop"][0])
         self.assertTrue(install._honest_account_registered(merged))
+        self.assertNotIn("SessionStart", merged["hooks"])
+
+    def test_honest_account_registration_requires_only_the_owned_stop_entry(self):
+        owned = {"hooks": [{"type": "command", "command": f"python3 {install.HONEST_ACCOUNT_MARKER} codex stop"}]}
+        foreign = {"hooks": [{"type": "command", "command": "python3 mine.py"}]}
+        self.assertTrue(install._honest_account_registered({"hooks": {"Stop": [foreign, owned]}}))
+        for settings in ({"hooks": {"Stop": [foreign]}}, {"hooks": {"SessionStart": [owned]}},
+                         {"hooks": {"Stop": []}}, {"hooks": {}}, {}, []):
+            with self.subTest(settings=settings):
+                self.assertFalse(install._honest_account_registered(settings))
 
     def test_codex_hooks_without_the_owned_entry_fail_verification(self):
         hooks = self.root / install.CODEX_HOOKS
@@ -234,7 +244,7 @@ class FreshInstallTests(unittest.TestCase):
         hooks.write_text('{"hooks": {}}')
         import render_platform_surfaces as renderer
         renderer.render_codex_mcp_config(self.root)
-        with self.assertRaisesRegex(ValueError, "honest-account hook entries"):
+        with self.assertRaisesRegex(ValueError, "honest-account hook entry"):
             install._verify_host_outputs(self.root, ["codex"])
         self.assertNotIn(install.CODEX_HOOKS, install.FULL_FILE_CONFIGS)
 

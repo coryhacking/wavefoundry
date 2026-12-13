@@ -260,8 +260,8 @@ RESERVED_MODULE_NAMES = frozenset({
 # lists.
 FRAMEWORK_SCRIPT_MODULE_NAMES = frozenset({
     '_tag_utils', 'accel_embedder', 'action_record', 'advisory_lint_identity', 'agent_surface_integrity', 'ann_reference_eval', 'build_pack',
-    'build_scan_allowlist', 'bytecode_cache', 'change_doc_checklist', 'check_version', 'child_tee', 'chunker', 'claude_review_evidence', 'cli_stdio',
-    'codex_requested_files', 'codex_review_evidence', 'codex_stop_reviewer', 'commit_provenance', 'contained_files', 'contract_migration',
+    'build_scan_allowlist', 'bytecode_cache', 'change_doc_checklist', 'check_version', 'child_tee', 'chunker', 'cli_stdio',
+    'commit_provenance', 'contained_files', 'contract_migration',
     'context_efficiency', 'dashboard_handlers', 'dashboard_lib',
     'dashboard_server', 'design_token_build', 'docs_gardener', 'docs_lint', 'embedded_model_bundle', 'eval_chunker',
     'exploration_avoided', 'fresh_install', 'gardener_metadata', 'gen_codebase_map', 'gpu_doctor',

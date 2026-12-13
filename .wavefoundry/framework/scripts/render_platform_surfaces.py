@@ -325,33 +325,11 @@ CLAUDE_MODERNIZATION_MATCHER = r"^code-modernization:[A-Za-z0-9][A-Za-z0-9_-]*$"
 SESSION_START_TIMEOUT = 15
 
 # Spec 259kb: one host-neutral honest-account hook body, framework-owned. Each
-# rendered command passes the host and event; the body owns the fingerprint and
-# claim logic. Codex entries are identified by the body's file name.
+# rendered command passes the host and event; the body owns the claim logic.
+# Codex entries are identified by the body's file name.
 HONEST_ACCOUNT_BODY_REL = ".wavefoundry/framework/scripts/honest_account_hook.py"
 HONEST_ACCOUNT_BODY_NAME = "honest_account_hook.py"
 HONEST_ACCOUNT_STOP_TIMEOUT = 30
-HONEST_ACCOUNT_BASELINE_TIMEOUT = 5
-
-# Reviewer sections below are retired pending a follow-up spec (spec 25sxh): the
-# honest-account body runs the quiet trigger whatever `claude_stop_reviewer` says, so
-# the key selects no reviewer. The renderer still reads it, only for the block-cap
-# setting, until that follow-up removes the reviewer. The SessionStart baseline
-# event is a no-op in the body now. No behavior here changed.
-# Spec 25frl registered a native prompt-type Claude Stop reviewer, owned by type
-# plus this statusMessage. Spec 25h7r replaced it with the honest-account command
-# hook, which runs the local evidence reviewer itself when `claude_stop_reviewer`
-# is selected; the renderer keeps this key only to remove a prompt entry left by
-# an earlier render.
-CLAUDE_STOP_REVIEWER_STATUS = "Wavefoundry Stop reviewer"
-CLAUDE_STOP_REVIEWER_CONFIG_KEY = "claude_stop_reviewer"
-# Spec 25h7r Requirement 9.3: a host backstop above the reviewer's own bound of
-# four blocks per request. Experiment E1 (Claude Code 2.1.341, print mode):
-# with the cap at N the host honours N blocks and ignores the next. The
-# renderer owns the key only while the reviewer is selected and only at this
-# value; an operator value is kept, and reported while the reviewer is selected.
-# Retired pending a follow-up (spec 25sxh): the reviewer never runs now.
-CLAUDE_STOP_BLOCK_CAP_KEY = "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP"
-CLAUDE_STOP_BLOCK_CAP = "5"
 
 CLAUDE_HOOKS: tuple[dict[str, object], ...] = (
     {
@@ -400,8 +378,6 @@ CLAUDE_HOOKS: tuple[dict[str, object], ...] = (
     # Wave 1yzcz — report setup readiness into the session context (report and ask;
     # never runs setup). Startup, resume and clear; not compact, which would repeat
     # the report in a context that still holds it.
-    # Spec 259kb: it also stores the honest-account baseline fingerprint, which a
-    # session begun with /clear needs too (Requirement 6.1).
     {
         "name": "wf-session-start",
         "event": "SessionStart",
@@ -1096,28 +1072,6 @@ def claude_session_start_source() -> str:
             return render(result, setup_readiness.format_command)
 
 
-        def store_honest_account_baseline():
-            # Spec 259kb: the framework honest-account body stores this session's baseline
-            # fingerprint. It reads the host payload from the inherited stdin; this hook never
-            # reads stdin itself. Bounded by the remaining hook time; any failure is ignored.
-            body = _SCRIPTS / "__HONEST_ACCOUNT_BODY__"
-            remaining = DEADLINE - time.monotonic()
-            if remaining <= 0 or not body.is_file():
-                return
-            import subprocess
-
-            child = subprocess.Popen(
-                [sys.executable, str(body), "claude", "baseline"],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=str(_ROOT),
-                creationflags=(getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0),
-            )
-            try:
-                child.wait(timeout=min(__BASELINE_TIMEOUT__, remaining))
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
-
-
         if __name__ == "__main__":
             try:
                 for _line in main():
@@ -1130,13 +1084,10 @@ def claude_session_start_source() -> str:
                     pass
             try:
                 sys.stdout.flush()
-                store_honest_account_baseline()
             except BaseException:
                 pass
             raise SystemExit(0)
         """.replace("__HOOK_TIMEOUT__", str(SESSION_START_TIMEOUT))
-        .replace("__HONEST_ACCOUNT_BODY__", HONEST_ACCOUNT_BODY_NAME)
-        .replace("__BASELINE_TIMEOUT__", str(HONEST_ACCOUNT_BASELINE_TIMEOUT))
     )
 
 
@@ -1910,7 +1861,6 @@ def codex_honest_account_command(event: str) -> str:
 
 
 CODEX_HONEST_ACCOUNT_STOP_STATUS = "Wavefoundry honest-account check"
-CODEX_HONEST_ACCOUNT_BASELINE_STATUS = "Wavefoundry honest-account baseline"
 
 
 def _codex_owned_command(command: object) -> bool:
@@ -1924,11 +1874,15 @@ def merge_codex_hooks(existing: object) -> dict:
     """Return ``existing`` (parsed ``.codex/hooks.json``) with only the owned entries replaced.
 
     Owned commands are those naming ``HONEST_ACCOUNT_BODY_NAME``; every other entry,
-    event and top-level key is preserved as parsed. The owned Stop and SessionStart
-    entries are appended after the preserved ones."""
+    event and top-level key is preserved as parsed. The owned Stop entry is appended
+    after the preserved ones. An event list is dropped only when removing owned
+    commands emptied it, so an owned entry of an event that is no longer rendered
+    leaves no empty list behind; a list that held no owned command is kept as it
+    was, empty or not."""
     merged = copy.deepcopy(existing) if isinstance(existing, dict) else {}
     prior = merged.get("hooks")
     hooks: dict[str, object] = {}
+    emptied: set[str] = set()
     if isinstance(prior, dict):
         for event, entries in prior.items():
             if not isinstance(entries, list):
@@ -1943,34 +1897,32 @@ def merge_codex_hooks(existing: object) -> dict:
                 kept = [command for command in commands if not _codex_owned_command(command)]
                 if kept:
                     kept_entries.append({**entry, "hooks": kept})
+            if entries and not kept_entries:
+                emptied.add(event)
             hooks[event] = kept_entries
     # Wave 2591h: Codex's /hooks review lists a hook without statusMessage as
     # "Unnamed hook"; the message names the hook so the operator knows what to trust.
-    for event, hook_event, matcher, timeout, status in (
-        ("Stop", "stop", None, HONEST_ACCOUNT_STOP_TIMEOUT, CODEX_HONEST_ACCOUNT_STOP_STATUS),
-        ("SessionStart", "baseline", "startup|resume|clear", HONEST_ACCOUNT_BASELINE_TIMEOUT,
-         CODEX_HONEST_ACCOUNT_BASELINE_STATUS),
-    ):
-        command = codex_honest_account_command(hook_event)
-        entry: dict[str, object] = {"hooks": [{
-            "type": "command",
-            "command": command,
-            "commandWindows": command,
-            "timeout": timeout,
-            "statusMessage": status,
-        }]}
-        if matcher is not None:
-            entry = {"matcher": matcher, **entry}
-        existing_entries = hooks.get(event)
-        if not isinstance(existing_entries, list):
-            existing_entries = []
-        hooks[event] = [*existing_entries, entry]
+    command = codex_honest_account_command("stop")
+    entry: dict[str, object] = {"hooks": [{
+        "type": "command",
+        "command": command,
+        "commandWindows": command,
+        "timeout": HONEST_ACCOUNT_STOP_TIMEOUT,
+        "statusMessage": CODEX_HONEST_ACCOUNT_STOP_STATUS,
+    }]}
+    existing_entries = hooks.get("Stop")
+    if not isinstance(existing_entries, list):
+        existing_entries = []
+    hooks["Stop"] = [*existing_entries, entry]
+    for event in emptied:
+        if not hooks[event]:
+            del hooks[event]
     merged["hooks"] = hooks
     return merged
 
 
 def render_codex_hooks(repo_root: Path) -> None:
-    """Merge the honest-account Stop and SessionStart entries into ``.codex/hooks.json``.
+    """Merge the honest-account Stop entry into ``.codex/hooks.json``.
 
     Entry-owned merge target (spec 259kb Requirement 6.4): only commands naming the
     hook body are owned. Parsed values are compared before writing, so a correctly
@@ -1992,7 +1944,7 @@ def render_codex_hooks(repo_root: Path) -> None:
             print(
                 f"render_platform_surfaces: WARNING — left {_rel_label(repo_root, target)} unchanged "
                 "(not a JSON object with a hooks object); fix it so the honest-account hook "
-                "entries can be merged",
+                "entry can be merged",
                 file=sys.stderr,
             )
             return
@@ -2278,49 +2230,6 @@ def claude_stop_source() -> str:
     )
 
 
-def claude_stop_reviewer_selected(repo_root: Path) -> bool:
-    """True only when both `honest_account_check` and `claude_stop_reviewer` are true.
-
-    Retired pending a follow-up (spec 25sxh): selecting it now only sets the block-cap
-    key; the hook runs the quiet trigger either way.
-
-    A missing or unreadable config, a missing key, `false` or a non-boolean
-    leaves the reviewer unselected."""
-    try:
-        data = json.loads(read_repo_text(repo_root, repo_root / "docs" / "workflow-config.json"))
-    except (OSError, ValueError, UnicodeError, RecursionError):
-        return False
-    if not isinstance(data, dict):
-        return False
-    return data.get("honest_account_check") is True and data.get(CLAUDE_STOP_REVIEWER_CONFIG_KEY) is True
-
-
-def _render_stop_block_cap(repo_root: Path, settings: dict) -> None:
-    env = settings.get("env")
-    if claude_stop_reviewer_selected(repo_root):
-        if env is None:
-            settings["env"] = {CLAUDE_STOP_BLOCK_CAP_KEY: CLAUDE_STOP_BLOCK_CAP}
-        elif not isinstance(env, dict):
-            print(f"Claude settings: `env` is not an object; {CLAUDE_STOP_BLOCK_CAP_KEY} not set", file=sys.stderr)
-        elif CLAUDE_STOP_BLOCK_CAP_KEY not in env:
-            env[CLAUDE_STOP_BLOCK_CAP_KEY] = CLAUDE_STOP_BLOCK_CAP
-        elif env[CLAUDE_STOP_BLOCK_CAP_KEY] != CLAUDE_STOP_BLOCK_CAP:
-            print(f"Claude settings: kept operator {CLAUDE_STOP_BLOCK_CAP_KEY}={env[CLAUDE_STOP_BLOCK_CAP_KEY]!r} "
-                  f"(framework value {CLAUDE_STOP_BLOCK_CAP!r})", file=sys.stderr)
-    elif isinstance(env, dict) and env.get(CLAUDE_STOP_BLOCK_CAP_KEY) == CLAUDE_STOP_BLOCK_CAP:
-        del env[CLAUDE_STOP_BLOCK_CAP_KEY]
-        if not env:
-            del settings["env"]
-
-
-def _is_owned_claude_stop_reviewer(command: object) -> bool:
-    return (
-        isinstance(command, dict)
-        and command.get("type") == "prompt"
-        and command.get("statusMessage") == CLAUDE_STOP_REVIEWER_STATUS
-    )
-
-
 def render_claude_settings(repo_root: Path) -> None:
     import mcp_tool_extensions
     legacy_commands = mcp_tool_extensions.legacy_claude_hook_commands(str(repo_root.resolve()))
@@ -2361,8 +2270,7 @@ def render_claude_settings(repo_root: Path) -> None:
                 kept_commands = [
                     copy.deepcopy(command)
                     for command in commands
-                    if not _is_owned_claude_stop_reviewer(command)
-                    and not (
+                    if not (
                         isinstance(command, dict)
                         and (any(
                             marker in str(command.get("command", ""))
@@ -2377,9 +2285,6 @@ def render_claude_settings(repo_root: Path) -> None:
                     preserved_entries.append(preserved)
             if preserved_entries:
                 hooks[event] = preserved_entries
-    # Spec 25h7r: the honest-account command is registered whatever the reviewer
-    # selection. Spec 25sxh: the hook no longer reads `claude_stop_reviewer` at a Stop
-    # (reviewer retired pending a follow-up).
     for hook in CLAUDE_HOOKS:
         entry_hook = {
             "type": "command",
@@ -2400,7 +2305,6 @@ def render_claude_settings(repo_root: Path) -> None:
             entry = {"matcher": hook["matcher"], **entry}
         hooks.setdefault(str(hook["event"]), []).append(entry)
     existing["hooks"] = hooks
-    _render_stop_block_cap(repo_root, existing)
     # Wave 2136r (change 2136n): an empty commit attribution stops Claude Code
     # adding a co-author trailer, matching the run contract's commit-message
     # rule. Only an absent value is filled; an operator value, sibling keys and

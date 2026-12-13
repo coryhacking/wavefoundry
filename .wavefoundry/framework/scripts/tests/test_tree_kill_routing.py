@@ -98,9 +98,6 @@ ROUTED = {
     # Wave 1zime (1zimk): the dashboard's Windows taskkill, bounded at 10 s.
     ("wf_server/dashboard_handlers.py", "_terminate_dashboard_pid", "_mcp_subprocess_run"): 1,
     ("techdocs_audit_lib.py", "run_techdocs_audit", "run_with_tree_kill"): 1,
-    # Spec 259kb: the honest-account hook's bounded Git fingerprint queries.
-    ("codex_stop_reviewer.py", "_invoke", "run_with_tree_kill"): 1,
-    ("honest_account_hook.py", "_git", "run_with_tree_kill"): 1,
     ("upgrade_wavefoundry.py", "_delegated_summary_payload", "run_with_tree_kill"): 1,
     ("upgrade_wavefoundry.py", "_collect_reconciliation_report", "run_with_tree_kill"): 1,
     ("upgrade_wavefoundry.py", "_read_installed_graph_builder_version", "run_with_tree_kill"): 1,

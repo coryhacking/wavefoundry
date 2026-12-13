@@ -6731,8 +6731,8 @@ class CodexPatchWorkflowCarrierTests(unittest.TestCase):
             self.assertFalse((root / "AGENTS.md").exists())
 
     def test_actual_codex_platform_render_has_no_native_edit_gate_hook(self):
-        # Wave 2591h (spec 259kb): Codex now receives the honest-account Stop and
-        # SessionStart entries in .codex/hooks.json, and still no native edit-gate hook.
+        # Wave 2591h (spec 259kb): Codex receives the honest-account Stop entry in
+        # .codex/hooks.json (spec 25vw3 removed SessionStart), and no native edit-gate hook.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             rps.render_platform_entrypoints(root, "codex")
@@ -6744,7 +6744,7 @@ class CodexPatchWorkflowCarrierTests(unittest.TestCase):
             self.assertEqual({p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()},
                              {".codex/config.toml", ".codex/hooks.json"})
             entries = json.loads(hooks_before)["hooks"]
-            self.assertEqual(set(entries), {"Stop", "SessionStart"})
+            self.assertEqual(set(entries), {"Stop"})
             commands = [hook["command"] for groups in entries.values() for group in groups for hook in group["hooks"]]
             self.assertTrue(commands)
             for command in commands:

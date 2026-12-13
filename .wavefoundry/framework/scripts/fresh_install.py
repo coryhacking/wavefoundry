@@ -152,17 +152,14 @@ def _registered(entry: object, argument: str = SERVER_SCRIPT) -> bool:
 
 
 def _honest_account_registered(settings: object) -> bool:
-    """True when the renderer-owned Stop and SessionStart entries are present."""
+    """True when the renderer-owned Stop entry is present."""
     hooks = settings.get("hooks") if isinstance(settings, dict) else None
     if not isinstance(hooks, dict):
         return False
-    return all(
-        isinstance(hooks.get(event), list) and any(
-            isinstance(command, dict) and HONEST_ACCOUNT_MARKER in str(command.get("command", ""))
-            for entry in hooks[event] if isinstance(entry, dict)
-            for command in (entry.get("hooks") if isinstance(entry.get("hooks"), list) else [])
-        )
-        for event in ("Stop", "SessionStart")
+    return isinstance(hooks.get("Stop"), list) and any(
+        isinstance(command, dict) and HONEST_ACCOUNT_MARKER in str(command.get("command", ""))
+        for entry in hooks["Stop"] if isinstance(entry, dict)
+        for command in (entry.get("hooks") if isinstance(entry.get("hooks"), list) else [])
     )
 
 
@@ -405,7 +402,7 @@ def _verify_host_outputs(root: Path, hosts: list[str]) -> None:
                 servers = tomllib.loads(raw.decode("utf-8")).get("mcp_servers")
             elif rel == CODEX_HOOKS:
                 if not _honest_account_registered(json.loads(raw)):
-                    raise ValueError(f"setup did not register the honest-account hook entries at {rel}; "
+                    raise ValueError(f"setup did not register the honest-account hook entry at {rel}; "
                                      "resolve the conflict and follow the install log's Phase 1 recovery")
                 continue
             else:
