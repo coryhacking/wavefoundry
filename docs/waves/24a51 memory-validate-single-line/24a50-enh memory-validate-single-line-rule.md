@@ -4,7 +4,7 @@ Spec ID: `24a50-enh memory-validate-single-line-rule`
 Spec Status: `implemented`
 Owner: Engineering
 Status: implemented
-Last verified: 2026-11-25
+Last verified: 2026-12-13
 Wave: 24a51 memory-validate-single-line
 
 ## Rationale
@@ -13,7 +13,7 @@ Three tools write the same `Action delta:` line, and they disagree on what a sin
 
 No tool caps the length of `action_delta` or `validation_rationale`. On 2026-11-25 the 101 stored `Action delta:` lines had a median of 217 characters and a maximum of 570, and the 101 `Validation rationale:` lines a median of 372 and a maximum of 1,566. `memory_brief` returns both lines in full for up to five advisories, so a runaway value (a pasted log or transcript) would be paid for in every briefing that surfaces the record. The operator chose a large backstop cap of 5,000 characters and folded it into this change on 2026-11-25.
 
-Arc context: `docs/arcs/244cm memory-quality/244cm-arc memory-quality.md`, Next step item 3.
+Arc context: `docs/arcs/244cm memory-quality/arc.md`, Next step item 3.
 
 ## Product Intent
 

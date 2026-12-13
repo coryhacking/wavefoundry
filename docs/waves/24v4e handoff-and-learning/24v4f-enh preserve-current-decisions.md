@@ -4,7 +4,7 @@ Spec ID: `24v4f-enh preserve-current-decisions`
 Spec Status: `implemented`
 Owner: Engineering
 Status: implemented
-Last verified: 2026-11-30
+Last verified: 2026-12-13
 Wave: `24v4e handoff-and-learning`
 
 ## Rationale
@@ -13,7 +13,7 @@ Historical reviews and duplicate summaries can lead the next contributor to cite
 
 ## Product Intent
 
-A fresh contributor can recover the current verdict, its source and the single next action from existing records. AC-1, AC-2 and AC-4 test this outcome. The comparison advances Horizon 4 of the project roadmap. [Arc and sequencing](../../arcs/24ts1%20evidence-led-autonomy/24ts1-arc%20evidence-led-autonomy.md)
+A fresh contributor can recover the current verdict, its source and the single next action from existing records. AC-1, AC-2 and AC-4 test this outcome. The comparison advances Horizon 4 of the project roadmap. [Arc and sequencing](../../arcs/24ts1%20evidence-led-autonomy/arc.md)
 
 ### Intent behind the upstream guidance
 

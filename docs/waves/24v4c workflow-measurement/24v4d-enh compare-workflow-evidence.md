@@ -4,7 +4,7 @@ Spec ID: `24v4d-enh compare-workflow-evidence`
 Spec Status: `implemented`
 Owner: Engineering
 Status: implemented
-Last verified: 2026-11-30
+Last verified: 2026-12-13
 Wave: `24v4c workflow-measurement`
 
 ## Rationale
@@ -13,7 +13,7 @@ Fewer questions, lower latency or a larger savings estimate can conceal wrong re
 
 ## Product Intent
 
-Maintainers can tell whether a workflow change improves observed outcomes at a cost worth paying. AC-1, AC-2 and AC-4 test this outcome. The comparison advances Horizon 4 of the project roadmap. [Arc and sequencing](../../arcs/24ts1%20evidence-led-autonomy/24ts1-arc%20evidence-led-autonomy.md)
+Maintainers can tell whether a workflow change improves observed outcomes at a cost worth paying. AC-1, AC-2 and AC-4 test this outcome. The comparison advances Horizon 4 of the project roadmap. [Arc and sequencing](../../arcs/24ts1%20evidence-led-autonomy/arc.md)
 
 ### Intent behind the upstream guidance
 

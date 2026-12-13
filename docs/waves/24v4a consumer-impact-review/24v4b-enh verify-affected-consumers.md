@@ -4,7 +4,7 @@ Spec ID: `24v4b-enh verify-affected-consumers`
 Spec Status: `implemented`
 Owner: Engineering
 Status: implemented
-Last verified: 2026-11-30
+Last verified: 2026-12-13
 Wave: `24v4a consumer-impact-review`
 
 ## Rationale
@@ -13,7 +13,7 @@ A valid ZIP can still break an older extractor. Current graph edges locate in-tr
 
 ## Product Intent
 
-QA and code reviewers identify the affected consumer and produce evidence that distinguishes a compatible change from an incompatible one. AC-1, AC-2 and AC-4 test this outcome. The comparison advances Horizon 4 of the project roadmap. [Arc and sequencing](../../arcs/24ts1%20evidence-led-autonomy/24ts1-arc%20evidence-led-autonomy.md)
+QA and code reviewers identify the affected consumer and produce evidence that distinguishes a compatible change from an incompatible one. AC-1, AC-2 and AC-4 test this outcome. The comparison advances Horizon 4 of the project roadmap. [Arc and sequencing](../../arcs/24ts1%20evidence-led-autonomy/arc.md)
 
 ### Intent behind the upstream guidance
 

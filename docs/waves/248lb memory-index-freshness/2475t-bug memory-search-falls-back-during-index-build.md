@@ -4,7 +4,7 @@ Change ID: `2475t-bug memory-search-falls-back-during-index-build`
 Change Status: `implemented`
 Owner: Engineering
 Status: implemented
-Last verified: 2026-11-23
+Last verified: 2026-12-13
 Wave: 248lb memory-index-freshness
 
 ## Rationale
@@ -26,7 +26,7 @@ Free-text `memory_search` drops to its lexical recovery path whenever any index 
 
 **Kind: `bug`.** Memory search was designed to use published vectors whenever they are current (`docs/architecture/search-architecture.md`, "Agent memory retrieval"); a build in progress is not a reason they are unusable. The shared path builder and the `index_health` coverage block are small supporting changes carried here because the health check is how an agent sees the state this fix depends on.
 
-This is track 2, indexing freshness, of arc [`244cm-arc memory-quality`](../../arcs/244cm%20memory-quality/244cm-arc%20memory-quality.md). Its signals are track 1's `index_signals.memory_vector_coverage`, which must stay complete after an edit made outside the tools, and `production_retrieval.fallback_probes`, which must stay 0.
+This is track 2, indexing freshness, of arc [`244cm-arc memory-quality`](../../arcs/244cm%20memory-quality/arc.md). Its signals are track 1's `index_signals.memory_vector_coverage`, which must stay complete after an edit made outside the tools, and `production_retrieval.fallback_probes`, which must stay 0.
 
 ## Product Intent
 

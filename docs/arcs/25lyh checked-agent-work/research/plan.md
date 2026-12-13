@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-09
+Last verified: 2026-12-13
 
 The body below is the planner report from read-only research run `wf_4f86de3c-877` (Fable model, 2026-12-09) for arc `25lyh-arc checked-agent-work`, copied unchanged except that local paths are replaced with `<repo>`, `~` and `<scratchpad>`. Its facts are labelled executed, inferred or report by the author; the arc record states which ones were rechecked.
 
@@ -275,6 +275,6 @@ Close wave 25h7s, then decide items 1, 4 and 5 so Stage 0 can start. Stage 0 cha
 - `<repo>/docs/waves/25h7s claude-stop-reviewer-fix-rounds/wave.md`
 - `<repo>/docs/plans/25m8n-enh cross-platform-stop-reviewer-commands.md`
 - `<repo>/docs/waves/24v4c workflow-measurement/wave.md`
-- `<repo>/docs/arcs/24ts1 evidence-led-autonomy/24ts1-arc evidence-led-autonomy.md` (format model for the arc record)
+- `<repo>/docs/arcs/24ts1 evidence-led-autonomy/arc.md` (format model for the arc record)
 - `<repo>/docs/prompts/plan-arc.prompt.md`
 - `<scratchpad>/docs/codex-hooks.md` and `<scratchpad>/docs/cc-hooks.md` (temporary copies of the host docs)

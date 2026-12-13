@@ -4,7 +4,7 @@ Spec ID: `24u7t-enh continue-authorized-tasks`
 Spec Status: `implemented`
 Owner: Engineering
 Status: implemented
-Last verified: 2026-11-30
+Last verified: 2026-12-13
 Wave: `24u7s coordinator-continuation`
 
 ## Rationale
@@ -13,7 +13,7 @@ Operators lose time when one unanswered question stalls a whole wave. An agent t
 
 ## Product Intent
 
-The operator can make an informed decision from the coordinator’s question alone. The coordinator asks the one necessary question, completes independent work, and stops at the actual authority boundary. AC-1, AC-2 and AC-4 test this outcome. The comparison advances Horizon 4 of the project roadmap. [Arc and sequencing](../../arcs/24ts1%20evidence-led-autonomy/24ts1-arc%20evidence-led-autonomy.md)
+The operator can make an informed decision from the coordinator’s question alone. The coordinator asks the one necessary question, completes independent work, and stops at the actual authority boundary. AC-1, AC-2 and AC-4 test this outcome. The comparison advances Horizon 4 of the project roadmap. [Arc and sequencing](../../arcs/24ts1%20evidence-led-autonomy/arc.md)
 
 ### Intent behind the upstream guidance
 

@@ -4,12 +4,12 @@ Spec ID: `25sxh-enh checked-work-stage-1-quiet-assessment-trigger`
 Spec Status: `implemented`
 Owner: coordinator
 Status: implemented
-Last verified: 2026-12-11
+Last verified: 2026-12-13
 Wave: 25sxi checked-work-stage-1-quiet-trigger
 
 ## Rationale
 
-Stage 1 of arc [25lyh](../../arcs/25lyh%20checked-agent-work/25lyh-arc%20checked-agent-work.md). The operator set the goal on 2026-12-11: "it's a quiet trigger for an assessment, not a full audit." The original Stop hook (wave 2591h) asked one question, and the operator observed that it "caught a lot of situations by just asking for the honest assessment". The problem is when it asks:
+Stage 1 of arc [25lyh](../../arcs/25lyh%20checked-agent-work/arc.md). The operator set the goal on 2026-12-11: "it's a quiet trigger for an assessment, not a full audit." The original Stop hook (wave 2591h) asked one question, and the operator observed that it "caught a lot of situations by just asking for the honest assessment". The problem is when it asks:
 
 - **The plain check asks too often.** `_trigger` in `honest_account_hook.py` fires when the Git working-tree fingerprint changed (`files`) or when `makes_claim` matches. In the log at `.wavefoundry/cache/honest-account-log.jsonl`, `files` caused 80 of the 98 Claude fires (the claim trigger caused 2), and 13 of the 18 Codex fires. A tree change is not a claim. Counts were taken by a read-only lane on 2026-12-11 (executed).
 - **The reviewers never ask.** In this repository `docs/workflow-config.json` selects `claude_stop_reviewer` and `codex_stop_reviewer`, and selecting a reviewer replaces the plain question. The Claude reviewer abstained on all 82 Stops it logged; the Codex reviewer abstained on all 23 and spends model quota. So no check acts here today.

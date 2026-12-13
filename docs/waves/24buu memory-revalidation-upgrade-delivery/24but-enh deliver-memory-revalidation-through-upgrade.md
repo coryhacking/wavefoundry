@@ -4,7 +4,7 @@ Spec ID: `24but-enh deliver-memory-revalidation-through-upgrade`
 Spec Status: `implemented`
 Owner: Engineering
 Status: planned
-Last verified: 2026-11-24
+Last verified: 2026-12-13
 Wave: 24buu memory-revalidation-upgrade-delivery
 
 ## Rationale
@@ -14,7 +14,7 @@ Wave `249ar` (change `246to`) changed how memory records are kept: keeping an ac
 1. Seed 160 materializes `docs/prompts/memory-review.prompt.md` only when it is missing and otherwise preserves its bytes (seed 160, operating-memory checklist). Its briefing-loop carrier list merges seed 190 into the Close wave prompt only for `Intent outcome:`. No entry merges the seed 240 and seed 190 keep rule. An upgraded project keeps the old "keep it" wording, and its agents meet `memory_check_required` before they learn the rule from the refusal's retry hint.
 2. After the upgrade reload, seed 160 recommends **Review memories** only when `memory_brief` reports `curation_required` or consolidation candidates. `memory_brief` sets `curation_required` only when the active count reaches `ACTIVE_MEMORY_CAP` (`wf_server/memory_handlers.py`, `memory_brief_response`). A project under the cap with unresolved or churned targets gets no recommendation, even though the 1.52.0 code flags those records at once. A record with no `Checked at:` line counts churn from `Updated:`, so an older project can have most of its records churn-flagged on the first read; this repository had 98 of 174 on 2026-11-24.
 
-This is a track of arc [`244cm-arc memory-quality`](../../arcs/244cm%20memory-quality/244cm-arc%20memory-quality.md): outcome 3 ("every surfaced record still points at code that exists, or is queued for revalidation") holds in a target repository only when its maintainers learn of the queue and its agents follow the keep rule. Release 1.52.0 waits for this change (operator decision, 2026-11-24).
+This is a track of arc [`244cm-arc memory-quality`](../../arcs/244cm%20memory-quality/arc.md): outcome 3 ("every surfaced record still points at code that exists, or is queued for revalidation") holds in a target repository only when its maintainers learn of the queue and its agents follow the keep rule. Release 1.52.0 waits for this change (operator decision, 2026-11-24).
 
 ## Product Intent
 

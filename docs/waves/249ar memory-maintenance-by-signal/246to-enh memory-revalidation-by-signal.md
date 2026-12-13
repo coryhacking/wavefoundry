@@ -4,12 +4,12 @@ Change ID: `246to-enh memory-revalidation-by-signal`
 Change Status: `implemented`
 Owner: Engineering
 Status: planned
-Last verified: 2026-11-23
+Last verified: 2026-12-13
 Wave: 249ar memory-maintenance-by-signal
 
 ## Rationale
 
-Track 4 of the arc [`244cm-arc memory-quality`](../../arcs/244cm%20memory-quality/244cm-arc%20memory-quality.md) asks that every surfaced record still points at code that exists, or is queued for revalidation. Today the maintenance code does neither:
+Track 4 of the arc [`244cm-arc memory-quality`](../../arcs/244cm%20memory-quality/arc.md) asks that every surfaced record still points at code that exists, or is queued for revalidation. Today the maintenance code does neither:
 
 1. Churn silently lowers confidence. `memory_records.apply_decay` divides a `failed_attempt`, `review_finding` or `successful_pattern` record's confidence by `1 + churn / halving_commits`. Executed on 2026-11-23 with 3 commits on the target and confidence 0.8, it returned `effective_confidence` 0.615 with `needs_reverification: false`. Only `fragile_file` gets a flag instead of attenuation. `decision` and `operator_preference` get neither.
 1. Decay never resets. Churn is counted from `created_at`, and time decay for `environment_gotcha` and `dependency_gotcha` is measured from `created_at`. The same execution, with `Created: 2026-01-01` and `Updated: 2026-11-01`, measured 321 days of age. A record checked yesterday decays as if it were never checked.

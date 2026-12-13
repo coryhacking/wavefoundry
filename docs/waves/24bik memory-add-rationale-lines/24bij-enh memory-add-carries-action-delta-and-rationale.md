@@ -4,7 +4,7 @@ Spec ID: `24bij-enh memory-add-carries-action-delta-and-rationale`
 Spec Status: `implemented`
 Owner: Engineering
 Status: implemented
-Last verified: 2026-11-25
+Last verified: 2026-12-13
 Wave: 24bik memory-add-rationale-lines
 
 ## Rationale
@@ -13,7 +13,7 @@ Review memories rewrites an active record with `memory_add(..., status="active",
 
 So every rewrite of an active record loses its `Action delta:` and `Validation rationale:` lines. `memory_consolidate(mode="create")` has the same gap: `memory_consolidate_response` calls `_memory_add_response_locked(..., status="active", supersedes=...)` without either private value, so every consolidation replacement is written without the lines. The memory evaluation counts a record with neither line as uncoverable for the reason `no_rationale`. The item 7 batch review of arc `244cm` rewrote 52 records: the census on 2026-11-25 found 53 active records with a `Supersedes:` line and none with either line, and `no_rationale` rose from 31 to 55. As long as this gap exists, Review memories raises the count it is meant to reduce.
 
-Arc context: `docs/arcs/244cm memory-quality/244cm-arc memory-quality.md`, Next step item 2.
+Arc context: `docs/arcs/244cm memory-quality/arc.md`, Next step item 2.
 
 ## Product Intent
 

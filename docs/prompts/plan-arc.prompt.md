@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-29
+Last verified: 2026-12-13
 
 **Shortcut:** `Plan arc` · **Alias:** `Plan initiative` · **Skill:** `wf-plan-arc`
 
@@ -28,15 +28,17 @@ If a missing choice would materially change outcome, scope, priority or responsi
 
 Use the distribution's declared naming: `vocabulary_profile.ARC_NAME`, `ARC_KIND`, the `plan-arc` prompt-name entry and `record_paths.ARCS_ROOT`. Defaults are Arc, arc, Plan arc and `docs/arcs`. Resolve these from the installed framework; do not hardcode Arc when the distribution uses Epic or another name.
 
-For a new arc, use the existing `wf lifecycle-id --kind arc --slug <arc-slug>` producer with the active kind substituted for `arc`. Use that generated prefix and slug for both folder and filename:
+For a new arc, run `wf lifecycle-id --kind <ARC_KIND> --slug <arc-slug>` with the installed kind and slug. Pass the full generated ID to `record_paths.arc_record_path`. Use the returned path. The folder carries the prefix and slug, and the filename follows the configured kind.
 
 ```text
-docs/arcs/<lifecycle-id> <arc-slug>/<lifecycle-id>-arc <arc-slug>.md
+<ARCS_ROOT>/<prefix> <slug>/<ARC_KIND>.md
 ```
 
-The Epic example is `docs/epics/<id> <slug>/<id>-epic <slug>.md`. `record_paths.arc_record_path` resolves and validates the active convention. Do not invent IDs, overwrite an existing record or silently rename records when vocabulary changes. An explicit migration preserves IDs and content and repairs references. Keep waves at their configured root and link to them; do not nest, move or duplicate them under arcs.
+For example, `12345-arc shared-outcome` goes in `docs/arcs/12345 shared-outcome/arc.md`. An Epic distribution can use `docs/epics/12345 shared-outcome/epic.md`. Choose a portable kind. Windows device names such as `con` and `nul` are reserved on every platform.
 
-Use ordinary document metadata (owner, status and last verified) and a `Record ID` matching the filename. Metadata describes the document; it is not a lifecycle state machine. A short record should let its reader recover:
+To resume, use the full `Record ID` from the header. A lone legacy file named after that ID stays in place. If records conflict or the profile changes, stop and resolve the identity before writing. For an explicit migration, check that the destination is free, preserve the ID and contents, move the record once and repair inbound links. Migrate before resuming under a different root. Never overwrite an existing file or create a second record. Keep waves at their configured root and link to them.
+
+Include owner, status, last verified and a header line such as `Record ID: 12345-arc shared-outcome` before the first section. Keep the full generated ID on revision. Metadata describes the document; it is not a lifecycle state machine. A short record should let its reader recover:
 
 - **Outcome:** beneficiary, intended result, success evidence, boundaries and relevant horizon, if any.
 - **Path:** useful increments, important dependencies and unresolved decisions.

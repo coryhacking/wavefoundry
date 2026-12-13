@@ -6,6 +6,14 @@ Last verified: 2026-12-13
 
 ## Current state
 
+Wave [25w0b](../waves/25w0b%20arc-record-filename/wave.md) closed with operator signoff. Arc records now use the configured kind as their filename. Three records moved to `arc.md` with their IDs preserved.
+
+## Open questions / Deferred decisions
+
+Before migrating a headerless legacy record, confirm and restore its full Record ID or leave it in place. The review recommended an explicit precheck and regression coverage. No implementation work remains open in this wave.
+
+## Previous delivery for 2591h and 25h8s
+
 Wave [2591h](../waves/2591h%20scripted-orchestration-more-skills/wave.md) closed with operator signoff. It delivered orchestration guidance, coverage reporting and the opt-in honest-account hook. Its current framework receipt covers 13,866 tests. Wave [25h8s](../waves/25h8s%20codex-stop-review-trial/wave.md) closed with operator sign-off. Its Codex reviewer is enabled here. All five specialist lanes and Council approved delivery. Full qualification ran 13,900 tests with 17 skips. The final registered pair took 20.380 seconds for a quiet pass and 11.567 seconds for one specific correction. Claude Code adaptation remains a separate follow-up.
 
 ## Earlier delivery

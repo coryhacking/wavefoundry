@@ -570,13 +570,15 @@ def load_arc_root(root: Path) -> tuple[Path, str]:
 
 
 def arc_record_path(root: Path, record_id: str) -> Path:
-    """Resolve ``<id> <slug>/<id>-<kind> <slug>.md`` without creating it.
+    """Resolve ``<id> <slug>/<kind>.md`` or resume a lone legacy record in place.
 
     Callers keep the document's existing ID on revision. Changing the profile
     never relocates a document or edits its links.
     """
     vocabulary_profile.validate()
-    kind = re.escape(vocabulary_profile.ARC_KIND)
+    kind = vocabulary_profile.ARC_KIND
+    if re.fullmatch(r"con|prn|aux|nul|(?:com|lpt)[1-9]", kind):
+        raise RecordLayoutInvalid([f"{DIAGNOSTIC_CODE}: reserved arc filename {kind}.md"])
     match = re.fullmatch(rf"([0-9a-z]{{5,6}})-{kind} ([a-z0-9][a-z0-9-]*)", record_id)
     if match is None:
         raise RecordLayoutInvalid([f"{DIAGNOSTIC_CODE}: invalid {vocabulary_profile.ARC_NAME} record ID"])
@@ -584,14 +586,48 @@ def arc_record_path(root: Path, record_id: str) -> Path:
     prefix, slug = match.groups()
     folder = f"{prefix} {slug}"
     _checked, errors = _check_root("arc folder", f"{rel}/{folder}", Path(root))
-    result = top / folder / f"{record_id}.md"
-    if os.path.lexists(result):
-        metadata = os.lstat(result)
-        if _is_link_metadata(metadata) or not stat.S_ISREG(metadata.st_mode):
-            errors.append(f"{DIAGNOSTIC_CODE}: arc record must be a regular file")
     if errors:
         raise RecordLayoutInvalid(errors)
-    return result
+    directory = top / folder
+    current = directory / f"{kind}.md"
+    legacy = directory / f"{record_id}.md"
+    if not record_root_is_dir(directory, f"{rel}/{folder}"):
+        return current
+
+    # A previous profile can leave a different basename in the same folder.
+    # Identify records by their header or legacy name, leaving research notes alone.
+    found = None
+    try:
+        for entry in _scandir(directory):
+            if not entry.name.lower().endswith(".md"):
+                continue
+            path = directory / entry.name
+            metadata = entry.stat(follow_symlinks=False)
+            if _is_link_metadata(metadata) or not stat.S_ISREG(metadata.st_mode):
+                raise RecordLayoutInvalid([f"{DIAGNOSTIC_CODE}: unsafe arc file {path}"])
+            ids = []
+            with path.open(encoding="utf-8-sig") as source:
+                for line in source:
+                    if line.startswith("## "):
+                        break
+                    if line.startswith("Record ID:"):
+                        ids.append(line.removeprefix("Record ID:").strip().strip("`"))
+            legacy_name = re.fullmatch(rf"{prefix}-[a-z][a-z0-9]{{1,15}} {slug}\.md", entry.name.casefold())
+            if not ids and not legacy_name and entry.name.casefold() != current.name:
+                continue
+            # Only the legacy basename can establish identity without a header.
+            matches = path == legacy and not ids
+            if ids:
+                matches = path in (current, legacy) and ids == [record_id]
+            if found is not None or not matches:
+                raise RecordLayoutInvalid([
+                    f"{DIAGNOSTIC_CODE}: conflicting arc record in {directory}; "
+                    "verify Record ID and migrate explicitly before continuing"
+                ])
+            found = path
+    except (OSError, UnicodeError) as exc:
+        raise RecordLayoutInvalid([f"{DIAGNOSTIC_CODE}: cannot inspect {directory}: {exc}"]) from exc
+    return found or current
 
 
 def walk_arc_candidates(root: Path) -> list[Path]:

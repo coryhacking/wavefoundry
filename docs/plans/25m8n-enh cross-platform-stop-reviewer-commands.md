@@ -4,11 +4,11 @@ Spec ID: `25m8n-enh cross-platform-stop-reviewer-commands`
 Spec Status: `planned`
 Owner: Engineering
 Status: planned
-Last verified: 2026-12-09
+Last verified: 2026-12-13
 Wave: TBD
 
 
-**Superseded on 2026-12-09.** The operator chose to replace this plan with arc [`25lyh-arc checked-agent-work`](../arcs/25lyh%20checked-agent-work/25lyh-arc%20checked-agent-work.md), which checks recorded actions against what the task needed instead of widening claim wording. Requirements 14 and 15 moved to spec `25m8o-enh deferral-follow-through-and-loaded-code-check`. The recognizer requirements (1 to 3 and 9 to 12) move into the arc's stage 2 spec, and the probes (Requirements 4, 5 and 8) into its stage 0 spec. Do not admit this file.
+**Superseded on 2026-12-09.** The operator chose to replace this plan with arc [`25lyh-arc checked-agent-work`](../arcs/25lyh%20checked-agent-work/arc.md), which checks recorded actions against what the task needed instead of widening claim wording. Requirements 14 and 15 moved to spec `25m8o-enh deferral-follow-through-and-loaded-code-check`. The recognizer requirements (1 to 3 and 9 to 12) move into the arc's stage 2 spec, and the probes (Requirements 4, 5 and 8) into its stage 0 spec. Do not admit this file.
 
 ## Rationale
 

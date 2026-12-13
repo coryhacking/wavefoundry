@@ -37,17 +37,86 @@ class ArcRecordTests(unittest.TestCase):
             path = rp.arc_record_path(root, identifier)
             prefix = identifier.split('-')[0]
             self.assertEqual(path.relative_to(root).as_posix(),
-                             f'docs/arcs/{prefix} shared-outcome/{identifier}.md')
+                             f'docs/arcs/{prefix} shared-outcome/arc.md')
             path.parent.mkdir(parents=True)
-            path.write_text('# Outcome\nOperator-owned content.\n')
+            content = f'# Outcome\nRecord ID: `{identifier}`\nOperator-owned content.\n'
+            path.write_text(content)
+            self.assertEqual(rp.arc_record_path(root, identifier), path)
             second = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
             self.assertEqual(second.returncode, 0, second.stderr)
             self.assertNotEqual(second.stdout.strip().split('-')[0], prefix)
             self.assertIn(prefix, lifecycle_id._existing_prefixes(root))
-            self.assertEqual(path.read_text(), '# Outcome\nOperator-owned content.\n')
+            self.assertEqual(path.read_text(), content)
             self.assertNotIn('arc', vp.CHANGE_KINDS)
             self.assertEqual(lifecycle_id.build_id('wave', 'sample', legacy=True), '00000 sample')
             self.assertEqual(lifecycle_id.build_id('enh', 'sample', legacy=True), '00000-enh sample')
+
+    def test_profile_resume_and_legacy_migration(self):
+        for kind in ('arc', 'epic', 'track'):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temp, \
+                    mock.patch.object(vp, 'ARC_KIND', kind), \
+                    mock.patch.object(rp, 'ARCS_ROOT', f'docs/{kind}s'):
+                root = Path(temp)
+                identifier = f'12345-{kind} sample'
+                folder = root / rp.ARCS_ROOT / '12345 sample'
+                current = folder / f'{kind}.md'
+                legacy = folder / f'{identifier}.md'
+                self.assertEqual(rp.arc_record_path(root, identifier), current)
+                folder.mkdir(parents=True)
+                (folder / 'notes.md').write_text('# Supporting notes')
+                content = f'Record ID: `{identifier}`'
+                legacy.write_text(content)
+                self.assertEqual(rp.arc_record_path(root, identifier), legacy)
+                self.assertFalse(current.exists())
+                current.write_text(content)
+                with self.assertRaises(rp.RecordLayoutInvalid):
+                    rp.arc_record_path(root, identifier)
+                self.assertEqual(legacy.read_text(), content)
+                legacy.unlink()
+                self.assertEqual(rp.arc_record_path(root, identifier), current)
+                self.assertIn('12345', lifecycle_id._existing_prefixes(root))
+
+    def test_profile_switch_refuses_competing_records(self):
+        for name, content in [('arc.md', 'Record ID: `12345-arc sample`'),
+                              ('12345-arc sample.md', '# Legacy'),
+                              ('12345-arc sample.MD', '# Legacy'),
+                              ('epic.md', 'Record ID: 12345-arc sample'),
+                              ('epic.md', '# Unrelated notes'),
+                              ('12345-epic sample.md', 'Record ID: 54321-epic sample')]:
+            with self.subTest(name=name, content=content), tempfile.TemporaryDirectory() as temp, \
+                    mock.patch.object(vp, 'ARC_KIND', 'epic'):
+                root = Path(temp)
+                folder = root / rp.ARCS_ROOT / '12345 sample'
+                folder.mkdir(parents=True)
+                (folder / name).write_text(content)
+                with self.assertRaisesRegex(rp.RecordLayoutInvalid, 'migrat'):
+                    rp.arc_record_path(root, '12345-epic sample')
+                self.assertEqual(list(folder.iterdir()), [folder / name])
+                self.assertEqual((folder / name).read_text(), content)
+
+    def test_reserved_arc_basenames(self):
+        for kind in ('con', 'nul', 'prn', 'aux', 'com1', 'lpt9'):
+            with self.subTest(kind=kind), mock.patch.object(vp, 'ARC_KIND', kind):
+                with self.assertRaises(rp.RecordLayoutInvalid):
+                    rp.arc_record_path(Path.cwd(), f'12345-{kind} sample')
+
+    def test_unsafe_arc_files(self):
+        for name in ('arc.md', '12345-arc sample.md'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                path = root / rp.ARCS_ROOT / '12345 sample' / name
+                path.mkdir(parents=True)
+                with self.assertRaisesRegex(rp.RecordLayoutInvalid, 'unsafe arc file'):
+                    rp.arc_record_path(root, '12345-arc sample')
+                path.rmdir()
+                try:
+                    target = root / 'external.md'
+                    target.write_text('Record ID: 12345-arc sample')
+                    path.symlink_to(target)
+                except OSError as exc:
+                    self.skipTest(str(exc))
+                with self.assertRaisesRegex(rp.RecordLayoutInvalid, 'unsafe arc file'):
+                    rp.arc_record_path(root, '12345-arc sample')
 
     def test_record_path_rejects_unsafe_names_roots_and_links(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -185,7 +254,7 @@ print(json.dumps({'id':id,'path':p.relative_to(root).as_posix(),'kind_is_change'
                                     env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             result = json.loads(result.stdout)
-            self.assertEqual(result['path'], 'docs/epics/00000 shared-outcome/00000-epic shared-outcome.md')
+            self.assertEqual(result['path'], 'docs/epics/00000 shared-outcome/epic.md')
             self.assertFalse(result['kind_is_change'])
             self.assertEqual(result['skill'], 'wf-plan-epic')
             self.assertEqual(result['prompt'], 'docs/prompts/plan-epic.prompt.md')

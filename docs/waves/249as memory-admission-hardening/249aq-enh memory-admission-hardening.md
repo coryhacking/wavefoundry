@@ -4,12 +4,12 @@ Change ID: `249aq-enh memory-admission-hardening`
 Change Status: `implemented`
 Owner: Engineering
 Status: implemented
-Last verified: 2026-11-23
+Last verified: 2026-12-13
 Wave: 249as memory-admission-hardening
 
 ## Rationale
 
-This is track 3 of the [memory-quality arc](../../arcs/244cm%20memory-quality/244cm-arc%20memory-quality.md). The research assessment calls strict admission the best-supported part of the memory design and agent validation its weak link, because the validator can share the author's errors ([assessment](../../arcs/244cm%20memory-quality/research/agent-memory-systems-assessment.md), "Admission: the best-supported part of the design"). It names three cheap hardenings: reject secrets and model-control tokens, flag evidence from untrusted text, and check mechanically that refs resolve before an agent judges. It also asks that rewrites keep their concrete anchor and that an empty briefing be a normal result.
+This is track 3 of the [memory-quality arc](../../arcs/244cm%20memory-quality/arc.md). The research assessment calls strict admission the best-supported part of the memory design and agent validation its weak link, because the validator can share the author's errors ([assessment](../../arcs/244cm%20memory-quality/research/agent-memory-systems-assessment.md), "Admission: the best-supported part of the design"). It names three cheap hardenings: reject secrets and model-control tokens, flag evidence from untrusted text, and check mechanically that refs resolve before an agent judges. It also asks that rewrites keep their concrete anchor and that an empty briefing be a normal result.
 
 **What admission checks today** (`execution_status: executed`, read and run against the tree on 2026-11-23):
 

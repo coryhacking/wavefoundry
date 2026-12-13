@@ -4,7 +4,7 @@ Spec ID: `24vcn-enh ownership-authority-and-code-comments`
 Spec Status: `implemented`
 Owner: Engineering
 Status: implemented
-Last verified: 2026-11-30
+Last verified: 2026-12-13
 Wave: 24vco engineering-boundary-decisions
 
 ## Rationale
@@ -13,7 +13,7 @@ A design can assign two writers to the same fact. A well-formed receipt can belo
 
 ## Product Intent
 
-The first independent benefit is that an operator can see whether a protected operation checks authority before it writes (AC-2). A maintainer can also recover why a design assigns ownership as it does (AC-1), and understand why a surprising constraint exists when reading new code (AC-3). These changes contribute to Horizon 4 and [arc 24ts1](../../arcs/24ts1%20evidence-led-autonomy/24ts1-arc%20evidence-led-autonomy.md).
+The first independent benefit is that an operator can see whether a protected operation checks authority before it writes (AC-2). A maintainer can also recover why a design assigns ownership as it does (AC-1), and understand why a surprising constraint exists when reading new code (AC-3). These changes contribute to Horizon 4 and [arc 24ts1](../../arcs/24ts1%20evidence-led-autonomy/arc.md).
 
 ## Requirements
 

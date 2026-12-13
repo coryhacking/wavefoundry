@@ -4,12 +4,12 @@ Spec ID: `25m8p-enh checked-work-stage-0-decide-with-data`
 Spec Status: `implemented`
 Owner: coordinator
 Status: implemented
-Last verified: 2026-12-10
+Last verified: 2026-12-13
 Wave: 25mg2 checked-work-stage-0
 
 ## Rationale
 
-Arc [`25lyh-arc checked-agent-work`](../../arcs/25lyh%20checked-agent-work/25lyh-arc%20checked-agent-work.md) proposes to check what an agent did against what the task needed. Four waves already built a Stop-time check that has judged nothing in live use here: 28 of 28 Claude reviewer Stops and 23 of 23 Codex reviewer Stops abstained (arc record, critic's tally, 2026-12-09). The operator said "we need to get this right or it's not worth doing".
+Arc [`25lyh-arc checked-agent-work`](../../arcs/25lyh%20checked-agent-work/arc.md) proposes to check what an agent did against what the task needed. Four waves already built a Stop-time check that has judged nothing in live use here: 28 of 28 Claude reviewer Stops and 23 of 23 Codex reviewer Stops abstained (arc record, critic's tally, 2026-12-09). The operator said "we need to get this right or it's not worth doing".
 
 Stage 0 answers three questions before any hook is built:
 
