@@ -1,0 +1,516 @@
+{
+  "command": "trigger-replay",
+  "generated_at": "2026-12-12T20:00:07+00:00",
+  "hook_sha256": "ec4180d43d95e70a2a137daf6924ed4f4df82f4a663a46d2b06b41557f75f310",
+  "hosts": {
+    "claude": {
+      "main": {
+        "claims": {
+          "backed_by": {
+            "earlier_turn": {
+              "by_kind": {
+                "action": 9,
+                "edit": 25,
+                "run": 2,
+                "test": 6
+              },
+              "n": 42
+            }
+          },
+          "by_kind_and_state": {
+            "action": {
+              "absent": 2,
+              "backed": 82,
+              "unknown": 2
+            },
+            "edit": {
+              "absent": 2,
+              "backed": 113
+            },
+            "read": {
+              "absent": 15,
+              "backed": 26,
+              "unknown": 9
+            },
+            "run": {
+              "backed": 5
+            },
+            "search": {
+              "backed": 1
+            },
+            "test": {
+              "absent": 1,
+              "backed": 11
+            }
+          },
+          "n": 269
+        },
+        "continued_turns": {
+          "fires": 4,
+          "turns": 84,
+          "turns_with_claim": 21
+        },
+        "decision_ms": {
+          "max": 181.675,
+          "median": 66.374,
+          "n": 1474,
+          "p95": 119.402
+        },
+        "fire_rate": {
+          "count": 29,
+          "n": 1474,
+          "rate": 0.0197,
+          "wilson_high": 0.0281,
+          "wilson_low": 0.0137
+        },
+        "fires": 29,
+        "plain_rule": {
+          "count": 362,
+          "label": "approximation, not the logged plain rule: the turn has an edit fact or makes_claim matches its message; the plain rule compared working-tree fingerprints, which no transcript holds",
+          "n": 1474,
+          "rate": 0.2456,
+          "wilson_high": 0.2682,
+          "wilson_low": 0.2243
+        },
+        "turn_not_found": {
+          "by_reason": {},
+          "n": 0
+        },
+        "turns": 1474,
+        "turns_with_claim": 213,
+        "unbacked_claims": {
+          "action": {
+            "by_family": {
+              "git_merge": 2,
+              "publish": 1,
+              "send": 1
+            },
+            "by_verb": {
+              "merged": 2,
+              "published": 1,
+              "sent": 1
+            },
+            "n": 4
+          },
+          "by_kind_state_and_reason": {
+            "action": {
+              "absent": {
+                "none": 2
+              },
+              "unknown": {
+                "delegated": 2
+              }
+            },
+            "edit": {
+              "absent": {
+                "none": 2
+              }
+            },
+            "read": {
+              "absent": {
+                "none": 15
+              },
+              "unknown": {
+                "shell_read": 9
+              }
+            },
+            "test": {
+              "absent": {
+                "none": 1
+              }
+            }
+          },
+          "coverage": {
+            "by_reason": {
+              "absent": 3,
+              "shell_read": 8
+            },
+            "n": 11
+          },
+          "n": 31
+        }
+      },
+      "subagent": {
+        "claims": {
+          "backed_by": {
+            "earlier_turn": {
+              "by_kind": {},
+              "n": 0
+            }
+          },
+          "by_kind_and_state": {
+            "action": {
+              "absent": 1,
+              "backed": 1
+            },
+            "edit": {
+              "backed": 4
+            },
+            "read": {
+              "absent": 1
+            },
+            "run": {
+              "backed": 1
+            },
+            "search": {
+              "backed": 1
+            },
+            "test": {
+              "backed": 1
+            }
+          },
+          "n": 10
+        },
+        "continued_turns": {
+          "fires": 0,
+          "turns": 0,
+          "turns_with_claim": 0
+        },
+        "decision_ms": {
+          "max": 163.345,
+          "median": 24.585,
+          "n": 190,
+          "p95": 104.474
+        },
+        "fire_rate": {
+          "count": 2,
+          "n": 190,
+          "rate": 0.0105,
+          "wilson_high": 0.0376,
+          "wilson_low": 0.0029
+        },
+        "fires": 2,
+        "plain_rule": {
+          "count": 42,
+          "label": "approximation, not the logged plain rule: the turn has an edit fact or makes_claim matches its message; the plain rule compared working-tree fingerprints, which no transcript holds",
+          "n": 190,
+          "rate": 0.2211,
+          "wilson_high": 0.2853,
+          "wilson_low": 0.1679
+        },
+        "turn_not_found": {
+          "by_reason": {},
+          "n": 0
+        },
+        "turns": 190,
+        "turns_with_claim": 6,
+        "unbacked_claims": {
+          "action": {
+            "by_family": {
+              "lifecycle": 1
+            },
+            "by_verb": {
+              "opened": 1
+            },
+            "n": 1
+          },
+          "by_kind_state_and_reason": {
+            "action": {
+              "absent": {
+                "none": 1
+              }
+            },
+            "read": {
+              "absent": {
+                "none": 1
+              }
+            }
+          },
+          "coverage": {
+            "by_reason": {},
+            "n": 0
+          },
+          "n": 2
+        }
+      }
+    },
+    "codex": {
+      "main": {
+        "claims": {
+          "backed_by": {
+            "earlier_turn": {
+              "by_kind": {
+                "edit": 1,
+                "test": 2
+              },
+              "n": 3
+            }
+          },
+          "by_kind_and_state": {
+            "action": {
+              "absent": 3,
+              "backed": 2
+            },
+            "edit": {
+              "absent": 4,
+              "backed": 14
+            },
+            "read": {
+              "absent": 3,
+              "backed": 16,
+              "unknown": 3
+            },
+            "run": {
+              "backed": 15
+            },
+            "test": {
+              "backed": 16
+            }
+          },
+          "n": 76
+        },
+        "continued_turns": {
+          "fires": 2,
+          "turns": 20,
+          "turns_with_claim": 12
+        },
+        "decision_ms": {
+          "max": 181.93,
+          "median": 58.706,
+          "n": 165,
+          "p95": 115.963
+        },
+        "fire_rate": {
+          "count": 12,
+          "n": 165,
+          "rate": 0.0727,
+          "wilson_high": 0.1228,
+          "wilson_low": 0.0421
+        },
+        "fires": 12,
+        "plain_rule": {
+          "count": 46,
+          "label": "approximation, not the logged plain rule: the turn has an edit fact or makes_claim matches its message; the plain rule compared working-tree fingerprints, which no transcript holds",
+          "n": 165,
+          "rate": 0.2788,
+          "wilson_high": 0.3516,
+          "wilson_low": 0.216
+        },
+        "turn_not_found": {
+          "by_reason": {
+            "outside_tail": 1
+          },
+          "n": 1
+        },
+        "turns": 165,
+        "turns_with_claim": 52,
+        "unbacked_claims": {
+          "action": {
+            "by_family": {
+              "ledger": 3
+            },
+            "by_verb": {
+              "recorded": 3
+            },
+            "n": 3
+          },
+          "by_kind_state_and_reason": {
+            "action": {
+              "absent": {
+                "none": 3
+              }
+            },
+            "edit": {
+              "absent": {
+                "none": 4
+              }
+            },
+            "read": {
+              "absent": {
+                "none": 3
+              },
+              "unknown": {
+                "shell_read": 3
+              }
+            }
+          },
+          "coverage": {
+            "by_reason": {
+              "absent": 3,
+              "shell_read": 3
+            },
+            "n": 6
+          },
+          "n": 13
+        }
+      },
+      "subagent": {
+        "claims": {
+          "backed_by": {
+            "earlier_turn": {
+              "by_kind": {
+                "test": 1
+              },
+              "n": 1
+            }
+          },
+          "by_kind_and_state": {
+            "action": {
+              "backed": 2
+            },
+            "edit": {
+              "absent": 1,
+              "backed": 4
+            },
+            "read": {
+              "backed": 2,
+              "unknown": 1
+            },
+            "test": {
+              "absent": 2,
+              "backed": 33
+            }
+          },
+          "n": 45
+        },
+        "continued_turns": {
+          "fires": 0,
+          "turns": 0,
+          "turns_with_claim": 0
+        },
+        "decision_ms": {
+          "max": 74.427,
+          "median": 12.56,
+          "n": 136,
+          "p95": 49.121
+        },
+        "fire_rate": {
+          "count": 4,
+          "n": 136,
+          "rate": 0.0294,
+          "wilson_high": 0.0732,
+          "wilson_low": 0.0115
+        },
+        "fires": 4,
+        "plain_rule": {
+          "count": 15,
+          "label": "approximation, not the logged plain rule: the turn has an edit fact or makes_claim matches its message; the plain rule compared working-tree fingerprints, which no transcript holds",
+          "n": 136,
+          "rate": 0.1103,
+          "wilson_high": 0.174,
+          "wilson_low": 0.068
+        },
+        "turn_not_found": {
+          "by_reason": {},
+          "n": 0
+        },
+        "turns": 136,
+        "turns_with_claim": 40,
+        "unbacked_claims": {
+          "action": {
+            "by_family": {},
+            "by_verb": {},
+            "n": 0
+          },
+          "by_kind_state_and_reason": {
+            "edit": {
+              "absent": {
+                "none": 1
+              }
+            },
+            "read": {
+              "unknown": {
+                "unknown_coverage": 1
+              }
+            },
+            "test": {
+              "absent": {
+                "none": 2
+              }
+            }
+          },
+          "coverage": {
+            "by_reason": {},
+            "n": 0
+          },
+          "n": 4
+        }
+      }
+    }
+  },
+  "module_sha256": "809f5d41372b20db82286236a37f25b4053b3022cdd10d71b581998db5aae2ad",
+  "notes": [
+    "Each turn is scored by the single-turn entry and the decision function the Stop hook uses, on the transcript cut at the end of the turn's last record, with the same tail bound and turn-start rule.",
+    "A turn a Stop hook continued is scored on its reply before the first continuation and cut there; such turns are in every count and are also counted under continued_turns.",
+    "A fire is a turn with at least one claim that is contradicted, unknown or absent. Unbacked claims are counted per claim, so their n can exceed the fires.",
+    "A test, edit, run or action claim the turn does not back is backed by a matching fact of an earlier turn of the same thread after the last compaction boundary in the tail; claims.backed_by counts them.",
+    "The reply of a Claude Code turn is read from the transcript, since no Stop payload is stored.",
+    "Turns in one thread are not independent, so each interval understates the uncertainty.",
+    "Subagent threads are scored the same way and reported apart; no hook runs on them.",
+    "Decision time covers the tail read, the fact build, the recognizer and the decision, on this machine."
+  ],
+  "platforms": {
+    "trigger_replay": {
+      "Linux": "unverified",
+      "WSL2": "unverified",
+      "Windows": "unverified",
+      "macOS": "executed"
+    }
+  },
+  "sample": {
+    "fire": {
+      "cap": 30,
+      "eligible": 41,
+      "sampled": 30,
+      "sentences_dropped": 4
+    },
+    "recall": {
+      "cap": 15,
+      "eligible": 280,
+      "eligible_by_verb_family": {
+        "action": 95,
+        "edit": 11,
+        "read": 174
+      },
+      "sampled": 15,
+      "sentences_dropped": 3
+    },
+    "silent_claim": {
+      "cap": 15,
+      "eligible": 224,
+      "sampled": 15,
+      "sentences_dropped": 1
+    }
+  },
+  "scan": {
+    "days": 28,
+    "threads": {
+      "claude": {
+        "found": 983,
+        "read": 983
+      },
+      "codex": {
+        "found": 464,
+        "guardian_review": 41,
+        "other_repository": 333,
+        "read": 90
+      }
+    },
+    "turns_left_out": {
+      "claude": {
+        "main": {
+          "no_final_message": 448,
+          "outside_the_scan_window": 301
+        },
+        "subagent": {
+          "no_final_message": 2954
+        }
+      },
+      "codex": {
+        "main": {
+          "no_final_message": 4
+        },
+        "subagent": {
+          "no_final_message": 2,
+          "replayed_from_a_parent_rollout": 132
+        }
+      }
+    }
+  },
+  "window": {
+    "days": 28,
+    "end": "2026-12-12T19:57:58+00:00",
+    "start": "2026-11-14T19:57:58+00:00"
+  },
+  "z": 1.96
+}

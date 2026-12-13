@@ -1,0 +1,90 @@
+{
+  "archive": "review-notes.tar.gz",
+  "archive_header_normalization": "uname and gname empty, uid and gid 0, mtime 0, gzip header without name or time",
+  "archive_members": [
+    "review-notes/readiness-fingerprint-2.txt",
+    "review-notes/readiness-fingerprint-3.txt",
+    "review-notes/readiness-round1.json",
+    "review-notes/readiness-round2.json",
+    "review-notes/readiness-round3.json",
+    "review-notes/readiness-round3b.json",
+    "review-notes/readiness-round3c-trap.json",
+    "review-notes/delivery-fingerprint-1.txt",
+    "review-notes/delivery-fingerprint-2.txt",
+    "review-notes/delivery-fingerprint-3.txt",
+    "review-notes/delivery-round1.json",
+    "review-notes/delivery-round2.json",
+    "review-notes/delivery-round3.json",
+    "review-notes/full-suite.log",
+    "review-notes/full-suite-2.log"
+  ],
+  "counts_by_file": {
+    "delivery-fingerprint-1.txt": {},
+    "delivery-fingerprint-2.txt": {},
+    "delivery-fingerprint-3.txt": {},
+    "delivery-round1.json": {
+      "email": 1,
+      "repo_path": 4,
+      "temp_path": 3
+    },
+    "delivery-round2.json": {
+      "repo_path": 5
+    },
+    "delivery-round3.json": {
+      "email": 1,
+      "repo_path": 4,
+      "system_path": 1
+    },
+    "full-suite-2.log": {},
+    "full-suite.log": {
+      "repo_path": 1
+    },
+    "module-changes.json": {},
+    "readiness-fingerprint-2.txt": {},
+    "readiness-fingerprint-3.txt": {},
+    "readiness-round1.json": {
+      "home_path": 1,
+      "repo_path": 2,
+      "system_path": 2
+    },
+    "readiness-round2.json": {
+      "repo_path": 7,
+      "system_path": 4,
+      "temp_path": 6
+    },
+    "readiness-round3.json": {
+      "repo_path": 10,
+      "temp_path": 2
+    },
+    "readiness-round3b.json": {
+      "repo_path": 3
+    },
+    "readiness-round3c-trap.json": {},
+    "retrospective-report-run1.json": {},
+    "retrospective-report.json": {}
+  },
+  "counts_total": {
+    "email": 2,
+    "home_path": 1,
+    "repo_path": 36,
+    "system_path": 7,
+    "temp_path": 11
+  },
+  "loose_files": [
+    "retrospective-report.json",
+    "retrospective-report-run1.json",
+    "module-changes.json"
+  ],
+  "purpose": "Counts of redactions applied when the evidence was copied. No redacted value is written.",
+  "tokens": {
+    "account_name": "<account>",
+    "email": "<email>",
+    "home_path": "<home>",
+    "project_folder_name": "<project-folder>",
+    "repo_path": "<repo>",
+    "system_path": "<sys>/",
+    "temp_path": "<tmp>",
+    "uuid": "<id>",
+    "windows_path": "<drive>/"
+  }
+}

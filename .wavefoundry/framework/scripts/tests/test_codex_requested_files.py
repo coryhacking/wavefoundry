@@ -70,12 +70,16 @@ class RequestedFilesTests(unittest.TestCase):
         packet = codex_review_evidence.build_packet(payload, self.env, project_root=self.root,
                                                      deadline=time.monotonic() + 2)
         self.assertEqual(packet["requested_files"]["observations"], {"F1": "matches", "F2": "missing"})
-        raw = json.dumps(payload)
         with patch.object(hook, "fingerprint", side_effect=["prior", "current", "current"]), \
              patch.object(codex_stop_reviewer, "_invoke", side_effect=AssertionError("unexpected child")):
-            hook.run("codex", "baseline", raw, root=self.root, env=self.env)
-            correction = hook.run("codex", "stop", raw, root=self.root, env=self.env)
-            self.assertIsNone(hook.run("codex", "stop", raw, root=self.root, env=self.env))
+            # Spec 25sxh requirement 1.2: ``run`` no longer reaches the reviewer function, so the
+            # registered entry's reviewer is called directly, with the key ``run`` gave it.
+            def trial(event):
+                return hook._codex_trial(self.root, "codex:" + payload["session_id"], event, payload, self.env,
+                                         time.monotonic(), None)
+            trial("baseline")
+            correction = trial("stop")
+            self.assertIsNone(trial("stop"))
         self.assertIn("F2 in R1 is missing", correction["reason"])
         log = (self.root / hook.LOG_REL).read_text()
         self.assertEqual(json.loads(log)["model_calls"], 0)

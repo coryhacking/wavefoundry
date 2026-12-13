@@ -10,6 +10,20 @@
       "reason": "Writes the pinned Hugging Face revision id to the model cache's refs/main, as bytes with no line ending.",
       "wrapper_calls": 0
     },
+    "action_record:Store.add": {
+      "callers": [],
+      "class": "generated",
+      "primitive_calls": 1,
+      "wrapper_calls": 0
+    },
+    "action_record:write_sample": {
+      "callers": [
+        "action_record:main"
+      ],
+      "class": "generated",
+      "primitive_calls": 1,
+      "wrapper_calls": 0
+    },
     "benchmarks.compare_retrieval_receipts:main": {
       "callers": [
         "benchmarks.compare_retrieval_receipts:<module>"
@@ -1508,8 +1522,9 @@
       "callers": [
         "honest_account_hook:_claude_review",
         "honest_account_hook:_codex_trial",
-        "honest_account_hook:_reserve_review",
-        "honest_account_hook:update_session"
+        "honest_account_hook:_quiet_stop",
+        "honest_account_hook:_quiet_stop.log_outcome",
+        "honest_account_hook:_reserve_review"
       ],
       "class": "generated",
       "primitive_calls": 1,
@@ -1523,7 +1538,9 @@
     "honest_account_hook:_store_session": {
       "callers": [
         "honest_account_hook:_codex_trial",
+        "honest_account_hook:_quiet_stop",
         "honest_account_hook:_reserve_review",
+        "honest_account_hook:_take_marker",
         "honest_account_hook:store_fingerprint"
       ],
       "class": "generated",

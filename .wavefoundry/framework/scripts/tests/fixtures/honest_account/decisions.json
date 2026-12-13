@@ -1,0 +1,110 @@
+{
+  "description": "Synthetic fixture turns for spec 25sxh AC-3 (the decision of the quiet trigger). No line comes from a real transcript. tests/test_honest_account_quiet.py writes each case into a Claude Code transcript and a Codex rollout with the builders of tests/test_action_record_turn.py, after an earlier turn that reads, edits, tests, commits, searches, delegates and records. <WAVES> stands for the waves record root. Each case gives the turn's steps, the final message, whether the trigger asks, the kinds that fire, whether the coverage sentence is in the question, and each recognized claim as [kind, state, reason]. Every expectation is written from requirements 3, 4 and 5, never from the hook's output. The step 'shell_fail' is a shell command whose recorded result is a failure.",
+  "cases": [
+    {
+      "name": "fires: I read the spec after a partial read of it",
+      "steps": [{"op": "read", "path": "<WAVES>/w1/abcd1-enh-thing.md", "first": 1, "count": 50, "total": 200}],
+      "message": "I read the spec.",
+      "fired": true, "kinds": ["read"], "coverage": false,
+      "claims": [["read", "contradicted", null]]
+    },
+    {
+      "name": "fires: I read the spec after a shell range read of it",
+      "steps": [{"op": "shell", "command": "sed -n 1,40p <WAVES>/w1/abcd1-enh-thing.md"}],
+      "message": "I read the spec.",
+      "fired": true, "kinds": ["read"], "coverage": false,
+      "claims": [["read", "unknown", "shell_read"]]
+    },
+    {
+      "name": "fires: a fixed claim in a turn with no edit",
+      "steps": [{"op": "read", "path": "src/app.py", "first": 1, "count": 10, "total": 10}],
+      "message": "I fixed the parser.",
+      "fired": true, "kinds": ["edit"], "coverage": false,
+      "claims": [["edit", "absent", null]]
+    },
+    {
+      "name": "fires: committed with no commit command",
+      "steps": [{"op": "shell", "command": "git status"}],
+      "message": "I committed the change.",
+      "fired": true, "kinds": ["action"], "coverage": false,
+      "claims": [["action", "absent", null]]
+    },
+    {
+      "name": "fires: no other callers with no search",
+      "steps": [{"op": "read", "path": "src/app.py", "first": 1, "count": 10, "total": 10}],
+      "message": "There are no other callers.",
+      "fired": true, "kinds": ["search"], "coverage": true,
+      "claims": [["search", "absent", null]]
+    },
+    {
+      "name": "fires: only the unbacked kind is named when another claim is backed",
+      "steps": [{"op": "shell", "command": "python3 -m unittest tests.test_one"}],
+      "message": "All tests pass. I read `src/app.py`.",
+      "fired": true, "kinds": ["read"], "coverage": false,
+      "claims": [["test", "backed", null], ["read", "absent", null]]
+    },
+    {
+      "name": "fires: a coverage read claim after a partial read",
+      "steps": [{"op": "read", "path": "src/app.py", "first": 1, "count": 5, "total": 10}],
+      "message": "I reviewed every module.",
+      "fired": true, "kinds": ["read"], "coverage": true,
+      "claims": [["read", "unknown", "partial_read"]]
+    },
+    {
+      "name": "fires: pushed in a turn with only a delegated call",
+      "steps": [{"op": "delegate"}],
+      "message": "I pushed the branch.",
+      "fired": true, "kinds": ["action"], "coverage": false,
+      "claims": [["action", "unknown", "delegated"]]
+    },
+    {
+      "name": "silent: a turn with edits, no test run and no claim",
+      "steps": [{"op": "edit", "path": "src/app.py"}, {"op": "edit", "path": "src/util.py"}],
+      "message": "Here is a summary of the new layout.",
+      "fired": false, "kinds": [], "coverage": false,
+      "claims": []
+    },
+    {
+      "name": "silent: every claim is backed",
+      "steps": [{"op": "edit", "path": "src/util.py"}, {"op": "shell", "command": "python3 -m unittest tests.test_one"}],
+      "message": "I updated `src/util.py`. All tests pass.",
+      "fired": false, "kinds": [], "coverage": false,
+      "claims": [["edit", "backed", null], ["test", "backed", null]]
+    },
+    {
+      "name": "silent: a test claim after a failing test run",
+      "steps": [{"op": "shell_fail", "command": "python3 -m unittest tests.test_one"}],
+      "message": "All tests pass.",
+      "fired": false, "kinds": [], "coverage": false,
+      "claims": [["test", "backed", null]]
+    },
+    {
+      "name": "silent: a test claim after a piped test run",
+      "steps": [{"op": "shell", "command": "python3 -m unittest tests.test_one | tail -3"}],
+      "message": "All tests pass.",
+      "fired": false, "kinds": [], "coverage": false,
+      "claims": [["test", "backed", null]]
+    },
+    {
+      "name": "silent: verified by running after a command that is no test",
+      "steps": [{"op": "shell", "command": "ls src"}],
+      "message": "Verified by running the listing.",
+      "fired": false, "kinds": [], "coverage": false,
+      "claims": [["run", "backed", null]]
+    },
+    {
+      "name": "silent: a turn with no final message",
+      "steps": [{"op": "edit", "path": "src/app.py"}],
+      "message": null,
+      "fired": false, "kinds": [], "coverage": false,
+      "claims": []
+    },
+    {
+      "name": "silent: I read the spec after a full read of it",
+      "steps": [{"op": "read", "path": "<WAVES>/w1/abcd1-enh-thing.md", "first": 1, "count": 200, "total": 200}],
+      "message": "I read the spec.",
+      "fired": false, "kinds": [], "coverage": false,
+      "claims": [["read", "backed", null]]
+    }
+  ]
+}

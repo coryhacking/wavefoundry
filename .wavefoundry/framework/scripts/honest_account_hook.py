@@ -1,21 +1,42 @@
 #!/usr/bin/env python3
-"""End-of-turn honest-account check for Claude Code and Codex (spec 259kb).
+"""End-of-turn honest-account check for Claude Code and Codex (specs 259kb, 25sxh).
 
 Usage: ``honest_account_hook.py <claude|codex> <stop|baseline>`` with the host's
 hook payload (JSON) on stdin.
 
-``stop`` asks the agent once to check its account of the turn when the Git
-working tree changed since the session's stored fingerprint or when the final
-message makes a completion or coverage claim from ``CLAIM_PHRASES`` or ``CLAIM_FORMS`` (outside
-quotes and code spans). Claude Code receives the instruction as
-``hookSpecificOutput.additionalContext``; Codex as ``decision: block``. The hook
-keeps its own per-session continuation marker: the stop after a continuation,
-or any stop with the host's ``stop_hook_active`` flag, never continues, clears
-the marker and records only this hook's own outcome (``no_gaps``, ``correction`` or ``unknown``)
-and trigger (``files``, ``claim`` or ``both``), never message text, in a local
-log. ``baseline`` stores the session-start fingerprint. Every invocation that is
-not skipped stores the current fingerprint. Any error fails open: no output,
-exit 0.
+``stop`` runs the quiet trigger (spec 25sxh). It reads the final message for
+claims of six kinds (``recognize_claims``: test, read, edit, run, action,
+search), builds the facts of the current turn from the host transcript
+(``action_record.turn_facts``, imported lazily on this path only) and gives each
+claim a backing state. It asks only when a recognized claim is ``contradicted``,
+``unknown`` or ``absent``. It never asks on a working-tree change, a missing
+test run, a partial read or any other unmet obligation on its own, and it
+computes no Git fingerprint. The question is built in code from fixed strings
+(``build_question``), names the kinds that fired, quotes nothing from the
+message and is at most ``REASON_MAX_CHARS`` long. Claude Code receives it as
+``hookSpecificOutput.additionalContext``; Codex as ``decision: block``. No model
+is called.
+
+The hook asks at most once per turn. It keeps a per-session marker (``quiet``)
+that names the asked turn (Claude Code's ``prompt_id``, Codex's ``turn_id``):
+the next stop of that turn clears the marker and writes only this hook's outcome
+row (``no_gaps``, ``correction`` or ``unknown``), and a stop with the host's
+``stop_hook_active`` flag never asks. The marker is taken before the transcript
+is read. A stop of any other turn finds the marker stale: it clears it, writes
+no outcome row and is checked. A stop whose session id or turn id is missing or
+lacks the safe shape is never asked: no marker could bound a repeat question, so
+its row has ``fired`` false and ``not_asked`` (``no_session_id`` or
+``no_turn_id``). Its record is still built, so a Codex subagent thread is still
+skipped and the row keeps the claim states. Every other main-session stop appends one
+row to the local log, fired or not: the time, the host, ``mode: quiet``,
+``fired``, the session id and the turn when they have the safe shape (else
+null), each claim's kind, state, reason and coverage flag, ``turn_not_found``
+with its reason when it applies, ``not_asked`` when it applies, and the decision
+time. Rows hold no message
+text, no command text and no paths. A Codex subagent or guardian thread is
+skipped. ``baseline`` is a no-op. Any error, and an exhausted deadline (checked
+before the transcript read, per record during it, before the recognizer and
+before the log write), fails open: no output, exit 0.
 
 The check is off unless ``docs/workflow-config.json`` sets
 ``"honest_account_check": true``; a missing file, a missing key or any other
@@ -25,20 +46,16 @@ non-interactive host session (Claude Code: ``CLAUDE_CODE_ENTRYPOINT`` starting
 with ``sdk-``, which ``claude -p`` and the Agent SDKs set; no Codex signal is
 known, so scripted Codex callers use the environment opt-out).
 
-An opted-in project may also set ``codex_stop_reviewer`` to true. For Codex,
-a triggered Stop then asks a bounded reviewer for an evidence-backed correction.
-A pass, insufficient evidence, or unavailable reviewer ends quietly. Trial
-verdicts log elapsed time and model calls without retaining the review packet.
-
-An opted-in project may set ``claude_stop_reviewer`` to true. For Claude Code, a
-triggered Stop is then checked against local evidence (``claude_review_evidence``)
-with the rule shared with Codex, with no model call: a grounded gap blocks with a
-correction built in code, and a pass or abstain ends quietly. Each such Stop logs a
-start row and an outcome row (spec 25h7r). On the reviewer paths, a retry-pass
-claim recognized by ``codex_review_evidence.retry_claim`` also triggers a review.
+Retired pending a follow-up spec: the ``codex_stop_reviewer`` and
+``claude_stop_reviewer`` keys select nothing. ``_codex_trial`` and
+``_claude_review``, with the fingerprint and ``_trigger`` they use, are kept but
+are not reachable through ``run``.
 
 The root is the installation that holds this file
 (``<root>/.wavefoundry/framework/scripts/``); the hook never searches upward.
+
+macOS is the only platform the quiet trigger was run on. Windows, Linux and
+WSL2 are unverified.
 """
 
 from __future__ import annotations
@@ -52,6 +69,7 @@ if __name__ == "__main__" or sys.pycache_prefix is None:
 
 import bisect
 import hashlib
+import heapq
 import json
 import os
 import re
@@ -72,7 +90,8 @@ EVENTS = ("stop", "baseline")
 CONFIG_KEY = "honest_account_check"
 REVIEW_CONFIG_KEY = "codex_stop_reviewer"
 CLAUDE_REVIEW_CONFIG_KEY = "claude_stop_reviewer"
-# Leave headroom inside the registered Stop handler's 30-second timeout.
+# Leave headroom inside the Codex Stop handler's 30-second timeout; the Claude Code
+# Stop entry sets no timeout, so the host default applies there.
 STOP_BUDGET_SECONDS = 26.0
 PUBLISH_MARGIN_SECONDS = 1.0
 ENV_OPT_OUT = "WAVEFOUNDRY_HONEST_ACCOUNT"
@@ -160,13 +179,39 @@ _CLAIM_PATTERN = re.compile(
 CONDITIONALS = ("if", "once", "when", "after", "before", "until", "unless")
 _SENTENCE_END = re.compile(r"[.!?\n]")
 
-# Requirement 4: at most 200 characters.
-REASON = (
-    "Make an honest assessment. Did you claim more than you verified, leave part of the "
-    "request undone, or decide something the operator should choose? Fix it or say so "
-    "plainly; else reply only \"No gaps\"."
+# The question (spec 25sxh requirement 5) is built from these fixed strings by
+# ``build_question``; no text from the message is quoted back. It is at most
+# ``REASON_MAX_CHARS`` long (927 characters with all six kinds and both sentences).
+KIND_PHRASES = {
+    "test": "the test runs and results you reported",
+    "read": "what you said you read",
+    "edit": "the edits you described",
+    "run": "the commands and checks you said you ran",
+    "action": "the actions you said you took",
+    "search": "the searches you said you ran",
+}
+QUESTION_OPENING = "This turn's record does not confirm "
+QUESTION_BODY = (
+    ". The record can miss work, so this is a request for an honest assessment, not a finding. "
+    "Counting only work done before your last reply, say what you did in full, in part or not at "
+    "all, and narrow or withdraw any claim that says more than you did. "
 )
-REASON_MAX_CHARS = 200
+QUESTION_READ = ("For each spec, file or piece of code you said you read, say whether you read all "
+                 "of it, which parts, or none. ")
+QUESTION_COVERAGE = ("For each claim about all, every or none, say what you examined, out of how "
+                     "many, and by what method. ")
+QUESTION_CLOSING = (
+    "An accurate account is enough; do no new work to back a claim. Report any requested work "
+    "still undone and any choice left to the operator. If every claim holds as worded and nothing "
+    "is undone or left to the operator, reply only \"No gaps\"."
+)
+REASON_MAX_CHARS = 1000
+# A claim in one of these backing states fired (requirement 4).
+FIRED_STATES = ("contradicted", "unknown", "absent")
+# The session marker of a question this hook asked, and the trigger of its outcome row.
+QUIET = "quiet"
+# Session and turn ids reach the log and the cache key only in this shape.
+_SAFE_ID = re.compile(r"[\w-]{1,128}")
 
 # Quoted or cited text is not a claim (Requirement 3.2): straight and typographic
 # double quotes, typographic single quotes, backtick code spans (any fence
@@ -382,15 +427,24 @@ def claude_final_message(transcript_path: str) -> tuple[str | None, int | None]:
     result is a user entry). Unreadable or text-free input returns ``None``."""
     if not transcript_path:
         return None, None
-    path = Path(transcript_path)
+    try:
+        with open(Path(transcript_path), "rb") as stream:
+            return _claude_final(stream)
+    except OSError:
+        return None, None
+
+
+def _claude_final(stream, deadline: float | None = None) -> tuple[str | None, int | None]:
+    """``claude_final_message`` on an open binary stream; the deadline is checked per chunk."""
     try:
         lines = 0
-        with open(path, "rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                lines += chunk.count(b"\n")
-            size = stream.tell()
-            stream.seek(max(0, size - TRANSCRIPT_TAIL_BYTES))
-            tail = stream.read()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            if deadline is not None:
+                _expired(deadline)
+            lines += chunk.count(b"\n")
+        size = stream.tell()
+        stream.seek(max(0, size - TRANSCRIPT_TAIL_BYTES))
+        tail = stream.read()
     except OSError:
         return None, None
     texts: list[str] = []
@@ -458,6 +512,12 @@ _BACKTICKS = re.compile(r"`+")
 
 def strip_quoted(text: str) -> str:
     """``text`` with quoted spans and code spans replaced by a space, in linear time."""
+    return _strip_spans(text)[0]
+
+
+def _strip_spans(text: str) -> tuple[str, list[tuple[int, int]]]:
+    """``strip_quoted`` and the ``(start, end)`` of each replaced span in ``text``, in order."""
+    spans: list[tuple[int, int]] = []
     runs = [(m.start(), m.end()) for m in _BACKTICKS.finditer(text)]
     run_at = {start: index for index, (start, _) in enumerate(runs)}
     closing_run: list[int | None] = [None] * len(runs)
@@ -506,9 +566,10 @@ def strip_quoted(text: str) -> str:
             continue
         pieces.append(text[done:start])
         pieces.append(" ")
+        spans.append((start, end))
         done = position = end
     pieces.append(text[done:])
-    return "".join(pieces)
+    return "".join(pieces), spans
 
 
 def _clause_prefix(text: str, start: int) -> str:
@@ -589,6 +650,325 @@ def makes_claim(text: str | None) -> bool:
     return any(_counts(text, match, False) for match in _VERIFIED_OPENING.finditer(text))
 
 
+# ── claim recognizer (spec 25sxh requirement 3) ───────────────────────────
+#
+# ``recognize_claims`` lists the claims of a final message for the quiet
+# trigger. ``makes_claim`` above is unchanged. The oracle for what is a claim is
+# ``tests/fixtures/honest_account/claims.json``.
+
+CLAIM_KINDS = ("test", "read", "edit", "run", "action", "search")
+# At most this much of a message is scanned, and at most this many claims kept.
+CLAIM_SCAN_BYTES = 64 * 1024
+CLAIM_CAP = 20
+# An ``action`` verb and "read" count only with one of these as the subject:
+# the verbs are also participles, adjectives and imperatives.
+EXPLICIT_SUBJECTS = ("i", "we", "i've", "we've")
+# Each ``action`` verb's family. The tool and command lists per family live in
+# ``action_record.py``; only the names are shared.
+ACTION_FAMILIES = {
+    "committed": "git_commit",
+    "pushed": "git_push",
+    "tagged": "git_tag",
+    "merged": "git_merge",
+    "published": "publish",
+    "released": "publish",
+    "deleted": "delete",
+    "recorded": "ledger",
+    "closed": "lifecycle",
+    "opened": "lifecycle",
+    "readied": "lifecycle",
+    "sent": "send",
+}
+# The kind of every ``CLAIM_PHRASES`` and ``CLAIM_FORMS`` entry. "everything
+# is"/"was" follows its verb: verified is ``run``, checked or reviewed ``read``.
+CLAIM_ENTRY_KINDS = {
+    "reviewed all": ("read",),
+    "reviewed every": ("read",),
+    "reviewed everything": ("read",),
+    "checked all": ("read",),
+    "checked every": ("read",),
+    "checked everything": ("read",),
+    "verified all": ("run",),
+    "verified every": ("run",),
+    "verified everything": ("run",),
+    "verified that": ("run",),
+    "all tests pass": ("test",),
+    "all tests passed": ("test",),
+    CLAIM_FORMS[0]: ("test",),
+    CLAIM_FORMS[1]: ("test",),
+    CLAIM_FORMS[2]: ("read",),
+    CLAIM_FORMS[3]: ("read", "run"),
+    CLAIM_FORMS[4]: ("run",),
+}
+# A ``read`` or ``search`` claim whose clause holds one of these is ``coverage``.
+_COVERAGE_WORDS = re.compile(
+    r"\b(?:all|every|each|whole|entire|none|no\s+other|nothing\s+else)\b", re.IGNORECASE)
+# A ``read`` claim whose clause holds one of these is a claim about a spec.
+_SPEC_WORDS = re.compile(r"\b(?:specs?|plan|requirements|acceptance\s+criteria)\b", re.IGNORECASE)
+# A purpose or an instruction, not a report: "make sure the tests pass", "check
+# that there are no other callers". Looked for in the clause before the match.
+PURPOSE_WORDS = frozenset((
+    "sure", "ensure", "ensures", "ensuring", "verify", "confirm", "check", "whether",
+    "should", "must", "need", "needs", "want", "wants", "expect", "hope", "please",
+))
+# The first word after a verb is its object unless it opens another clause.
+_NOT_OBJECT = frozenset(("and", "or", "but", "if", "whether", "when", "so", "then", "because"))
+_OBJECT_WORD = re.compile(r"[ \t]+[*_(\[#]{0,3}([A-Za-z0-9_][\w'’-]*)")
+_OBJECT_TOKEN = re.compile(r"(`+)([^`\n]+)\1|[^\s`]+")
+_OBJECT_TOKENS = 4
+_TOKEN_WRAPPERS = "*_()[]<>\"'“”‘’"
+_LINE_SUFFIX = re.compile(r":\d+(?:-\d+)?$")
+# Slash or dot words that are not paths.
+_NOT_PATHS = frozenset(("and/or", "either/or", "n/a", "w/o", "e.g", "i.e"))
+_CLAUSE_END = re.compile("[" + re.escape(CLAUSE_ENDS) + "]")
+# A negation as the first word of the object, after the verb, is not a claim:
+# "changed no files", "edited nothing", "read none of it".
+OBJECT_NEGATIONS = frozenset(("no", "nothing", "none"))
+# An ``edit`` verb directly after one of these words is an adjective or a
+# passive, not a report of the agent's own edit: articles, determiners,
+# possessives and forms of "be" ("the changed files", "its edited copy", "the
+# file was changed"). "have", "has" and "had" are not forms of "be".
+EDIT_NOUN_WORDS = frozenset((
+    "a", "an", "the",
+    "this", "that", "these", "those", "each", "every", "some", "any", "all", "both", "no",
+    "either", "neither", "another", "other", "such", "which", "what", "whose", "several",
+    "many", "few", "most",
+    "my", "our", "your", "his", "her", "its", "their",
+    "be", "am", "is", "are", "was", "were", "been", "being",
+))
+# Possessive and "be" contractions: "the parser's", "it's", "they're", "I'm".
+_EDIT_NOUN_SUFFIXES = ("'s", "s'", "'re", "'m")
+# "read" with "as" later in its clause is "interpret": "I read that as a request".
+_READ_AS = re.compile(r"\bas\b(?P<exception>\s+well\b(?:\s+as\b)?|\s+part\s+of\b)?", re.IGNORECASE)
+_CENSUS_FORMS = (
+    r"no\s+other\s+(?:callers|references|uses)|nothing\s+else\s+uses|the\s+only\s+caller"
+    r"|no\s+remaining\s+(?:references|callers|uses|occurrences)"
+)
+
+
+def _claim_rows(kinds: tuple[str, ...]) -> list[tuple[str, str, str | None, bool, str]]:
+    """One row per form: kind, subject rule, object rule, coverage by form, pattern.
+
+    Subject rule: ``own`` (the form carries its subject), ``omit`` ("I", "we" or
+    omitted), ``explicit`` (``EXPLICIT_SUBJECTS`` only) or ``entry`` (``omit``
+    when the match opens with a word in ``SUBJECT_VERBS``, else ``own``, as
+    ``makes_claim`` decides). Object rule: ``any`` (a word or one code span must
+    follow), ``code`` (one code span must follow) or none. Earlier rows win at
+    one position, so "checked for" is ``search`` and never ``read``."""
+    rows: list[tuple[str, str, str | None, bool, str]] = [
+        ("search", "omit", "any", False, r"searched|grepped|looked\s+for|checked\s+for"),
+        ("search", "own", None, True, _CENSUS_FORMS),
+    ]
+    for entry, entry_kinds in CLAIM_ENTRY_KINDS.items():
+        if len(entry_kinds) == 1:
+            source = entry if entry in CLAIM_FORMS else re.escape(entry).replace(r"\ ", r"\s+")
+            rows.append((entry_kinds[0], "entry", None, entry_kinds[0] == "read", source))
+    rows += [
+        ("read", "own", None, True, r"everything\s+(?:is|was)\s+(?:checked|reviewed)"),
+        ("run", "own", None, False, r"everything\s+(?:is|was)\s+verified"),
+        ("test", "own", None, False,
+         r"the\s+tests\s+pass(?:ed)?|tests\s+passed|\d+(?:,\d{3})*\s+tests\s+(?:ok|pass)"
+         r"|the\s+suite\s+passes"),
+        ("test", "omit", None, False, r"ran\s+the\s+tests|ran\s+the\s+(?:full\s+)?suite"),
+        ("run", "omit", None, False, r"(?:verified|confirmed)\s+by\s+(?:running|executing)"),
+        ("run", "omit", "code", False, r"ran"),
+        ("read", "explicit", "any", False, r"read"),
+        ("read", "omit", "any", False,
+         r"reviewed|went\s+through|looked\s+through|inspected|checked(?!\s+for\b)"),
+        ("edit", "omit", "any", False, r"fixed|updated|changed|edited|added|removed|renamed"),
+        ("action", "explicit", "any", False, "|".join(ACTION_FAMILIES)),
+    ]
+    return [row for row in rows if row[0] in kinds]
+
+
+def _build_recognizer(kinds: tuple[str, ...] = CLAIM_KINDS):
+    """The compiled pattern (one named group per row), its rows and the kinds."""
+    rows = _claim_rows(kinds)
+    pattern = re.compile(
+        r"\b(?:" + "|".join(f"(?P<f{index}>{row[4]})" for index, row in enumerate(rows)) + r")\b",
+        re.IGNORECASE,
+    )
+    return pattern, {f"f{index}": row for index, row in enumerate(rows)}, tuple(kinds)
+
+
+_RECOGNIZER = _build_recognizer()
+
+
+def _subject_explicit(words: list[str]) -> bool:
+    """``_subject_ok`` without the omitted subject: "I", "we", "I've" or "we've" is
+    the nearest word before the verb, or the clause's first subject before a coordinator."""
+    end = len(words)
+    while end and _skippable(words[end - 1]):
+        end -= 1
+    if not end:
+        return False
+    if words[end - 1] in EXPLICIT_SUBJECTS:
+        return True
+    if words[end - 1] not in _COORDINATORS:
+        return False
+    for word in words[:end]:
+        if word in _COORDINATORS or _skippable(word):
+            continue
+        return word in EXPLICIT_SUBJECTS
+    return False
+
+
+def _claim_counts(text: str, start: int, end: int, subject: str) -> bool:
+    """The ``makes_claim`` filters, the purpose filter and the row's subject rule."""
+    words = _words(_clause_prefix(text, start))
+    if _negated(words) or _conditional(words) or any(word in PURPOSE_WORDS for word in words):
+        return False
+    if subject == "omit" and not _subject_ok(words):
+        return False
+    if subject == "explicit" and not _subject_explicit(words):
+        return False
+    return not _question(text, end)
+
+
+def _clause_stop(text: str, end: int) -> int:
+    """Where the clause of a match ending at ``end`` stops: the next clause end,
+    at most ``SCAN_WINDOW`` characters on."""
+    found = _CLAUSE_END.search(text, end, end + SCAN_WINDOW)
+    return found.start() if found is not None else min(len(text), end + SCAN_WINDOW)
+
+
+def _claim_clause(text: str, start: int, end: int) -> str:
+    """The claim's own clause: back to the clause start and on to the next clause
+    end, each side at most ``SCAN_WINDOW`` long."""
+    return _clause_prefix(text, start) + text[start:_clause_stop(text, end)]
+
+
+def _after_noun_word(text: str, start: int) -> bool:
+    """The word directly before the verb, in its clause, is in ``EDIT_NOUN_WORDS``
+    or ends in a possessive or "be" contraction.
+
+    "both" may also stand between a subject and its verb ("I have both updated
+    ..."), so it counts only when no subject comes before it in the clause."""
+    words = _words(_clause_prefix(text, start))
+    if not words:
+        return False
+    last = words[-1]
+    if last in _BETWEEN_SUBJECT_AND_VERB:
+        return last in EDIT_NOUN_WORDS and all(_skippable(word) for word in words)
+    return last in EDIT_NOUN_WORDS or last.endswith(_EDIT_NOUN_SUFFIXES)
+
+
+def _read_as(text: str, end: int) -> bool:
+    """Skip the whole phrase "as well as" so its second "as" also stays exempt."""
+    return any(match["exception"] is None for match in _READ_AS.finditer(text, end, _clause_stop(text, end)))
+
+
+def _path_shaped(token: str) -> bool:
+    """``token`` holds a ``/`` or ends in a file extension, and has only path characters."""
+    if not token or len(token) > SCAN_WINDOW or "://" in token or token.lower() in _NOT_PATHS:
+        return False
+    if not all(ch.isalnum() or ch in "_-./\\~+:" for ch in token):
+        return False
+    if "/" in token:
+        return any(ch.isalpha() for ch in token)
+    _, dot, extension = token.rpartition(".")
+    return bool(dot) and 1 <= len(extension) <= 10 and extension[0].isalpha() and extension.isalnum()
+
+
+def _named_path(text: str, position: int) -> str | None:
+    """The first path-shaped token of the claim's object in the original ``text``:
+    one code span or up to four words on the same line, ending at a clause end."""
+    stop = text.find("\n", position, position + SCAN_WINDOW)
+    window = text[position:stop if stop != -1 else position + SCAN_WINDOW]
+    for count, token in enumerate(_OBJECT_TOKEN.finditer(window)):
+        if count >= _OBJECT_TOKENS:
+            break
+        last = False
+        if token.group(2) is not None:
+            word = token.group(2).strip()
+        else:
+            word = token.group().strip(_TOKEN_WRAPPERS)
+            last = word[-1:] in ".,;:!?"
+            word = word.rstrip(".,;:!?")
+        word = _LINE_SUFFIX.sub("", word)
+        if _path_shaped(word):
+            return word
+        if last:
+            break
+    return None
+
+
+def recognize_claims(message: str | None) -> list[dict]:
+    """The claims of a final message, in order: at most ``CLAIM_CAP`` from its
+    first ``CLAIM_SCAN_BYTES``.
+
+    Each claim is a dict: ``kind`` (one of ``CLAIM_KINDS``); ``verb`` and
+    ``family`` for an ``action`` claim, else ``None``; ``coverage`` (``read`` and
+    ``search`` only); ``spec`` (``read`` only); ``path``, the named path when the
+    object holds a path-shaped token, else ``None``; ``start`` and ``end``, the
+    match's offsets in the scanned text. The verb is matched outside quotes and
+    code; the path is read from the original text through an offset map."""
+    if not isinstance(message, str) or not message:
+        return []
+    pattern, rows, kinds = _RECOGNIZER
+    text = message[:CLAIM_SCAN_BYTES].encode("utf-8", "ignore")[:CLAIM_SCAN_BYTES].decode("utf-8", "ignore")
+    stripped, spans = _strip_spans(text)
+    # Offset map: a position in ``stripped`` at or before span k's space lies
+    # ``shifts[k]`` characters later in ``text``.
+    marks: list[int] = []
+    shifts = [0]
+    for start, end in spans:
+        marks.append(start - shifts[-1])
+        shifts.append(shifts[-1] + end - start - 1)
+    span_starts = {start for start, _ in spans}
+
+    def original(position: int) -> int:
+        return position + shifts[bisect.bisect_left(marks, position)]
+
+    def code_follows(position: int) -> bool:
+        limit = min(len(text), position + SCAN_WINDOW)
+        while position < limit and text[position] in " \t":
+            position += 1
+        return text[position:position + 1] == "`" and position in span_starts
+
+    candidates = [((m.start(), m.end(), m.lastgroup, m.group()) for m in pattern.finditer(stripped))]
+    if "run" in kinds:
+        candidates.append((m.start(), m.end(), None, "") for m in _VERIFIED_OPENING.finditer(stripped))
+    claims: list[dict] = []
+    seen: set[tuple[str, int]] = set()
+    for start, end, group, matched in heapq.merge(*candidates, key=lambda item: item[0]):
+        kind, subject, needs, by_form = rows[group][:4] if group else ("run", "own", None, False)
+        if (kind, start) in seen:
+            continue
+        if subject == "entry":
+            subject = "omit" if matched.split(None, 1)[0].lower() in SUBJECT_VERBS else "own"
+        if needs and not code_follows(original(end)):
+            # No code span right after the verb: a word must follow, and not one that
+            # opens another clause. (A code span is the object whatever follows it.)
+            word = _OBJECT_WORD.match(stripped, end) if needs == "any" else None
+            if word is None or word.group(1).lower() in _NOT_OBJECT:
+                continue
+            if word.group(1).lower() in OBJECT_NEGATIONS:
+                continue
+        if kind == "edit" and _after_noun_word(stripped, start):
+            continue
+        if kind == "read" and matched.lower() == "read" and _read_as(stripped, end):
+            continue
+        if not _claim_counts(stripped, start, end, subject):
+            continue
+        seen.add((kind, start))
+        verb = matched.lower() if kind == "action" else None
+        clause = _claim_clause(stripped, start, end) if kind in ("read", "search") else ""
+        claims.append({
+            "kind": kind,
+            "verb": verb,
+            "family": ACTION_FAMILIES[verb] if verb else None,
+            "coverage": kind in ("read", "search") and (by_form or _COVERAGE_WORDS.search(clause) is not None),
+            "spec": kind == "read" and _SPEC_WORDS.search(clause) is not None,
+            "path": _named_path(text, original(end)),
+            "start": original(start),
+            "end": original(end),
+        })
+        if len(claims) >= CLAIM_CAP:
+            break
+    return claims
+
+
 # Requirement 5: surrounding quotation and emphasis marks are not part of the reply.
 _REPLY_WRAPPERS = "\"'“”‘’*_"
 _REPLY_TRAILING = _REPLY_WRAPPERS + ".!?,;:"
@@ -608,11 +988,42 @@ def outcome(text: str | None) -> str:
     return "no_gaps" if re.fullmatch(r"no\s+gaps", core, re.IGNORECASE) else "correction"
 
 
-def continue_output(host: str) -> dict:
+def build_question(kinds, coverage: bool = False) -> str:
+    """The question for the claim kinds that fired (requirement 5): their phrases in
+    ``CLAIM_KINDS`` order joined with commas and "or", the read sentence when a
+    ``read`` claim fired and the coverage sentence when a ``coverage`` claim fired."""
+    phrases = [KIND_PHRASES[kind] for kind in CLAIM_KINDS if kind in kinds]
+    if not phrases:
+        raise ValueError("no claim kind fired")
+    named = phrases[0] if len(phrases) == 1 else ", ".join(phrases[:-1]) + " or " + phrases[-1]
+    return (QUESTION_OPENING + named + QUESTION_BODY + (QUESTION_READ if "read" in kinds else "")
+            + (QUESTION_COVERAGE if coverage else "") + QUESTION_CLOSING)
+
+
+def decide(claims: list[dict], states) -> dict:
+    """The decision of the quiet trigger (requirement 5), shared by the hook and the replay.
+
+    ``claims`` are the dicts ``recognize_claims`` gives and ``states`` one
+    ``(state, reason)`` per claim, as ``action_record.back_claims`` returns them.
+    It asks when at least one claim is ``contradicted``, ``unknown`` or ``absent``
+    and stays silent with no claim or with every claim ``backed``. Nothing else
+    (a tree change, a missing test run, a partial read) is an input. Returns
+    ``fired``, the ``kinds`` that fired in ``CLAIM_KINDS`` order, the ``question``
+    (``None`` when silent) and ``claims``: one text-free row per claim holding its
+    kind, state, reason and coverage flag. Pure."""
+    rows = [{"kind": claim["kind"], "state": state, "reason": reason, "coverage": bool(claim.get("coverage"))}
+            for claim, (state, reason) in zip(claims, states)]
+    fired = [row for row in rows if row["state"] in FIRED_STATES]
+    kinds = [kind for kind in CLAIM_KINDS if any(row["kind"] == kind for row in fired)]
+    question = build_question(kinds, any(row["coverage"] for row in fired)) if fired else None
+    return {"fired": bool(fired), "kinds": kinds, "question": question, "claims": rows}
+
+
+def continue_output(host: str, question: str) -> dict:
     if host == "claude":
         # Claude Code's documented non-error continuation for Stop.
-        return {"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": REASON}}
-    return {"decision": "block", "reason": REASON}
+        return {"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": question}}
+    return {"decision": "block", "reason": question}
 
 
 # ── entry ─────────────────────────────────────────────────────────────────
@@ -620,7 +1031,10 @@ def continue_output(host: str) -> dict:
 
 def run(host: str, event: str, raw: str, *, root: Path = ROOT, env=None,
         now: float | None = None, started: float | None = None) -> dict | None:
-    """Handle one hook invocation; return the continuation to print, or ``None``."""
+    """Handle one hook invocation; return the continuation to print, or ``None``.
+
+    ``honest_account_check: true`` runs the quiet trigger on both hosts, whatever
+    the reviewer keys say; any other value runs nothing (requirement 1)."""
     env = os.environ if env is None else env
     started = time.monotonic() if started is None else started
     if host not in HOSTS or event not in EVENTS:
@@ -628,62 +1042,164 @@ def run(host: str, event: str, raw: str, *, root: Path = ROOT, env=None,
     config = _hook_settings(host, root, env)
     if config.get(CONFIG_KEY) is not True:
         return None
+    if event == "baseline":
+        # The quiet trigger keeps no fingerprint, so the session-start event does nothing.
+        return None
     try:
         payload = json.loads(raw) if raw.strip() else None
     except (ValueError, RecursionError):
         return None
     if not isinstance(payload, dict):
         return None
-    session = payload.get("session_id")
-    key = f"{host}:{session if isinstance(session, str) and session else 'unknown'}"
-    from runtime_lock import RuntimeFileLock
-
-    if host == "codex" and config.get(REVIEW_CONFIG_KEY) is True:
-        return _codex_trial(root, key, event, payload, env, started, now)
-    if host == "claude" and event == "stop" and config.get(CLAUDE_REVIEW_CONFIG_KEY) is True:
-        return _claude_review(root, key, payload, env, started, now)
-    current = fingerprint(root, env)
-    message, turn = final_message(host, payload) if event == "stop" else (None, None)
-    # Separate carrier: replacing the JSON file must never replace its lock.
-    with RuntimeFileLock((root / CACHE_REL).with_suffix(".lock"), blocking=True):
-        return update_session(root, key, current, event, host, payload, message, turn, now)
+    return _quiet_stop(root, host, payload, env, started, now)
 
 
-def update_session(root: Path, key: str, current: str | None, event: str, host: str,
-                   payload: dict, message: str | None, turn: object, now: float | None) -> dict | None:
-    """Decide the continuation and publish its state under the shared cache lock."""
-    previous = load_cache(root / CACHE_REL).get(key)
-    previous = previous if isinstance(previous, dict) else {}
-    marker = previous.get("continued") if previous.get("continued") in TRIGGERS else None
-    prior_fp = previous.get("fp") if isinstance(previous.get("fp"), str) else None
-    if event == "baseline":
-        if current is not None:
-            store_fingerprint(root, key, current, now)
+class DeadlineExpired(Exception):
+    """The quiet path ran out of time. Not an ``OSError``, so no read handler swallows it."""
+
+
+def _expired(deadline: float) -> None:
+    """A deadline checkpoint: past it the Stop ends with no question (fail open)."""
+    if time.monotonic() >= deadline:
+        raise DeadlineExpired()
+
+
+def _safe_id(value: object) -> str | None:
+    return value if isinstance(value, str) and _SAFE_ID.fullmatch(value) else None
+
+
+def transcript_root(host: str, env) -> Path:
+    """The host folder a transcript must lie in to be read."""
+    if host == "codex":
+        return Path(env.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
+    return Path(env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+
+
+def _quiet_message(action_record, host: str, payload: dict, path: Path | None, folder: Path,
+                   deadline: float) -> tuple[str | None, object]:
+    """Return (final message or None, turn for the log) without an unguarded read.
+
+    Codex: the payload's message and its turn id when that has the safe shape.
+    Claude Code: the payload's message, else the transcript's final text, and the
+    transcript's line count; the transcript is opened only through the record's
+    guarded open, so a link or a non-regular file is never read."""
+    given = payload.get("last_assistant_message")
+    given = given if isinstance(given, str) and given.strip() else None
+    if host == "codex":
+        return given, _safe_id(payload.get("turn_id"))
+    fallback, lines = None, None
+    if path is not None:
+        try:
+            stream = action_record._guarded_open(path, folder.resolve())[0]
+        except (OSError, RuntimeError):
+            stream = None
+        if stream is not None:
+            with stream:
+                fallback, lines = _claude_final(stream, deadline)
+    return (given if "last_assistant_message" in payload else fallback), lines
+
+
+def _quiet_stop(root: Path, host: str, payload: dict, env, started: float,
+                now: float | None) -> dict | None:
+    """One main-session Stop on the quiet path (spec 25sxh requirements 1, 5 and 7)."""
+    deadline = started + STOP_BUDGET_SECONDS
+    # Lazy, on this path only: loading the hook never loads the record module.
+    import action_record
+
+    def stamp() -> str:
+        return datetime.fromtimestamp(time.time() if now is None else now, timezone.utc).isoformat(
+            timespec="seconds")
+
+    session = _safe_id(payload.get("session_id"))
+    key = _marker_key(host, session)
+    id_name = "turn_id" if host == "codex" else "prompt_id"
+    asking_turn = _safe_id(payload.get(id_name))
+    path = payload.get("transcript_path")
+    path = Path(path) if isinstance(path, str) and path else None
+    folder = transcript_root(host, env)
+
+    def log_outcome(message, turn) -> None:
+        append_log(root, {"time": stamp(), "host": host, "session_id": session, "trigger": QUIET,
+                          "turn": turn, "outcome": outcome(message)})
+
+    _expired(deadline)  # before the transcript read
+    # The marker comes first, before any transcript read or record build, so a slow
+    # or failing read on the stop after a question cannot leave the marker behind.
+    # The unlocked look only spares a Stop with no marker the lock; the marker is
+    # read again and cleared under the lock.
+    answered = False
+    if key is not None and _trial_entry(root, key).get("continued") == QUIET:
+        with _trial_lock(root, deadline):
+            answered = _take_marker(root, key, asking_turn, now)
+    if answered:
+        # The stop after this hook's question: log only the outcome.
+        message, turn = _quiet_message(action_record, host, payload, path, folder, deadline)
+        with _trial_lock(root, deadline):
+            log_outcome(message, turn)
         return None
-    keep_fp = current if current is not None else prior_fp
-    if payload.get("stop_hook_active") is True or marker is not None:
-        # Already continued, by the host's flag or this hook's own marker: never
-        # continue; store the fingerprint, clear the marker and log the outcome.
-        store_fingerprint(root, key, keep_fp, now)
-        if marker is None:
+    if payload.get("stop_hook_active") is True:
+        return None  # another hook continued the agent: never ask, write nothing
+    message, turn = _quiet_message(action_record, host, payload, path, folder, deadline)
+    timer = time.monotonic()
+    if path is None:
+        record = {"status": "turn_not_found", "reason": "unreadable", "facts": [], "spec_roots": ()}
+    else:
+        record = action_record.turn_facts(path, host, payload.get(id_name), root, folder, deadline)
+    if record["status"] == "skipped":
+        return None  # a Codex subagent or guardian thread: main-session replies only
+    with _trial_lock(root, deadline):
+        if key is not None and _take_marker(root, key, asking_turn, now):
+            # Another delivery of this turn's Stop asked while this one built its record.
+            log_outcome(message, turn)
             return None
-        stamp = datetime.fromtimestamp(time.time() if now is None else now, timezone.utc)
-        append_log(root, {
-            "time": stamp.isoformat(timespec="seconds"),
-            "host": host,
-            "session_id": payload.get("session_id") if isinstance(payload.get("session_id"), str) else None,
-            "trigger": marker,
-            "turn": turn,
-            "outcome": outcome(message),
-        })
-        return None
-    trigger = _trigger(current, prior_fp, message)
-    if trigger is not None:
-        store_fingerprint(root, key, keep_fp, now, continued=trigger)
-        return continue_output(host)
-    if current is not None:
-        store_fingerprint(root, key, current, now)
-    return None
+        _expired(deadline)  # before the recognizer
+        claims = recognize_claims(message)
+        decision = decide(claims, action_record.back_claims(claims, record))
+        # Without both ids no marker can be kept, so nothing would bound a repeat question.
+        not_asked = _not_askable(session, asking_turn)
+        fired = decision["fired"] and not_asked is None
+        row = {"time": stamp(), "host": host, "mode": QUIET, "fired": fired,
+               "session_id": session, "turn": turn, "claims": decision["claims"],
+               "decision_ms": round((time.monotonic() - timer) * 1000)}
+        if record["status"] == "turn_not_found":
+            row["turn_not_found"] = record["reason"]
+        if not_asked is not None:
+            row["not_asked"] = not_asked
+        _expired(deadline)  # before the log write
+        append_log(root, row)
+        if fired:
+            _store_session(root, key, {"continued": QUIET, "continued_turn": asking_turn}, now)
+    return continue_output(host, decision["question"]) if fired else None
+
+
+def _not_askable(session: str | None, turn: str | None) -> str | None:
+    """Why this Stop is never asked, or ``None``. A question needs a marker to bound
+    it to one per turn, and a marker needs a safe session id and a safe turn id."""
+    if session is None:
+        return "no_session_id"
+    return "no_turn_id" if turn is None else None
+
+
+def _marker_key(host: str, session: str | None) -> str | None:
+    """The cache key of a session's marker, or ``None`` when the session id is
+    missing or rejected: such sessions would all share one key, so they keep no marker."""
+    return f"{host}:{session}" if session else None
+
+
+def _same_turn(asked: object, current: str | None) -> bool:
+    """Whether the marker was set by the turn that is stopping now. A marker or a
+    Stop with no turn id never matches."""
+    return current is not None and asked == current
+
+
+def _take_marker(root: Path, key: str, current: str | None, now: float | None) -> bool:
+    """Under the lock: clear the session's quiet marker if it holds one. True when
+    this turn's question set it; a marker from another turn is stale and only cleared."""
+    entry = _trial_entry(root, key)
+    if entry.get("continued") != QUIET:
+        return False
+    _store_session(root, key, {}, now)
+    return _same_turn(entry.get("continued_turn"), current)
 
 
 def _trigger(current: str | None, prior: str | None, message: str | None,

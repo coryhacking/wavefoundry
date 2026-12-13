@@ -1,0 +1,93 @@
+{
+  "demonstrations": {
+    "planted_values": {
+      "all_plants_flagged": true,
+      "checks": {
+        "account_name_in_archive_owner_header_flagged": true,
+        "dash_joined_account_name_in_archive_member_flagged": true,
+        "dash_joined_account_name_in_loose_file_flagged": true,
+        "secret_shaped_string_in_archive_member_flagged": true,
+        "secret_shaped_string_in_loose_file_flagged": true
+      },
+      "file_counts": {
+        "archive_members_unpacked": 18,
+        "archives": 2,
+        "evidence_folder_files": 13,
+        "files_checked_for_identity_terms": 49,
+        "files_passed_to_secret_scan": 47,
+        "files_secret_scan_read_completely": 47,
+        "fixture_files": 18
+      },
+      "finding_counts_by_kind": {
+        "account_name": 2,
+        "header:account_name": 1,
+        "stream:account_name": 2
+      },
+      "findings_outside_planted_files": [],
+      "method": "The evidence folder was copied to the scratch folder the real scan unpacks into. Planted there: a dash-joined project folder name built from the OS account name, and a random string with the shape of a GitHub personal access token, each in a loose file and in an archive member; and the account name as an archive member's owner name. The same scan function then ran on the copy. No planted value is written here.",
+      "scan_reported_clean": false,
+      "secret_finding_count": 2
+    },
+    "redaction_step_on_probe_payloads": {
+      "applies": false,
+      "reason": "AC-20 asks that the redaction step remove a planted marker from a path, an id, a free-text value and a key name of a probe payload. No probe ran (operator gate decision of 2026-12-10, requirement 27.4), so no probe payload and no payload redaction step exist in this wave. The review notes were redacted by a separate text step whose counts are in redactions.json; this scan checks its output."
+    }
+  },
+  "generated_at": "2026-12-11T08:47:28+00:00",
+  "header": {
+    "account_name_forms_checked": 5,
+    "file_counts": {
+      "archive_members_unpacked": 15,
+      "archives": 1,
+      "evidence_folder_files": 10,
+      "files_checked_for_identity_terms": 43,
+      "files_passed_to_secret_scan": 42,
+      "files_secret_scan_read_completely": 42,
+      "fixture_files": 18
+    },
+    "patterns": {
+      "absolute_path_home_root": "(?<![\\w.~<>-])/(?:Users|home)/[^\\s/\\\"'<>]+|(?i:\\b[a-z]:[\\\\/]+(?:Users|Documents and Settings)[\\\\/]+[^\\s\\\\/\\\"'<>]+)",
+      "absolute_path_temp_root": "(?<![\\w.~<>-])(?:/private)?/(?:var/folders|tmp)(?![\\w.-])|(?i:[\\\\/]AppData[\\\\/]Local[\\\\/]Temp(?![\\w.-]))",
+      "email_shaped": "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}",
+      "uuid_shaped": "(?i)(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])"
+    },
+    "scanned": {
+      "evidence_folder": "docs/waves/25mg2 checked-work-stage-0/evidence/",
+      "fixtures": ".wavefoundry/framework/scripts/tests/fixtures/action_record/",
+      "scratch": "a new folder outside the repository, removed after the run"
+    },
+    "terms": {
+      "absolute_path": "A path under a home root (the macOS Users root, the Linux home root, or a Windows drive's Users root, each followed by a name) or under the per-user temp root (the macOS per-user var folders root, the POSIX tmp root, the private alias of either, the Windows AppData Local Temp folder, and the temp root reported at run time). The exact expressions are under patterns.",
+      "account_name": "Case-insensitive substring match on the OS account name, the home folder's base name and the Git user name (also with its words joined by a dash, underscore, dot or nothing). Each is taken at run time and never written. A substring match also finds the name inside a dash-joined project folder name.",
+      "archive_headers": "Each member's name, link name, owner and group names, pax headers, the whole uncompressed tar stream and the gzip header are scanned for the terms above. Owner and group names must be empty, uid and gid 0, and mtime 0.",
+      "email_shaped": "A local part, an at sign and a dotted domain whose last label is alphabetic.",
+      "secret_finding": "Any [secrets] result of secrets_validators.check_hardcoded_secrets(root, files=<explicit list>, publish=False). That function drops paths under .wavefoundry/work/ and .wavefoundry/cache/ and skips archive extensions, so archive members are unpacked outside the repository. Its path allowlist also leaves files under a tests fixtures folder unread, so the fixtures are passed as byte-identical copies in the scratch folder. The count it read completely is reported, and an unread file fails the scan.",
+      "uuid_shaped": "Hex groups of 8-4-4-4-12."
+    },
+    "this_file": "This report is one of the evidence folder files counted. The scan reads the previous copy, and the script scans the new copy after writing it and fails if it finds anything."
+  },
+  "platform": {
+    "Linux": "unverified",
+    "WSL2": "unverified",
+    "Windows": "unverified",
+    "macOS": "executed"
+  },
+  "purpose": "AC-20 scan of the wave evidence folder (archive members and archive headers included) and of the action_record fixtures.",
+  "result": {
+    "archive_header_findings": {},
+    "archive_header_problems": [],
+    "clean": true,
+    "finding_counts_by_kind": {},
+    "identity_findings_by_file": {},
+    "secret_scan": {
+      "finding_count": 0,
+      "findings_by_file": {},
+      "not_read": [],
+      "other_failure_count": 0,
+      "other_failure_kinds": [],
+      "reached_scanner": 42,
+      "read_completely": 42,
+      "requested": 42
+    }
+  }
+}

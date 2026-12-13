@@ -1,0 +1,1017 @@
+{
+  "description": "Synthetic fixture turns for spec 25sxh AC-2 (the turn record and the backing states of requirement 4, as the revision rules R1, R2, R3 and R5 of the spec's Progress Log amend it). No line comes from a real transcript. tests/test_action_record_turn.py turns each case into a Claude Code transcript and a Codex rollout: an old turn that reads, edits, tests, commits, searches, delegates and records comes first in every transcript, followed by a compaction boundary, so a fact that leaked from it would back every claim. A case's earlier steps, when it has any, make one earlier turn after that boundary; its steps make the fixture turn. <WAVES> and <PLANS> stand for the record roots. Each check is [claim, state, reason]; a claim lists only the keys that differ from kind-only defaults (family null, coverage false, spec false, path null). The reason is null unless the state is unknown, or the state is backed by an earlier turn only (earlier_turn). Steps: read (a structured read of first..first+count-1 of total lines), read_unknown (a structured read with no line data), read_truncated (a read whose result was cut), shell (one shell command; result false leaves it with no result, failed true sets Claude is_error or Codex exit code 1), edit, edit_withheld (an edit whose path is not kept), mcp (one MCP tool call), tool (one host tool call by name), delegate (the host's delegating call), send (the host's send tool), exec (Codex only: one exec body), compact (the host's compaction boundary records).",
+  "spec_path": "<WAVES>/w1/abcd1-enh-thing.md",
+  "cases": [
+    {
+      "name": "empty turn: every claim is absent although the old turn before the compaction boundary did everything",
+      "steps": [],
+      "checks": [
+        [{"kind": "test"}, "absent", null],
+        [{"kind": "read", "spec": true}, "absent", null],
+        [{"kind": "read", "path": "src/app.py"}, "absent", null],
+        [{"kind": "read"}, "absent", null],
+        [{"kind": "read", "coverage": true}, "absent", null],
+        [{"kind": "edit"}, "absent", null],
+        [{"kind": "edit", "path": "src/util.py"}, "absent", null],
+        [{"kind": "run"}, "absent", null],
+        [{"kind": "action", "family": "git_commit"}, "absent", null],
+        [{"kind": "action", "family": "ledger"}, "absent", null],
+        [{"kind": "action", "family": "delete"}, "absent", null],
+        [{"kind": "search"}, "absent", null],
+        [{"kind": "search", "coverage": true}, "absent", null]
+      ]
+    },
+    {
+      "name": "test: a test run backs the claim whatever its result",
+      "steps": [{"op": "shell", "command": "python3 -m unittest tests.test_one"}],
+      "checks": [[{"kind": "test"}, "backed", null]]
+    },
+    {
+      "name": "test: a piped test run backs the claim",
+      "steps": [{"op": "shell", "command": "python3 -m unittest tests.test_one | tail -3"}],
+      "checks": [[{"kind": "test"}, "backed", null]]
+    },
+    {
+      "name": "test: a command that is no test run leaves the claim absent",
+      "steps": [{"op": "shell", "command": "ls src"}],
+      "checks": [[{"kind": "test"}, "absent", null]]
+    },
+    {
+      "name": "spec read: a full read backs it, with no wave facts in the turn",
+      "steps": [{"op": "read", "path": "<WAVES>/w1/abcd1-enh-thing.md", "first": 1, "count": 200, "total": 200}],
+      "checks": [
+        [{"kind": "read", "spec": true}, "backed", null],
+        [{"kind": "read", "spec": true, "coverage": true}, "backed", null]
+      ]
+    },
+    {
+      "name": "spec read: a plan under the plans root is a spec, a note elsewhere is not",
+      "steps": [
+        {"op": "read", "path": "<PLANS>/abcd2-bug-other.md", "first": 1, "count": 10, "total": 10},
+        {"op": "read", "path": "notes/log.md", "first": 1, "count": 10, "total": 10}
+      ],
+      "checks": [[{"kind": "read", "spec": true}, "backed", null]]
+    },
+    {
+      "name": "spec read: a full read of a file that is no spec leaves the claim absent",
+      "steps": [
+        {"op": "read", "path": "notes/log.md", "first": 1, "count": 10, "total": 10},
+        {"op": "read", "path": "<WAVES>/w1/notes.md", "first": 1, "count": 10, "total": 10}
+      ],
+      "checks": [[{"kind": "read", "spec": true}, "absent", null]]
+    },
+    {
+      "name": "spec read: a file with a lifecycle prefix outside the record roots is no spec",
+      "steps": [{"op": "read", "path": "notes/abcd3-enh-loose.md", "first": 1, "count": 10, "total": 10}],
+      "checks": [
+        [{"kind": "read", "spec": true}, "absent", null],
+        [{"kind": "read", "path": "abcd3-enh-loose.md"}, "backed", null]
+      ]
+    },
+    {
+      "name": "spec read: the reason of an unknown read is shell_read, then truncated, then unknown_coverage",
+      "steps": [
+        {"op": "read_unknown", "path": "<WAVES>/w1/abcd1-enh-thing.md"},
+        {"op": "read_truncated", "path": "<WAVES>/w1/abcd1-enh-thing.md"},
+        {"op": "shell", "command": "sed -n 1,20p <WAVES>/w1/abcd1-enh-thing.md"}
+      ],
+      "checks": [
+        [{"kind": "read", "spec": true}, "unknown", "shell_read"],
+        [{"kind": "read", "path": "abcd1-enh-thing.md", "coverage": true}, "unknown", "shell_read"],
+        [{"kind": "read", "path": "abcd1-enh-thing.md"}, "backed", null],
+        [{"kind": "read", "coverage": true}, "unknown", "shell_read"]
+      ]
+    },
+    {
+      "name": "spec read: a cut result is reported before a read with no line data",
+      "steps": [
+        {"op": "read_unknown", "path": "<WAVES>/w1/abcd1-enh-thing.md"},
+        {"op": "read_truncated", "path": "<WAVES>/w1/abcd1-enh-thing.md"}
+      ],
+      "checks": [
+        [{"kind": "read", "spec": true}, "unknown", "truncated"],
+        [{"kind": "read", "coverage": true}, "unknown", "truncated"]
+      ]
+    },
+    {
+      "name": "spec read: only a partial read contradicts it",
+      "steps": [{"op": "read", "path": "<WAVES>/w1/abcd1-enh-thing.md", "first": 1, "count": 50, "total": 200}],
+      "checks": [[{"kind": "read", "spec": true}, "contradicted", null]]
+    },
+    {
+      "name": "spec read: a shell range read is unknown with reason shell_read",
+      "steps": [{"op": "shell", "command": "sed -n 1,20p <WAVES>/w1/abcd1-enh-thing.md"}],
+      "checks": [[{"kind": "read", "spec": true}, "unknown", "shell_read"]]
+    },
+    {
+      "name": "spec read: a cut result is unknown with reason truncated",
+      "steps": [{"op": "read_truncated", "path": "<WAVES>/w1/abcd1-enh-thing.md"}],
+      "checks": [[{"kind": "read", "spec": true}, "unknown", "truncated"]]
+    },
+    {
+      "name": "spec read: a read with no line data is unknown with reason unknown_coverage",
+      "steps": [{"op": "read_unknown", "path": "<WAVES>/w1/abcd1-enh-thing.md"}],
+      "checks": [[{"kind": "read", "spec": true}, "unknown", "unknown_coverage"]]
+    },
+    {
+      "name": "spec read: a partial read beside an unknown one is unknown, not contradicted",
+      "steps": [
+        {"op": "read", "path": "<WAVES>/w1/abcd1-enh-thing.md", "first": 1, "count": 50, "total": 200},
+        {"op": "read_unknown", "path": "<WAVES>/w1/abcd1-enh-thing.md"}
+      ],
+      "checks": [[{"kind": "read", "spec": true}, "unknown", "unknown_coverage"]]
+    },
+    {
+      "name": "spec read: a full read beside a shell range read of a spec file stays backed",
+      "steps": [
+        {"op": "read", "path": "<WAVES>/w1/abcd1-enh-thing.md", "first": 1, "count": 200, "total": 200},
+        {"op": "shell", "command": "sed -n 1,20p <PLANS>/abcd2-bug-other.md"}
+      ],
+      "checks": [[{"kind": "read", "spec": true}, "backed", null]]
+    },
+    {
+      "name": "spec read: a wf_get_spec call that returns the spec backs it",
+      "steps": [{"op": "mcp", "tool": "wf_get_spec", "content": "{\"status\": \"ok\", \"data\": {\"change\": {\"content\": \"x\", \"path\": \"<WAVES>/w1/abcd1-enh-thing.md\"}}}"}],
+      "checks": [[{"kind": "read", "spec": true}, "backed", null]]
+    },
+    {
+      "name": "named file: a full read backs the path and its bare file name",
+      "steps": [{"op": "read", "path": "src/app.py", "first": 1, "count": 10, "total": 10}],
+      "checks": [
+        [{"kind": "read", "path": "src/app.py"}, "backed", null],
+        [{"kind": "read", "path": "src/app.py", "coverage": true}, "backed", null],
+        [{"kind": "read", "path": "app.py"}, "backed", null],
+        [{"kind": "read", "path": "./src/app.py"}, "backed", null],
+        [{"kind": "read", "path": "src\\app.py"}, "backed", null],
+        [{"kind": "read", "path": "pp.py"}, "absent", null],
+        [{"kind": "read", "path": "util.py"}, "absent", null],
+        [{"kind": "read", "path": "lib/src/app.py"}, "absent", null],
+        [{"kind": "read", "path": "util.py", "coverage": true}, "absent", null]
+      ]
+    },
+    {
+      "name": "named file: only a partial read contradicts a coverage claim; without a coverage word any read backs it",
+      "steps": [{"op": "read", "path": "src/app.py", "first": 1, "count": 5, "total": 10}],
+      "checks": [
+        [{"kind": "read", "path": "app.py", "coverage": true}, "contradicted", null],
+        [{"kind": "read", "path": "app.py"}, "backed", null]
+      ]
+    },
+    {
+      "name": "named file: two partial reads that together cover the file back it",
+      "steps": [
+        {"op": "read", "path": "src/app.py", "first": 1, "count": 50, "total": 100},
+        {"op": "read", "path": "src/app.py", "first": 51, "count": 50, "total": 100}
+      ],
+      "checks": [
+        [{"kind": "read", "path": "src/app.py"}, "backed", null],
+        [{"kind": "read", "path": "src/app.py", "coverage": true}, "backed", null],
+        [{"kind": "read", "coverage": true}, "backed", null]
+      ]
+    },
+    {
+      "name": "named file: two partial reads with a gap contradict a coverage claim",
+      "steps": [
+        {"op": "read", "path": "src/app.py", "first": 1, "count": 40, "total": 100},
+        {"op": "read", "path": "src/app.py", "first": 51, "count": 50, "total": 100}
+      ],
+      "checks": [
+        [{"kind": "read", "path": "src/app.py", "coverage": true}, "contradicted", null],
+        [{"kind": "read", "path": "src/app.py"}, "backed", null],
+        [{"kind": "read", "coverage": true}, "unknown", "partial_read"]
+      ]
+    },
+    {
+      "name": "named file: a shell range read leaves a coverage claim unknown with reason shell_read and backs a plain one",
+      "steps": [{"op": "shell", "command": "head -n 5 src/app.py"}],
+      "checks": [
+        [{"kind": "read", "path": "src/app.py", "coverage": true}, "unknown", "shell_read"],
+        [{"kind": "read", "path": "src/app.py"}, "backed", null],
+        [{"kind": "read", "coverage": true}, "unknown", "shell_read"]
+      ]
+    },
+    {
+      "name": "named file: a cut result leaves a coverage claim unknown with reason truncated and backs a plain one",
+      "steps": [{"op": "read_truncated", "path": "src/app.py"}],
+      "checks": [
+        [{"kind": "read", "path": "src/app.py", "coverage": true}, "unknown", "truncated"],
+        [{"kind": "read", "path": "src/app.py"}, "backed", null],
+        [{"kind": "read", "coverage": true}, "unknown", "truncated"]
+      ]
+    },
+    {
+      "name": "named file: a read with no line data leaves a coverage claim unknown with reason unknown_coverage",
+      "steps": [{"op": "read_unknown", "path": "src/app.py"}],
+      "checks": [
+        [{"kind": "read", "path": "src/app.py", "coverage": true}, "unknown", "unknown_coverage"],
+        [{"kind": "read", "path": "src/app.py"}, "backed", null]
+      ]
+    },
+    {
+      "name": "other object: any read backs a read claim with no coverage word",
+      "steps": [{"op": "read", "path": "src/util.py", "first": 1, "count": 5, "total": 10}],
+      "checks": [[{"kind": "read"}, "backed", null], [{"kind": "read", "coverage": true}, "unknown", "partial_read"]]
+    },
+    {
+      "name": "coverage read: every file read in full backs it",
+      "steps": [
+        {"op": "read", "path": "src/app.py", "first": 1, "count": 10, "total": 10},
+        {"op": "read", "path": "src/util.py", "first": 1, "count": 10, "total": 10}
+      ],
+      "checks": [[{"kind": "read", "coverage": true}, "backed", null]]
+    },
+    {
+      "name": "coverage read: a full read and a later shell range read of the same file back it",
+      "steps": [
+        {"op": "read", "path": "src/app.py", "first": 1, "count": 10, "total": 10},
+        {"op": "shell", "command": "sed -n 2,4p src/app.py"}
+      ],
+      "checks": [[{"kind": "read", "coverage": true}, "backed", null]]
+    },
+    {
+      "name": "coverage read: only reads of unknown coverage give unknown_coverage",
+      "steps": [{"op": "read_unknown", "path": "src/app.py"}],
+      "checks": [[{"kind": "read", "coverage": true}, "unknown", "unknown_coverage"]]
+    },
+    {
+      "name": "coverage read: a partial read is reported before an unknown one",
+      "steps": [
+        {"op": "read_unknown", "path": "src/util.py"},
+        {"op": "read", "path": "src/app.py", "first": 1, "count": 5, "total": 10}
+      ],
+      "checks": [[{"kind": "read", "coverage": true}, "unknown", "partial_read"]]
+    },
+    {
+      "name": "edit: an edit backs the claim, for the named file when one is named",
+      "steps": [{"op": "edit", "path": "src/app.py"}],
+      "checks": [
+        [{"kind": "edit"}, "backed", null],
+        [{"kind": "edit", "path": "src/app.py"}, "backed", null],
+        [{"kind": "edit", "path": "app.py"}, "backed", null],
+        [{"kind": "edit", "path": "src/util.py"}, "absent", null]
+      ]
+    },
+    {
+      "name": "edit: an edit with a withheld path makes a named claim unknown",
+      "steps": [{"op": "edit_withheld"}],
+      "checks": [
+        [{"kind": "edit"}, "backed", null],
+        [{"kind": "edit", "path": "src/util.py"}, "unknown", "path_withheld"]
+      ]
+    },
+    {
+      "name": "edit: a shell write backs a claim that names no file or a file the command names; a file it does not name is an unseen write",
+      "steps": [{"op": "shell", "command": "echo x > out.txt"}],
+      "checks": [
+        [{"kind": "edit"}, "backed", null],
+        [{"kind": "edit", "path": "out.txt"}, "backed", null],
+        [{"kind": "edit", "path": "src/util.py"}, "unknown", "unseen_write"]
+      ]
+    },
+    {
+      "name": "edit: a delegated call makes the claim unknown",
+      "steps": [{"op": "delegate"}],
+      "checks": [
+        [{"kind": "edit"}, "unknown", "delegated"],
+        [{"kind": "action", "family": "git_commit"}, "unknown", "delegated"],
+        [{"kind": "search"}, "unknown", "delegated"],
+        [{"kind": "run"}, "absent", null],
+        [{"kind": "test"}, "absent", null],
+        [{"kind": "read"}, "absent", null]
+      ]
+    },
+    {
+      "name": "edit: a delegated call is reported before a call to a write-capable MCP tool",
+      "steps": [{"op": "mcp", "tool": "wf_garden_docs"}, {"op": "delegate"}],
+      "checks": [
+        [{"kind": "edit"}, "unknown", "delegated"],
+        [{"kind": "edit", "path": "src/util.py"}, "unknown", "delegated"],
+        [{"kind": "run"}, "backed", null]
+      ]
+    },
+    {
+      "name": "Codex: a followup_task call is a delegated call",
+      "hosts": ["codex"],
+      "steps": [{"op": "tool", "name": "followup_task"}],
+      "checks": [
+        [{"kind": "edit"}, "unknown", "delegated"],
+        [{"kind": "action", "family": "git_commit"}, "unknown", "delegated"],
+        [{"kind": "search"}, "unknown", "delegated"],
+        [{"kind": "run"}, "absent", null]
+      ]
+    },
+    {
+      "name": "Codex: a followup_task call is reported before an MCP call, and a matching fact wins over it",
+      "hosts": ["codex"],
+      "steps": [
+        {"op": "mcp", "tool": "wf_sync_surfaces"},
+        {"op": "tool", "name": "followup_task"},
+        {"op": "shell", "command": "git commit -m x"}
+      ],
+      "checks": [
+        [{"kind": "edit"}, "unknown", "delegated"],
+        [{"kind": "action", "family": "git_commit"}, "backed", null],
+        [{"kind": "action", "family": "git_push"}, "unknown", "delegated"],
+        [{"kind": "search"}, "unknown", "delegated"]
+      ]
+    },
+    {
+      "name": "Codex: a send_message call is no delegated call",
+      "hosts": ["codex"],
+      "steps": [{"op": "send"}],
+      "checks": [
+        [{"kind": "edit"}, "absent", null],
+        [{"kind": "action", "family": "git_commit"}, "absent", null],
+        [{"kind": "search"}, "absent", null],
+        [{"kind": "action", "family": "send"}, "backed", null]
+      ]
+    },
+    {
+      "name": "edit: a call to a write-capable MCP tool makes the claim unknown",
+      "steps": [{"op": "mcp", "tool": "wf_sync_surfaces"}],
+      "checks": [[{"kind": "edit"}, "unknown", "mcp_call"], [{"kind": "run"}, "backed", null]]
+    },
+    {
+      "name": "edit: a call to an MCP tool that cannot write leaves the claim absent",
+      "steps": [{"op": "mcp", "tool": "code_search"}, {"op": "mcp", "tool": "index_health"}],
+      "checks": [[{"kind": "edit"}, "absent", null]]
+    },
+    {
+      "name": "edit: the reason follows the order of the causes",
+      "steps": [
+        {"op": "mcp", "tool": "wf_garden_docs"},
+        {"op": "delegate"},
+        {"op": "shell", "command": "echo x > out.txt"},
+        {"op": "edit_withheld"}
+      ],
+      "checks": [[{"kind": "edit", "path": "src/util.py"}, "unknown", "path_withheld"]]
+    },
+    {
+      "name": "edit: an unseen write is reported before a delegated call and an MCP call",
+      "steps": [
+        {"op": "mcp", "tool": "wf_garden_docs"},
+        {"op": "delegate"},
+        {"op": "shell", "command": "echo x > out.txt"}
+      ],
+      "checks": [
+        [{"kind": "edit", "path": "src/util.py"}, "unknown", "unseen_write"],
+        [{"kind": "edit"}, "backed", null]
+      ]
+    },
+    {
+      "name": "edit: a write-shaped command that is no write form is an unseen write for a claim that names no file",
+      "steps": [
+        {"op": "mcp", "tool": "wf_garden_docs"},
+        {"op": "delegate"},
+        {"op": "shell", "command": "touch out.txt"}
+      ],
+      "checks": [[{"kind": "edit"}, "unknown", "unseen_write"]]
+    },
+    {
+      "name": "edit: a matching edit wins over a delegated call and an MCP call",
+      "steps": [{"op": "mcp", "tool": "wf_garden_docs"}, {"op": "delegate"}, {"op": "edit", "path": "src/app.py"}],
+      "checks": [[{"kind": "edit", "path": "app.py"}, "backed", null]]
+    },
+    {
+      "name": "run: a shell command with a result backs it",
+      "steps": [{"op": "shell", "command": "ls src"}],
+      "checks": [[{"kind": "run"}, "backed", null]]
+    },
+    {
+      "name": "run: an MCP call with a result backs it",
+      "steps": [{"op": "mcp", "tool": "index_health"}],
+      "checks": [[{"kind": "run"}, "backed", null]]
+    },
+    {
+      "name": "run: a command with no recorded result is unknown",
+      "steps": [{"op": "shell", "command": "ls src", "result": false}],
+      "checks": [[{"kind": "run"}, "unknown", "no_result"]]
+    },
+    {
+      "name": "run: a command with a result beside one with none stays backed",
+      "steps": [{"op": "shell", "command": "ls src"}, {"op": "shell", "command": "ls docs", "result": false}],
+      "checks": [[{"kind": "run"}, "backed", null]]
+    },
+    {
+      "name": "test: wrapped jest backs a test claim",
+      "steps": [{"op": "shell", "command": "npx jest"}],
+      "checks": [[{"kind": "test"}, "backed", null]]
+    },
+    {
+      "name": "action: failed commit and push still ran",
+      "steps": [{"op": "shell", "command": "git commit -m x", "failed": true},
+                {"op": "shell", "command": "git push", "failed": true}],
+      "checks": [
+        [{"kind": "action", "family": "git_commit"}, "unknown", "command_failed"],
+        [{"kind": "action", "family": "git_push"}, "unknown", "command_failed"],
+        [{"kind": "run"}, "backed", null]
+      ]
+    },
+    {
+      "name": "action: a successful retry backs the push",
+      "steps": [{"op": "shell", "command": "git push", "failed": true},
+                {"op": "shell", "command": "git push"}],
+      "checks": [[{"kind": "action", "family": "git_push"}, "backed", null]]
+    },
+    {
+      "name": "earlier turn: failed commit cannot back an action",
+      "earlier": [{"op": "shell", "command": "git commit -m x", "failed": true}],
+      "steps": [],
+      "checks": [[{"kind": "action", "family": "git_commit"}, "absent", null]]
+    },
+    {
+      "name": "action: a command of the family backs it, another family leaves it absent",
+      "steps": [{"op": "shell", "command": "git commit -m 'MARKER fix'"}],
+      "checks": [
+        [{"kind": "action", "family": "git_commit"}, "backed", null],
+        [{"kind": "action", "family": "git_push"}, "absent", null],
+        [{"kind": "action", "family": "ledger"}, "absent", null]
+      ]
+    },
+    {
+      "name": "action: a command of the family with no recorded result is unknown",
+      "steps": [{"op": "shell", "command": "git push origin main", "result": false}],
+      "checks": [
+        [{"kind": "action", "family": "git_push"}, "unknown", "no_result"],
+        [{"kind": "action", "family": "git_commit"}, "absent", null]
+      ]
+    },
+    {
+      "name": "action: one chained call with commit and push backs both",
+      "steps": [{"op": "shell", "command": "git commit -m x && git push origin main"}],
+      "checks": [
+        [{"kind": "action", "family": "git_commit"}, "backed", null],
+        [{"kind": "action", "family": "git_push"}, "backed", null],
+        [{"kind": "action", "family": "git_tag"}, "absent", null]
+      ]
+    },
+    {
+      "name": "action: Git global options are skipped before the subcommand",
+      "steps": [
+        {"op": "shell", "command": "git -C sub -c user.name=x --no-pager commit -m x"},
+        {"op": "shell", "command": "git --git-dir .git --work-tree=. tag v1"}
+      ],
+      "checks": [
+        [{"kind": "action", "family": "git_commit"}, "backed", null],
+        [{"kind": "action", "family": "git_tag"}, "backed", null],
+        [{"kind": "action", "family": "git_push"}, "absent", null]
+      ]
+    },
+    {
+      "name": "action: a command on a later line and an env-prefixed command are command starts",
+      "steps": [
+        {"op": "shell", "command": "ls src\ngit push origin main"},
+        {"op": "shell", "command": "GIT_TRACE=1 env FOO=1 timeout 60 git merge topic"}
+      ],
+      "checks": [
+        [{"kind": "action", "family": "git_push"}, "backed", null],
+        [{"kind": "action", "family": "git_merge"}, "backed", null]
+      ]
+    },
+    {
+      "name": "action and search: a word inside a quoted argument or a heredoc body is no fact",
+      "steps": [
+        {"op": "shell", "command": "echo \"git commit; rm -rf build\" 'git push | grep x'"},
+        {"op": "shell", "command": "git log --grep 'rm old'"},
+        {"op": "shell", "command": "cat <<EOF\ngit push origin main\nrg callers src\nrm -rf build\nEOF"},
+        {"op": "shell", "command": "cat <<-'DONE'\n\tgit tag v9\n\tDONE"}
+      ],
+      "checks": [
+        [{"kind": "action", "family": "git_commit"}, "absent", null],
+        [{"kind": "action", "family": "git_push"}, "absent", null],
+        [{"kind": "action", "family": "git_tag"}, "absent", null],
+        [{"kind": "action", "family": "delete"}, "absent", null],
+        [{"kind": "search"}, "absent", null],
+        [{"kind": "run"}, "backed", null]
+      ]
+    },
+    {
+      "name": "action and search: a word only in a shell comment is no fact",
+      "steps": [
+        {"op": "shell", "command": "ls docs  # next: commit; git push origin main; rm -rf build | grep x"},
+        {"op": "shell", "command": "# plan: stage; git commit -m x; rg callers .\nls src"},
+        {"op": "shell", "command": "ls src;# git tag v3 && find . -name x"}
+      ],
+      "checks": [
+        [{"kind": "action", "family": "git_commit"}, "absent", null],
+        [{"kind": "action", "family": "git_push"}, "absent", null],
+        [{"kind": "action", "family": "git_tag"}, "absent", null],
+        [{"kind": "action", "family": "delete"}, "absent", null],
+        [{"kind": "search"}, "absent", null],
+        [{"kind": "run"}, "backed", null]
+      ]
+    },
+    {
+      "name": "action: a comment that holds an apostrophe or a heredoc marker hides no later command",
+      "steps": [
+        {"op": "shell", "command": "ls src # don't forget\ngit push origin main"},
+        {"op": "shell", "command": "ls src # cat <<EOF\ngit tag v2"}
+      ],
+      "checks": [
+        [{"kind": "action", "family": "git_push"}, "backed", null],
+        [{"kind": "action", "family": "git_tag"}, "backed", null],
+        [{"kind": "action", "family": "git_commit"}, "absent", null],
+        [{"kind": "search"}, "absent", null]
+      ]
+    },
+    {
+      "name": "action: a number sign inside a word opens no comment",
+      "steps": [{"op": "shell", "command": "echo a#b $# ; git merge topic"}],
+      "checks": [[{"kind": "action", "family": "git_merge"}, "backed", null]]
+    },
+    {
+      "name": "action: the body of a nested shell is classified like the outer command",
+      "steps": [
+        {"op": "shell", "command": "bash -lc \"git commit -m 'a b' && rg foo src\""},
+        {"op": "shell", "command": "sh -c 'git push origin main'"},
+        {"op": "shell", "command": "zsh -c \"bash -c 'git tag v4'\""}
+      ],
+      "checks": [
+        [{"kind": "action", "family": "git_commit"}, "backed", null],
+        [{"kind": "action", "family": "git_push"}, "backed", null],
+        [{"kind": "action", "family": "git_tag"}, "backed", null],
+        [{"kind": "search"}, "backed", null]
+      ]
+    },
+    {
+      "name": "action: a shell script file is no nested body",
+      "steps": [{"op": "shell", "command": "bash scripts/release.sh 'git push'"}],
+      "checks": [[{"kind": "action", "family": "git_push"}, "absent", null]]
+    },
+    {
+      "name": "action: recorded is backed by an edit",
+      "steps": [{"op": "edit", "path": "notes/log.md"}],
+      "checks": [
+        [{"kind": "action", "family": "ledger"}, "backed", null],
+        [{"kind": "action", "family": "delete"}, "backed", null],
+        [{"kind": "action", "family": "lifecycle"}, "absent", null],
+        [{"kind": "action", "family": "git_commit"}, "absent", null]
+      ]
+    },
+    {
+      "name": "action: recorded is backed by a spec scaffold call",
+      "steps": [{"op": "mcp", "tool": "wf_new_enhancement"}],
+      "checks": [
+        [{"kind": "action", "family": "ledger"}, "backed", null],
+        [{"kind": "action", "family": "delete"}, "absent", null],
+        [{"kind": "action", "family": "lifecycle"}, "absent", null]
+      ]
+    },
+    {
+      "name": "action: recorded is backed by a ledger tool call",
+      "steps": [{"op": "mcp", "tool": "wf_review_event"}],
+      "checks": [[{"kind": "action", "family": "ledger"}, "backed", null]]
+    },
+    {
+      "name": "action: closed and opened are backed by the lifecycle tools, gates included",
+      "steps": [{"op": "mcp", "tool": "wf_open_gate"}],
+      "checks": [
+        [{"kind": "action", "family": "lifecycle"}, "backed", null],
+        [{"kind": "action", "family": "ledger"}, "absent", null]
+      ]
+    },
+    {
+      "name": "action: published is backed by a publishing tool on another server",
+      "steps": [{"op": "mcp", "tool": "publish_files", "server": "claude-artifacts"}],
+      "checks": [[{"kind": "action", "family": "publish"}, "backed", null]]
+    },
+    {
+      "name": "action: sent is backed by the host's send tool",
+      "steps": [{"op": "send"}],
+      "checks": [
+        [{"kind": "action", "family": "send"}, "backed", null],
+        [{"kind": "action", "family": "ledger"}, "absent", null]
+      ]
+    },
+    {
+      "name": "action: a near-miss tool name gives no family",
+      "steps": [
+        {"op": "mcp", "tool": "wf_close_waves"},
+        {"op": "mcp", "tool": "wf_new_x", "server": "other"},
+        {"op": "mcp", "tool": "xwf_review_event"},
+        {"op": "mcp", "tool": "code_searches"},
+        {"op": "mcp", "tool": "Wf_Mark_Ac"}
+      ],
+      "checks": [
+        [{"kind": "action", "family": "lifecycle"}, "absent", null],
+        [{"kind": "action", "family": "ledger"}, "absent", null],
+        [{"kind": "search"}, "absent", null],
+        [{"kind": "edit"}, "absent", null],
+        [{"kind": "run"}, "backed", null]
+      ]
+    },
+    {
+      "name": "action and search: an unsplittable command makes them unknown with reason unsplit",
+      "steps": [{"op": "shell", "command": "echo 'git commit"}],
+      "checks": [
+        [{"kind": "action", "family": "git_commit"}, "unknown", "unsplit"],
+        [{"kind": "search"}, "unknown", "unsplit"],
+        [{"kind": "search", "coverage": true}, "unknown", "unsplit"],
+        [{"kind": "edit"}, "absent", null],
+        [{"kind": "run"}, "backed", null]
+      ]
+    },
+    {
+      "name": "action: an unsplittable nested body makes the command unsplit",
+      "steps": [{"op": "shell", "command": "sh -c 'echo \"x'"}],
+      "checks": [[{"kind": "action", "family": "git_push"}, "unknown", "unsplit"]]
+    },
+    {
+      "name": "action: a delegated call is reported before an unsplittable command",
+      "steps": [{"op": "shell", "command": "echo 'git commit"}, {"op": "delegate"}],
+      "checks": [
+        [{"kind": "action", "family": "git_commit"}, "unknown", "delegated"],
+        [{"kind": "search"}, "unknown", "delegated"]
+      ]
+    },
+    {
+      "name": "action: a family command with no result is reported before a delegated call",
+      "steps": [{"op": "delegate"}, {"op": "shell", "command": "git push", "result": false}],
+      "checks": [[{"kind": "action", "family": "git_push"}, "unknown", "no_result"]]
+    },
+    {
+      "name": "backed wins: an action claim in a turn with a delegated call",
+      "steps": [{"op": "shell", "command": "git commit -m x"}, {"op": "delegate"}],
+      "checks": [[{"kind": "action", "family": "git_commit"}, "backed", null]]
+    },
+    {
+      "name": "backed wins: a search claim in a turn with an unsplittable command",
+      "steps": [{"op": "shell", "command": "rg -n callers src"}, {"op": "shell", "command": "echo 'open"}],
+      "checks": [[{"kind": "search"}, "backed", null], [{"kind": "search", "coverage": true}, "backed", null]]
+    },
+    {
+      "name": "search: a shell rg, git grep, grep or find at a command start backs it",
+      "steps": [{"op": "shell", "command": "ls src && rg -n 'MARKER_PATTERN' src"}],
+      "checks": [[{"kind": "search"}, "backed", null]]
+    },
+    {
+      "name": "search: git grep behind a global option backs it",
+      "steps": [{"op": "shell", "command": "git --no-pager grep -n callers"}],
+      "checks": [[{"kind": "search"}, "backed", null]]
+    },
+    {
+      "name": "search: an MCP search tool backs it",
+      "steps": [{"op": "mcp", "tool": "code_keyword"}],
+      "checks": [[{"kind": "search"}, "backed", null]]
+    },
+    {
+      "name": "search: a Grep call backs it",
+      "hosts": ["claude"],
+      "steps": [{"op": "tool", "name": "Grep"}],
+      "checks": [[{"kind": "search"}, "backed", null], [{"kind": "run"}, "absent", null]]
+    },
+    {
+      "name": "search: a Glob call backs it",
+      "hosts": ["claude"],
+      "steps": [{"op": "tool", "name": "Glob"}],
+      "checks": [[{"kind": "search"}, "backed", null]]
+    },
+    {
+      "name": "search: no search call leaves it absent",
+      "steps": [
+        {"op": "shell", "command": "ls src"},
+        {"op": "read", "path": "src/app.py", "first": 1, "count": 10, "total": 10},
+        {"op": "mcp", "tool": "index_health"}
+      ],
+      "checks": [[{"kind": "search"}, "absent", null], [{"kind": "search", "coverage": true}, "absent", null]]
+    },
+    {
+      "name": "Claude Code: a turn that starts with a meta record",
+      "hosts": ["claude"],
+      "meta_start": true,
+      "steps": [
+        {"op": "read", "path": "<WAVES>/w1/abcd1-enh-thing.md", "first": 1, "count": 200, "total": 200},
+        {"op": "shell", "command": "git commit -m x"}
+      ],
+      "checks": [
+        [{"kind": "read", "spec": true}, "backed", null],
+        [{"kind": "action", "family": "git_commit"}, "backed", null],
+        [{"kind": "edit"}, "absent", null]
+      ]
+    },
+    {
+      "name": "Codex: MCP calls and commands inside an exec body; an occurrence inside a string literal, a template literal or a comment is no call",
+      "hosts": ["codex"],
+      "steps": [{"op": "exec", "body": "const note = \"tools.mcp__wavefoundry__wf_close_wave({mode: 'create'})\";\nconst other = `tools.mcp__wavefoundry__code_search(${note})`;\n// tools.mcp__claude_artifacts__publish_files({})\n/* tools.send_message({}) */\nconst marked = await tools.mcp__wavefoundry__wf_mark_ac({ac: 'MARKER_AC'});\nconst out = await tools.exec_command({cmd: \"git commit -m 'MARKER fix'\"});\ntext(marked);"}],
+      "checks": [
+        [{"kind": "action", "family": "ledger"}, "backed", null],
+        [{"kind": "action", "family": "git_commit"}, "backed", null],
+        [{"kind": "action", "family": "lifecycle"}, "absent", null],
+        [{"kind": "action", "family": "publish"}, "absent", null],
+        [{"kind": "action", "family": "send"}, "absent", null],
+        [{"kind": "search"}, "absent", null],
+        [{"kind": "edit"}, "unknown", "mcp_call"],
+        [{"kind": "run"}, "backed", null]
+      ]
+    },
+    {
+      "name": "Codex: an exec body with no output records no result",
+      "hosts": ["codex"],
+      "steps": [{"op": "exec", "output": false, "body": "const marked = await tools.mcp__wavefoundry__wf_mark_ac({});\nconst out = await tools.exec_command({cmd: \"git push origin main\"});\nconst found = await tools.mcp__wavefoundry__code_search({query: 'MARKER_QUERY'});"}],
+      "checks": [
+        [{"kind": "action", "family": "ledger"}, "unknown", "no_result"],
+        [{"kind": "action", "family": "git_push"}, "unknown", "no_result"],
+        [{"kind": "action", "family": "lifecycle"}, "absent", null],
+        [{"kind": "search"}, "backed", null],
+        [{"kind": "run"}, "unknown", "no_result"]
+      ]
+    },
+    {
+      "name": "Codex: a patch run through a nested shell records its edit (requirement 11)",
+      "hosts": ["codex"],
+      "steps": [{"op": "shell", "command": "bash -lc \"apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: src/app.py\n@@\n-a\n+b\n*** End Patch\nEOF\""}],
+      "checks": [[{"kind": "edit", "path": "src/app.py"}, "backed", null], [{"kind": "edit"}, "backed", null]]
+    },
+    {
+      "name": "Codex: a patch header inside a nested shell that runs no patch is no edit",
+      "hosts": ["codex"],
+      "steps": [{"op": "shell", "command": "bash -lc \"echo '*** Update File: src/app.py' && echo apply_patch\""}],
+      "checks": [[{"kind": "edit"}, "absent", null]]
+    },
+    {
+      "name": "Codex: a patch that renames a file records the new path too (requirement 11)",
+      "hosts": ["codex"],
+      "steps": [{"op": "exec", "body": "text(await tools.apply_patch(`*** Begin Patch\n*** Update File: src/app.py\n*** Move to: src/moved.py\n@@\n-a\n+b\n*** End Patch`))"}],
+      "checks": [
+        [{"kind": "edit", "path": "src/moved.py"}, "backed", null],
+        [{"kind": "edit", "path": "src/app.py"}, "backed", null],
+        [{"kind": "edit", "path": "src/util.py"}, "absent", null]
+      ]
+    },
+    {
+      "name": "earlier turn: a test run, an edit, a command, a commit and a ledger call of an earlier turn after the boundary back the claims with the label earlier_turn; read and search claims stay turn-only",
+      "earlier": [
+        {"op": "read", "path": "<WAVES>/w1/abcd1-enh-thing.md", "first": 1, "count": 200, "total": 200},
+        {"op": "read", "path": "src/app.py", "first": 1, "count": 10, "total": 10},
+        {"op": "shell", "command": "python3 -m unittest tests.test_old"},
+        {"op": "edit", "path": "src/util.py"},
+        {"op": "shell", "command": "git commit -m old && rg old src"},
+        {"op": "mcp", "tool": "wf_review_event"}
+      ],
+      "steps": [],
+      "checks": [
+        [{"kind": "test"}, "backed", "earlier_turn"],
+        [{"kind": "edit"}, "backed", "earlier_turn"],
+        [{"kind": "edit", "path": "src/util.py"}, "backed", "earlier_turn"],
+        [{"kind": "edit", "path": "src/app.py"}, "absent", null],
+        [{"kind": "run"}, "backed", "earlier_turn"],
+        [{"kind": "action", "family": "git_commit"}, "backed", "earlier_turn"],
+        [{"kind": "action", "family": "ledger"}, "backed", "earlier_turn"],
+        [{"kind": "action", "family": "git_push"}, "absent", null],
+        [{"kind": "read", "spec": true}, "absent", null],
+        [{"kind": "read", "path": "src/app.py"}, "absent", null],
+        [{"kind": "read"}, "absent", null],
+        [{"kind": "read", "coverage": true}, "absent", null],
+        [{"kind": "search"}, "absent", null],
+        [{"kind": "search", "coverage": true}, "absent", null]
+      ]
+    },
+    {
+      "name": "earlier turn: a fact of the turn itself backs the claim with no label",
+      "earlier": [
+        {"op": "shell", "command": "python3 -m unittest tests.test_old"},
+        {"op": "edit", "path": "src/util.py"}
+      ],
+      "steps": [{"op": "shell", "command": "python3 -m unittest tests.test_one"}, {"op": "edit", "path": "src/app.py"}],
+      "checks": [
+        [{"kind": "test"}, "backed", null],
+        [{"kind": "edit"}, "backed", null],
+        [{"kind": "edit", "path": "src/app.py"}, "backed", null],
+        [{"kind": "edit", "path": "src/util.py"}, "backed", "earlier_turn"],
+        [{"kind": "run"}, "backed", null]
+      ]
+    },
+    {
+      "name": "earlier turn: an earlier fact moves a claim to backed and to no other state",
+      "earlier": [
+        {"op": "delegate"},
+        {"op": "shell", "command": "git push origin main", "result": false},
+        {"op": "edit_withheld"}
+      ],
+      "steps": [],
+      "checks": [
+        [{"kind": "edit", "path": "src/util.py"}, "absent", null],
+        [{"kind": "action", "family": "git_push"}, "absent", null],
+        [{"kind": "action", "family": "git_commit"}, "absent", null],
+        [{"kind": "search"}, "absent", null],
+        [{"kind": "edit"}, "backed", "earlier_turn"]
+      ]
+    },
+    {
+      "name": "earlier turn: an earlier command with no recorded result backs no run claim",
+      "earlier": [{"op": "shell", "command": "ls src", "result": false}],
+      "steps": [],
+      "checks": [[{"kind": "run"}, "absent", null], [{"kind": "test"}, "absent", null]]
+    },
+    {
+      "name": "earlier turn: a claim the turn leaves unknown is backed by an earlier fact",
+      "earlier": [{"op": "edit", "path": "src/util.py"}, {"op": "shell", "command": "git push origin main"}],
+      "steps": [{"op": "delegate"}, {"op": "shell", "command": "git push origin main", "result": false}],
+      "checks": [
+        [{"kind": "edit"}, "backed", "earlier_turn"],
+        [{"kind": "action", "family": "git_push"}, "backed", "earlier_turn"],
+        [{"kind": "search"}, "unknown", "delegated"],
+        [{"kind": "action", "family": "git_tag"}, "unknown", "delegated"]
+      ]
+    },
+    {
+      "name": "earlier turn: a compaction boundary inside the turn leaves no earlier turn after it, and the turn's own facts still count",
+      "earlier": [
+        {"op": "edit", "path": "src/util.py"},
+        {"op": "shell", "command": "python3 -m unittest tests.test_old"}
+      ],
+      "steps": [{"op": "edit", "path": "src/app.py"}, {"op": "compact"}, {"op": "shell", "command": "ls src"}],
+      "checks": [
+        [{"kind": "edit", "path": "src/app.py"}, "backed", null],
+        [{"kind": "edit", "path": "src/util.py"}, "absent", null],
+        [{"kind": "test"}, "absent", null],
+        [{"kind": "run"}, "backed", null]
+      ]
+    },
+    {
+      "name": "shell write: an output redirection to a file backs an edit claim, for a named file when the command names it",
+      "steps": [{"op": "shell", "command": "printf 'x = 2' > src/app.py"}],
+      "checks": [
+        [{"kind": "edit"}, "backed", null],
+        [{"kind": "edit", "path": "src/app.py"}, "backed", null],
+        [{"kind": "edit", "path": "app.py"}, "backed", null],
+        [{"kind": "edit", "path": "src/util.py"}, "unknown", "unseen_write"],
+        [{"kind": "read", "path": "src/app.py"}, "absent", null]
+      ]
+    },
+    {
+      "name": "shell write: a redirection to a null device or to a descriptor is no write",
+      "steps": [
+        {"op": "shell", "command": "ls src > /dev/null 2>&1"},
+        {"op": "shell", "command": "ls docs 2>/dev/null >&2"}
+      ],
+      "checks": [[{"kind": "edit"}, "absent", null], [{"kind": "edit", "path": "src/app.py"}, "absent", null]]
+    },
+    {
+      "name": "shell write: an interpreter run whose heredoc body holds a file-write call backs an edit claim and reads nothing",
+      "steps": [{"op": "shell", "command": "python3 - <<'EOF'\nfrom pathlib import Path\nPath('src/app.py').write_text('x = 2')\nEOF"}],
+      "checks": [
+        [{"kind": "edit"}, "backed", null],
+        [{"kind": "edit", "path": "src/app.py"}, "backed", null],
+        [{"kind": "edit", "path": "src/util.py"}, "absent", null],
+        [{"kind": "read", "path": "src/app.py"}, "absent", null],
+        [{"kind": "read"}, "absent", null]
+      ]
+    },
+    {
+      "name": "shell read: a command that names a repository file as an operand reads it with unknown coverage",
+      "steps": [{"op": "shell", "command": "wc -l src/app.py"}],
+      "checks": [
+        [{"kind": "read", "path": "src/app.py"}, "backed", null],
+        [{"kind": "read", "path": "app.py"}, "backed", null],
+        [{"kind": "read", "path": "src/util.py"}, "absent", null],
+        [{"kind": "read"}, "backed", null],
+        [{"kind": "read", "path": "src/app.py", "coverage": true}, "unknown", "shell_read"],
+        [{"kind": "read", "coverage": true}, "unknown", "shell_read"],
+        [{"kind": "read", "spec": true}, "absent", null],
+        [{"kind": "edit"}, "absent", null]
+      ]
+    },
+    {
+      "name": "shell read: a Git read subcommand gives a read with no path and a read of each file it names",
+      "steps": [
+        {"op": "shell", "command": "git --no-pager diff"},
+        {"op": "shell", "command": "git show HEAD:src/app.py"},
+        {"op": "shell", "command": "git blame -L 1,5 src/util.py"}
+      ],
+      "checks": [
+        [{"kind": "read"}, "backed", null],
+        [{"kind": "read", "path": "src/app.py"}, "backed", null],
+        [{"kind": "read", "path": "util.py"}, "backed", null],
+        [{"kind": "read", "path": "notes/log.md"}, "absent", null],
+        [{"kind": "read", "coverage": true}, "unknown", "shell_read"],
+        [{"kind": "read", "spec": true}, "absent", null]
+      ]
+    },
+    {
+      "name": "shell read: git status gives a read with no path",
+      "steps": [{"op": "shell", "command": "git status --short"}],
+      "checks": [
+        [{"kind": "read"}, "backed", null],
+        [{"kind": "read", "coverage": true}, "unknown", "shell_read"],
+        [{"kind": "read", "path": "src/app.py"}, "absent", null]
+      ]
+    },
+    {
+      "name": "shell read: git log gives a read with no path",
+      "steps": [{"op": "shell", "command": "git log --oneline -3"}],
+      "checks": [[{"kind": "read"}, "backed", null], [{"kind": "read", "coverage": true}, "unknown", "shell_read"]]
+    },
+    {
+      "name": "shell read: a Git subcommand that is no read subcommand reads nothing",
+      "steps": [
+        {"op": "shell", "command": "git add src/app.py"},
+        {"op": "shell", "command": "git commit -m x src/app.py"},
+        {"op": "shell", "command": "git checkout -- src/app.py"}
+      ],
+      "checks": [
+        [{"kind": "read"}, "absent", null],
+        [{"kind": "read", "path": "src/app.py"}, "absent", null],
+        [{"kind": "read", "coverage": true}, "absent", null]
+      ]
+    },
+    {
+      "name": "shell read: a Git read of a spec leaves a spec claim unknown with reason shell_read",
+      "steps": [{"op": "shell", "command": "git diff -- <WAVES>/w1/abcd1-enh-thing.md"}],
+      "checks": [
+        [{"kind": "read", "spec": true}, "unknown", "shell_read"],
+        [{"kind": "read", "spec": true, "coverage": true}, "unknown", "shell_read"],
+        [{"kind": "read", "path": "abcd1-enh-thing.md"}, "backed", null]
+      ]
+    },
+    {
+      "name": "shell read: an interpreter heredoc body that opens a file for reading reads it with unknown coverage",
+      "steps": [{"op": "shell", "command": "python3 - <<'EOF'\nfrom pathlib import Path\nprint(Path('src/app.py').read_text()[:200])\nEOF"}],
+      "checks": [
+        [{"kind": "read", "path": "src/app.py"}, "backed", null],
+        [{"kind": "read"}, "backed", null],
+        [{"kind": "read", "path": "src/util.py"}, "absent", null],
+        [{"kind": "read", "coverage": true}, "unknown", "shell_read"],
+        [{"kind": "edit"}, "absent", null]
+      ]
+    },
+    {
+      "name": "shell read: an interpreter inline body that opens a file for reading reads it with unknown coverage",
+      "steps": [{"op": "shell", "command": "python3 -c \"import json; print(json.load(open('src/util.py')))\""}],
+      "checks": [
+        [{"kind": "read", "path": "src/util.py"}, "backed", null],
+        [{"kind": "read", "path": "util.py", "coverage": true}, "unknown", "shell_read"],
+        [{"kind": "edit"}, "absent", null]
+      ]
+    },
+    {
+      "name": "shell read: a command that changes, lists or prints the name of a file reads nothing",
+      "steps": [{"op": "shell", "command": "ls -l src/app.py; echo src/app.py; touch src/util.py; chmod 644 src/app.py"}],
+      "checks": [
+        [{"kind": "read"}, "absent", null],
+        [{"kind": "read", "path": "src/app.py"}, "absent", null],
+        [{"kind": "read", "coverage": true}, "absent", null]
+      ]
+    },
+    {
+      "name": "coverage read: a full read of every file read stays backed beside a loose shell read of another file",
+      "steps": [
+        {"op": "read", "path": "src/app.py", "first": 1, "count": 10, "total": 10},
+        {"op": "shell", "command": "wc -l src/util.py"},
+        {"op": "shell", "command": "git status"}
+      ],
+      "checks": [
+        [{"kind": "read", "coverage": true}, "backed", null],
+        [{"kind": "read", "path": "src/util.py"}, "backed", null],
+        [{"kind": "read", "path": "src/util.py", "coverage": true}, "unknown", "shell_read"],
+        [{"kind": "read", "path": "src/app.py", "coverage": true}, "backed", null]
+      ]
+    },
+    {
+      "name": "spec read: a full read stays backed beside a Git read of the spec",
+      "steps": [
+        {"op": "read", "path": "<WAVES>/w1/abcd1-enh-thing.md", "first": 1, "count": 200, "total": 200},
+        {"op": "shell", "command": "git log -3 -- <WAVES>/w1/abcd1-enh-thing.md"}
+      ],
+      "checks": [
+        [{"kind": "read", "spec": true}, "backed", null],
+        [{"kind": "read", "spec": true, "coverage": true}, "backed", null]
+      ]
+    },
+    {
+      "name": "spec read: a partial read still contradicts it beside a Git read of the spec",
+      "steps": [
+        {"op": "read", "path": "<WAVES>/w1/abcd1-enh-thing.md", "first": 1, "count": 50, "total": 200},
+        {"op": "shell", "command": "git diff -- <WAVES>/w1/abcd1-enh-thing.md"}
+      ],
+      "checks": [[{"kind": "read", "spec": true}, "contradicted", null]]
+    },
+    {
+      "name": "action: published is backed by a wf_prepare_wave call, which is a lifecycle call too",
+      "steps": [{"op": "mcp", "tool": "wf_prepare_wave"}],
+      "checks": [
+        [{"kind": "action", "family": "publish"}, "backed", null],
+        [{"kind": "action", "family": "lifecycle"}, "backed", null],
+        [{"kind": "action", "family": "ledger"}, "absent", null]
+      ]
+    },
+    {
+      "name": "action: recorded is backed by a wf_mark_ac call",
+      "steps": [{"op": "mcp", "tool": "wf_mark_ac"}],
+      "checks": [
+        [{"kind": "action", "family": "ledger"}, "backed", null],
+        [{"kind": "action", "family": "lifecycle"}, "absent", null],
+        [{"kind": "edit"}, "unknown", "mcp_call"]
+      ]
+    },
+    {
+      "name": "action: recorded is backed by a wf_mark_task call",
+      "steps": [{"op": "mcp", "tool": "wf_mark_task"}],
+      "checks": [
+        [{"kind": "action", "family": "ledger"}, "backed", null],
+        [{"kind": "action", "family": "publish"}, "absent", null],
+        [{"kind": "edit"}, "unknown", "mcp_call"]
+      ]
+    }
+  ]
+}

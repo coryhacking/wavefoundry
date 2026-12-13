@@ -1,0 +1,841 @@
+{
+  "purpose": "Requirement 17.1: the module changed after the archived retrospective run, in the repair of delivery review round 1. This file lists each change and every report value that differs between the archived decision basis and the post-review run.",
+  "decision_basis": {
+    "report": "retrospective-report.json",
+    "module_sha256": "62870e38d49eb78675d45bf2bc628ea4a2a9c563cc3311fc217cf6017073e5e4",
+    "generated_at": "2026-12-11T01:01:10+00:00"
+  },
+  "post_review": {
+    "report": "retrospective-report-post-review.json",
+    "module_sha256": "033f020d6888c2c79ceb8caa382a902675e13b2cb6eeb8f4ddc1e754e7902c8c",
+    "generated_at": "2026-12-11T02:41:59+00:00"
+  },
+  "window": {
+    "days": 14,
+    "end": "2026-12-11T00:59:22+00:00",
+    "start": "2026-11-27T00:59:22+00:00"
+  },
+  "split_at": "2026-12-07T07:00:00+00:00",
+  "changes": [
+    "A shell read keeps a path only when the operand is path-shaped, passes the shared secret rule and names a file in the repository at the time of the run. Redirections, here-strings, heredoc markers, options and their values are never operands. Any other shell read is unknown coverage with no path, counted as shell_read_path_not_stored or shell_read_outside_repo. A shell read outside the repository was dropped before and is now an unknown read with no path.",
+    "A cat or other read tool that only prints a heredoc or a here-string, or writes one to a file, is no read. A read tool given several files is one read per file.",
+    "A refused Codex patch (a cell whose output starts with Script failed or reports apply_patch verification failed) is no edit; it is counted as patch_failed.",
+    "Facts, turns and the parse share after the window end are left out, as those before the window start are.",
+    "A Claude record whose type is not a string is one unknown record; the thread is still read.",
+    "The store refuses a cache folder that is a symlink or sits below one. A relative or missing --repo-root, --claude-root or --codex-root is refused with exit status 2."
+  ],
+  "effect_on_the_decision": "None. All four stop-rule cells have the same events, units and reading in both runs, and the retrospective part is no_decision in both.",
+  "cells": {
+    "claude_r1": {
+      "before": {
+        "events": 9,
+        "units": 27,
+        "reading": "no_decision"
+      },
+      "after": {
+        "events": 9,
+        "units": 27,
+        "reading": "no_decision"
+      }
+    },
+    "claude_r2": {
+      "before": {
+        "events": 17,
+        "units": 19,
+        "reading": "no_decision"
+      },
+      "after": {
+        "events": 17,
+        "units": 19,
+        "reading": "no_decision"
+      }
+    },
+    "codex_r1": {
+      "before": {
+        "events": 8,
+        "units": 15,
+        "reading": "no_decision"
+      },
+      "after": {
+        "events": 8,
+        "units": 15,
+        "reading": "no_decision"
+      }
+    },
+    "codex_r2": {
+      "before": {
+        "events": 6,
+        "units": 6,
+        "reading": "no_decision"
+      },
+      "after": {
+        "events": 6,
+        "units": 6,
+        "reading": "no_decision"
+      }
+    }
+  },
+  "cells_identical": true,
+  "retrospective_part": [
+    "no_decision",
+    "no_decision"
+  ],
+  "other_differences": "The read counts and the classifiable-read rates change because of the shell read rule. Three Codex edits fewer are counted because of the refused-patch rule. The transcript files found rose from 333 to 343 on Claude Code because files written after the window end still pass the modification-time filter; their facts after the window end are in no rate. Differences in Claude subagent counts also include facts the archived run counted from after the window end (inferred, not isolated by a separate run).",
+  "differing_values": [
+    {
+      "key": "/counts/both/main.read_full",
+      "before": 17,
+      "after": 14
+    },
+    {
+      "key": "/counts/both/main.read_unknown",
+      "before": 2588,
+      "after": 2959
+    },
+    {
+      "key": "/counts/both/patch_failed",
+      "before": "<absent>",
+      "after": 3
+    },
+    {
+      "key": "/counts/both/read_outside_repo",
+      "before": 1139,
+      "after": 59
+    },
+    {
+      "key": "/counts/both/request_path_outside_repo",
+      "before": 20518,
+      "after": 20565
+    },
+    {
+      "key": "/counts/both/shell_read_outside_repo",
+      "before": "<absent>",
+      "after": 1061
+    },
+    {
+      "key": "/counts/both/shell_read_path_not_stored",
+      "before": "<absent>",
+      "after": 3184
+    },
+    {
+      "key": "/counts/both/subagent.read_full",
+      "before": 69,
+      "after": 68
+    },
+    {
+      "key": "/counts/both/subagent.read_unknown",
+      "before": 3944,
+      "after": 4311
+    },
+    {
+      "key": "/counts/both/subagent.test_masked",
+      "before": 437,
+      "after": 436
+    },
+    {
+      "key": "/counts/both/subagent.threads_without_turn",
+      "before": 60,
+      "after": 70
+    },
+    {
+      "key": "/counts/claude/main.read_full",
+      "before": 14,
+      "after": 11
+    },
+    {
+      "key": "/counts/claude/main.read_unknown",
+      "before": 637,
+      "after": 647
+    },
+    {
+      "key": "/counts/claude/read_outside_repo",
+      "before": 253,
+      "after": 59
+    },
+    {
+      "key": "/counts/claude/request_path_outside_repo",
+      "before": 1069,
+      "after": 1116
+    },
+    {
+      "key": "/counts/claude/shell_read_outside_repo",
+      "before": "<absent>",
+      "after": 211
+    },
+    {
+      "key": "/counts/claude/shell_read_path_not_stored",
+      "before": "<absent>",
+      "after": 1974
+    },
+    {
+      "key": "/counts/claude/subagent.read_unknown",
+      "before": 2125,
+      "after": 2062
+    },
+    {
+      "key": "/counts/claude/subagent.test_masked",
+      "before": 437,
+      "after": 436
+    },
+    {
+      "key": "/counts/claude/subagent.threads_without_turn",
+      "before": "<absent>",
+      "after": 10
+    },
+    {
+      "key": "/counts/codex/main.read_unknown",
+      "before": 1951,
+      "after": 2312
+    },
+    {
+      "key": "/counts/codex/patch_failed",
+      "before": "<absent>",
+      "after": 3
+    },
+    {
+      "key": "/counts/codex/read_outside_repo",
+      "before": 886,
+      "after": "<absent>"
+    },
+    {
+      "key": "/counts/codex/shell_read_outside_repo",
+      "before": "<absent>",
+      "after": 850
+    },
+    {
+      "key": "/counts/codex/shell_read_path_not_stored",
+      "before": "<absent>",
+      "after": 1210
+    },
+    {
+      "key": "/counts/codex/subagent.read_full",
+      "before": 20,
+      "after": 19
+    },
+    {
+      "key": "/counts/codex/subagent.read_unknown",
+      "before": 1819,
+      "after": 2249
+    },
+    {
+      "key": "/generated_at",
+      "before": "2026-12-11T01:01:10+00:00",
+      "after": "2026-12-11T02:41:59+00:00"
+    },
+    {
+      "key": "/module_sha256",
+      "before": "62870e38d49eb78675d45bf2bc628ea4a2a9c563cc3311fc217cf6017073e5e4",
+      "after": "033f020d6888c2c79ceb8caa382a902675e13b2cb6eeb8f4ddc1e754e7902c8c"
+    },
+    {
+      "key": "/notes",
+      "before": "[\"R1 is a lower bound on unverified final edits: a shell write with no structured edit is not seen.\", \"Visible edits is a lower bound.\", \"Turns in one thread are not independent, so each interval understates the uncertainty.\", \"R2 split precedence: partial, then unknown, then never read.\"]",
+      "after": "[\"R1 is a lower bound on unverified final edits: a shell write with no structured edit is not seen.\", \"Visible edits is a lower bound.\", \"Turns in one thread are not independent, so each interval understates the uncertainty.\", \"R2 split precedence: partial, then unknown, then never read.\", \"The window bounds facts, turns and the parse share at both ends. The counts of dropped paths and of unknown-record reasons cover each whole thread that was read.\", \"A shell read keeps its path only when the path names a file in the repository at the time of the run; any other shell read is unknown coverage with no path.\"]"
+    },
+    {
+      "key": "/parse_share/claude/2.1.339/count",
+      "before": 12287,
+      "after": 12266
+    },
+    {
+      "key": "/parse_share/claude/2.1.339/denominator",
+      "before": 12287,
+      "after": 12266
+    },
+    {
+      "key": "/parse_share/claude/2.1.339/ignored_records",
+      "before": 22238,
+      "after": 22240
+    },
+    {
+      "key": "/rates/both/delegated_share/count",
+      "before": 176,
+      "after": 174
+    },
+    {
+      "key": "/rates/both/delegated_share/denominator",
+      "before": 402,
+      "after": 398
+    },
+    {
+      "key": "/rates/both/delegated_share/share",
+      "before": 0.4378,
+      "after": 0.4372
+    },
+    {
+      "key": "/rates/both/delegated_share/wilson_high",
+      "before": 0.4867,
+      "after": 0.4863
+    },
+    {
+      "key": "/rates/both/delegated_share/wilson_low",
+      "before": 0.3901,
+      "after": 0.3893
+    },
+    {
+      "key": "/rates/both/main/classifiable_reads/count",
+      "before": 33,
+      "after": 30
+    },
+    {
+      "key": "/rates/both/main/classifiable_reads/denominator",
+      "before": 2621,
+      "after": 2989
+    },
+    {
+      "key": "/rates/both/main/classifiable_reads/share",
+      "before": 0.0126,
+      "after": 0.01
+    },
+    {
+      "key": "/rates/both/main/classifiable_reads/wilson_high",
+      "before": 0.0176,
+      "after": 0.0143
+    },
+    {
+      "key": "/rates/both/main/classifiable_reads/wilson_low",
+      "before": 0.009,
+      "after": 0.007
+    },
+    {
+      "key": "/rates/both/main/visible_edits/count",
+      "before": 647,
+      "after": 644
+    },
+    {
+      "key": "/rates/both/main/visible_edits/denominator",
+      "before": 1130,
+      "after": 1127
+    },
+    {
+      "key": "/rates/both/main/visible_edits/share",
+      "before": 0.5726,
+      "after": 0.5714
+    },
+    {
+      "key": "/rates/both/main/visible_edits/wilson_high",
+      "before": 0.6011,
+      "after": 0.6
+    },
+    {
+      "key": "/rates/both/main/visible_edits/wilson_low",
+      "before": 0.5435,
+      "after": 0.5423
+    },
+    {
+      "key": "/rates/both/pooled/classifiable_reads/count",
+      "before": 278,
+      "after": 274
+    },
+    {
+      "key": "/rates/both/pooled/classifiable_reads/denominator",
+      "before": 6810,
+      "after": 7544
+    },
+    {
+      "key": "/rates/both/pooled/classifiable_reads/share",
+      "before": 0.0408,
+      "after": 0.0363
+    },
+    {
+      "key": "/rates/both/pooled/classifiable_reads/threads",
+      "before": 376,
+      "after": 378
+    },
+    {
+      "key": "/rates/both/pooled/classifiable_reads/wilson_high",
+      "before": 0.0458,
+      "after": 0.0408
+    },
+    {
+      "key": "/rates/both/pooled/classifiable_reads/wilson_low",
+      "before": 0.0364,
+      "after": 0.0323
+    },
+    {
+      "key": "/rates/both/pooled/groundable_tests/denominator",
+      "before": 955,
+      "after": 954
+    },
+    {
+      "key": "/rates/both/pooled/groundable_tests/wilson_high",
+      "before": 0.0164,
+      "after": 0.0165
+    },
+    {
+      "key": "/rates/both/pooled/r1_thread_any/count",
+      "before": 5,
+      "after": 4
+    },
+    {
+      "key": "/rates/both/pooled/r1_turn_any/count",
+      "before": 20,
+      "after": 19
+    },
+    {
+      "key": "/rates/both/pooled/r1_turn_any/share",
+      "before": 0.3279,
+      "after": 0.3115
+    },
+    {
+      "key": "/rates/both/pooled/r1_turn_any/wilson_high",
+      "before": 0.4528,
+      "after": 0.4359
+    },
+    {
+      "key": "/rates/both/pooled/r1_turn_any/wilson_low",
+      "before": 0.2233,
+      "after": 0.2094
+    },
+    {
+      "key": "/rates/both/pooled/visible_edits/count",
+      "before": 954,
+      "after": 948
+    },
+    {
+      "key": "/rates/both/pooled/visible_edits/denominator",
+      "before": 2233,
+      "after": 2227
+    },
+    {
+      "key": "/rates/both/pooled/visible_edits/share",
+      "before": 0.4272,
+      "after": 0.4257
+    },
+    {
+      "key": "/rates/both/pooled/visible_edits/wilson_high",
+      "before": 0.4479,
+      "after": 0.4463
+    },
+    {
+      "key": "/rates/both/pooled/visible_edits/wilson_low",
+      "before": 0.4069,
+      "after": 0.4053
+    },
+    {
+      "key": "/rates/both/subagent/classifiable_reads/count",
+      "before": 245,
+      "after": 244
+    },
+    {
+      "key": "/rates/both/subagent/classifiable_reads/denominator",
+      "before": 4189,
+      "after": 4555
+    },
+    {
+      "key": "/rates/both/subagent/classifiable_reads/share",
+      "before": 0.0585,
+      "after": 0.0536
+    },
+    {
+      "key": "/rates/both/subagent/classifiable_reads/threads",
+      "before": 362,
+      "after": 364
+    },
+    {
+      "key": "/rates/both/subagent/classifiable_reads/wilson_high",
+      "before": 0.066,
+      "after": 0.0605
+    },
+    {
+      "key": "/rates/both/subagent/classifiable_reads/wilson_low",
+      "before": 0.0518,
+      "after": 0.0474
+    },
+    {
+      "key": "/rates/both/subagent/groundable_tests/denominator",
+      "before": 605,
+      "after": 604
+    },
+    {
+      "key": "/rates/both/subagent/r1_thread_any/count",
+      "before": 3,
+      "after": 2
+    },
+    {
+      "key": "/rates/both/subagent/r1_turn_any/count",
+      "before": 3,
+      "after": 2
+    },
+    {
+      "key": "/rates/both/subagent/visible_edits/count",
+      "before": 307,
+      "after": 304
+    },
+    {
+      "key": "/rates/both/subagent/visible_edits/denominator",
+      "before": 1103,
+      "after": 1100
+    },
+    {
+      "key": "/rates/both/subagent/visible_edits/share",
+      "before": 0.2783,
+      "after": 0.2764
+    },
+    {
+      "key": "/rates/both/subagent/visible_edits/wilson_high",
+      "before": 0.3055,
+      "after": 0.3035
+    },
+    {
+      "key": "/rates/both/subagent/visible_edits/wilson_low",
+      "before": 0.2527,
+      "after": 0.2507
+    },
+    {
+      "key": "/rates/claude/delegated_share/count",
+      "before": 143,
+      "after": 141
+    },
+    {
+      "key": "/rates/claude/delegated_share/denominator",
+      "before": 279,
+      "after": 277
+    },
+    {
+      "key": "/rates/claude/delegated_share/share",
+      "before": 0.5125,
+      "after": 0.509
+    },
+    {
+      "key": "/rates/claude/delegated_share/wilson_high",
+      "before": 0.5706,
+      "after": 0.5674
+    },
+    {
+      "key": "/rates/claude/delegated_share/wilson_low",
+      "before": 0.4541,
+      "after": 0.4504
+    },
+    {
+      "key": "/rates/claude/main/classifiable_reads/count",
+      "before": 25,
+      "after": 22
+    },
+    {
+      "key": "/rates/claude/main/classifiable_reads/denominator",
+      "before": 662,
+      "after": 669
+    },
+    {
+      "key": "/rates/claude/main/classifiable_reads/share",
+      "before": 0.0378,
+      "after": 0.0329
+    },
+    {
+      "key": "/rates/claude/main/classifiable_reads/wilson_high",
+      "before": 0.0552,
+      "after": 0.0493
+    },
+    {
+      "key": "/rates/claude/main/classifiable_reads/wilson_low",
+      "before": 0.0257,
+      "after": 0.0218
+    },
+    {
+      "key": "/rates/claude/pooled/classifiable_reads/count",
+      "before": 234,
+      "after": 231
+    },
+    {
+      "key": "/rates/claude/pooled/classifiable_reads/denominator",
+      "before": 2996,
+      "after": 2940
+    },
+    {
+      "key": "/rates/claude/pooled/classifiable_reads/share",
+      "before": 0.0781,
+      "after": 0.0786
+    },
+    {
+      "key": "/rates/claude/pooled/classifiable_reads/threads",
+      "before": 260,
+      "after": 262
+    },
+    {
+      "key": "/rates/claude/pooled/classifiable_reads/wilson_high",
+      "before": 0.0883,
+      "after": 0.0889
+    },
+    {
+      "key": "/rates/claude/pooled/classifiable_reads/wilson_low",
+      "before": 0.069,
+      "after": 0.0694
+    },
+    {
+      "key": "/rates/claude/pooled/groundable_tests/denominator",
+      "before": 638,
+      "after": 637
+    },
+    {
+      "key": "/rates/claude/pooled/r1_thread_any/count",
+      "before": 4,
+      "after": 3
+    },
+    {
+      "key": "/rates/claude/pooled/r1_turn_any/count",
+      "before": 12,
+      "after": 11
+    },
+    {
+      "key": "/rates/claude/pooled/r1_turn_any/share",
+      "before": 0.3529,
+      "after": 0.3235
+    },
+    {
+      "key": "/rates/claude/pooled/r1_turn_any/wilson_high",
+      "before": 0.5209,
+      "after": 0.4916
+    },
+    {
+      "key": "/rates/claude/pooled/r1_turn_any/wilson_low",
+      "before": 0.2149,
+      "after": 0.1913
+    },
+    {
+      "key": "/rates/claude/pooled/visible_edits/count",
+      "before": 756,
+      "after": 753
+    },
+    {
+      "key": "/rates/claude/pooled/visible_edits/denominator",
+      "before": 1438,
+      "after": 1435
+    },
+    {
+      "key": "/rates/claude/pooled/visible_edits/share",
+      "before": 0.5257,
+      "after": 0.5247
+    },
+    {
+      "key": "/rates/claude/pooled/visible_edits/wilson_high",
+      "before": 0.5514,
+      "after": 0.5505
+    },
+    {
+      "key": "/rates/claude/pooled/visible_edits/wilson_low",
+      "before": 0.4999,
+      "after": 0.4989
+    },
+    {
+      "key": "/rates/claude/subagent/classifiable_reads/denominator",
+      "before": 2334,
+      "after": 2271
+    },
+    {
+      "key": "/rates/claude/subagent/classifiable_reads/share",
+      "before": 0.0895,
+      "after": 0.092
+    },
+    {
+      "key": "/rates/claude/subagent/classifiable_reads/threads",
+      "before": 257,
+      "after": 259
+    },
+    {
+      "key": "/rates/claude/subagent/classifiable_reads/wilson_high",
+      "before": 0.1018,
+      "after": 0.1046
+    },
+    {
+      "key": "/rates/claude/subagent/classifiable_reads/wilson_low",
+      "before": 0.0786,
+      "after": 0.0808
+    },
+    {
+      "key": "/rates/claude/subagent/groundable_tests/denominator",
+      "before": 463,
+      "after": 462
+    },
+    {
+      "key": "/rates/claude/subagent/r1_thread_any/count",
+      "before": 3,
+      "after": 2
+    },
+    {
+      "key": "/rates/claude/subagent/r1_turn_any/count",
+      "before": 3,
+      "after": 2
+    },
+    {
+      "key": "/rates/claude/subagent/visible_edits/count",
+      "before": 263,
+      "after": 260
+    },
+    {
+      "key": "/rates/claude/subagent/visible_edits/denominator",
+      "before": 722,
+      "after": 719
+    },
+    {
+      "key": "/rates/claude/subagent/visible_edits/share",
+      "before": 0.3643,
+      "after": 0.3616
+    },
+    {
+      "key": "/rates/claude/subagent/visible_edits/wilson_high",
+      "before": 0.4,
+      "after": 0.3974
+    },
+    {
+      "key": "/rates/claude/subagent/visible_edits/wilson_low",
+      "before": 0.33,
+      "after": 0.3273
+    },
+    {
+      "key": "/rates/codex/delegated_share/denominator",
+      "before": 123,
+      "after": 121
+    },
+    {
+      "key": "/rates/codex/delegated_share/share",
+      "before": 0.2683,
+      "after": 0.2727
+    },
+    {
+      "key": "/rates/codex/delegated_share/wilson_high",
+      "before": 0.3527,
+      "after": 0.3582
+    },
+    {
+      "key": "/rates/codex/delegated_share/wilson_low",
+      "before": 0.1979,
+      "after": 0.2013
+    },
+    {
+      "key": "/rates/codex/main/classifiable_reads/denominator",
+      "before": 1959,
+      "after": 2320
+    },
+    {
+      "key": "/rates/codex/main/classifiable_reads/share",
+      "before": 0.0041,
+      "after": 0.0034
+    },
+    {
+      "key": "/rates/codex/main/classifiable_reads/wilson_high",
+      "before": 0.008,
+      "after": 0.0068
+    },
+    {
+      "key": "/rates/codex/main/classifiable_reads/wilson_low",
+      "before": 0.0021,
+      "after": 0.0017
+    },
+    {
+      "key": "/rates/codex/main/visible_edits/count",
+      "before": 154,
+      "after": 151
+    },
+    {
+      "key": "/rates/codex/main/visible_edits/denominator",
+      "before": 414,
+      "after": 411
+    },
+    {
+      "key": "/rates/codex/main/visible_edits/share",
+      "before": 0.372,
+      "after": 0.3674
+    },
+    {
+      "key": "/rates/codex/main/visible_edits/wilson_high",
+      "before": 0.4195,
+      "after": 0.415
+    },
+    {
+      "key": "/rates/codex/main/visible_edits/wilson_low",
+      "before": 0.3268,
+      "after": 0.3222
+    },
+    {
+      "key": "/rates/codex/pooled/classifiable_reads/count",
+      "before": 44,
+      "after": 43
+    },
+    {
+      "key": "/rates/codex/pooled/classifiable_reads/denominator",
+      "before": 3814,
+      "after": 4604
+    },
+    {
+      "key": "/rates/codex/pooled/classifiable_reads/share",
+      "before": 0.0115,
+      "after": 0.0093
+    },
+    {
+      "key": "/rates/codex/pooled/classifiable_reads/wilson_high",
+      "before": 0.0155,
+      "after": 0.0126
+    },
+    {
+      "key": "/rates/codex/pooled/classifiable_reads/wilson_low",
+      "before": 0.0086,
+      "after": 0.0069
+    },
+    {
+      "key": "/rates/codex/pooled/visible_edits/count",
+      "before": 198,
+      "after": 195
+    },
+    {
+      "key": "/rates/codex/pooled/visible_edits/denominator",
+      "before": 795,
+      "after": 792
+    },
+    {
+      "key": "/rates/codex/pooled/visible_edits/share",
+      "before": 0.2491,
+      "after": 0.2462
+    },
+    {
+      "key": "/rates/codex/pooled/visible_edits/wilson_high",
+      "before": 0.2803,
+      "after": 0.2774
+    },
+    {
+      "key": "/rates/codex/pooled/visible_edits/wilson_low",
+      "before": 0.2202,
+      "after": 0.2175
+    },
+    {
+      "key": "/rates/codex/subagent/classifiable_reads/count",
+      "before": 36,
+      "after": 35
+    },
+    {
+      "key": "/rates/codex/subagent/classifiable_reads/denominator",
+      "before": 1855,
+      "after": 2284
+    },
+    {
+      "key": "/rates/codex/subagent/classifiable_reads/share",
+      "before": 0.0194,
+      "after": 0.0153
+    },
+    {
+      "key": "/rates/codex/subagent/classifiable_reads/wilson_high",
+      "before": 0.0267,
+      "after": 0.0212
+    },
+    {
+      "key": "/rates/codex/subagent/classifiable_reads/wilson_low",
+      "before": 0.0141,
+      "after": 0.011
+    },
+    {
+      "key": "/store/written",
+      "before": 563,
+      "after": 573
+    },
+    {
+      "key": "/threads/claude/found",
+      "before": 333,
+      "after": 343
+    },
+    {
+      "key": "/threads/claude/read",
+      "before": 333,
+      "after": 343
+    }
+  ]
+}

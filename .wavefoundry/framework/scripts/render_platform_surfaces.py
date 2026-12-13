@@ -332,6 +332,11 @@ HONEST_ACCOUNT_BODY_NAME = "honest_account_hook.py"
 HONEST_ACCOUNT_STOP_TIMEOUT = 30
 HONEST_ACCOUNT_BASELINE_TIMEOUT = 5
 
+# Reviewer sections below are retired pending a follow-up spec (spec 25sxh): the
+# honest-account body runs the quiet trigger whatever `claude_stop_reviewer` says, so
+# the key selects no reviewer. The renderer still reads it, only for the block-cap
+# setting, until that follow-up removes the reviewer. The SessionStart baseline
+# event is a no-op in the body now. No behavior here changed.
 # Spec 25frl registered a native prompt-type Claude Stop reviewer, owned by type
 # plus this statusMessage. Spec 25h7r replaced it with the honest-account command
 # hook, which runs the local evidence reviewer itself when `claude_stop_reviewer`
@@ -344,6 +349,7 @@ CLAUDE_STOP_REVIEWER_CONFIG_KEY = "claude_stop_reviewer"
 # with the cap at N the host honours N blocks and ignores the next. The
 # renderer owns the key only while the reviewer is selected and only at this
 # value; an operator value is kept, and reported while the reviewer is selected.
+# Retired pending a follow-up (spec 25sxh): the reviewer never runs now.
 CLAUDE_STOP_BLOCK_CAP_KEY = "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP"
 CLAUDE_STOP_BLOCK_CAP = "5"
 
@@ -2275,6 +2281,9 @@ def claude_stop_source() -> str:
 def claude_stop_reviewer_selected(repo_root: Path) -> bool:
     """True only when both `honest_account_check` and `claude_stop_reviewer` are true.
 
+    Retired pending a follow-up (spec 25sxh): selecting it now only sets the block-cap
+    key; the hook runs the quiet trigger either way.
+
     A missing or unreadable config, a missing key, `false` or a non-boolean
     leaves the reviewer unselected."""
     try:
@@ -2369,7 +2378,8 @@ def render_claude_settings(repo_root: Path) -> None:
             if preserved_entries:
                 hooks[event] = preserved_entries
     # Spec 25h7r: the honest-account command is registered whatever the reviewer
-    # selection; the hook reads `claude_stop_reviewer` at each Stop.
+    # selection. Spec 25sxh: the hook no longer reads `claude_stop_reviewer` at a Stop
+    # (reviewer retired pending a follow-up).
     for hook in CLAUDE_HOOKS:
         entry_hook = {
             "type": "command",

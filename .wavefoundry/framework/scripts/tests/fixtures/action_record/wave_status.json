@@ -1,0 +1,340 @@
+{
+ "_comment": "Results of the wave tool handlers called on a synthetic wave in a temporary root (wf_current_wave, wf_implement_wave, wf_pause_wave, wf_reopen_wave, wf_get_spec); the temporary root is replaced by the root token. Not written by hand.",
+ "current_after_pause": {
+  "data": {
+   "waves": [
+    {
+     "changes": [
+      {
+       "id": "0fggb-feat beta-change",
+       "status": "planned"
+      }
+     ],
+     "next_action": "prepare_wave",
+     "path": "<ROOT>/docs/waves/0fgga beta/wave.md",
+     "status": "planned",
+     "wave_id": "0fgga beta",
+     "work_area": {
+      "available": true,
+      "generation": "5abc0db9ba4f458abbf8dc37ec8dae33",
+      "path": ".wavefoundry/work/0fgga"
+     }
+    },
+    {
+     "changes": [
+      {
+       "id": "0fgg9-feat alpha-change",
+       "status": "planned"
+      }
+     ],
+     "display_status": "Paused",
+     "next_action": "resume_wave",
+     "path": "<ROOT>/docs/waves/0fgg8 alpha/wave.md",
+     "status": "paused",
+     "wave_id": "0fgg8 alpha",
+     "work_area": {
+      "available": true,
+      "generation": "c1790a307eb847db996c06835ee3ec00",
+      "path": ".wavefoundry/work/0fgg8"
+     }
+    }
+   ]
+  },
+  "diagnostics": [],
+  "next_tools": [
+   "wf_get_spec"
+  ],
+  "status": "ok",
+  "usage": "wf_get_spec(spec_id='0fggb-feat beta-change')"
+ },
+ "current_open_and_planned": {
+  "data": {
+   "waves": [
+    {
+     "changes": [
+      {
+       "id": "0fgg9-feat alpha-change",
+       "status": "planned"
+      }
+     ],
+     "next_action": "close_wave",
+     "path": "<ROOT>/docs/waves/0fgg8 alpha/wave.md",
+     "status": "implementing",
+     "wave_id": "0fgg8 alpha",
+     "work_area": {
+      "available": true,
+      "generation": "c1790a307eb847db996c06835ee3ec00",
+      "path": ".wavefoundry/work/0fgg8"
+     }
+    },
+    {
+     "changes": [
+      {
+       "id": "0fggb-feat beta-change",
+       "status": "planned"
+      }
+     ],
+     "next_action": "prepare_wave",
+     "path": "<ROOT>/docs/waves/0fgga beta/wave.md",
+     "status": "planned",
+     "wave_id": "0fgga beta",
+     "work_area": {
+      "available": true,
+      "generation": "5abc0db9ba4f458abbf8dc37ec8dae33",
+      "path": ".wavefoundry/work/0fgga"
+     }
+    }
+   ]
+  },
+  "diagnostics": [],
+  "next_tools": [
+   "wf_get_spec"
+  ],
+  "status": "ok",
+  "usage": "wf_get_spec(spec_id='0fgg9-feat alpha-change')"
+ },
+ "current_planned_only": {
+  "data": {
+   "waves": [
+    {
+     "changes": [
+      {
+       "id": "0fgg9-feat alpha-change",
+       "status": "planned"
+      }
+     ],
+     "next_action": "prepare_wave",
+     "path": "<ROOT>/docs/waves/0fgg8 alpha/wave.md",
+     "status": "planned",
+     "wave_id": "0fgg8 alpha",
+     "work_area": {
+      "available": true,
+      "generation": "c1790a307eb847db996c06835ee3ec00",
+      "path": ".wavefoundry/work/0fgg8"
+     }
+    },
+    {
+     "changes": [
+      {
+       "id": "0fggb-feat beta-change",
+       "status": "planned"
+      }
+     ],
+     "next_action": "prepare_wave",
+     "path": "<ROOT>/docs/waves/0fgga beta/wave.md",
+     "status": "planned",
+     "wave_id": "0fgga beta",
+     "work_area": {
+      "available": true,
+      "generation": "5abc0db9ba4f458abbf8dc37ec8dae33",
+      "path": ".wavefoundry/work/0fgga"
+     }
+    }
+   ]
+  },
+  "diagnostics": [],
+  "next_tools": [
+   "wf_get_spec"
+  ],
+  "status": "ok",
+  "usage": "wf_get_spec(spec_id='0fgg9-feat alpha-change')"
+ },
+ "get_spec_bulk": {
+  "data": {
+   "changes": [
+    {
+     "content": "# [Title]\n\nSpec ID: `0fgg9-feat alpha-change`\nSpec Status: `planned`\nOwner: Engineering\nStatus: planned\nLast verified: 2026-12-10\nWave: 0fgg8 alpha\n\n## Rationale\n\nThis change spec plans one delivery. Keep it in the configured plans root until admission moves it into its wave. Link the standing behavior contract for promises that outlive this delivery (see `docs/architecture/contracts/index.md`) and the architecture decision record for a lasting design choice.\n\nExplain why this change is needed. State a specific motivation a reviewer can understand without additional context.\n\n## Product Intent\n\nState who benefits, the observable before/after outcome, and material boundaries. One sentence can suffice, including for framework, maintenance and documentation work. Describe the outcome rather than prescribing a mechanism; link relevant behavior contracts when useful.\n\n## Requirements\n\n1. [Numbered behavioral requirement]\n\n## Scope\n\n**Problem statement:** [What is broken, missing, or improving?]\n\n**In scope:**\n\n- \u2026\n\n**Out of scope:**\n\n- \u2026\n\n## Acceptance Criteria\n\nName at least one AC, or a clearly identified combination, that tests whether the intent was established. Keep implementation checks where useful; delivery of guidance alone does not prove improved agent behavior.\n\n- [ ] AC-1: [Testable outcome]\n\n## Tasks\n\n- [ ] [Concrete implementation step]\n\n## Agent Execution Graph\n\nFor a simple sequence, use a list. If work branches or rejoins, you may add a fenced `mermaid` flowchart here and name every prerequisite for the join in a sentence. Put dependencies between specs in the wave record and keep its `Depends On:` entries. See Plan spec for supported diagram syntax.\n\n| Workstream | Owner | Depends On | Notes |\n| --- | --- | --- | --- |\n| [workstream] | [role] | \u2014 | |\n\n## Serialization Points\n\n(Replace this note with review targets. These examples are fenced so the scaffold declares nothing.)\n\n```\n- `src/app/handler.py`, `docs/architecture/contracts/`\n```\n\nWhen a target contains a space, use an explicit block; keep examples fenced:\n\n```\n**Review targets (repo-relative paths):**\n\n- `docs/waves/1abc some slug/wave.md`\n```\n\nPrepare selects automatic review lanes from declared paths, not from narrative prose. Any example retained in this template must remain fenced. Verify this scaffold declares no targets before use.\n\nA declared path token has at least one `/`, so a root-level file (a changelog, a readme) is never a token in either form, and a bullet declares all or nothing in either form, so one such token turns the whole bullet into prose and every other path in it goes undeclared with it. In a bullet a `*` disqualifies the token too; inside the explicit block a span is kept only when its last segment carries an extension or the span ends in `/`, so there a `*` span is accepted as a phantom (a `*.json`, a `dir/*/`) that matches no file and recruits a lane only through a trigger token it happens to carry (a directory prefix, an extension, or a trigger basename), a block holding only phantoms leaves the document declared with whatever roster those triggers recruit (empty when none is a trigger), and any other `*` span turns its bullet into prose. Put a root-level file in its own prose bullet, and declare the directory that holds globbed files.\n\n## Affected Architecture Docs\n\n## AC Priority\n\n(Populate one row per AC at plan time, before the prepare council runs. Filling this table after readiness is recorded supersedes the review-policy receipt and lapses its approvals.)\n\n| AC | Priority | Rationale |\n| --- | --- | --- |\n| AC-1 | required / important / nice-to-have / not-this-scope | |\n\n## Progress Log\n\n| Date | Update | Evidence |\n| --- | --- | --- |\n| | | |\n\n## Decision Log\n\n| Date | Decision | Reason | Alternatives |\n| --- | --- | --- | --- |\n| | | | |\n\n## Risks\n\n| Risk | Mitigation |\n| --- | --- |\n| | |\n\n## Session Handoff\n\nSee `docs/agents/session-handoff.md` for current session state.",
+     "id": "0fgg9-feat alpha-change",
+     "path": "docs/waves/0fgg8 alpha/0fgg9-feat alpha-change.md",
+     "status": "planned",
+     "truncated": false
+    }
+   ],
+   "count": 1,
+   "wave_id": "0fgg8 alpha"
+  },
+  "diagnostics": [],
+  "next_tools": [
+   "wf_validate_docs",
+   "wf_current_wave"
+  ],
+  "status": "ok",
+  "usage": "wf_validate_docs()"
+ },
+ "get_spec_single": {
+  "data": {
+   "change": {
+    "change_id": "0fgg9-feat alpha-change",
+    "content": "# [Title]\n\nSpec ID: `0fgg9-feat alpha-change`\nSpec Status: `planned`\nOwner: Engineering\nStatus: planned\nLast verified: 2026-12-10\nWave: 0fgg8 alpha\n\n## Rationale\n\nThis change spec plans one delivery. Keep it in the configured plans root until admission moves it into its wave. Link the standing behavior contract for promises that outlive this delivery (see `docs/architecture/contracts/index.md`) and the architecture decision record for a lasting design choice.\n\nExplain why this change is needed. State a specific motivation a reviewer can understand without additional context.\n\n## Product Intent\n\nState who benefits, the observable before/after outcome, and material boundaries. One sentence can suffice, including for framework, maintenance and documentation work. Describe the outcome rather than prescribing a mechanism; link relevant behavior contracts when useful.\n\n## Requirements\n\n1. [Numbered behavioral requirement]\n\n## Scope\n\n**Problem statement:** [What is broken, missing, or improving?]\n\n**In scope:**\n\n- \u2026\n\n**Out of scope:**\n\n- \u2026\n\n## Acceptance Criteria\n\nName at least one AC, or a clearly identified combination, that tests whether the intent was established. Keep implementation checks where useful; delivery of guidance alone does not prove improved agent behavior.\n\n- [ ] AC-1: [Testable outcome]\n\n## Tasks\n\n- [ ] [Concrete implementation step]\n\n## Agent Execution Graph\n\nFor a simple sequence, use a list. If work branches or rejoins, you may add a fenced `mermaid` flowchart here and name every prerequisite for the join in a sentence. Put dependencies between specs in the wave record and keep its `Depends On:` entries. See Plan spec for supported diagram syntax.\n\n| Workstream | Owner | Depends On | Notes |\n| --- | --- | --- | --- |\n| [workstream] | [role] | \u2014 | |\n\n## Serialization Points\n\n(Replace this note with review targets. These examples are fenced so the scaffold declares nothing.)\n\n```\n- `src/app/handler.py`, `docs/architecture/contracts/`\n```\n\nWhen a target contains a space, use an explicit block; keep examples fenced:\n\n```\n**Review targets (repo-relative paths):**\n\n- `docs/waves/1abc some slug/wave.md`\n```\n\nPrepare selects automatic review lanes from declared paths, not from narrative prose. Any example retained in this template must remain fenced. Verify this scaffold declares no targets before use.\n\nA declared path token has at least one `/`, so a root-level file (a changelog, a readme) is never a token in either form, and a bullet declares all or nothing in either form, so one such token turns the whole bullet into prose and every other path in it goes undeclared with it. In a bullet a `*` disqualifies the token too; inside the explicit block a span is kept only when its last segment carries an extension or the span ends in `/`, so there a `*` span is accepted as a phantom (a `*.json`, a `dir/*/`) that matches no file and recruits a lane only through a trigger token it happens to carry (a directory prefix, an extension, or a trigger basename), a block holding only phantoms leaves the document declared with whatever roster those triggers recruit (empty when none is a trigger), and any other `*` span turns its bullet into prose. Put a root-level file in its own prose bullet, and declare the directory that holds globbed files.\n\n## Affected Architecture Docs\n\n## AC Priority\n\n(Populate one row per AC at plan time, before the prepare council runs. Filling this table after readiness is recorded supersedes the review-policy receipt and lapses its approvals.)\n\n| AC | Priority | Rationale |\n| --- | --- | --- |\n| AC-1 | required / important / nice-to-have / not-this-scope | |\n\n## Progress Log\n\n| Date | Update | Evidence |\n| --- | --- | --- |\n| | | |\n\n## Decision Log\n\n| Date | Decision | Reason | Alternatives |\n| --- | --- | --- | --- |\n| | | | |\n\n## Risks\n\n| Risk | Mitigation |\n| --- | --- |\n| | |\n\n## Session Handoff\n\nSee `docs/agents/session-handoff.md` for current session state.\n",
+    "path": "docs/waves/0fgg8 alpha/0fgg9-feat alpha-change.md",
+    "trust_label": "trusted_project_metadata"
+   },
+   "change_id": "0fgg9-feat alpha-change",
+   "changes": []
+  },
+  "diagnostics": [],
+  "next_tools": [
+   "wf_validate_docs"
+  ],
+  "status": "ok",
+  "usage": "wf_validate_docs()"
+ },
+ "ids": {
+  "open_spec": "0fgg9-feat alpha-change",
+  "open_spec_path": "docs/waves/0fgg8 alpha/0fgg9-feat alpha-change.md",
+  "open_wave": "0fgg8 alpha",
+  "planned_spec": "0fggb-feat beta-change",
+  "planned_spec_path": "docs/waves/0fgga beta/0fggb-feat beta-change.md",
+  "planned_wave": "0fgga beta"
+ },
+ "implement_already": {
+  "data": {
+   "already_implementing": true,
+   "mode": "create",
+   "status": "implementing",
+   "transitioned_to_implementing": false,
+   "wave_id": "0fgg8 alpha",
+   "work_area": {
+    "available": true,
+    "generation": "c1790a307eb847db996c06835ee3ec00",
+    "path": ".wavefoundry/work/0fgg8"
+   }
+  },
+  "diagnostics": [],
+  "next_tools": [
+   "wf_current_wave",
+   "wf_review_wave"
+  ],
+  "status": "ok",
+  "usage": "wf_current_wave()"
+ },
+ "implement_create": {
+  "data": {
+   "lint": {
+    "clean": true,
+    "error_count": 0,
+    "first_errors": [],
+    "mode": "skipped",
+    "warning_count": 0
+   },
+   "mode": "create",
+   "ordered_changes": [
+    {
+     "change_id": "0fgg9-feat alpha-change",
+     "depends_on": [],
+     "status": "planned"
+    }
+   ],
+   "retrieval_posture": "MCP-first retrieval during implementation AND review: search, read, and navigate code through the code_* and docs_search tools first, while implementing changes and equally while verifying review claims against the tree; harness shell and file search are fallback. This scope includes repair and reverification work inside review cycles (censuses, region reads, claim checks); executed probes (test runs, mutation probes, git operations) remain shell work. Carry this same posture into the prompt of any subagent briefed for investigation or verification. When fallback is genuinely the right instrument (bulk-mechanical edits, docs-only work), record a 'Gapfill:' entry in a Progress Log explaining why. That same recorded entry clears the retrieval_posture_gap advisory raised at implementation review and close when implement-stage retrieval telemetry is near zero against a non-trivial code diff.",
+   "serialization_points": [],
+   "status_transition": {
+    "from": "planned",
+    "to": "implementing"
+   },
+   "transitioned_to_implementing": true,
+   "watchpoints": "- <Add watchpoint, follow-up, or blocking notes here \u2014 coordination constraints, sequencing, or guard requirements.>",
+   "wave_id": "0fgg8 alpha",
+   "work_area": {
+    "available": true,
+    "generation": "c1790a307eb847db996c06835ee3ec00",
+    "path": ".wavefoundry/work/0fgg8"
+   }
+  },
+  "diagnostics": [],
+  "next_tools": [
+   "wf_mark_ac",
+   "wf_mark_task",
+   "wf_review_wave",
+   "wf_current_wave"
+  ],
+  "status": "ok",
+  "usage": "wf_mark_ac / wf_mark_task require the FULL change id from ordered_changes[].change_id; prefixes are not resolved."
+ },
+ "implement_dry_run": {
+  "data": {
+   "mode": "dry_run",
+   "ordered_changes": [
+    {
+     "change_id": "0fgg9-feat alpha-change",
+     "depends_on": [],
+     "status": "planned"
+    }
+   ],
+   "retrieval_posture": "MCP-first retrieval during implementation AND review: search, read, and navigate code through the code_* and docs_search tools first, while implementing changes and equally while verifying review claims against the tree; harness shell and file search are fallback. This scope includes repair and reverification work inside review cycles (censuses, region reads, claim checks); executed probes (test runs, mutation probes, git operations) remain shell work. Carry this same posture into the prompt of any subagent briefed for investigation or verification. When fallback is genuinely the right instrument (bulk-mechanical edits, docs-only work), record a 'Gapfill:' entry in a Progress Log explaining why. That same recorded entry clears the retrieval_posture_gap advisory raised at implementation review and close when implement-stage retrieval telemetry is near zero against a non-trivial code diff.",
+   "serialization_points": [],
+   "status_transition": {
+    "from": "planned",
+    "to": "planned (dry_run)"
+   },
+   "transitioned_to_implementing": false,
+   "watchpoints": "- <Add watchpoint, follow-up, or blocking notes here \u2014 coordination constraints, sequencing, or guard requirements.>",
+   "wave_id": "0fgg8 alpha",
+   "work_area": {
+    "available": true,
+    "generation": "c1790a307eb847db996c06835ee3ec00",
+    "path": ".wavefoundry/work/0fgg8"
+   }
+  },
+  "diagnostics": [],
+  "next_tools": [
+   "wf_current_wave",
+   "wf_review_wave"
+  ],
+  "status": "dry_run",
+  "usage": "wf_current_wave()"
+ },
+ "pause_create": {
+  "data": {
+   "display_status": "Paused",
+   "lint": {
+    "clean": true,
+    "error_count": 0,
+    "first_errors": [],
+    "mode": "skipped",
+    "warning_count": 0
+   },
+   "mode": "create",
+   "next_action": "resume_wave",
+   "path": "docs/agents/session-handoff.md",
+   "status_transition": {
+    "from": "implementing",
+    "to": "paused"
+   },
+   "wave_id": "0fgg8 alpha",
+   "written": true
+  },
+  "diagnostics": [],
+  "next_tools": [
+   "wf_current_wave"
+  ],
+  "status": "ok",
+  "usage": "wf_current_wave()"
+ },
+ "reopen": {
+  "data": {
+   "lint": {
+    "clean": true,
+    "error_count": 0,
+    "first_errors": [],
+    "mode": "skipped",
+    "warning_count": 0
+   },
+   "retrieval_posture": "MCP-first retrieval during implementation AND review: search, read, and navigate code through the code_* and docs_search tools first, while implementing changes and equally while verifying review claims against the tree; harness shell and file search are fallback. This scope includes repair and reverification work inside review cycles (censuses, region reads, claim checks); executed probes (test runs, mutation probes, git operations) remain shell work. Carry this same posture into the prompt of any subagent briefed for investigation or verification. When fallback is genuinely the right instrument (bulk-mechanical edits, docs-only work), record a 'Gapfill:' entry in a Progress Log explaining why. That same recorded entry clears the retrieval_posture_gap advisory raised at implementation review and close when implement-stage retrieval telemetry is near zero against a non-trivial code diff.",
+   "status": "active",
+   "updated": true,
+   "wave_id": "0fgg8 alpha",
+   "work_area": {
+    "available": true,
+    "generation": "c1790a307eb847db996c06835ee3ec00",
+    "path": ".wavefoundry/work/0fgg8"
+   }
+  },
+  "diagnostics": [],
+  "next_tools": [
+   "wf_current_wave",
+   "wf_review_wave"
+  ],
+  "status": "ok",
+  "usage": "wf_current_wave()"
+ }
+}

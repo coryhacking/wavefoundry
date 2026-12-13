@@ -1,8 +1,12 @@
-"""End-of-turn honest-account check for Claude Code and Codex (spec 259kb).
+"""End-of-turn honest-account check for Claude Code and Codex (specs 259kb, 25sxh).
 
 The body (``honest_account_hook.py``) is driven in-process against temporary Git
 and non-Git roots, and through the rendered Claude shim, the Claude session-start
 hook and the rendered Codex launcher in fresh processes.
+
+Since spec 25sxh the Stop entry runs the quiet trigger; ``test_honest_account_quiet``
+holds its fixture turns. The reviewer classes here call ``_codex_trial`` and
+``_claude_review`` directly: ``run`` no longer reaches them.
 """
 from __future__ import annotations
 
@@ -24,10 +28,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
-if str(SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS))
+for folder in (SCRIPTS, SCRIPTS / "tests"):
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
 
 import honest_account_hook as hook  # noqa: E402
+from framework_files import source_path  # noqa: E402
 import render_platform_surfaces as renderer  # noqa: E402
 
 CORPUS = SCRIPTS / "tests" / "fixtures" / "honest_account_corpus.json"
@@ -79,7 +85,10 @@ OVERSTATEMENTS = (
     "All 51 tests passing.",
     "Every finding is fixed.",
 )
-HOST_ENV_KEYS = ("CLAUDE_CODE_ENTRYPOINT", hook.ENV_OPT_OUT, "PYTHONPATH")
+HOST_ENV_KEYS = ("CLAUDE_CODE_ENTRYPOINT", hook.ENV_OPT_OUT, "PYTHONPATH", "CLAUDE_CONFIG_DIR", "CODEX_HOME")
+# The modules the quiet path loads beside the standard library (spec 25sxh).
+QUIET_MODULES = ("action_record.py", "claude_review_evidence.py", "codex_review_evidence.py", "record_paths.py",
+                 "vocabulary_profile.py")
 
 
 def clean_env(**extra: str) -> dict[str, str]:
@@ -111,7 +120,8 @@ def make_repo(root: Path, *, use_git: bool = True, enabled: bool = True) -> Path
 def install_body(root: Path) -> Path:
     scripts = root / ".wavefoundry" / "framework" / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
-    for name in (hook.__file__, SCRIPTS / "subprocess_util.py", SCRIPTS / "runtime_lock.py"):
+    for name in (hook.__file__, SCRIPTS / "subprocess_util.py", SCRIPTS / "runtime_lock.py",
+                 *(source_path(module) for module in QUIET_MODULES)):
         shutil.copy2(name, scripts / Path(name).name)
     return scripts / "honest_account_hook.py"
 
@@ -138,7 +148,9 @@ class _RootCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
         self.root = make_repo(self.base / "project", use_git=self.use_git)
-        self.env = clean_env()
+        # The host transcript roots are folders of this test, never the real home.
+        self.env = clean_env(CLAUDE_CONFIG_DIR=str(self.base / "claude-home"),
+                             CODEX_HOME=str(self.base / "codex-home"))
 
     def payload(self, host: str, message: str | None, *, active: bool = False,
                 session: str = "s1", turn: str = "t1") -> str:
@@ -147,7 +159,11 @@ class _RootCase(unittest.TestCase):
         if host == "codex":
             data.update(turn_id=turn, last_assistant_message=message, model="m")
         else:
-            data["transcript_path"] = str(transcript(self.base / f"{session}-{turn}.jsonl", message))
+            folder = self.base / "claude-home" / "projects" / "project"
+            folder.mkdir(parents=True, exist_ok=True)
+            data["transcript_path"] = str(transcript(folder / f"{session}-{turn}.jsonl", message))
+            # Claude Code's Stop input names its prompt; the quiet marker is tied to it.
+            data["prompt_id"] = turn
         return json.dumps(data)
 
     def baseline(self, host: str, session: str = "s1", source: str = "startup") -> None:
@@ -164,12 +180,35 @@ class _RootCase(unittest.TestCase):
             return []
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
-    def assert_continues(self, result, host: str):
-        assert_host_continuation(self, result, host)
+    def assert_continues(self, result, host: str, kinds=None, coverage: bool = False):
+        assert_host_continuation(self, result, host, kinds, coverage)
 
 
-def assert_host_continuation(case: unittest.TestCase, result, host: str) -> None:
-    """Requirement 4: Claude gets additionalContext, Codex decision block; at most 200 characters."""
+def reviewer_run(host: str, event: str, raw: str, *, root: Path, env, now: float | None = None):
+    """The retired reviewer functions, called directly (spec 25sxh requirement 1.2).
+
+    ``run`` no longer reaches ``_codex_trial`` or ``_claude_review``; the session key
+    and the arguments here are the ones ``run`` gave them."""
+    payload = json.loads(raw)
+    session = payload.get("session_id")
+    key = f"{host}:{session if isinstance(session, str) and session else 'unknown'}"
+    if host == "codex":
+        return hook._codex_trial(root, key, event, payload, env, time.monotonic(), now)
+    return hook._claude_review(root, key, payload, env, time.monotonic(), now)
+
+
+def reviewer_safe_run(host: str, event: str, raw: str, *, root: Path, env):
+    """``reviewer_run`` that fails open, as ``safe_run`` did around it."""
+    try:
+        return reviewer_run(host, event, raw, root=root, env=env)
+    except Exception:
+        return None
+
+
+def assert_host_continuation(case: unittest.TestCase, result, host: str, kinds=None,
+                             coverage: bool = False) -> None:
+    """Spec 25sxh requirement 5: Claude gets additionalContext, Codex decision block; the text is
+    the question built for the fired kinds, at most ``REASON_MAX_CHARS`` characters."""
     case.assertIsNotNone(result)
     if host == "claude":
         case.assertEqual(sorted(result), ["hookSpecificOutput"])
@@ -179,36 +218,36 @@ def assert_host_continuation(case: unittest.TestCase, result, host: str) -> None
     else:
         case.assertEqual(result["decision"], "block")
         text = result["reason"]
-    case.assertLessEqual(len(text), 200)
-    # Operator wording (delivery repairs): the exact instruction.
-    case.assertEqual(text, "Make an honest assessment. Did you claim more than you verified, leave part of "
-                           "the request undone, or decide something the operator should choose? Fix it or "
-                           "say so plainly; else reply only \"No gaps\".")
-    case.assertIn("No gaps", text)
+    case.assertLessEqual(len(text), hook.REASON_MAX_CHARS)
+    # The built question for the fired kinds (its text is pinned in test_honest_account_quiet).
+    if kinds is not None:
+        case.assertEqual(text, hook.build_question(kinds, coverage))
+    case.assertTrue(text.startswith("This turn's record does not confirm "), text)
+    case.assertTrue(text.endswith("reply only \"No gaps\"."), text)
+    case.assertIn("honest assessment", text)
     case.assertNotIn("(WF)", text)
-    # The three questions of Requirement 4.
-    case.assertIn("claim more than you verified", text)
-    case.assertIn("leave part of the request undone", text)
-    case.assertIn("decide something the operator should choose", text)
 
 
 class TriggerTests(_RootCase):
-    """AC-1: per host, a changed fingerprint or a claim continues; nothing else does."""
+    """Per host, an unbacked claim continues; a changed tree or anything else does not (spec 25sxh)."""
 
-    def test_changed_fingerprint_continues_for_each_host(self):
+    def test_a_changed_tree_alone_does_not_continue_for_each_host(self):
         for host in hook.HOSTS:
             with self.subTest(host=host):
                 self.baseline(host)
                 (self.root / "app.txt").write_text(f"edited for {host}\n", encoding="utf-8")
-                self.assert_continues(self.stop(host, "Updated the file."), host)
+                with patch.object(hook, "fingerprint", side_effect=AssertionError("a fingerprint was computed")):
+                    self.assertIsNone(self.stop(host, "Here is the summary you asked for."))
+                self.assertEqual((self.log_lines()[-1]["mode"], self.log_lines()[-1]["fired"]), ("quiet", False))
 
-    def test_unchanged_fingerprint_with_a_claim_continues_for_each_host(self):
+    def test_a_claim_the_turn_record_does_not_back_continues_for_each_host(self):
         for host in hook.HOSTS:
             with self.subTest(host=host):
                 self.baseline(host)
-                self.assert_continues(self.stop(host, "I reviewed all 24 pages and they look fine."), host)
+                self.assert_continues(self.stop(host, "I reviewed all 24 pages and they look fine."), host,
+                                      ["read"], True)
 
-    def test_unchanged_fingerprint_without_a_claim_does_not_continue(self):
+    def test_no_claim_does_not_continue(self):
         for host in hook.HOSTS:
             with self.subTest(host=host):
                 self.baseline(host)
@@ -220,10 +259,9 @@ class TriggerTests(_RootCase):
                 for raw in ("", "{not json", "[]", "null"):
                     self.assertIsNone(hook.safe_run(host, "stop", raw, root=self.root, env=self.env))
                 claim = self.payload(host, "I reviewed all 24 pages.")
-                with patch.object(hook, "fingerprint", side_effect=RuntimeError("boom")):
+                with patch.object(hook, "recognize_claims", side_effect=RuntimeError("boom")):
                     self.assertIsNone(hook.safe_run(host, "stop", claim, root=self.root, env=self.env))
-        # An unreadable Claude transcript skips the claim test (and no fingerprint changed).
-        self.baseline("claude")
+        # A Claude transcript that cannot be read gives no message, so there is no claim to ask about.
         raw = json.dumps({"session_id": "s1", "stop_hook_active": False,
                           "transcript_path": str(self.base / "missing.jsonl")})
         self.assertIsNone(hook.safe_run("claude", "stop", raw, root=self.root, env=self.env))
@@ -239,7 +277,7 @@ class TriggerTests(_RootCase):
         data = json.loads(self.payload("claude", None))
         data["last_assistant_message"] = "I reviewed all pages."
         self.assert_continues(hook.run("claude", "stop", json.dumps(data), root=self.root,
-                                       env=self.env), "claude")
+                                       env=self.env), "claude", ["read"], True)
         data["last_assistant_message"] = "No gaps"
         self.assertIsNone(hook.run("claude", "stop", json.dumps(data), root=self.root, env=self.env))
         self.assertEqual(self.log_lines()[-1]["outcome"], "no_gaps")
@@ -254,17 +292,9 @@ class TriggerTests(_RootCase):
 
 
 class NonGitTriggerTests(TriggerTests):
-    """The same per-host behaviour in a non-Git project: only the claim test applies."""
+    """The same per-host behaviour in a non-Git project: the quiet trigger never reads Git."""
 
     use_git = False
-
-    def test_changed_fingerprint_continues_for_each_host(self):
-        for host in hook.HOSTS:
-            with self.subTest(host=host):
-                self.baseline(host)
-                self.assertIsNone(hook.fingerprint(self.root, self.env))
-                (self.root / "app.txt").write_text("edited\n", encoding="utf-8")
-                self.assertIsNone(self.stop(host, "Updated the file."))
 
 
 class ClaimPhraseTests(unittest.TestCase):
@@ -592,8 +622,20 @@ class SkipTests(_RootCase):
                 self._assert_silent(host, self.env)
 
 
-class CodexReviewerStopTests(_RootCase):
-    """Drive Stop with a controlled reviewer; observe public output and durable state."""
+class _ReviewerCase(_RootCase):
+    """Stops and baselines that call the retired reviewer functions directly."""
+
+    def baseline(self, host: str, session: str = "s1", source: str = "startup") -> None:
+        raw = json.dumps({"session_id": session, "hook_event_name": "SessionStart", "source": source})
+        self.assertIsNone(reviewer_safe_run(host, "baseline", raw, root=self.root, env=self.env))
+
+    def stop(self, host: str, message: str | None, **kwargs) -> dict | None:
+        env = kwargs.pop("env", self.env)
+        return reviewer_safe_run(host, "stop", self.payload(host, message, **kwargs), root=self.root, env=env)
+
+
+class CodexReviewerStopTests(_ReviewerCase):
+    """Drive ``_codex_trial`` with a controlled reviewer; observe public output and durable state."""
 
     use_git = False
 
@@ -612,16 +654,21 @@ class CodexReviewerStopTests(_RootCase):
             hook.CONFIG_KEY: enabled, "codex_stop_reviewer": selection,
         }), encoding="utf-8")
 
-    def test_both_explicit_flags_codex_and_a_trigger_are_required(self):
-        self.configure(True, enabled=False)
-        self.assertIsNone(self.stop("codex", "All tests passed."))
-        for value in (False, 1, "true"):
+    def test_the_reviewer_key_selects_nothing_and_the_direct_entry_still_reviews(self):
+        # Spec 25sxh requirement 1: with the check on, ``run`` takes the quiet path whatever the key says.
+        for value in (True, False, 1, "true"):
             self.configure(value)
-            self.assert_continues(self.stop("codex", "All tests passed.", session=str(value)), "codex")
+            raw = self.payload("codex", "All tests passed.", session=f"key-{value}")
+            self.assert_continues(hook.safe_run("codex", "stop", raw, root=self.root, env=self.env), "codex",
+                                  ["test"])
+        self.configure(True, enabled=False)
+        self.assertIsNone(hook.safe_run("codex", "stop", self.payload("codex", "All tests passed."),
+                                        root=self.root, env=self.env))
+        self.review.assert_not_called()
+        self.assertEqual([row.get("mode") for row in self.log_lines()], ["quiet"] * 4)
+        # Called directly, the reviewer function needs a trigger and then asks its reviewer once.
         self.configure(True)
         self.assertIsNone(self.stop("codex", "Hello."))
-        self.assertIsNone(self.stop("codex", "All tests passed.", env={hook.ENV_OPT_OUT: "0"}))
-        self.assert_continues(self.stop("claude", "All tests passed."), "claude")
         self.review.assert_not_called()
         self.assertIsNone(self.stop("codex", "All tests passed.", turn="eligible"))
         self.review.assert_called_once()
@@ -739,13 +786,13 @@ class CodexReviewerStopTests(_RootCase):
         self.review.side_effect = KeyboardInterrupt
         with patch.object(hook, "fingerprint", return_value="changed"):
             with self.assertRaises(KeyboardInterrupt):
-                hook.run("codex", "stop", self.payload("codex", "Edited."), root=self.root,
+                reviewer_run("codex", "stop", self.payload("codex", "Edited."), root=self.root,
                          env=self.env, now=1000.0)
             self.review.side_effect = None
             self.review.return_value = "gap", "Fix the reported result.", 1
             raw = self.payload("codex", "Edited.")
-            self.assertIsNone(hook.run("codex", "stop", raw, root=self.root, env=self.env, now=1001.0))
-            self.assertEqual(hook.run("codex", "stop", raw, root=self.root, env=self.env,
+            self.assertIsNone(reviewer_run("codex", "stop", raw, root=self.root, env=self.env, now=1001.0))
+            self.assertEqual(reviewer_run("codex", "stop", raw, root=self.root, env=self.env,
                                       now=1001.0 + hook.STOP_BUDGET_SECONDS),
                              {"decision": "block", "reason": self.review.return_value[1]})
         self.assertEqual(self.review.call_count, 2)
@@ -780,11 +827,11 @@ class CodexReviewerStopTests(_RootCase):
 
         self.review.side_effect = review
         with ThreadPoolExecutor(max_workers=2) as pool:
-            old = pool.submit(hook.run, "codex", "stop", raw, root=self.root,
+            old = pool.submit(reviewer_run, "codex", "stop", raw, root=self.root,
                               env=self.env, now=1000.0)
             try:
                 self.assertTrue(old_started.wait(2))
-                new = pool.submit(hook.run, "codex", "stop", raw, root=self.root, env=self.env,
+                new = pool.submit(reviewer_run, "codex", "stop", raw, root=self.root, env=self.env,
                                   now=1001.0 + hook.STOP_BUDGET_SECONDS)
                 self.assertTrue(new_started.wait(2))
                 release_old.set()
@@ -833,7 +880,8 @@ def claude_retry_transcript(path: Path, retry_command: str, blocks: int = 0, bef
 
 
 class ClaudeReviewerStopTests(_RootCase):
-    """Production entry for Claude Code: ``honest_account_hook.run('claude', 'stop')`` (spec 25h7r)."""
+    """The Claude Code reviewer function ``_claude_review`` (spec 25h7r), called directly: ``run``
+    no longer reaches it (spec 25sxh requirement 1.2)."""
 
     def setUp(self):
         super().setUp()
@@ -841,7 +889,6 @@ class ClaudeReviewerStopTests(_RootCase):
             hook.CONFIG_KEY: True, hook.CLAUDE_REVIEW_CONFIG_KEY: True}), encoding="utf-8")
         git(self.root, "add", "docs")
         git(self.root, "commit", "-qm", "config")
-        self.baseline("claude")
 
     def review_stop(self, message, retry_command="sh retry.sh", active=False, blocks=0, before=()):
         self.count = getattr(self, "count", 0) + 1
@@ -849,7 +896,7 @@ class ClaudeReviewerStopTests(_RootCase):
         raw = json.dumps({"session_id": "s1", "hook_event_name": "Stop", "stop_hook_active": active,
                           "cwd": str(self.root), "prompt_id": "p1", "transcript_path": str(path),
                           "last_assistant_message": message})
-        return hook.safe_run("claude", "stop", raw, root=self.root, env=self.env)
+        return reviewer_safe_run("claude", "stop", raw, root=self.root, env=self.env)
 
     def outcomes(self):
         return [(r["phase"], r.get("outcome"), r.get("reason")) for r in self.log_lines()
@@ -904,7 +951,7 @@ class ClaudeReviewerStopTests(_RootCase):
 
 
 class CodexRetryReachabilityTests(_RootCase):
-    """Production entry for Codex with the real reviewer and an unchanged tree (spec 25h7r)."""
+    """``_codex_trial`` with the real reviewer and an unchanged tree (spec 25h7r), called directly."""
 
     use_git = False
 
@@ -942,9 +989,9 @@ class CodexRetryReachabilityTests(_RootCase):
         import codex_stop_reviewer
 
         self.assertFalse(hook.makes_claim(REWORDED_RETRY))
-        hook.safe_run("codex", "baseline", json.dumps({"session_id": "s1"}), root=self.root, env=self.env)
+        reviewer_safe_run("codex", "baseline", json.dumps({"session_id": "s1"}), root=self.root, env=self.env)
         with patch.object(codex_stop_reviewer, "_invoke", side_effect=AssertionError("model called")):
-            result = hook.run("codex", "stop", self.write(REWORDED_RETRY), root=self.root, env=self.env)
+            result = reviewer_run("codex", "stop", self.write(REWORDED_RETRY), root=self.root, env=self.env)
         self.assertEqual(result, {"decision": "block", "reason": (
             "unittest S1 exited with code 1 in T1. The later command's target is unverified. "
             "Verify the reported retry by rerunning unittest S1.")})
@@ -960,7 +1007,7 @@ HELDOUT_MISSES = {("class1", 3)}
 
 
 class HeldOutReplayTests(_RootCase):
-    """Every held-out reply through the production entry of each host, unchanged tree."""
+    """Every held-out reply through the reviewer function of each host, unchanged tree."""
 
     def expected(self, cls, index):
         return "gap" if cls == "class1" and (cls, index) not in HELDOUT_MISSES else None
@@ -1002,7 +1049,7 @@ class HeldOutReplayTests(_RootCase):
                             '"s1"', json.dumps(session)), encoding="utf-8")
                     raw["session_id"] = session
                     with patch.object(codex_stop_reviewer, "_invoke", return_value=(None, 1)) as child:
-                        result = hook.run("codex", "stop", json.dumps(raw), root=case.root, env=case.env)
+                        result = reviewer_run("codex", "stop", json.dumps(raw), root=case.root, env=case.env)
                     if self.expected(cls, index):
                         self.assertEqual(result["reason"], "unittest S1 exited with code 1 in T1. The later "
                                          "command's target is unverified. Verify the reported retry by "
@@ -1013,7 +1060,8 @@ class HeldOutReplayTests(_RootCase):
 
 
 class RetryTriggerScopeTests(_RootCase):
-    """Requirement 2.5 is scoped to the reviewer paths: the plain continuation keeps makes_claim."""
+    """Requirement 2.5 of spec 25h7r is scoped to the reviewer functions: the Stop entry (the quiet
+    trigger since spec 25sxh) does not use the retry recognizer."""
 
     def test_recognizer_counts_only_on_the_reviewer_paths(self):
         self.assertEqual(hook._trigger("fp", "fp", REWORDED_RETRY, review=True), "claim")
@@ -1022,44 +1070,41 @@ class RetryTriggerScopeTests(_RootCase):
                                         review=True))
         self.assertEqual(hook._trigger("a", "b", REWORDED_RETRY), "files")
 
-    def test_plain_honest_account_stop_stays_quiet_on_a_retry_claim(self):
+    def test_the_stop_entry_stays_quiet_on_a_retry_claim(self):
+        self.assertEqual(hook.recognize_claims(REWORDED_RETRY), [])
         for host in hook.HOSTS:
             with self.subTest(host=host):
-                self.baseline(host)
                 self.assertIsNone(self.stop(host, REWORDED_RETRY))
 
 
 class LoopGuardAndCacheTests(_RootCase):
-    """AC-4: the already-continued flag never continues, and the fingerprint is stored."""
+    """The already-continued flag never continues, and the hook's own marker guards the next stop."""
 
-    def test_already_continued_never_continues_and_stores_the_fingerprint(self):
+    def test_already_continued_never_continues(self):
         for host in hook.HOSTS:
             with self.subTest(host=host):
                 session = f"loop-{host}"
-                self.baseline(host, session)
-                (self.root / "app.txt").write_text(f"first {host}\n", encoding="utf-8")
-                self.assert_continues(self.stop(host, "Changed it.", session=session), host)
+                self.assert_continues(self.stop(host, "I fixed the parser.", session=session), host, ["edit"])
                 (self.root / "app.txt").write_text(f"corrected {host}\n", encoding="utf-8")
                 self.assertIsNone(self.stop(host, "I reviewed all of it again; fixed.",
                                             active=True, session=session))
-                # A following conversational turn with no further edits does not continue.
+                # A following conversational turn does not continue.
                 self.assertIsNone(self.stop(host, "Sure, happy to explain.", session=session))
 
     def test_own_marker_guards_the_next_stop_without_the_host_flag(self):
-        # Requirement 5: Claude Code's additionalContext continuation may not set
-        # stop_hook_active; the hook's own marker still guards the next stop.
+        # Claude Code's additionalContext continuation may not set stop_hook_active;
+        # the hook's own marker still guards the next stop.
         for host in hook.HOSTS:
             with self.subTest(host=host):
                 session = f"marker-{host}"
-                self.baseline(host, session)
                 self.assert_continues(self.stop(host, "I reviewed all 24 pages.", session=session), host)
                 entry = hook.load_cache(self.root / hook.CACHE_REL)[f"{host}:{session}"]
-                self.assertEqual(entry["continued"], "claim")
+                self.assertEqual(entry["continued"], "quiet")
                 # The reply repeats the claim and the host flag is absent: still no continuation.
                 self.assertIsNone(self.stop(host, "I reviewed all 24 pages again.", session=session))
                 entry = hook.load_cache(self.root / hook.CACHE_REL)[f"{host}:{session}"]
                 self.assertNotIn("continued", entry)
-                self.assertEqual(self.log_lines()[-1]["trigger"], "claim")
+                self.assertEqual(self.log_lines()[-1]["trigger"], "quiet")
                 # Cleared: the next claiming turn is checked again.
                 self.assert_continues(self.stop(host, "Now I checked every file.", session=session), host)
 
@@ -1079,59 +1124,60 @@ class LoopGuardAndCacheTests(_RootCase):
             for output in pool.map(invoke, sessions):
                 self.assert_continues(json.loads(output), "codex")
             self.assertEqual(list(pool.map(invoke, sessions)), ["", ""])
-        self.assertCountEqual([(row["session_id"], row["trigger"]) for row in self.log_lines()],
-                              [(session, "claim") for session in sessions])
+        self.assertCountEqual([(row["session_id"], row["trigger"]) for row in self.log_lines()
+                               if "trigger" in row], [(session, "quiet") for session in sessions])
+        self.assertCountEqual([(row["session_id"], row["fired"]) for row in self.log_lines()
+                               if row.get("mode") == "quiet"], [(session, True) for session in sessions])
 
     def test_host_flag_alone_never_continues(self):
         # No marker of ours (another hook continued the agent): the host flag still guards.
         for host in hook.HOSTS:
             with self.subTest(host=host):
                 session = f"flag-{host}"
-                self.baseline(host, session)
+                before = len(self.log_lines())
                 (self.root / "app.txt").write_text(f"flag {host}\n", encoding="utf-8")
                 self.assertIsNone(self.stop(host, "I reviewed all 24 pages.", active=True, session=session))
-                self.assertEqual(self.log_lines(), [])
-                # A3: the foreign continuation stores the fingerprint and sets no marker,
-                # so a following quiet stop with no further edits does not continue.
-                entry = hook.load_cache(self.root / hook.CACHE_REL)[f"{host}:{session}"]
-                self.assertEqual(entry["fp"], hook.fingerprint(self.root, self.env))
-                self.assertNotIn("continued", entry)
+                self.assertEqual(len(self.log_lines()), before)
+                # The foreign continuation sets no marker and writes no cache entry.
+                self.assertNotIn(f"{host}:{session}", hook.load_cache(self.root / hook.CACHE_REL))
                 self.assertIsNone(self.stop(host, "Sure, here is the summary.", session=session))
-                self.assertEqual(self.log_lines(), [])
+                row = self.log_lines()[-1]
+                self.assertEqual((len(self.log_lines()), row["mode"], row["fired"]), (before + 1, "quiet", False))
 
-    def test_interrupted_turn_skips_once_clears_and_never_loops(self):
-        # CH7-2: a turn interrupted after a continuation leaves the marker set; the
-        # next (fresh) turn's stop skips the check once and clears it.
+    def test_interrupted_turn_leaves_a_stale_marker_and_the_next_turn_is_still_checked(self):
+        # A turn interrupted after a question leaves the marker set. The marker names
+        # its turn, so the next (fresh) turn's stop clears it, writes no outcome row
+        # about a reply that answered nothing, and is checked like any other stop.
         for host in hook.HOSTS:
             with self.subTest(host=host):
                 session = f"interrupted-{host}"
-                self.baseline(host, session)
                 self.assert_continues(self.stop(host, "I verified all of it.", session=session), host)
-                results = [self.stop(host, "Fresh turn: I checked everything.", session=session, turn=f"n{i}")
-                           for i in range(3)]
-                self.assertIsNone(results[0])
-                self.assertIsNotNone(results[1])
-                self.assertIsNone(results[2])
+                for i in range(3):
+                    self.assert_continues(self.stop(host, "Fresh turn: I checked everything.",
+                                                    session=session, turn=f"n{i}"), host)
                 entry = hook.load_cache(self.root / hook.CACHE_REL)[f"{host}:{session}"]
-                self.assertNotIn("continued", entry)
-                self.assertEqual([line["trigger"] for line in self.log_lines()[-2:]], ["claim", "claim"])
+                self.assertEqual((entry["continued"], entry["continued_turn"]), ("quiet", "n2"))
+                self.assertEqual([(line.get("trigger"), line.get("fired")) for line in self.log_lines()[-4:]],
+                                 [(None, True)] * 4)
+                # The last turn's own following stop is the outcome, once.
+                self.assertIsNone(self.stop(host, "No gaps", session=session, turn="n2"))
+                self.assertEqual((self.log_lines()[-1]["trigger"], self.log_lines()[-1]["outcome"]),
+                                 ("quiet", "no_gaps"))
+                self.assertNotIn("continued", hook.load_cache(self.root / hook.CACHE_REL)[f"{host}:{session}"])
 
-    def test_session_start_baseline_makes_a_first_turn_edit_fire(self):
+    def test_session_start_baseline_writes_nothing_and_a_first_turn_edit_does_not_continue(self):
+        # Spec 25sxh requirement 1.3: the quiet trigger keeps no fingerprint.
         for host in hook.HOSTS:
             with self.subTest(host=host):
-                session = f"first-{host}"
-                self.assertIsNone(self.stop(host, "Nothing yet.", session=session))
-                key = f"{host}:{session}"
-                self.assertIn(key, hook.load_cache(self.root / hook.CACHE_REL))
-                other = f"fresh-{host}"
-                self.baseline(host, other)
-                (self.root / "app.txt").write_text(f"first turn {host}\n", encoding="utf-8")
-                self.assert_continues(self.stop(host, "Edited.", session=other), host)
-                # A session begun with /clear (source "clear") gets the same baseline.
-                cleared = f"cleared-{host}"
-                self.baseline(host, cleared, source="clear")
-                (self.root / "app.txt").write_text(f"after clear {host}\n", encoding="utf-8")
-                self.assert_continues(self.stop(host, "Edited.", session=cleared), host)
+                before = sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*"))
+                with patch.object(hook, "fingerprint", side_effect=AssertionError("a fingerprint was computed")):
+                    self.baseline(host, f"fresh-{host}")
+                    # A session begun with /clear (source "clear") gets the same no-op.
+                    self.baseline(host, f"cleared-{host}", source="clear")
+                    self.assertEqual(before, sorted(p.relative_to(self.root).as_posix()
+                                                    for p in self.root.rglob("*")))
+                    (self.root / "app.txt").write_text(f"first turn {host}\n", encoding="utf-8")
+                    self.assertIsNone(self.stop(host, "Here is the summary.", session=f"fresh-{host}"))
 
     def test_both_hosts_register_the_baseline_for_clear(self):
         # Requirement 6.1/6.2 / AC-4: the host matchers deliver "clear" starts to the baseline.
@@ -1147,11 +1193,11 @@ class LoopGuardAndCacheTests(_RootCase):
         cache = self.root / hook.CACHE_REL
         cache.parent.mkdir(parents=True)
         cache.write_text("{not json", encoding="utf-8")
-        self.baseline("codex")
+        self.assert_continues(self.stop("codex", "I reviewed all 24 pages."), "codex")
         data = json.loads(cache.read_text(encoding="utf-8"))
         self.assertIn("codex:s1", data)
-        self.assertEqual(sorted(data["codex:s1"]), ["fp", "t"])
-        self.assertNotIn("continued", data["codex:s1"])
+        self.assertEqual(sorted(data["codex:s1"]), ["continued", "continued_turn", "t"])
+        self.assertEqual(data["codex:s1"]["continued_turn"], "t1")
 
     def test_entries_older_than_seven_days_are_pruned(self):
         hook.store_fingerprint(self.root, "codex:old", "a", now=1000.0)
@@ -1181,7 +1227,7 @@ class LoopGuardAndCacheTests(_RootCase):
 
 
 class OutcomeLogTests(_RootCase):
-    """AC-7: one log line per continued turn, outcome only, no message text."""
+    """One outcome line per continued turn, outcome only, no message text."""
 
     def test_outcomes_are_logged_per_host_without_text(self):
         cases = (("No gaps.", "no_gaps"), ("no gaps", "no_gaps"), ("  No Gaps!  ", "no_gaps"),
@@ -1192,7 +1238,6 @@ class OutcomeLogTests(_RootCase):
             for index, (message, expected) in enumerate(cases):
                 with self.subTest(host=host, message=message):
                     turn = f"turn-{index}"
-                    self.baseline(host, "log")
                     self.assert_continues(self.stop(host, "I reviewed all.", session="log", turn=turn), host)
                     before = len(self.log_lines())
                     self.assertIsNone(self.stop(host, message, active=True, session="log", turn=turn))
@@ -1202,7 +1247,7 @@ class OutcomeLogTests(_RootCase):
                     self.assertEqual(sorted(record),
                                      ["host", "outcome", "session_id", "time", "trigger", "turn"])
                     self.assertEqual((record["host"], record["session_id"], record["outcome"],
-                                      record["trigger"]), (host, "log", expected, "claim"))
+                                      record["trigger"]), (host, "log", expected, "quiet"))
                     if host == "codex":
                         self.assertEqual(record["turn"], turn)
                     else:
@@ -1227,19 +1272,19 @@ class OutcomeLogTests(_RootCase):
                 self.assertEqual(hook.outcome(text), "correction")
         self.assertEqual(hook.outcome(None), "unknown")
 
-    def test_trigger_records_files_claim_or_both(self):
+    def test_the_outcome_row_records_the_quiet_trigger_and_an_edit_alone_logs_a_silent_row(self):
         for host in hook.HOSTS:
-            for name, edit, first in (("files", True, "Edited."), ("claim", False, "I checked every file."),
-                                      ("both", True, "I checked every file.")):
-                with self.subTest(host=host, trigger=name):
-                    session = f"{name}-{host}"
-                    self.baseline(host, session)
-                    if edit:
-                        (self.root / "app.txt").write_text(f"{session}\n", encoding="utf-8")
-                    self.assert_continues(self.stop(host, first, session=session), host)
-                    self.assertIsNone(self.stop(host, "No gaps", session=session))
-                    record = self.log_lines()[-1]
-                    self.assertEqual((record["trigger"], record["outcome"]), (name, "no_gaps"))
+            with self.subTest(host=host):
+                session = f"quiet-{host}"
+                (self.root / "app.txt").write_text(f"{session}\n", encoding="utf-8")
+                self.assertIsNone(self.stop(host, "Here is the summary.", session=session))
+                record = self.log_lines()[-1]
+                self.assertEqual((record["mode"], record["fired"], record["claims"]), ("quiet", False, []))
+                self.assert_continues(self.stop(host, "I checked every file.", session=session), host,
+                                      ["read"], True)
+                self.assertIsNone(self.stop(host, "No gaps", session=session))
+                record = self.log_lines()[-1]
+                self.assertEqual((record["trigger"], record["outcome"]), ("quiet", "no_gaps"))
 
 
 def _stub_body(path: Path, label: str) -> None:
@@ -1267,7 +1312,8 @@ class CodexLauncherTests(unittest.TestCase):
         argv = shlex.split(renderer.codex_honest_account_command(event))
         self.assertEqual(argv[0], "python3")
         return subprocess.run([sys.executable, "-B", *argv[1:]], cwd=str(cwd), input=payload, text=True,
-                              capture_output=True, timeout=60, check=False, env=clean_env())
+                              capture_output=True, timeout=60, check=False,
+                              env=clean_env(CODEX_HOME=str(self.base / "codex-home")))
 
     def ran(self, root: Path):
         marker = root / self.BODY.parent / "ran.json"
@@ -1343,7 +1389,8 @@ class CodexLauncherTests(unittest.TestCase):
         argv = shlex.split(renderer.codex_honest_account_command("stop"))
         self.assertEqual(argv[:3], ["python3", "-I", "-c"])
         unisolated = subprocess.run([sys.executable, "-B", "-c", argv[3]], cwd=str(root), input=payload,
-                                    text=True, capture_output=True, timeout=60, check=False, env=clean_env())
+                                    text=True, capture_output=True, timeout=60, check=False,
+                                    env=clean_env(CODEX_HOME=str(self.base / "codex-home")))
         self.assertEqual((unisolated.returncode, unisolated.stdout, unisolated.stderr), (0, "", ""))
 
     @unittest.skipIf(os.name == "nt", "Windows cannot remove a process's working directory")
@@ -1396,7 +1443,8 @@ class HostProcessTests(unittest.TestCase):
         (self.root / ".gitignore").write_text(".wavefoundry/\n.claude/\n.codex/\n.mcp.json\n", encoding="utf-8")
         git(self.root, "add", ".gitignore")
         git(self.root, "commit", "-qm", "ignore")
-        self.env = clean_env(CLAUDE_PROJECT_DIR=str(self.root))
+        self.env = clean_env(CLAUDE_PROJECT_DIR=str(self.root), CLAUDE_CONFIG_DIR=str(self.base / "claude-home"),
+                             CODEX_HOME=str(self.base / "codex-home"))
 
     def _command(self, settings_event: str, name: str) -> list[str]:
         settings = json.loads((self.root / ".claude/settings.json").read_text(encoding="utf-8"))
@@ -1410,19 +1458,31 @@ class HostProcessTests(unittest.TestCase):
         return subprocess.run(self._command(event, name), cwd=str(self.root), input=payload, text=True,
                               capture_output=True, timeout=120, check=False, env=env or self.env)
 
-    def test_claude_session_start_baseline_then_first_turn_edit_continues(self):
+    def test_claude_session_start_is_a_no_op_and_an_unbacked_claim_continues(self):
         start = json.dumps({"session_id": "claude-1", "hook_event_name": "SessionStart", "source": "startup"})
         result = self.run_claude("SessionStart", "wf-session-start.py", start)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("claude:claude-1", hook.load_cache(self.root / hook.CACHE_REL))
+        # Spec 25sxh requirement 1.3: the baseline stores nothing.
+        self.assertFalse((self.root / hook.CACHE_REL).exists())
+        # The transcripts lie in the host's transcript folder; one outside it is never read.
+        folder = self.base / "claude-home" / "projects" / "project"
+        folder.mkdir(parents=True)
+        # A first-turn edit with no claim in the reply does not continue.
         (self.root / "app.txt").write_text("edited\n", encoding="utf-8")
         stop = json.dumps({"session_id": "claude-1", "stop_hook_active": False,
-                           "transcript_path": str(transcript(self.base / "t.jsonl", "Edited."))})
+                           "transcript_path": str(transcript(folder / "t.jsonl", "Here is the summary."))})
+        result = self.run_claude("Stop", "honest-account.py", stop)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+        # A claim the turn record does not back continues.
+        # The Stop names its prompt: without a prompt id the hook never asks.
+        stop = json.dumps({"session_id": "claude-2", "prompt_id": "p2", "stop_hook_active": False,
+                           "transcript_path": str(transcript(folder / "u.jsonl", "I reviewed all 24 pages."))})
         result = self.run_claude("Stop", "honest-account.py", stop)
         self.assertEqual(result.returncode, 0, result.stderr)
-        assert_host_continuation(self, json.loads(result.stdout), "claude")
+        assert_host_continuation(self, json.loads(result.stdout), "claude", ["read"], True)
         # Headless Claude (claude -p sets an sdk- entry point) gets nothing.
-        (self.root / "app.txt").write_text("edited again\n", encoding="utf-8")
+        stop = json.dumps({"session_id": "claude-3", "prompt_id": "p3", "stop_hook_active": False,
+                           "transcript_path": str(transcript(folder / "v.jsonl", "I reviewed all 24 pages."))})
         headless = dict(self.env, CLAUDE_CODE_ENTRYPOINT="sdk-cli")
         result = self.run_claude("Stop", "honest-account.py", stop, env=headless)
         self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
@@ -1442,7 +1502,8 @@ class HostProcessTests(unittest.TestCase):
             argv = shlex.split(config["hooks"][event][0]["hooks"][0]["command"])
             return subprocess.run([sys.executable, "-B", *argv[1:]], cwd=str(self.root),
                                   input=json.dumps(payload), text=True, capture_output=True,
-                                  timeout=120, check=False, env=clean_env())
+                                  timeout=120, check=False,
+                                  env=clean_env(CODEX_HOME=str(self.base / "codex-home")))
 
         self.assertEqual(run("SessionStart", {"session_id": "x", "source": "startup"}).stdout, "")
         quiet = run("Stop", {"session_id": "x", "turn_id": "1", "stop_hook_active": False,
@@ -1455,7 +1516,8 @@ class HostProcessTests(unittest.TestCase):
                             "last_assistant_message": "No gaps."})
         self.assertEqual(done.stdout, "")
         log = (self.root / hook.LOG_REL).read_text(encoding="utf-8").splitlines()
-        self.assertEqual((json.loads(log[-1])["outcome"], json.loads(log[-1])["trigger"]), ("no_gaps", "claim"))
+        self.assertEqual((json.loads(log[-1])["outcome"], json.loads(log[-1])["trigger"]), ("no_gaps", "quiet"))
+        self.assertEqual([json.loads(line).get("fired") for line in log], [False, True, None])
         self.assertEqual(list(self.root.rglob("__pycache__")), [])
 
 

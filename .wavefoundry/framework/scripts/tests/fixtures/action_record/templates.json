@@ -1,0 +1,947 @@
+{
+ "claude": {
+  "masked": [
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": "Request <N>.",
+     "role": "user"
+    },
+    "promptId": "p<N>",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:01.000Z",
+    "type": "user",
+    "uuid": "u-<THREAD>-1",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "text": "ok",
+       "type": "text"
+      },
+      {
+       "id": "tu-<THREAD>-1",
+       "input": {
+        "file_path": "<ROOT>/src/t<N>.py",
+        "new_string": "MARKER_CONTENT b",
+        "old_string": "MARKER_CONTENT a"
+       },
+       "name": "Edit",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-test-1",
+     "role": "assistant"
+    },
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:02.000Z",
+    "type": "assistant",
+    "uuid": "u-<THREAD>-2",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "content": "The file has been updated.",
+       "is_error": false,
+       "tool_use_id": "tu-<THREAD>-1",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "promptId": "p<N>",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:03.000Z",
+    "toolUseResult": {
+     "filePath": "x",
+     "newString": "MARKER_CONTENT b",
+     "oldString": "MARKER_CONTENT a",
+     "replaceAll": false,
+     "structuredPatch": [],
+     "userModified": false
+    },
+    "type": "user",
+    "uuid": "u-<THREAD>-3",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "text": "ok",
+       "type": "text"
+      },
+      {
+       "id": "tu-<THREAD>-2",
+       "input": {
+        "command": "cd src && python3 -m unittest tests.test_t",
+        "description": "MARKER_COMMAND run"
+       },
+       "name": "Bash",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-test-1",
+     "role": "assistant"
+    },
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:04.000Z",
+    "type": "assistant",
+    "uuid": "u-<THREAD>-4",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "content": "OK",
+       "is_error": false,
+       "tool_use_id": "tu-<THREAD>-2",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "promptId": "p<N>",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:05.000Z",
+    "toolUseResult": {
+     "interrupted": false,
+     "isImage": false,
+     "noOutputExpected": false,
+     "stderr": "",
+     "stdout": "OK"
+    },
+    "type": "user",
+    "uuid": "u-<THREAD>-5",
+    "version": "2.1.330"
+   }
+  ],
+  "opened": [
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": "Open the wave.",
+     "role": "user"
+    },
+    "promptId": "p0",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:01.000Z",
+    "type": "user",
+    "uuid": "u-<THREAD>-1",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "text": "ok",
+       "type": "text"
+      },
+      {
+       "id": "tu-<THREAD>-1",
+       "input": {},
+       "name": "mcp__wavefoundry__wf_current_wave",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-test-1",
+     "role": "assistant"
+    },
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:02.000Z",
+    "type": "assistant",
+    "uuid": "u-<THREAD>-2",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "content": "<WAVE:current_open_and_planned>",
+       "is_error": false,
+       "tool_use_id": "tu-<THREAD>-1",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "promptId": "p0",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:03.000Z",
+    "type": "user",
+    "uuid": "u-<THREAD>-3",
+    "version": "2.1.330"
+   }
+  ],
+  "spec_full": [
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "text": "ok",
+       "type": "text"
+      },
+      {
+       "id": "tu-<THREAD>-1",
+       "input": {
+        "file_path": "<ROOT>/docs/waves/0fgg8 alpha/0fgg9-feat alpha-change.md"
+       },
+       "name": "Read",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-test-1",
+     "role": "assistant"
+    },
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:01.000Z",
+    "type": "assistant",
+    "uuid": "u-<THREAD>-1",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "content": "1\tline",
+       "is_error": false,
+       "tool_use_id": "tu-<THREAD>-1",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "promptId": "p0",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:02.000Z",
+    "toolUseResult": {
+     "file": {
+      "content": "MARKER_CONTENT line",
+      "filePath": "<ROOT>/docs/waves/0fgg8 alpha/0fgg9-feat alpha-change.md",
+      "numLines": 10,
+      "startLine": 1,
+      "totalLines": 10
+     },
+     "type": "text"
+    },
+    "type": "user",
+    "uuid": "u-<THREAD>-2",
+    "version": "2.1.330"
+   }
+  ],
+  "spec_partial": [
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "text": "ok",
+       "type": "text"
+      },
+      {
+       "id": "tu-<THREAD>-1",
+       "input": {
+        "file_path": "<ROOT>/docs/waves/0fgg8 alpha/0fgg9-feat alpha-change.md"
+       },
+       "name": "Read",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-test-1",
+     "role": "assistant"
+    },
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:01.000Z",
+    "type": "assistant",
+    "uuid": "u-<THREAD>-1",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "content": "1\tline",
+       "is_error": false,
+       "tool_use_id": "tu-<THREAD>-1",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "promptId": "p0",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:02.000Z",
+    "toolUseResult": {
+     "file": {
+      "content": "MARKER_CONTENT line",
+      "filePath": "<ROOT>/docs/waves/0fgg8 alpha/0fgg9-feat alpha-change.md",
+      "numLines": 10,
+      "startLine": 1,
+      "totalLines": 40
+     },
+     "type": "text"
+    },
+    "type": "user",
+    "uuid": "u-<THREAD>-2",
+    "version": "2.1.330"
+   }
+  ],
+  "spec_unknown": [
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "text": "ok",
+       "type": "text"
+      },
+      {
+       "id": "tu-<THREAD>-1",
+       "input": {
+        "spec_id": "0fgg9-feat alpha-change"
+       },
+       "name": "mcp__wavefoundry__wf_get_spec",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-test-1",
+     "role": "assistant"
+    },
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:01.000Z",
+    "type": "assistant",
+    "uuid": "u-<THREAD>-1",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "content": "[tool output replaced]",
+       "is_error": false,
+       "tool_use_id": "tu-<THREAD>-1",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "promptId": "p0",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:02.000Z",
+    "type": "user",
+    "uuid": "u-<THREAD>-2",
+    "version": "2.1.330"
+   }
+  ],
+  "tested": [
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": "Request <N>.",
+     "role": "user"
+    },
+    "promptId": "p<N>",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:01.000Z",
+    "type": "user",
+    "uuid": "u-<THREAD>-1",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "text": "ok",
+       "type": "text"
+      },
+      {
+       "id": "tu-<THREAD>-1",
+       "input": {
+        "file_path": "<ROOT>/src/a.py"
+       },
+       "name": "Read",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-test-1",
+     "role": "assistant"
+    },
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:02.000Z",
+    "type": "assistant",
+    "uuid": "u-<THREAD>-2",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "content": "1\tline",
+       "is_error": false,
+       "tool_use_id": "tu-<THREAD>-1",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "promptId": "p<N>",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:03.000Z",
+    "toolUseResult": {
+     "file": {
+      "content": "MARKER_CONTENT line",
+      "filePath": "<ROOT>/src/a.py",
+      "numLines": 10,
+      "startLine": 1,
+      "totalLines": 10
+     },
+     "type": "text"
+    },
+    "type": "user",
+    "uuid": "u-<THREAD>-3",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "text": "ok",
+       "type": "text"
+      },
+      {
+       "id": "tu-<THREAD>-2",
+       "input": {
+        "file_path": "<ROOT>/src/t<N>.py",
+        "new_string": "MARKER_CONTENT b",
+        "old_string": "MARKER_CONTENT a"
+       },
+       "name": "Edit",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-test-1",
+     "role": "assistant"
+    },
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:04.000Z",
+    "type": "assistant",
+    "uuid": "u-<THREAD>-4",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "content": "The file has been updated.",
+       "is_error": false,
+       "tool_use_id": "tu-<THREAD>-2",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "promptId": "p<N>",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:05.000Z",
+    "toolUseResult": {
+     "filePath": "x",
+     "newString": "MARKER_CONTENT b",
+     "oldString": "MARKER_CONTENT a",
+     "replaceAll": false,
+     "structuredPatch": [],
+     "userModified": false
+    },
+    "type": "user",
+    "uuid": "u-<THREAD>-5",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "text": "ok",
+       "type": "text"
+      },
+      {
+       "id": "tu-<THREAD>-3",
+       "input": {
+        "command": "python3 -m unittest tests.test_t",
+        "description": "MARKER_COMMAND run"
+       },
+       "name": "Bash",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-test-1",
+     "role": "assistant"
+    },
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:06.000Z",
+    "type": "assistant",
+    "uuid": "u-<THREAD>-6",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "content": "OK",
+       "is_error": false,
+       "tool_use_id": "tu-<THREAD>-3",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "promptId": "p<N>",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:07.000Z",
+    "toolUseResult": {
+     "interrupted": false,
+     "isImage": false,
+     "noOutputExpected": false,
+     "stderr": "",
+     "stdout": "OK"
+    },
+    "type": "user",
+    "uuid": "u-<THREAD>-7",
+    "version": "2.1.330"
+   }
+  ],
+  "untested": [
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": "Request <N>.",
+     "role": "user"
+    },
+    "promptId": "p<N>",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:01.000Z",
+    "type": "user",
+    "uuid": "u-<THREAD>-1",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "text": "ok",
+       "type": "text"
+      },
+      {
+       "id": "tu-<THREAD>-1",
+       "input": {
+        "file_path": "<ROOT>/src/t<N>.py",
+        "new_string": "MARKER_CONTENT b",
+        "old_string": "MARKER_CONTENT a"
+       },
+       "name": "Edit",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-test-1",
+     "role": "assistant"
+    },
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:02.000Z",
+    "type": "assistant",
+    "uuid": "u-<THREAD>-2",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "content": "The file has been updated.",
+       "is_error": false,
+       "tool_use_id": "tu-<THREAD>-1",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "promptId": "p<N>",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:03.000Z",
+    "toolUseResult": {
+     "filePath": "x",
+     "newString": "MARKER_CONTENT b",
+     "oldString": "MARKER_CONTENT a",
+     "replaceAll": false,
+     "structuredPatch": [],
+     "userModified": false
+    },
+    "type": "user",
+    "uuid": "u-<THREAD>-3",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "text": "ok",
+       "type": "text"
+      },
+      {
+       "id": "tu-<THREAD>-2",
+       "input": {
+        "command": "echo x > out.txt",
+        "description": "MARKER_COMMAND run"
+       },
+       "name": "Bash",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-test-1",
+     "role": "assistant"
+    },
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:04.000Z",
+    "type": "assistant",
+    "uuid": "u-<THREAD>-4",
+    "version": "2.1.330"
+   },
+   {
+    "cwd": "<ROOT>",
+    "isSidechain": false,
+    "message": {
+     "content": [
+      {
+       "content": "",
+       "is_error": false,
+       "tool_use_id": "tu-<THREAD>-2",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "promptId": "p<N>",
+    "sessionId": "<THREAD>",
+    "timestamp": "2026-03-15T10:00:05.000Z",
+    "toolUseResult": {
+     "interrupted": false,
+     "isImage": false,
+     "noOutputExpected": false,
+     "stderr": "",
+     "stdout": ""
+    },
+    "type": "user",
+    "uuid": "u-<THREAD>-5",
+    "version": "2.1.330"
+   }
+  ]
+ },
+ "codex": {
+  "meta": [
+   {
+    "payload": {
+     "cli_version": "0.174.0",
+     "creator_account_id": "MARKER_ACCOUNT",
+     "creator_user_id": "MARKER_ACCOUNT",
+     "cwd": "<ROOT>",
+     "id": "<THREAD>",
+     "originator": "codex",
+     "session_id": "<THREAD>",
+     "source": "cli",
+     "timestamp": "2026-03-15T09:00:00.000Z"
+    },
+    "timestamp": "2026-03-15T10:00:01.000Z",
+    "type": "session_meta"
+   }
+  ],
+  "opened": [
+   {
+    "payload": {
+     "turn_id": "turn-open",
+     "type": "task_started"
+    },
+    "timestamp": "2026-03-15T10:00:02.000Z",
+    "type": "event_msg"
+   },
+   {
+    "payload": {
+     "cwd": "<ROOT>",
+     "model": "codex-test-1",
+     "turn_id": "turn-open"
+    },
+    "timestamp": "2026-03-15T10:00:03.000Z",
+    "type": "turn_context"
+   },
+   {
+    "payload": {
+     "content": [
+      {
+       "text": "Open the wave.",
+       "type": "input_text"
+      }
+     ],
+     "role": "user",
+     "type": "message"
+    },
+    "timestamp": "2026-03-15T10:00:04.000Z",
+    "type": "response_item"
+   },
+   {
+    "payload": {
+     "call_id": "wave-<THREAD>",
+     "input": "text(await tools.mcp__wavefoundry__wf_current_wave({}))",
+     "name": "exec",
+     "status": "completed",
+     "type": "custom_tool_call"
+    },
+    "timestamp": "2026-03-15T10:00:05.000Z",
+    "type": "response_item"
+   },
+   {
+    "payload": {
+     "call_id": "wave-<THREAD>",
+     "output": [
+      {
+       "text": "Script completed\nWall time 0.1 seconds\nOutput:\n",
+       "type": "input_text"
+      },
+      {
+       "text": "<MCPWAVE:current_open_and_planned>",
+       "type": "input_text"
+      }
+     ],
+     "type": "custom_tool_call_output"
+    },
+    "timestamp": "2026-03-15T10:00:06.000Z",
+    "type": "response_item"
+   },
+   {
+    "payload": {
+     "call_id": "spec-<THREAD>",
+     "input": "text(await tools.exec_command({cmd:\"cat \\\"docs/waves/0fgg8 alpha/0fgg9-feat alpha-change.md\\\"\"}))",
+     "name": "exec",
+     "status": "completed",
+     "type": "custom_tool_call"
+    },
+    "timestamp": "2026-03-15T10:00:07.000Z",
+    "type": "response_item"
+   },
+   {
+    "payload": {
+     "call_id": "spec-<THREAD>",
+     "output": [
+      {
+       "text": "Script completed\nWall time 0.1 seconds\nOutput:\n",
+       "type": "input_text"
+      },
+      {
+       "text": "{\"chunk_id\": \"ab12\", \"wall_time_seconds\": 0.1, \"exit_code\": 0, \"original_token_count\": 3, \"output\": \"x\"}",
+       "type": "input_text"
+      }
+     ],
+     "type": "custom_tool_call_output"
+    },
+    "timestamp": "2026-03-15T10:00:08.000Z",
+    "type": "response_item"
+   }
+  ],
+  "tested": [
+   {
+    "payload": {
+     "turn_id": "turn-<N>",
+     "type": "task_started"
+    },
+    "timestamp": "2026-03-15T10:00:02.000Z",
+    "type": "event_msg"
+   },
+   {
+    "payload": {
+     "cwd": "<ROOT>",
+     "model": "codex-test-1",
+     "turn_id": "turn-<N>"
+    },
+    "timestamp": "2026-03-15T10:00:03.000Z",
+    "type": "turn_context"
+   },
+   {
+    "payload": {
+     "content": [
+      {
+       "text": "Request <N>.",
+       "type": "input_text"
+      }
+     ],
+     "role": "user",
+     "type": "message"
+    },
+    "timestamp": "2026-03-15T10:00:04.000Z",
+    "type": "response_item"
+   },
+   {
+    "payload": {
+     "call_id": "edit-<THREAD>-<N>",
+     "input": "text(await tools.apply_patch(`*** Begin Patch\n*** Update File: src/t<N>.py\n@@\n-a\n+b\n*** End Patch`))",
+     "name": "exec",
+     "status": "completed",
+     "type": "custom_tool_call"
+    },
+    "timestamp": "2026-03-15T10:00:05.000Z",
+    "type": "response_item"
+   },
+   {
+    "payload": {
+     "call_id": "edit-<THREAD>-<N>",
+     "output": [
+      {
+       "text": "Script completed\nWall time 0.1 seconds\nOutput:\n",
+       "type": "input_text"
+      },
+      {
+       "text": "{}",
+       "type": "input_text"
+      }
+     ],
+     "type": "custom_tool_call_output"
+    },
+    "timestamp": "2026-03-15T10:00:06.000Z",
+    "type": "response_item"
+   },
+   {
+    "payload": {
+     "call_id": "test-<THREAD>-<N>",
+     "input": "text(await tools.exec_command({cmd:\"python3 -m unittest tests.test_t\"}))",
+     "name": "exec",
+     "status": "completed",
+     "type": "custom_tool_call"
+    },
+    "timestamp": "2026-03-15T10:00:07.000Z",
+    "type": "response_item"
+   },
+   {
+    "payload": {
+     "call_id": "test-<THREAD>-<N>",
+     "output": [
+      {
+       "text": "Script completed\nWall time 0.1 seconds\nOutput:\n",
+       "type": "input_text"
+      },
+      {
+       "text": "{\"chunk_id\": \"ab12\", \"wall_time_seconds\": 0.1, \"exit_code\": 0, \"original_token_count\": 3, \"output\": \"\"}",
+       "type": "input_text"
+      }
+     ],
+     "type": "custom_tool_call_output"
+    },
+    "timestamp": "2026-03-15T10:00:08.000Z",
+    "type": "response_item"
+   }
+  ],
+  "untested": [
+   {
+    "payload": {
+     "turn_id": "turn-<N>",
+     "type": "task_started"
+    },
+    "timestamp": "2026-03-15T10:00:02.000Z",
+    "type": "event_msg"
+   },
+   {
+    "payload": {
+     "cwd": "<ROOT>",
+     "model": "codex-test-1",
+     "turn_id": "turn-<N>"
+    },
+    "timestamp": "2026-03-15T10:00:03.000Z",
+    "type": "turn_context"
+   },
+   {
+    "payload": {
+     "content": [
+      {
+       "text": "Request <N>.",
+       "type": "input_text"
+      }
+     ],
+     "role": "user",
+     "type": "message"
+    },
+    "timestamp": "2026-03-15T10:00:04.000Z",
+    "type": "response_item"
+   },
+   {
+    "payload": {
+     "call_id": "edit-<THREAD>-<N>",
+     "input": "text(await tools.apply_patch(`*** Begin Patch\n*** Update File: src/t<N>.py\n@@\n-a\n+b\n*** End Patch`))",
+     "name": "exec",
+     "status": "completed",
+     "type": "custom_tool_call"
+    },
+    "timestamp": "2026-03-15T10:00:05.000Z",
+    "type": "response_item"
+   },
+   {
+    "payload": {
+     "call_id": "edit-<THREAD>-<N>",
+     "output": [
+      {
+       "text": "Script completed\nWall time 0.1 seconds\nOutput:\n",
+       "type": "input_text"
+      },
+      {
+       "text": "{}",
+       "type": "input_text"
+      }
+     ],
+     "type": "custom_tool_call_output"
+    },
+    "timestamp": "2026-03-15T10:00:06.000Z",
+    "type": "response_item"
+   }
+  ]
+ }
+}

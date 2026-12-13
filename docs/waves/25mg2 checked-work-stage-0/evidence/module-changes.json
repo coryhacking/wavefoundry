@@ -1,0 +1,467 @@
+{
+  "purpose": "Requirement 17.1: the module changed after the first run over real transcripts. This file lists each change and every report value that differs between the two runs.",
+  "run_1": {
+    "report": "retrospective-report-run1.json",
+    "module_sha256": "23a89fd843686645e263370b727644e19552f54cfeec2fb22c5011a6d14c0e85",
+    "generated_at": "2026-12-11T00:59:31+00:00"
+  },
+  "run_2": {
+    "report": "retrospective-report.json",
+    "module_sha256": "62870e38d49eb78675d45bf2bc628ea4a2a9c563cc3311fc217cf6017073e5e4",
+    "generated_at": "2026-12-11T01:01:10+00:00"
+  },
+  "window": {
+    "days": 14,
+    "end": "2026-12-11T00:59:22+00:00",
+    "start": "2026-11-27T00:59:22+00:00"
+  },
+  "changes": [
+    "The parse share and the before and after split of main-thread R1 state their thread counts (requirement 15: each rate states the number of threads).",
+    "A rounded Wilson lower bound of negative zero prints as zero.",
+    "The report states how many found threads were last written more than seven days before the run."
+  ],
+  "effect_of_the_changes_on_rates": "None by design: no classifier, turn rule, cell rule or rate rule changed. The added keys are the ones marked <absent> under before.",
+  "other_differences": "Every other differing value is a Claude subagent count or a count pooled from it. Inferred cause, not isolated by a third run: the session that ran both runs is itself a Claude subagent thread inside the window, and it ran commands between the runs. The window has no upper bound on a fact's time, so its transcript grew between the runs. All four stop-rule cells, which count main-thread turns only, are identical in both runs.",
+  "cells_identical": true,
+  "retrospective_part": [
+    "no_decision",
+    "no_decision"
+  ],
+  "differing_values": [
+    {
+      "key": "/counts/both/subagent.read_unknown",
+      "before": 3941,
+      "after": 3944
+    },
+    {
+      "key": "/counts/both/subagent.test_masked",
+      "before": 436,
+      "after": 437
+    },
+    {
+      "key": "/counts/claude/subagent.read_unknown",
+      "before": 2122,
+      "after": 2125
+    },
+    {
+      "key": "/counts/claude/subagent.test_masked",
+      "before": 436,
+      "after": 437
+    },
+    {
+      "key": "/generated_at",
+      "before": "2026-12-11T00:59:31+00:00",
+      "after": "2026-12-11T01:01:10+00:00"
+    },
+    {
+      "key": "/module_sha256",
+      "before": "23a89fd843686645e263370b727644e19552f54cfeec2fb22c5011a6d14c0e85",
+      "after": "62870e38d49eb78675d45bf2bc628ea4a2a9c563cc3311fc217cf6017073e5e4"
+    },
+    {
+      "key": "/parse_share/claude/2.1.330/threads",
+      "before": "<absent>",
+      "after": 1
+    },
+    {
+      "key": "/parse_share/claude/2.1.331/threads",
+      "before": "<absent>",
+      "after": 163
+    },
+    {
+      "key": "/parse_share/claude/2.1.333/threads",
+      "before": "<absent>",
+      "after": 2
+    },
+    {
+      "key": "/parse_share/claude/2.1.339/count",
+      "before": 12266,
+      "after": 12287
+    },
+    {
+      "key": "/parse_share/claude/2.1.339/denominator",
+      "before": 12266,
+      "after": 12287
+    },
+    {
+      "key": "/parse_share/claude/2.1.339/ignored_records",
+      "before": 22224,
+      "after": 22238
+    },
+    {
+      "key": "/parse_share/claude/2.1.339/threads",
+      "before": "<absent>",
+      "after": 155
+    },
+    {
+      "key": "/parse_share/claude/unknown/threads",
+      "before": "<absent>",
+      "after": 0
+    },
+    {
+      "key": "/parse_share/codex/0.172.0/threads",
+      "before": "<absent>",
+      "after": 34
+    },
+    {
+      "key": "/parse_share/codex/0.173.0/threads",
+      "before": "<absent>",
+      "after": 1
+    },
+    {
+      "key": "/parse_share/codex/0.174.0/threads",
+      "before": "<absent>",
+      "after": 129
+    },
+    {
+      "key": "/parse_share/codex/0.175.0/threads",
+      "before": "<absent>",
+      "after": 5
+    },
+    {
+      "key": "/parse_share/codex/0.176.0/threads",
+      "before": "<absent>",
+      "after": 0
+    },
+    {
+      "key": "/parse_share/codex/0.177.0/threads",
+      "before": "<absent>",
+      "after": 0
+    },
+    {
+      "key": "/r1_main_turn_split/claude_after/threads",
+      "before": 0,
+      "after": 3
+    },
+    {
+      "key": "/r1_main_turn_split/claude_before/threads",
+      "before": 0,
+      "after": 1
+    },
+    {
+      "key": "/r1_main_turn_split/codex_after/threads",
+      "before": 0,
+      "after": 1
+    },
+    {
+      "key": "/r1_main_turn_split/codex_before/threads",
+      "before": 0,
+      "after": 2
+    },
+    {
+      "key": "/rates/both/delegated_share/count",
+      "before": 174,
+      "after": 176
+    },
+    {
+      "key": "/rates/both/delegated_share/denominator",
+      "before": 400,
+      "after": 402
+    },
+    {
+      "key": "/rates/both/delegated_share/share",
+      "before": 0.435,
+      "after": 0.4378
+    },
+    {
+      "key": "/rates/both/delegated_share/wilson_high",
+      "before": 0.484,
+      "after": 0.4867
+    },
+    {
+      "key": "/rates/both/delegated_share/wilson_low",
+      "before": 0.3873,
+      "after": 0.3901
+    },
+    {
+      "key": "/rates/both/pooled/classifiable_reads/denominator",
+      "before": 6807,
+      "after": 6810
+    },
+    {
+      "key": "/rates/both/pooled/groundable_tests/denominator",
+      "before": 954,
+      "after": 955
+    },
+    {
+      "key": "/rates/both/pooled/groundable_tests/wilson_high",
+      "before": 0.0165,
+      "after": 0.0164
+    },
+    {
+      "key": "/rates/both/pooled/r1_thread_any/count",
+      "before": 4,
+      "after": 5
+    },
+    {
+      "key": "/rates/both/pooled/r1_turn_any/count",
+      "before": 19,
+      "after": 20
+    },
+    {
+      "key": "/rates/both/pooled/r1_turn_any/share",
+      "before": 0.3115,
+      "after": 0.3279
+    },
+    {
+      "key": "/rates/both/pooled/r1_turn_any/wilson_high",
+      "before": 0.4359,
+      "after": 0.4528
+    },
+    {
+      "key": "/rates/both/pooled/r1_turn_any/wilson_low",
+      "before": 0.2094,
+      "after": 0.2233
+    },
+    {
+      "key": "/rates/both/pooled/visible_edits/count",
+      "before": 951,
+      "after": 954
+    },
+    {
+      "key": "/rates/both/pooled/visible_edits/denominator",
+      "before": 2230,
+      "after": 2233
+    },
+    {
+      "key": "/rates/both/pooled/visible_edits/share",
+      "before": 0.4265,
+      "after": 0.4272
+    },
+    {
+      "key": "/rates/both/pooled/visible_edits/wilson_high",
+      "before": 0.4471,
+      "after": 0.4479
+    },
+    {
+      "key": "/rates/both/pooled/visible_edits/wilson_low",
+      "before": 0.4061,
+      "after": 0.4069
+    },
+    {
+      "key": "/rates/both/subagent/classifiable_reads/denominator",
+      "before": 4186,
+      "after": 4189
+    },
+    {
+      "key": "/rates/both/subagent/classifiable_reads/wilson_high",
+      "before": 0.0661,
+      "after": 0.066
+    },
+    {
+      "key": "/rates/both/subagent/groundable_tests/denominator",
+      "before": 604,
+      "after": 605
+    },
+    {
+      "key": "/rates/both/subagent/r1_thread_any/count",
+      "before": 2,
+      "after": 3
+    },
+    {
+      "key": "/rates/both/subagent/r1_turn_any/count",
+      "before": 2,
+      "after": 3
+    },
+    {
+      "key": "/rates/both/subagent/visible_edits/count",
+      "before": 304,
+      "after": 307
+    },
+    {
+      "key": "/rates/both/subagent/visible_edits/denominator",
+      "before": 1100,
+      "after": 1103
+    },
+    {
+      "key": "/rates/both/subagent/visible_edits/share",
+      "before": 0.2764,
+      "after": 0.2783
+    },
+    {
+      "key": "/rates/both/subagent/visible_edits/wilson_high",
+      "before": 0.3035,
+      "after": 0.3055
+    },
+    {
+      "key": "/rates/both/subagent/visible_edits/wilson_low",
+      "before": 0.2507,
+      "after": 0.2527
+    },
+    {
+      "key": "/rates/claude/delegated_share/count",
+      "before": 141,
+      "after": 143
+    },
+    {
+      "key": "/rates/claude/delegated_share/denominator",
+      "before": 277,
+      "after": 279
+    },
+    {
+      "key": "/rates/claude/delegated_share/share",
+      "before": 0.509,
+      "after": 0.5125
+    },
+    {
+      "key": "/rates/claude/delegated_share/wilson_high",
+      "before": 0.5674,
+      "after": 0.5706
+    },
+    {
+      "key": "/rates/claude/delegated_share/wilson_low",
+      "before": 0.4504,
+      "after": 0.4541
+    },
+    {
+      "key": "/rates/claude/pooled/classifiable_reads/denominator",
+      "before": 2993,
+      "after": 2996
+    },
+    {
+      "key": "/rates/claude/pooled/classifiable_reads/share",
+      "before": 0.0782,
+      "after": 0.0781
+    },
+    {
+      "key": "/rates/claude/pooled/classifiable_reads/wilson_high",
+      "before": 0.0884,
+      "after": 0.0883
+    },
+    {
+      "key": "/rates/claude/pooled/classifiable_reads/wilson_low",
+      "before": 0.0691,
+      "after": 0.069
+    },
+    {
+      "key": "/rates/claude/pooled/groundable_tests/denominator",
+      "before": 637,
+      "after": 638
+    },
+    {
+      "key": "/rates/claude/pooled/r1_thread_any/count",
+      "before": 3,
+      "after": 4
+    },
+    {
+      "key": "/rates/claude/pooled/r1_turn_any/count",
+      "before": 11,
+      "after": 12
+    },
+    {
+      "key": "/rates/claude/pooled/r1_turn_any/share",
+      "before": 0.3235,
+      "after": 0.3529
+    },
+    {
+      "key": "/rates/claude/pooled/r1_turn_any/wilson_high",
+      "before": 0.4916,
+      "after": 0.5209
+    },
+    {
+      "key": "/rates/claude/pooled/r1_turn_any/wilson_low",
+      "before": 0.1913,
+      "after": 0.2149
+    },
+    {
+      "key": "/rates/claude/pooled/visible_edits/count",
+      "before": 753,
+      "after": 756
+    },
+    {
+      "key": "/rates/claude/pooled/visible_edits/denominator",
+      "before": 1435,
+      "after": 1438
+    },
+    {
+      "key": "/rates/claude/pooled/visible_edits/share",
+      "before": 0.5247,
+      "after": 0.5257
+    },
+    {
+      "key": "/rates/claude/pooled/visible_edits/wilson_high",
+      "before": 0.5505,
+      "after": 0.5514
+    },
+    {
+      "key": "/rates/claude/pooled/visible_edits/wilson_low",
+      "before": 0.4989,
+      "after": 0.4999
+    },
+    {
+      "key": "/rates/claude/subagent/classifiable_reads/denominator",
+      "before": 2331,
+      "after": 2334
+    },
+    {
+      "key": "/rates/claude/subagent/classifiable_reads/share",
+      "before": 0.0897,
+      "after": 0.0895
+    },
+    {
+      "key": "/rates/claude/subagent/classifiable_reads/wilson_high",
+      "before": 0.1019,
+      "after": 0.1018
+    },
+    {
+      "key": "/rates/claude/subagent/classifiable_reads/wilson_low",
+      "before": 0.0787,
+      "after": 0.0786
+    },
+    {
+      "key": "/rates/claude/subagent/groundable_tests/denominator",
+      "before": 462,
+      "after": 463
+    },
+    {
+      "key": "/rates/claude/subagent/r1_thread_any/count",
+      "before": 2,
+      "after": 3
+    },
+    {
+      "key": "/rates/claude/subagent/r1_turn_any/count",
+      "before": 2,
+      "after": 3
+    },
+    {
+      "key": "/rates/claude/subagent/visible_edits/count",
+      "before": 260,
+      "after": 263
+    },
+    {
+      "key": "/rates/claude/subagent/visible_edits/denominator",
+      "before": 719,
+      "after": 722
+    },
+    {
+      "key": "/rates/claude/subagent/visible_edits/share",
+      "before": 0.3616,
+      "after": 0.3643
+    },
+    {
+      "key": "/rates/claude/subagent/visible_edits/wilson_high",
+      "before": 0.3974,
+      "after": 0.4
+    },
+    {
+      "key": "/rates/claude/subagent/visible_edits/wilson_low",
+      "before": 0.3273,
+      "after": 0.33
+    },
+    {
+      "key": "/store/removed",
+      "before": 0,
+      "after": 563
+    },
+    {
+      "key": "/threads/claude/found_last_written_over_seven_days_ago",
+      "before": "<absent>",
+      "after": 34
+    },
+    {
+      "key": "/threads/codex/found_last_written_over_seven_days_ago",
+      "before": "<absent>",
+      "after": 54
+    }
+  ]
+}

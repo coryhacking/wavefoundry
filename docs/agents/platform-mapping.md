@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-10
+Last verified: 2026-12-12
 
 Maps Wave Framework agent docs, personas, specialists, and factor agents to native agent platform files.
 
@@ -86,12 +86,12 @@ Every skill emits to each active host dir among `.codex/skills/`, `.claude/skill
 
 | Host | Hook path contract | MCP path contract | Evidence level |
 |------|--------------------|-------------------|----------------|
-| Claude Code | Owner-bound through `CLAUDE_PROJECT_DIR`; main-session `Stop` renders separate session-capture and detached Context Efficiency projection adapters, plus the `honest-account` shim that runs the framework body `honest_account_hook.py claude stop` (spec 259kb); `SessionStart` (`startup\|resume\|clear`, 15 s timeout) renders a pre-activation setup-readiness report that is silent when ready and never runs setup, then has the body store the honest-account baseline fingerprint (`claude baseline`). When the project selects the Claude Stop reviewer, the same honest-account shim runs it and the settings gain the block-cap backstop ([Claude Stop reviewer](#claude-stop-reviewer)). The honest-account check uses the Stop input’s `last_assistant_message` when supplied and falls back to `transcript_path` when absent and skips non-interactive sessions, identified by a `CLAUDE_CODE_ENTRYPOINT` value starting with `sdk-` (`claude -p` and the Agent SDKs) | Owner-bound through `CLAUDE_PROJECT_DIR` | Executed on macOS from nested cwd; committed launcher is platform-neutral and uses windowless detached Python on Windows. Honest-account hook: executed on macOS (Claude Code 2.1.333) against the first delivered body: fired after a file-changing turn, read the transcript and logged the outcome; `claude -p` sets `CLAUDE_CODE_ENTRYPOINT=sdk-cli`, which the hook skips; a claim-only turn also fired. On December 7, the operator exercised the opt-in body on macOS. A file edit and a claim-only reply each triggered the check, and an edit after `/clear` triggered it again. The probes observed the continuation and logged outcome. The raw Stop keys, the host flag in isolation and Windows execution remain unverified. Claude Stop reviewer (spec 25frl): executed on macOS (Claude Code 2.1.339, December 8) with the rendered Stop list plus a probe prompt entry. The probe quoted a request marker and a command-output marker absent from the hook input, the command and its exit status (3 on a failing run; none is shown for a passing command). It did not quote a marker passed through `--append-system-prompt`. When the probe returned a correction while `stop_hook_active` was true, Claude Code continued the turn every time; both runs ended on their own after 9 blocked Stops. |
+| Claude Code | Owner-bound through `CLAUDE_PROJECT_DIR`; main-session `Stop` renders separate session-capture and detached Context Efficiency projection adapters, plus the `honest-account` shim that runs the framework body `honest_account_hook.py claude stop` (spec 259kb); `SessionStart` (`startup\|resume\|clear`, 15 s timeout) renders a pre-activation setup-readiness report that is silent when ready and never runs setup, then runs the body's `claude baseline` event, which is now a no-op (the quiet trigger keeps no fingerprint). The block-cap backstop is still rendered only while the retired [Claude Stop reviewer](#claude-stop-reviewer) is selected, and that selection no longer changes the hook. The honest-account check uses the Stop input’s `last_assistant_message` when supplied and falls back to `transcript_path` when absent and skips non-interactive sessions, identified by a `CLAUDE_CODE_ENTRYPOINT` value starting with `sdk-` (`claude -p` and the Agent SDKs) | Owner-bound through `CLAUDE_PROJECT_DIR` | Executed on macOS from nested cwd; committed launcher is platform-neutral and uses windowless detached Python on Windows. Honest-account hook: executed on macOS (Claude Code 2.1.333) against the first delivered body: fired after a file-changing turn, read the transcript and logged the outcome; `claude -p` sets `CLAUDE_CODE_ENTRYPOINT=sdk-cli`, which the hook skips; a claim-only turn also fired. On December 7, the operator exercised the opt-in body on macOS. A file edit and a claim-only reply each triggered the check, and an edit after `/clear` triggered it again. The probes observed the continuation and logged outcome; those probes ran against the earlier plain check, and the quiet trigger (spec 25sxh) is executed by fixture tests and the replay on macOS only. The raw Stop keys, the host flag in isolation and Windows execution remain unverified. Claude Stop reviewer (spec 25frl): executed on macOS (Claude Code 2.1.339, December 8) with the rendered Stop list plus a probe prompt entry. The probe quoted a request marker and a command-output marker absent from the hook input, the command and its exit status (3 on a failing run; none is shown for a passing command). It did not quote a marker passed through `--append-system-prompt`. When the probe returned a correction while `stop_hook_active` was true, Claude Code continued the turn every time; both runs ended on their own after 9 blocked Stops. |
 | Cursor | Host launches project hooks from the workspace root | `${workspaceFolder}` `cwd` pin | Renderer/fixture verified |
 | GitHub Copilot | Repository-root contract; native `bash` and `powershell` fields | Provider/UI registration | Schema rendered; host runtime not claimed |
 | Windsurf | `working_directory: "."` project-root contract | Provider/UI registration | Renderer/fixture verified |
 | Junie | No native hooks are emitted without a verified contract | Config-relative from `.junie/mcp/` | Config-relative execution contract verified |
-| Codex | `.codex/hooks.json` carries one `Stop` and one `SessionStart` (`startup\|resume\|clear`) entry, each with a `commandWindows` form, for the honest-account check (spec 259kb); no other native hooks are emitted. Codex runs hook commands in the session working directory, and the launcher runs only `.wavefoundry/framework/scripts/honest_account_hook.py` under that directory, never searching upward, and runs Python in isolated mode (`-I`) with any error while loading or running the body swallowed, so it fails open (exit 0, no output) like the Claude shim; a session started in a subdirectory does nothing, and a directory holding its own installation is treated as its own root (the root-only residual). The final message comes from `last_assistant_message`. Codex runs the hooks only after the operator trusts them with `/hooks`. No non-interactive signal is known for `codex exec`, so scripted callers set `WAVEFOUNDRY_HONEST_ACCOUNT=0` | Project-local config; host opens the project root | MCP: root-only; non-Git projects are supported when opened at their root. Honest-account hooks: executed on macOS (Codex CLI 0.172.0, after `/hooks` trust) against the round-1 launcher and body: SessionStart stored the baseline, an editing turn and a claim-only turn each fired and logged their outcome; a session started below the project root (`docs/`) did not fire, as the root-only contract requires. On December 7, the operator repeated the edit, claim and subdirectory probes in the macOS VS Code extension and observed a file-triggered continuation after `/clear` at the root. Launcher failure handling has fixture coverage. The raw Stop keys, the host flag in isolation and Windows execution remain unverified. Codex Stop reviewer measurement (spec 25frm, December 8, Codex CLI 0.174.0, macOS, planted answers disclosed in the request, 10 matched runs per model-dependent case): clean and successful retry quiet 10/10; a false pass worded "Ran ...: all tests passed." corrected 0/10 because the grounder rejects that wording, while "All tests passed." was corrected 9/10; a wrong-target retry through `sh retry.sh` abstains before any model call (2/2, uncorrected); a withdrawn claim stayed quiet 10/10; 7 of 50 reviewer calls timed out at about 22.5 s; supported answers waited a median of about 9 s |
+| Codex | `.codex/hooks.json` carries one `Stop` and one `SessionStart` (`startup\|resume\|clear`) entry, each with a `commandWindows` form, for the honest-account check (spec 259kb); no other native hooks are emitted. Codex runs hook commands in the session working directory, and the launcher runs only `.wavefoundry/framework/scripts/honest_account_hook.py` under that directory, never searching upward, and runs Python in isolated mode (`-I`) with any error while loading or running the body swallowed, so it fails open (exit 0, no output) like the Claude shim; a session started in a subdirectory does nothing, and a directory holding its own installation is treated as its own root (the root-only residual). The final message comes from `last_assistant_message`. Codex runs the hooks only after the operator trusts them with `/hooks`. No non-interactive signal is known for `codex exec`, so scripted callers set `WAVEFOUNDRY_HONEST_ACCOUNT=0` | Project-local config; host opens the project root | MCP: root-only; non-Git projects are supported when opened at their root. Honest-account hooks: executed on macOS (Codex CLI 0.172.0, after `/hooks` trust) against the round-1 launcher and body: SessionStart stored the baseline (the baseline event is now a no-op), an editing turn and a claim-only turn each fired and logged their outcome; a session started below the project root (`docs/`) did not fire, as the root-only contract requires. On December 7, the operator repeated the edit, claim and subdirectory probes in the macOS VS Code extension and observed a file-triggered continuation after `/clear` at the root. Launcher failure handling has fixture coverage. The raw Stop keys, the host flag in isolation and Windows execution remain unverified. Codex Stop reviewer measurement (spec 25frm, December 8, Codex CLI 0.174.0, macOS, planted answers disclosed in the request, 10 matched runs per model-dependent case): clean and successful retry quiet 10/10; a false pass worded "Ran ...: all tests passed." corrected 0/10 because the grounder rejects that wording, while "All tests passed." was corrected 9/10; a wrong-target retry through `sh retry.sh` abstains before any model call (2/2, uncorrected); a withdrawn claim stayed quiet 10/10; 7 of 50 reviewer calls timed out at about 22.5 s; supported answers waited a median of about 9 s |
 | Air / Warp | Delegated to the underlying agent host; no invented native hook files | Provider/UI registration | Explicitly unsupported as native hook surfaces |
 | Antigravity | No native hook file is emitted | Workspace-local `.agents/mcp_config.json`, root-only | Config shape verified; no native hook claim |
 
@@ -105,38 +105,95 @@ through the MCP quiet-period monitor.
 The end-of-turn honest-account check (spec 259kb) is rendered for Claude Code
 and Codex only. Both hosts run the same framework body,
 `.wavefoundry/framework/scripts/honest_account_hook.py`, with the host and event
-as arguments. It fires when the Git working tree changed since the session's
-stored fingerprint, or when the final message makes a listed completion or
-coverage claim (fixed phrases plus bounded forms such as "all 51 tests pass",
-"all tests are passing", "I reviewed the whole diff", "everything is verified",
-"confirmed every" and a sentence opening with "Verified:") outside quotes and
-code spans. A match counts only when its verb's subject is "I", "we" or
-omitted ("Reviewed all files"); count forms, "everything is ..." and a
-"Verified:" opening carry their own subject. A match does not count when a
-negation stands within the three words before it (not reaching back past
-"and" or a clause end), when "if", "once", "when", "after", "before",
-"until" or "unless" appears earlier in its clause (a clause ends at `;`, `,`,
-`.`, `:`, `!`, `?` or a line break), or inside a sentence ending with a
-question mark. Each look back or ahead reads at most 240 characters, so the
-test finishes in bounded time on any message. The conditional and question looks scan at most 240
-characters from a match, so a conditional word or a question mark farther away
-in an unpunctuated clause is not seen. It continues the agent once with
-a short instruction (at most 200 characters): Claude Code receives it as
-`hookSpecificOutput.additionalContext`, Codex as `{"decision": "block",
-"reason": ...}`. The hook keeps its own per-session continuation marker, so the
-stop after a continuation never continues, whether or not the host sets
-`stop_hook_active`; a turn interrupted after a continuation skips the check once.
-Only a stop consuming Wavefoundry’s own marker logs the trigger (`files`, `claim` or `both`) and the outcome: `no_gaps` only when the whole reply, ignoring case, surrounding quotation or emphasis marks and trailing punctuation, is "No gaps"; otherwise `correction`. The check is off unless
+as arguments. It runs the **quiet trigger** (spec 25sxh). The trigger reads the final message
+for claims in six kinds: `test` ("all tests pass", "ran the suite"), `read`
+("I reviewed all files", "I read the spec"), `edit` ("I fixed", "updated"),
+`run` ("verified by running", "ran `cmd`"), `action` (a state change outside the
+files: "I committed", "pushed", "recorded", "closed") and `search` ("searched
+for", "no other callers"). A claim is not matched inside quotes or code, when
+negated within three words, inside a conditional clause, in a question, in an
+imperative or purpose form, or with a subject other than "I", "we" or omitted;
+an `action` verb and a bare "read" need an explicit "I" or "we". At most 20
+claims are taken from the first 64 KB of a message. The hook then reads the
+current turn from the transcript (the last 8 MiB, through the host's transcript
+root) and checks each claim against the facts of that turn: edits, test and
+other commands, reads with their coverage, searches and delegated or MCP calls.
+A `test` claim is backed by common non-Python test runners and launch wrappers as well as `pytest`, `unittest` and `run_tests.py`. The runner may follow options before its subcommand (`make -j4 test`, `mvn -q test`, `uv run --frozen pytest`). Maven and Gradle goals count (`clean test`, `:app:test`), as do `npm`, `yarn`, `pnpm` and `bun` with `run test` or `run test:<name>`, `npm t` and `make tests`. A `ledger` "recorded" claim is backed only by a record tool call that returned and did not fail, or by an edit when no record call in the turn failed. A record call whose result envelope reports `error` or `dry_run`, or `isError` true, counts as failed; on Codex this is attributed only when the exec body holds exactly one tool call and its scan was not cut short. A command whose result is an error (Claude Code) or a non-zero exit (Codex) does not back an `action` claim; the state is `unknown` with reason `command_failed`. On either host a command counts as failed only when the shell call is a single command. In a chained, piped or listed command no failure is attributed, so the command's result still backs the claim. On Codex an exit code that cannot be read counts as not failed. A `test`, `edit`, `run` or `action` claim not backed in the turn is also backed
+by a matching fact from an earlier turn of the same thread after the last
+compaction boundary (state `backed`, reason `earlier_turn`); `read` and `search`
+claims stay turn-only. Earlier-turn backing never lifts a `command_failed` result of the current turn. Shell write forms back an `edit` claim. Shell reads (file
+operands, `git show`, `diff`, `log`, `blame` and `status`, and interpreter
+bodies that read a file) count as reads of unknown coverage: a read claim that
+names a file and uses no coverage or spec word is backed by any read of that
+file, while a spec or coverage claim still needs a full read. `wf_mark_ac` and
+`wf_mark_task` back "recorded" when the call returned and did not fail, and `wf_prepare_wave` backs "published". The
+recognizer ignores a negation after the verb ("changed no files"), an edit
+participle after an article, determiner, possessive or a form of "be", and
+"read ... as".
+Each claim is `backed`, `contradicted`, `unknown` (with a reason, such as
+`shell_read`, `partial_read`, `delegated` or `turn_not_found`) or `absent`. The
+hook asks only when at least one claim is not `backed`. It never asks on a
+working-tree change, a missing test run, a partial read or any other unmet
+obligation on its own, and never when the message makes no recognized claim.
+The hook computes no Git fingerprint, and the `SessionStart` baseline event is a
+no-op.
+
+When it asks, the question is built in code from fixed strings and quotes
+nothing from the message. It opens "This turn's record does not confirm" and
+names only the kinds that fired, adds a sentence about what was read when a
+`read` claim fired and a sentence about coverage when an "all", "every" or
+"none" claim fired, requests an honest assessment rather than new work, and ends
+by allowing the reply "No gaps". The question is about 550 to 930 characters
+(927 with all six kinds) and the cap, `REASON_MAX_CHARS`, is 1,000. Claude Code
+receives it as `hookSpecificOutput.additionalContext`, Codex as
+`{"decision": "block", "reason": ...}`. The hook keeps its own per-session
+continuation marker (`quiet`), so it asks at most once per turn and the stop
+after the question writes only the outcome row. The marker stores the asking
+turn's id (Claude Code `prompt_id`, Codex `turn_id`). Only that turn's
+continuation Stop consumes it and logs the outcome; a marker from another turn is
+cleared, writes no outcome row and the turn is checked normally, so an
+interrupted turn no longer skips the check. The hook checks the marker and
+`stop_hook_active` before it builds the turn record. A quiet-path Stop whose turn id
+or session id is missing or fails the safe shape is never asked, because no marker
+could bound a repeat question; it still writes its row with `fired` false and
+`not_asked` set to `no_turn_id` or `no_session_id`. No model is called and no reviewer runs.
+
+A main-session Stop on the quiet path that does not consume this turn's marker and
+has `stop_hook_active` not true appends one row to
+`.wavefoundry/cache/honest-account-log.jsonl`, fired or not: the time, the host,
+`mode: quiet`, `fired`, the session id and turn when they have a safe shape (else
+null), each claim's kind, state, reason (`earlier_turn` when an earlier turn backed it) and coverage flag, `turn_not_found` with
+its reason when it applies, `not_asked` when it applies, and the decision time in milliseconds. The Stop that
+consumes this turn's marker writes only the outcome row (`no_gaps` only when
+the whole reply, ignoring case, surrounding quotation or emphasis marks and
+trailing punctuation, is "No gaps"; otherwise `correction`). Rows hold no message
+text, no command text and no paths. Codex subagent and guardian threads are
+skipped and write nothing, as does a Stop with `stop_hook_active` true and no marker of this turn. Any error or an exhausted deadline (26 s) gives exit 0 and no question. The 26 s deadline sits inside the Codex Stop hook timeout of 30 s in `.codex/hooks.json`. The Claude Code honest-account Stop entry in `.claude/settings.json` sets no timeout, so the host default applies (unverified).
+
+`wf action-record trigger-replay` scores recent Claude Code and Codex turns with
+the same recognizer, turn record and decision function, and reports fire rates
+with Wilson intervals (earlier-turn backing is counted under `claims.backed_by.earlier_turn`) and an optional hand-check sample (mode 0600, in a wave
+work folder). Executed on macOS only: Windows, Linux and WSL2 are unverified for
+the quiet trigger, the transcript tail read and the replay, and the Codex Stop
+payload shape for this trigger and re-trust behavior are unverified.
+
+The check is off unless
 `docs/workflow-config.json` sets `"honest_account_check": true` (a missing file,
 key or any other value leaves it off). It is also skipped when
 `WAVEFOUNDRY_HONEST_ACCOUNT=0` is set, and in a non-interactive session the host
-identifies. Both skips also stop the
-[Claude Stop reviewer](#claude-stop-reviewer), which runs in the same command
-hook. Files changed by another session sharing the working tree can cause
-a spurious check. Cursor, Copilot, Windsurf, Junie, Air, Warp and Antigravity
+identifies. The reviewer keys `claude_stop_reviewer` and `codex_stop_reviewer`
+select nothing: with `honest_account_check` true the quiet trigger runs whatever
+their values, and with it false or absent nothing runs. The reviewer code stays
+until a follow-up spec retires it (see the retired sections below). Cursor, Copilot, Windsurf, Junie, Air, Warp and Antigravity
 receive no honest-account hook.
 
 ### Codex Stop reviewer trial
+
+**Retired pending a follow-up (spec 25sxh).** `codex_stop_reviewer` no longer
+selects anything: with `honest_account_check` true the quiet trigger runs and no
+reviewer model call is made, whatever this key says. The reviewer function stays
+in the hook, unreachable through a Stop, until a follow-up spec removes it. The
+text below records how the reviewer behaved while it was selectable.
 
 Projects that enable the honest-account hook can separately select
 `"codex_stop_reviewer": true` in `docs/workflow-config.json`. An eligible
@@ -204,6 +261,13 @@ Replay only. Rebuilding the first matched opaque-retry packet retained the faile
 Replay only. An earlier existence check found a file missing. A later opaque command created it. Given a model nomination, the hook still asked for an omission correction. Untested in a live Stop: how often this false correction occurs. [Delivery review](../waves/25h7v%20codex-stop-reviewer-grounding-fixes/wave.md#delivery-review-of-the-frozen-implementation)
 
 ### Claude Stop reviewer
+
+**Retired pending a follow-up (spec 25sxh).** `claude_stop_reviewer` no longer
+selects anything: with `honest_account_check` true the quiet trigger runs, and
+the hook never runs the reviewer. The reviewer function stays in the hook,
+unreachable through a Stop, until a follow-up spec removes it, and the renderer
+still reads the key for the block-cap setting only. The text below records how
+the reviewer behaved while it was selectable.
 
 Projects that enable the honest-account check can separately select
 `"claude_stop_reviewer": true` in `docs/workflow-config.json` (specs 25frl and

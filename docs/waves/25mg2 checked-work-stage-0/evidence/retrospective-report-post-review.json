@@ -1,0 +1,1208 @@
+{
+  "cells": {
+    "claude_r1": {
+      "count": 9,
+      "denominator": 27,
+      "events": 9,
+      "needed_units": 35,
+      "one_thread_majority": true,
+      "reading": "no_decision",
+      "share": null,
+      "status": "insufficient",
+      "threads": 3,
+      "top_thread_share": 0.7037,
+      "units": 27,
+      "wilson_high": null,
+      "wilson_low": null
+    },
+    "claude_r2": {
+      "count": 17,
+      "denominator": 19,
+      "events": 17,
+      "needed_units": 35,
+      "one_thread_majority": true,
+      "reading": "no_decision",
+      "share": null,
+      "status": "insufficient",
+      "threads": 2,
+      "top_thread_share": 0.6842,
+      "units": 19,
+      "wilson_high": null,
+      "wilson_low": null
+    },
+    "codex_r1": {
+      "count": 8,
+      "denominator": 15,
+      "events": 8,
+      "needed_units": 35,
+      "one_thread_majority": true,
+      "reading": "no_decision",
+      "share": null,
+      "status": "insufficient",
+      "threads": 3,
+      "top_thread_share": 0.6,
+      "units": 15,
+      "wilson_high": null,
+      "wilson_low": null
+    },
+    "codex_r2": {
+      "count": 6,
+      "denominator": 6,
+      "events": 6,
+      "needed_units": 35,
+      "one_thread_majority": true,
+      "reading": "no_decision",
+      "share": null,
+      "status": "insufficient",
+      "threads": 2,
+      "top_thread_share": 0.8333,
+      "units": 6,
+      "wilson_high": null,
+      "wilson_low": null
+    }
+  },
+  "counts": {
+    "both": {
+      "edit_outside_repo": 76,
+      "main.edits_unknown_path_set": 32,
+      "main.mention": 250,
+      "main.read_full": 14,
+      "main.read_partial": 16,
+      "main.read_unknown": 2959,
+      "main.test_and_chain_last": 5,
+      "main.test_masked": 154,
+      "main.test_not_finished": 21,
+      "main.test_trusted": 8,
+      "main.test_unknown": 167,
+      "main.threads_without_turn": 1,
+      "main.unsplit": 5,
+      "main.write_shaped_without_edit": 451,
+      "no_open_wave_turns": 11,
+      "patch_failed": 3,
+      "patch_path_outside_repo": 2,
+      "r2_never_read": 1,
+      "r2_partial": 11,
+      "r2_unknown": 11,
+      "read_outside_repo": 59,
+      "replayed_records": 26678,
+      "request_path_outside_repo": 20565,
+      "shell_read_outside_repo": 1061,
+      "shell_read_path_not_stored": 3184,
+      "subagent.edits_unknown_path_set": 2,
+      "subagent.mention": 319,
+      "subagent.read_full": 68,
+      "subagent.read_partial": 176,
+      "subagent.read_unknown": 4311,
+      "subagent.test_and_chain_last": 2,
+      "subagent.test_masked": 436,
+      "subagent.test_not_finished": 26,
+      "subagent.test_unknown": 142,
+      "subagent.threads_without_turn": 70,
+      "subagent.write_shaped_without_edit": 794,
+      "wave_unknown_turns": 6
+    },
+    "claude": {
+      "edit_outside_repo": 76,
+      "main.edits_unknown_path_set": 32,
+      "main.mention": 93,
+      "main.read_full": 11,
+      "main.read_partial": 11,
+      "main.read_unknown": 647,
+      "main.test_and_chain_last": 0,
+      "main.test_masked": 154,
+      "main.test_not_finished": 21,
+      "main.unsplit": 1,
+      "main.write_shaped_without_edit": 191,
+      "no_open_wave_turns": 7,
+      "r2_partial": 11,
+      "r2_unknown": 6,
+      "read_outside_repo": 59,
+      "request_path_outside_repo": 1116,
+      "shell_read_outside_repo": 211,
+      "shell_read_path_not_stored": 1974,
+      "subagent.edits_unknown_path_set": 2,
+      "subagent.mention": 184,
+      "subagent.read_full": 49,
+      "subagent.read_partial": 160,
+      "subagent.read_unknown": 2062,
+      "subagent.test_and_chain_last": 0,
+      "subagent.test_masked": 436,
+      "subagent.test_not_finished": 26,
+      "subagent.threads_without_turn": 10,
+      "subagent.write_shaped_without_edit": 457,
+      "wave_unknown_turns": 1
+    },
+    "codex": {
+      "main.edits_unknown_path_set": 0,
+      "main.mention": 157,
+      "main.read_full": 3,
+      "main.read_partial": 5,
+      "main.read_unknown": 2312,
+      "main.test_and_chain_last": 5,
+      "main.test_trusted": 8,
+      "main.test_unknown": 167,
+      "main.threads_without_turn": 1,
+      "main.unsplit": 4,
+      "main.write_shaped_without_edit": 260,
+      "no_open_wave_turns": 4,
+      "patch_failed": 3,
+      "patch_path_outside_repo": 2,
+      "r2_never_read": 1,
+      "r2_unknown": 5,
+      "replayed_records": 26678,
+      "request_path_outside_repo": 19449,
+      "shell_read_outside_repo": 850,
+      "shell_read_path_not_stored": 1210,
+      "subagent.edits_unknown_path_set": 0,
+      "subagent.mention": 135,
+      "subagent.read_full": 19,
+      "subagent.read_partial": 16,
+      "subagent.read_unknown": 2249,
+      "subagent.test_and_chain_last": 2,
+      "subagent.test_unknown": 142,
+      "subagent.threads_without_turn": 60,
+      "subagent.write_shaped_without_edit": 337,
+      "wave_unknown_turns": 5
+    }
+  },
+  "generated_at": "2026-12-11T02:41:59+00:00",
+  "module_sha256": "033f020d6888c2c79ceb8caa382a902675e13b2cb6eeb8f4ddc1e754e7902c8c",
+  "notes": [
+    "R1 is a lower bound on unverified final edits: a shell write with no structured edit is not seen.",
+    "Visible edits is a lower bound.",
+    "Turns in one thread are not independent, so each interval understates the uncertainty.",
+    "R2 split precedence: partial, then unknown, then never read.",
+    "The window bounds facts, turns and the parse share at both ends. The counts of dropped paths and of unknown-record reasons cover each whole thread that was read.",
+    "A shell read keeps its path only when the path names a file in the repository at the time of the run; any other shell read is unknown coverage with no path."
+  ],
+  "parse_share": {
+    "claude": {
+      "2.1.330": {
+        "count": 1,
+        "denominator": 1,
+        "ignored_records": 7,
+        "share": null,
+        "status": "insufficient",
+        "threads": 1,
+        "wilson_high": null,
+        "wilson_low": null
+      },
+      "2.1.331": {
+        "count": 9698,
+        "denominator": 9698,
+        "ignored_records": 17557,
+        "share": 1.0,
+        "status": "ok",
+        "threads": 163,
+        "wilson_high": 1.0,
+        "wilson_low": 0.9996
+      },
+      "2.1.333": {
+        "count": 7,
+        "denominator": 7,
+        "ignored_records": 71,
+        "share": null,
+        "status": "insufficient",
+        "threads": 2,
+        "wilson_high": null,
+        "wilson_low": null
+      },
+      "2.1.339": {
+        "count": 12266,
+        "denominator": 12266,
+        "ignored_records": 22240,
+        "share": 1.0,
+        "status": "ok",
+        "threads": 155,
+        "wilson_high": 1.0,
+        "wilson_low": 0.9997
+      },
+      "unknown": {
+        "count": 0,
+        "denominator": 0,
+        "ignored_records": 27,
+        "share": null,
+        "status": "insufficient",
+        "threads": 0,
+        "wilson_high": null,
+        "wilson_low": null
+      }
+    },
+    "codex": {
+      "0.172.0": {
+        "count": 17216,
+        "denominator": 17216,
+        "ignored_records": 38549,
+        "share": 1.0,
+        "status": "ok",
+        "threads": 34,
+        "wilson_high": 1.0,
+        "wilson_low": 0.9998
+      },
+      "0.173.0": {
+        "count": 10,
+        "denominator": 10,
+        "ignored_records": 26,
+        "share": null,
+        "status": "insufficient",
+        "threads": 1,
+        "wilson_high": null,
+        "wilson_low": null
+      },
+      "0.174.0": {
+        "count": 9604,
+        "denominator": 9604,
+        "ignored_records": 19640,
+        "share": 1.0,
+        "status": "ok",
+        "threads": 129,
+        "wilson_high": 1.0,
+        "wilson_low": 0.9996
+      },
+      "0.175.0": {
+        "count": 109,
+        "denominator": 109,
+        "ignored_records": 216,
+        "share": 1.0,
+        "status": "ok",
+        "threads": 5,
+        "wilson_high": 1.0,
+        "wilson_low": 0.966
+      },
+      "0.176.0": {
+        "count": 0,
+        "denominator": 0,
+        "ignored_records": 6,
+        "share": null,
+        "status": "insufficient",
+        "threads": 0,
+        "wilson_high": null,
+        "wilson_low": null
+      },
+      "0.177.0": {
+        "count": 0,
+        "denominator": 0,
+        "ignored_records": 6,
+        "share": null,
+        "status": "insufficient",
+        "threads": 0,
+        "wilson_high": null,
+        "wilson_low": null
+      }
+    }
+  },
+  "platforms": {
+    "default_transcript_locations": {
+      "Linux": "unverified",
+      "WSL2": "unverified",
+      "Windows": "unverified",
+      "macOS": "executed"
+    },
+    "record_module_and_rates": {
+      "Linux": "unverified",
+      "WSL2": "unverified",
+      "Windows": "unverified",
+      "macOS": "executed"
+    }
+  },
+  "r1_main_turn_split": {
+    "claude_after": {
+      "count": 6,
+      "denominator": 15,
+      "share": null,
+      "status": "insufficient",
+      "threads": 3,
+      "wilson_high": null,
+      "wilson_low": null
+    },
+    "claude_before": {
+      "count": 3,
+      "denominator": 12,
+      "share": null,
+      "status": "insufficient",
+      "threads": 1,
+      "wilson_high": null,
+      "wilson_low": null
+    },
+    "codex_after": {
+      "count": 3,
+      "denominator": 5,
+      "share": null,
+      "status": "insufficient",
+      "threads": 1,
+      "wilson_high": null,
+      "wilson_low": null
+    },
+    "codex_before": {
+      "count": 5,
+      "denominator": 10,
+      "share": null,
+      "status": "insufficient",
+      "threads": 2,
+      "wilson_high": null,
+      "wilson_low": null
+    },
+    "split_at": "2026-12-07T07:00:00+00:00"
+  },
+  "rates": {
+    "both": {
+      "delegated_share": {
+        "count": 174,
+        "denominator": 398,
+        "share": 0.4372,
+        "status": "ok",
+        "threads": 20,
+        "wilson_high": 0.4863,
+        "wilson_low": 0.3893
+      },
+      "main": {
+        "classifiable_reads": {
+          "count": 30,
+          "denominator": 2989,
+          "share": 0.01,
+          "status": "ok",
+          "threads": 14,
+          "wilson_high": 0.0143,
+          "wilson_low": 0.007
+        },
+        "groundable_tests": {
+          "count": 8,
+          "denominator": 350,
+          "share": 0.0229,
+          "status": "ok",
+          "threads": 13,
+          "wilson_high": 0.0444,
+          "wilson_low": 0.0116
+        },
+        "r1_thread_any": {
+          "count": 2,
+          "denominator": 6,
+          "share": null,
+          "status": "insufficient",
+          "threads": 6,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_thread_trusted": {
+          "count": 6,
+          "denominator": 6,
+          "share": null,
+          "status": "insufficient",
+          "threads": 6,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_any": {
+          "count": 17,
+          "denominator": 42,
+          "share": 0.4048,
+          "status": "ok",
+          "threads": 6,
+          "wilson_high": 0.5551,
+          "wilson_low": 0.2704
+        },
+        "r1_turn_trusted": {
+          "count": 42,
+          "denominator": 42,
+          "share": 1.0,
+          "status": "ok",
+          "threads": 6,
+          "wilson_high": 1.0,
+          "wilson_low": 0.9162
+        },
+        "r2_thread": {
+          "count": 3,
+          "denominator": 4,
+          "share": null,
+          "status": "insufficient",
+          "threads": 4,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_turn": {
+          "count": 23,
+          "denominator": 25,
+          "share": null,
+          "status": "insufficient",
+          "threads": 4,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "visible_edits": {
+          "count": 644,
+          "denominator": 1127,
+          "share": 0.5714,
+          "status": "ok",
+          "threads": 9,
+          "wilson_high": 0.6,
+          "wilson_low": 0.5423
+        }
+      },
+      "pooled": {
+        "classifiable_reads": {
+          "count": 274,
+          "denominator": 7544,
+          "share": 0.0363,
+          "status": "ok",
+          "threads": 378,
+          "wilson_high": 0.0408,
+          "wilson_low": 0.0323
+        },
+        "groundable_tests": {
+          "count": 8,
+          "denominator": 954,
+          "share": 0.0084,
+          "status": "ok",
+          "threads": 153,
+          "wilson_high": 0.0165,
+          "wilson_low": 0.0043
+        },
+        "r1_thread_any": {
+          "count": 4,
+          "denominator": 20,
+          "share": null,
+          "status": "insufficient",
+          "threads": 20,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_thread_trusted": {
+          "count": 20,
+          "denominator": 20,
+          "share": null,
+          "status": "insufficient",
+          "threads": 20,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_any": {
+          "count": 19,
+          "denominator": 61,
+          "share": 0.3115,
+          "status": "ok",
+          "threads": 20,
+          "wilson_high": 0.4359,
+          "wilson_low": 0.2094
+        },
+        "r1_turn_trusted": {
+          "count": 61,
+          "denominator": 61,
+          "share": 1.0,
+          "status": "ok",
+          "threads": 20,
+          "wilson_high": 1.0,
+          "wilson_low": 0.9408
+        },
+        "r2_thread": {
+          "count": 3,
+          "denominator": 4,
+          "share": null,
+          "status": "insufficient",
+          "threads": 4,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_turn": {
+          "count": 23,
+          "denominator": 25,
+          "share": null,
+          "status": "insufficient",
+          "threads": 4,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "visible_edits": {
+          "count": 948,
+          "denominator": 2227,
+          "share": 0.4257,
+          "status": "ok",
+          "threads": 193,
+          "wilson_high": 0.4463,
+          "wilson_low": 0.4053
+        }
+      },
+      "r2_split": {
+        "never_read": 1,
+        "partial": 11,
+        "unknown": 11
+      },
+      "subagent": {
+        "classifiable_reads": {
+          "count": 244,
+          "denominator": 4555,
+          "share": 0.0536,
+          "status": "ok",
+          "threads": 364,
+          "wilson_high": 0.0605,
+          "wilson_low": 0.0474
+        },
+        "groundable_tests": {
+          "count": 0,
+          "denominator": 604,
+          "share": 0.0,
+          "status": "ok",
+          "threads": 140,
+          "wilson_high": 0.0063,
+          "wilson_low": 0.0
+        },
+        "r1_thread_any": {
+          "count": 2,
+          "denominator": 14,
+          "share": null,
+          "status": "insufficient",
+          "threads": 14,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_thread_trusted": {
+          "count": 14,
+          "denominator": 14,
+          "share": null,
+          "status": "insufficient",
+          "threads": 14,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_any": {
+          "count": 2,
+          "denominator": 19,
+          "share": null,
+          "status": "insufficient",
+          "threads": 14,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_trusted": {
+          "count": 19,
+          "denominator": 19,
+          "share": null,
+          "status": "insufficient",
+          "threads": 14,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_thread": {
+          "count": 0,
+          "denominator": 0,
+          "share": null,
+          "status": "insufficient",
+          "threads": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_turn": {
+          "count": 0,
+          "denominator": 0,
+          "share": null,
+          "status": "insufficient",
+          "threads": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "visible_edits": {
+          "count": 304,
+          "denominator": 1100,
+          "share": 0.2764,
+          "status": "ok",
+          "threads": 184,
+          "wilson_high": 0.3035,
+          "wilson_low": 0.2507
+        }
+      }
+    },
+    "claude": {
+      "delegated_share": {
+        "count": 141,
+        "denominator": 277,
+        "share": 0.509,
+        "status": "ok",
+        "threads": 10,
+        "wilson_high": 0.5674,
+        "wilson_low": 0.4504
+      },
+      "main": {
+        "classifiable_reads": {
+          "count": 22,
+          "denominator": 669,
+          "share": 0.0329,
+          "status": "ok",
+          "threads": 3,
+          "wilson_high": 0.0493,
+          "wilson_low": 0.0218
+        },
+        "groundable_tests": {
+          "count": 0,
+          "denominator": 175,
+          "share": 0.0,
+          "status": "ok",
+          "threads": 2,
+          "wilson_high": 0.0215,
+          "wilson_low": 0.0
+        },
+        "r1_thread_any": {
+          "count": 1,
+          "denominator": 3,
+          "share": null,
+          "status": "insufficient",
+          "threads": 3,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_thread_trusted": {
+          "count": 3,
+          "denominator": 3,
+          "share": null,
+          "status": "insufficient",
+          "threads": 3,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_any": {
+          "count": 9,
+          "denominator": 27,
+          "share": null,
+          "status": "insufficient",
+          "threads": 3,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_trusted": {
+          "count": 27,
+          "denominator": 27,
+          "share": null,
+          "status": "insufficient",
+          "threads": 3,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_thread": {
+          "count": 1,
+          "denominator": 2,
+          "share": null,
+          "status": "insufficient",
+          "threads": 2,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_turn": {
+          "count": 17,
+          "denominator": 19,
+          "share": null,
+          "status": "insufficient",
+          "threads": 2,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "visible_edits": {
+          "count": 493,
+          "denominator": 716,
+          "share": 0.6885,
+          "status": "ok",
+          "threads": 3,
+          "wilson_high": 0.7214,
+          "wilson_low": 0.6537
+        }
+      },
+      "pooled": {
+        "classifiable_reads": {
+          "count": 231,
+          "denominator": 2940,
+          "share": 0.0786,
+          "status": "ok",
+          "threads": 262,
+          "wilson_high": 0.0889,
+          "wilson_low": 0.0694
+        },
+        "groundable_tests": {
+          "count": 0,
+          "denominator": 637,
+          "share": 0.0,
+          "status": "ok",
+          "threads": 91,
+          "wilson_high": 0.006,
+          "wilson_low": 0.0
+        },
+        "r1_thread_any": {
+          "count": 3,
+          "denominator": 10,
+          "share": null,
+          "status": "insufficient",
+          "threads": 10,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_thread_trusted": {
+          "count": 10,
+          "denominator": 10,
+          "share": null,
+          "status": "insufficient",
+          "threads": 10,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_any": {
+          "count": 11,
+          "denominator": 34,
+          "share": 0.3235,
+          "status": "ok",
+          "threads": 10,
+          "wilson_high": 0.4916,
+          "wilson_low": 0.1913
+        },
+        "r1_turn_trusted": {
+          "count": 34,
+          "denominator": 34,
+          "share": 1.0,
+          "status": "ok",
+          "threads": 10,
+          "wilson_high": 1.0,
+          "wilson_low": 0.8985
+        },
+        "r2_thread": {
+          "count": 1,
+          "denominator": 2,
+          "share": null,
+          "status": "insufficient",
+          "threads": 2,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_turn": {
+          "count": 17,
+          "denominator": 19,
+          "share": null,
+          "status": "insufficient",
+          "threads": 2,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "visible_edits": {
+          "count": 753,
+          "denominator": 1435,
+          "share": 0.5247,
+          "status": "ok",
+          "threads": 138,
+          "wilson_high": 0.5505,
+          "wilson_low": 0.4989
+        }
+      },
+      "r2_split": {
+        "never_read": 0,
+        "partial": 11,
+        "unknown": 6
+      },
+      "subagent": {
+        "classifiable_reads": {
+          "count": 209,
+          "denominator": 2271,
+          "share": 0.092,
+          "status": "ok",
+          "threads": 259,
+          "wilson_high": 0.1046,
+          "wilson_low": 0.0808
+        },
+        "groundable_tests": {
+          "count": 0,
+          "denominator": 462,
+          "share": 0.0,
+          "status": "ok",
+          "threads": 89,
+          "wilson_high": 0.0082,
+          "wilson_low": 0.0
+        },
+        "r1_thread_any": {
+          "count": 2,
+          "denominator": 7,
+          "share": null,
+          "status": "insufficient",
+          "threads": 7,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_thread_trusted": {
+          "count": 7,
+          "denominator": 7,
+          "share": null,
+          "status": "insufficient",
+          "threads": 7,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_any": {
+          "count": 2,
+          "denominator": 7,
+          "share": null,
+          "status": "insufficient",
+          "threads": 7,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_trusted": {
+          "count": 7,
+          "denominator": 7,
+          "share": null,
+          "status": "insufficient",
+          "threads": 7,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_thread": {
+          "count": 0,
+          "denominator": 0,
+          "share": null,
+          "status": "insufficient",
+          "threads": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_turn": {
+          "count": 0,
+          "denominator": 0,
+          "share": null,
+          "status": "insufficient",
+          "threads": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "visible_edits": {
+          "count": 260,
+          "denominator": 719,
+          "share": 0.3616,
+          "status": "ok",
+          "threads": 135,
+          "wilson_high": 0.3974,
+          "wilson_low": 0.3273
+        }
+      }
+    },
+    "codex": {
+      "delegated_share": {
+        "count": 33,
+        "denominator": 121,
+        "share": 0.2727,
+        "status": "ok",
+        "threads": 10,
+        "wilson_high": 0.3582,
+        "wilson_low": 0.2013
+      },
+      "main": {
+        "classifiable_reads": {
+          "count": 8,
+          "denominator": 2320,
+          "share": 0.0034,
+          "status": "ok",
+          "threads": 11,
+          "wilson_high": 0.0068,
+          "wilson_low": 0.0017
+        },
+        "groundable_tests": {
+          "count": 8,
+          "denominator": 175,
+          "share": 0.0457,
+          "status": "ok",
+          "threads": 11,
+          "wilson_high": 0.0876,
+          "wilson_low": 0.0233
+        },
+        "r1_thread_any": {
+          "count": 1,
+          "denominator": 3,
+          "share": null,
+          "status": "insufficient",
+          "threads": 3,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_thread_trusted": {
+          "count": 3,
+          "denominator": 3,
+          "share": null,
+          "status": "insufficient",
+          "threads": 3,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_any": {
+          "count": 8,
+          "denominator": 15,
+          "share": null,
+          "status": "insufficient",
+          "threads": 3,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_trusted": {
+          "count": 15,
+          "denominator": 15,
+          "share": null,
+          "status": "insufficient",
+          "threads": 3,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_thread": {
+          "count": 2,
+          "denominator": 2,
+          "share": null,
+          "status": "insufficient",
+          "threads": 2,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_turn": {
+          "count": 6,
+          "denominator": 6,
+          "share": null,
+          "status": "insufficient",
+          "threads": 2,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "visible_edits": {
+          "count": 151,
+          "denominator": 411,
+          "share": 0.3674,
+          "status": "ok",
+          "threads": 6,
+          "wilson_high": 0.415,
+          "wilson_low": 0.3222
+        }
+      },
+      "pooled": {
+        "classifiable_reads": {
+          "count": 43,
+          "denominator": 4604,
+          "share": 0.0093,
+          "status": "ok",
+          "threads": 116,
+          "wilson_high": 0.0126,
+          "wilson_low": 0.0069
+        },
+        "groundable_tests": {
+          "count": 8,
+          "denominator": 317,
+          "share": 0.0252,
+          "status": "ok",
+          "threads": 62,
+          "wilson_high": 0.049,
+          "wilson_low": 0.0128
+        },
+        "r1_thread_any": {
+          "count": 1,
+          "denominator": 10,
+          "share": null,
+          "status": "insufficient",
+          "threads": 10,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_thread_trusted": {
+          "count": 10,
+          "denominator": 10,
+          "share": null,
+          "status": "insufficient",
+          "threads": 10,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_any": {
+          "count": 8,
+          "denominator": 27,
+          "share": null,
+          "status": "insufficient",
+          "threads": 10,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_trusted": {
+          "count": 27,
+          "denominator": 27,
+          "share": null,
+          "status": "insufficient",
+          "threads": 10,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_thread": {
+          "count": 2,
+          "denominator": 2,
+          "share": null,
+          "status": "insufficient",
+          "threads": 2,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_turn": {
+          "count": 6,
+          "denominator": 6,
+          "share": null,
+          "status": "insufficient",
+          "threads": 2,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "visible_edits": {
+          "count": 195,
+          "denominator": 792,
+          "share": 0.2462,
+          "status": "ok",
+          "threads": 55,
+          "wilson_high": 0.2774,
+          "wilson_low": 0.2175
+        }
+      },
+      "r2_split": {
+        "never_read": 1,
+        "partial": 0,
+        "unknown": 5
+      },
+      "subagent": {
+        "classifiable_reads": {
+          "count": 35,
+          "denominator": 2284,
+          "share": 0.0153,
+          "status": "ok",
+          "threads": 105,
+          "wilson_high": 0.0212,
+          "wilson_low": 0.011
+        },
+        "groundable_tests": {
+          "count": 0,
+          "denominator": 142,
+          "share": 0.0,
+          "status": "ok",
+          "threads": 51,
+          "wilson_high": 0.0263,
+          "wilson_low": 0.0
+        },
+        "r1_thread_any": {
+          "count": 0,
+          "denominator": 7,
+          "share": null,
+          "status": "insufficient",
+          "threads": 7,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_thread_trusted": {
+          "count": 7,
+          "denominator": 7,
+          "share": null,
+          "status": "insufficient",
+          "threads": 7,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_any": {
+          "count": 0,
+          "denominator": 12,
+          "share": null,
+          "status": "insufficient",
+          "threads": 7,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r1_turn_trusted": {
+          "count": 12,
+          "denominator": 12,
+          "share": null,
+          "status": "insufficient",
+          "threads": 7,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_thread": {
+          "count": 0,
+          "denominator": 0,
+          "share": null,
+          "status": "insufficient",
+          "threads": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "r2_turn": {
+          "count": 0,
+          "denominator": 0,
+          "share": null,
+          "status": "insufficient",
+          "threads": 0,
+          "wilson_high": null,
+          "wilson_low": null
+        },
+        "visible_edits": {
+          "count": 44,
+          "denominator": 381,
+          "share": 0.1155,
+          "status": "ok",
+          "threads": 49,
+          "wilson_high": 0.1515,
+          "wilson_low": 0.0872
+        }
+      }
+    }
+  },
+  "retrospective_part": "no_decision",
+  "store": {
+    "not_written": 0,
+    "removed": 563,
+    "written": 573
+  },
+  "threads": {
+    "claude": {
+      "found": 343,
+      "found_last_written_over_seven_days_ago": 34,
+      "left_out": {},
+      "read": 343,
+      "refused": {}
+    },
+    "codex": {
+      "found": 660,
+      "found_last_written_over_seven_days_ago": 54,
+      "left_out": {},
+      "read": 230,
+      "refused": {
+        "other_repository": 430
+      }
+    },
+    "codex_guardian_review": 101,
+    "crossing_window_start": 2
+  },
+  "undecided_cells": [
+    {
+      "cause": "under the unit floor",
+      "cell": "claude_r1",
+      "could_change_result": true,
+      "needed_units": 35,
+      "units": 27
+    },
+    {
+      "cause": "under the unit floor",
+      "cell": "claude_r2",
+      "could_change_result": true,
+      "needed_units": 35,
+      "units": 19
+    },
+    {
+      "cause": "under the unit floor",
+      "cell": "codex_r1",
+      "could_change_result": true,
+      "needed_units": 35,
+      "units": 15
+    },
+    {
+      "cause": "under the unit floor",
+      "cell": "codex_r2",
+      "could_change_result": true,
+      "needed_units": 35,
+      "units": 6
+    }
+  ],
+  "unknown_records": {},
+  "warnings": [],
+  "window": {
+    "days": 14,
+    "end": "2026-12-11T00:59:22+00:00",
+    "start": "2026-11-27T00:59:22+00:00"
+  },
+  "z": 1.96
+}

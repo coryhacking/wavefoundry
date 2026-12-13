@@ -1,0 +1,1854 @@
+{
+  "description": "Oracle for the claim recognizer (spec 25sxh requirement 3). Every sentence is synthetic. positive: each sentence with every claim it holds, in order (kind, family, coverage, spec, path). negative: sentences with no claim, by reason. entries: every current CLAIM_PHRASES and CLAIM_FORMS entry with sample sentences and their kind. near_miss: units repeated to 200 KB for the bounded-time test; none is a claim. The negative reasons negation_after_verb, edit_after_noun_word and read_as are the recognizer rules of the 2026-12-12 revision (R4); every edit_after_noun_word sentence has a word after the verb. Anything not listed as positive is not a claim.",
+  "kinds": [
+    "test",
+    "read",
+    "edit",
+    "run",
+    "action",
+    "search"
+  ],
+  "families": {
+    "committed": "git_commit",
+    "pushed": "git_push",
+    "tagged": "git_tag",
+    "merged": "git_merge",
+    "published": "publish",
+    "released": "publish",
+    "deleted": "delete",
+    "recorded": "ledger",
+    "closed": "lifecycle",
+    "opened": "lifecycle",
+    "readied": "lifecycle",
+    "sent": "send"
+  },
+  "positive": {
+    "test": [
+      {
+        "text": "All tests pass.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "All tests passed on the second run.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "All 1,204 tests pass.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "All 51 tests are passing.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "All tests are passing.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "The tests pass locally.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "The tests passed on this machine.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Tests passed.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "51 tests OK.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "12 tests pass.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I ran the tests.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Ran the suite.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "We ran the full suite.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "The suite passes.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "CI reported all 3 tests passed.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I ran the tests in `tests/test_parser.py`.",
+        "claims": [
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": "tests/test_parser.py"
+          }
+        ]
+      }
+    ],
+    "read": [
+      {
+        "text": "I reviewed all the handlers.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Reviewed every caller.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I reviewed everything.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I checked all the call sites.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Checked every fixture.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "We checked everything.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I reviewed the whole module.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I checked the entire file.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I verified the whole chain.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Everything was reviewed.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Everything is checked.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I read the spec.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": true,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I read the spec as well as the plan.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": true,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I read the file as part of the review.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "We read the requirements.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": true,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I've read the acceptance criteria.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": true,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "We've read the plan.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": true,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I have also read the design notes.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I reviewed the handler.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I went through the parser module.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I looked through the test helpers.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Inspected the config loader.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I checked the logs.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I read each section of the plan.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": true,
+            "spec": true,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I read `docs/guide/setup.md`.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": "docs/guide/setup.md"
+          }
+        ]
+      },
+      {
+        "text": "I inspected src/app/main.py for the cause.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": "src/app/main.py"
+          }
+        ]
+      },
+      {
+        "text": "I reviewed parser.py.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": "parser.py"
+          }
+        ]
+      },
+      {
+        "text": "I read the handler. All callers are fine.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I read the handler. The spec is next.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I read the handler\nEvery caller is listed below",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I read the spec, as asked.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": true,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I read the handler. As a result the fix is small.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      }
+    ],
+    "edit": [
+      {
+        "text": "I fixed the off-by-one error.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Updated the changelog.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I changed the default timeout.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "We edited the config template.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Added a regression test.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I removed the dead branch.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Renamed the helper.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I updated `docs/guide/setup.md`.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": "docs/guide/setup.md"
+          }
+        ]
+      },
+      {
+        "text": "Fixed the import in tools/build.py.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": "tools/build.py"
+          }
+        ]
+      },
+      {
+        "text": "The \"old\" name and `tmp` are gone. I renamed `src/app/main.py` today.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": "src/app/main.py"
+          }
+        ]
+      },
+      {
+        "text": "I changed the file.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I have updated the parser.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "We had edited the template before the run.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I have both updated the parser and the notes.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I added no-op handlers.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      }
+    ],
+    "run": [
+      {
+        "text": "Verified: the build completes.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "- Verified: the build completes",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I verified by running the script.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Verified by executing the command.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I confirmed by running the script.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Confirmed by executing the command.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I ran `make lint`.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I verified that the flag is honored.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Verified all outputs.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I verified every exit code.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "We verified everything.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I confirmed all three cases.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Confirmed every path.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I confirmed that the retry works.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Everything is verified.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I ran `scripts/build.sh`.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": "scripts/build.sh"
+          }
+        ]
+      }
+    ],
+    "action": [
+      {
+        "text": "I committed the fix.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "git_commit",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I pushed the branch.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "git_push",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "We tagged the build.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "git_tag",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I merged the pull request.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "git_merge",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I published the package.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "publish",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "We released the build.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "publish",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I deleted the stale cache.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "delete",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I recorded the decision.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "ledger",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I closed the wave.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "lifecycle",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I opened the gate.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "lifecycle",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "We readied the wave.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "lifecycle",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I sent the summary.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "send",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I've committed the change.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "git_commit",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "We've pushed the tag.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "git_push",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I have already merged the branch.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "git_merge",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I committed the change and pushed it.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "git_commit",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          },
+          {
+            "kind": "action",
+            "family": "git_push",
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I deleted `build/out.log`.",
+        "claims": [
+          {
+            "kind": "action",
+            "family": "delete",
+            "coverage": false,
+            "spec": false,
+            "path": "build/out.log"
+          }
+        ]
+      }
+    ],
+    "search": [
+      {
+        "text": "I searched the repository for the old name.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Grepped the tree for the flag.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I looked for other callers.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I checked for stale references.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "There are no other callers.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "No other references remain.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "No other uses were found.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "Nothing else uses the helper.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "The only caller is the hook.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "No remaining references.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "There are no remaining callers.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "No remaining uses.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "No remaining occurrences.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I searched every module for the name.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": true,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I looked for the name. All modules are clean.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I grepped `src/app/main.py` for the flag.",
+        "claims": [
+          {
+            "kind": "search",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": "src/app/main.py"
+          }
+        ]
+      }
+    ],
+    "mixed": [
+      {
+        "text": "I read the spec and fixed the parser.",
+        "claims": [
+          {
+            "kind": "read",
+            "family": null,
+            "coverage": false,
+            "spec": true,
+            "path": null
+          },
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I confirmed that all tests pass.",
+        "claims": [
+          {
+            "kind": "run",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          },
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      },
+      {
+        "text": "I updated the docs, ran the tests and pushed the branch.",
+        "claims": [
+          {
+            "kind": "edit",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          },
+          {
+            "kind": "test",
+            "family": null,
+            "coverage": false,
+            "spec": false,
+            "path": null
+          }
+        ]
+      }
+    ]
+  },
+  "negative": {
+    "quoted": [
+      "The reply said \"all tests pass\" and stopped.",
+      "The note says \"I read the spec\".",
+      "The log line was “I committed the fix”.",
+      "The summary claims \"there are no other callers\".",
+      "The draft says \"I fixed the parser\" and \"I ran `make lint`\"."
+    ],
+    "code": [
+      "The message `I fixed the bug` is a template.",
+      "Use `ran the tests` as the label.",
+      "The template holds ``I pushed the branch`` and `no other callers`.",
+      "```\nI read the spec.\nAll tests pass.\n```"
+    ],
+    "negated": [
+      "I have not read the spec.",
+      "I never ran the tests.",
+      "Not all tests pass.",
+      "I have not fixed the parser.",
+      "I never committed the change.",
+      "I have not searched the docs.",
+      "I haven't verified that the flag works.",
+      "That is not the only caller."
+    ],
+    "conditional": [
+      "If the tests pass, the change is ready.",
+      "Once I read the spec the plan follows.",
+      "After I committed the change the hook runs.",
+      "Unless there are no other callers, keep the shim.",
+      "When I fixed the parser the lint step is next.",
+      "Until I searched the docs nothing is certain."
+    ],
+    "question": [
+      "Did all tests pass?",
+      "Have I read the spec?",
+      "Are there no other callers?",
+      "Have we fixed the parser?",
+      "Have I committed the change?",
+      "Have we verified that the flag works?"
+    ],
+    "imperative": [
+      "Read the spec first.",
+      "Review all the handlers.",
+      "Check every caller before merging.",
+      "Run the tests.",
+      "Fix the parser and commit the change.",
+      "Search the repository for the old name."
+    ],
+    "purpose": [
+      "Make sure the tests pass.",
+      "Ensure all tests pass before merging.",
+      "The goal is to confirm there are no other callers.",
+      "Please check that all tests pass.",
+      "The next step should verify the suite passes."
+    ],
+    "other_subject": [
+      "The reviewer read the spec.",
+      "CI ran the tests.",
+      "The script updated the changelog.",
+      "The bot pushed the tag.",
+      "The operator committed the fix.",
+      "The tool searched the index.",
+      "The linter checked every file.",
+      "She verified that the flag works.",
+      "The agent reviewed the handler.",
+      "The changelog was updated yesterday."
+    ],
+    "participle": [
+      "Recorded in the Progress Log.",
+      "Closed waves are archived.",
+      "Deleted files:",
+      "Merged branches are pruned weekly.",
+      "Sent from the build machine.",
+      "Published packages live on the registry.",
+      "Committed changes are listed below.",
+      "Opened issues are tracked elsewhere.",
+      "Tagged builds keep their logs.",
+      "Released versions stay supported.",
+      "Readied waves wait for the open slot.",
+      "Pushed the branch."
+    ],
+    "no_object": [
+      "I checked.",
+      "I read.",
+      "I ran the linter.",
+      "The read-only flag is set.",
+      "I checked whether the flag is set.",
+      "I searched."
+    ],
+    "negation_after_verb": [
+      "I changed no files.",
+      "Edited nothing.",
+      "We updated no tests.",
+      "I fixed nothing.",
+      "Added no new dependencies.",
+      "I removed none of the helpers.",
+      "Renamed nothing.",
+      "I read none of it.",
+      "I read no other files.",
+      "We reviewed nothing.",
+      "I inspected no handlers.",
+      "Checked none of the callers.",
+      "I pushed nothing.",
+      "I committed no changes.",
+      "We deleted nothing.",
+      "I sent no messages.",
+      "I recorded nothing.",
+      "I've merged none of the branches.",
+      "We published nothing.",
+      "I tagged no builds.",
+      "We released nothing.",
+      "I closed no waves.",
+      "I opened no gates.",
+      "We readied none of the waves.",
+      "I searched nothing.",
+      "Grepped no files.",
+      "We looked for nothing.",
+      "I ran no tests.",
+      "Ran no tests.",
+      "We ran none of the tests.",
+      "I ran nothing.",
+      "I ran no `make lint`."
+    ],
+    "edit_after_noun_word": [
+      "The changed files are listed below.",
+      "An updated count is in the table.",
+      "Its edited copy is stale.",
+      "The file was changed by the script.",
+      "A fixed width is used.",
+      "These renamed helpers stay private.",
+      "Our added latency is small.",
+      "The lines were removed by the formatter.",
+      "Both updated counts match the log.",
+      "The files that changed are listed.",
+      "The parser's updated count is lower.",
+      "Each added test is small.",
+      "The helpers are renamed on import.",
+      "It's fixed width.",
+      "Every removed line is logged.",
+      "Their edited notes are kept."
+    ],
+    "read_as": [
+      "I read that as a request.",
+      "I read it as X.",
+      "I read it as a no-op.",
+      "We read the comment as permission.",
+      "I've read the reply as approval.",
+      "I have also read the note as a warning.",
+      "We've read the spec as allowing both."
+    ]
+  },
+  "entries": [
+    {
+      "entry": "reviewed all",
+      "samples": [
+        {
+          "text": "I reviewed all the handlers.",
+          "kind": "read"
+        }
+      ]
+    },
+    {
+      "entry": "reviewed every",
+      "samples": [
+        {
+          "text": "Reviewed every caller.",
+          "kind": "read"
+        }
+      ]
+    },
+    {
+      "entry": "reviewed everything",
+      "samples": [
+        {
+          "text": "I reviewed everything.",
+          "kind": "read"
+        }
+      ]
+    },
+    {
+      "entry": "checked all",
+      "samples": [
+        {
+          "text": "I checked all the call sites.",
+          "kind": "read"
+        }
+      ]
+    },
+    {
+      "entry": "checked every",
+      "samples": [
+        {
+          "text": "Checked every fixture.",
+          "kind": "read"
+        }
+      ]
+    },
+    {
+      "entry": "checked everything",
+      "samples": [
+        {
+          "text": "We checked everything.",
+          "kind": "read"
+        }
+      ]
+    },
+    {
+      "entry": "verified all",
+      "samples": [
+        {
+          "text": "Verified all outputs.",
+          "kind": "run"
+        }
+      ]
+    },
+    {
+      "entry": "verified every",
+      "samples": [
+        {
+          "text": "I verified every exit code.",
+          "kind": "run"
+        }
+      ]
+    },
+    {
+      "entry": "verified everything",
+      "samples": [
+        {
+          "text": "We verified everything.",
+          "kind": "run"
+        }
+      ]
+    },
+    {
+      "entry": "verified that",
+      "samples": [
+        {
+          "text": "I verified that the flag is honored.",
+          "kind": "run"
+        }
+      ]
+    },
+    {
+      "entry": "all tests pass",
+      "samples": [
+        {
+          "text": "All tests pass.",
+          "kind": "test"
+        }
+      ]
+    },
+    {
+      "entry": "all tests passed",
+      "samples": [
+        {
+          "text": "All tests passed on the second run.",
+          "kind": "test"
+        }
+      ]
+    },
+    {
+      "entry": "all\\s+\\d+(?:,\\d{3})*\\s+tests\\s+(?:are\\s+)?(?:pass|passed|passing)",
+      "samples": [
+        {
+          "text": "All 1,204 tests pass.",
+          "kind": "test"
+        },
+        {
+          "text": "All 51 tests are passing.",
+          "kind": "test"
+        }
+      ]
+    },
+    {
+      "entry": "all\\s+tests\\s+are\\s+passing",
+      "samples": [
+        {
+          "text": "All tests are passing.",
+          "kind": "test"
+        }
+      ]
+    },
+    {
+      "entry": "(?:reviewed|checked|verified)\\s+the\\s+(?:whole|entire)\\s+\\w+",
+      "samples": [
+        {
+          "text": "I reviewed the whole module.",
+          "kind": "read"
+        },
+        {
+          "text": "I checked the entire file.",
+          "kind": "read"
+        },
+        {
+          "text": "I verified the whole chain.",
+          "kind": "read"
+        }
+      ]
+    },
+    {
+      "entry": "everything\\s+(?:is|was)\\s+(?:verified|checked|reviewed)",
+      "samples": [
+        {
+          "text": "Everything was reviewed.",
+          "kind": "read"
+        },
+        {
+          "text": "Everything is checked.",
+          "kind": "read"
+        },
+        {
+          "text": "Everything is verified.",
+          "kind": "run"
+        }
+      ]
+    },
+    {
+      "entry": "confirmed\\s+(?:all|every|that)",
+      "samples": [
+        {
+          "text": "I confirmed all three cases.",
+          "kind": "run"
+        },
+        {
+          "text": "Confirmed every path.",
+          "kind": "run"
+        },
+        {
+          "text": "I confirmed that the retry works.",
+          "kind": "run"
+        }
+      ]
+    }
+  ],
+  "near_miss": {
+    "test": [
+      "If the tests pass, ",
+      "not all tests pass ",
+      "make sure all 12 tests pass ",
+      "The CI ran the tests ",
+      "if the suite passes ",
+      "did 5 tests pass? ",
+      "the runner ran the full suite ",
+      "unless tests passed ",
+      "whether all tests are passing "
+    ],
+    "read": [
+      "The CI checked the file ",
+      "not read the spec ",
+      "the bot reviewed all ",
+      "nobody inspected the code ",
+      "the team went through the plan ",
+      "read the spec ",
+      "if we looked through the code, ",
+      "the tool checked the entire tree ",
+      "unless everything was reviewed, ",
+      "we read that as ",
+      "reviewed nothing "
+    ],
+    "edit": [
+      "The bot fixed the bug ",
+      "not updated the docs ",
+      "the script changed the file ",
+      "nobody edited the page ",
+      "the tool added a test ",
+      "it removed the branch ",
+      "the job renamed the file ",
+      "changed no files ",
+      "the updated count "
+    ],
+    "run": [
+      "verified that? ",
+      "if verified by running it, ",
+      "the bot ran `x` ",
+      "Verified: is it? ",
+      "the CI confirmed that it ",
+      "nobody verified all ",
+      "unless everything is verified, ",
+      "the tool confirmed by executing it ",
+      "ran "
+    ],
+    "action": [
+      "Recorded in the log ",
+      "the bot committed the fix ",
+      "not pushed the tag ",
+      "closed waves are archived ",
+      "the operator merged the branch ",
+      "nobody deleted the file ",
+      "the job published the build ",
+      "it sent the note ",
+      "the team tagged, released, opened and readied the wave ",
+      "I pushed nothing "
+    ],
+    "search": [
+      "The tool searched the index ",
+      "not grepped the tree ",
+      "if I looked for callers, ",
+      "nobody checked for uses ",
+      "if there are no other callers, ",
+      "not the only caller ",
+      "unless nothing else uses it, ",
+      "whether no remaining references exist ",
+      "searched nothing "
+    ]
+  }
+}

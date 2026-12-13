@@ -53,6 +53,8 @@ cli_stdio.configure_utf8_stdio()
 # ``setup`` is intentionally NOT in this map's bootstrap loop — see _SETUP_SUBCOMMAND below.
 _SUBCOMMANDS: dict[str, dict] = {
     "stats": {"module": "project_stats", "script": "project_stats.py"},
+    # Spec 25m8p: the offline action record and base rates; no MCP tool imports it, and the honest-account Stop hook imports it lazily on the quiet path (spec 25sxh).
+    "action-record": {"module": "action_record", "script": "action_record.py"},
     "docs-lint": {"module": "docs_lint", "script": "docs_lint.py"},
     "docs-gardener": {"module": "docs_gardener", "script": "docs_gardener.py"},
     "gate": {"module": "wave_gate", "script": "wave_gate.py"},
@@ -121,6 +123,7 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="subcommand", metavar="<subcommand>")
     descriptions = {
         "stats": "Report project statistics read-only; same structured data as wf_stats (project_stats.py).",
+        "action-record": "Build the offline action record from local transcripts: report base rates, or replay the quiet Stop trigger (action_record.py: rates|trigger-replay).",
         "docs-lint": "Run the docs lint gate (docs_lint.py).",
         "docs-gardener": "Run the docs metadata gardener (docs_gardener.py).",
         "gate": "Open/close/inspect framework edit gates (wave_gate.py: open|close|status).",

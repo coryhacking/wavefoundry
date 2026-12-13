@@ -1,0 +1,13 @@
+{"payload": {"cli_version": "0.174.0", "creator_account_id": "MARKER_ACCOUNT", "creator_user_id": "MARKER_ACCOUNT", "cwd": "<ROOT>", "id": "cx-broken", "originator": "codex", "session_id": "cx-broken", "source": "cli", "timestamp": "2026-03-15T09:00:00.000Z"}, "timestamp": "2026-03-15T10:00:01.000Z", "type": "session_meta"}
+{"payload": {"turn_id": "t1", "type": "task_started"}, "timestamp": "2026-03-15T10:00:02.000Z", "type": "event_msg"}
+{"payload": {"cwd": "<ROOT>", "model": "codex-test-1", "turn_id": "t1"}, "timestamp": "2026-03-15T10:00:03.000Z", "type": "turn_context"}
+{"payload": {"content": [{"text": "Start.", "type": "input_text"}], "role": "user", "type": "message"}, "timestamp": "2026-03-15T10:00:04.000Z", "type": "response_item"}
+{"payload": {"type": "x"}, "timestamp": "2026-03-15T10:00:05.000Z", "type": "mystery_kind"}
+{not json
+{"payload": {"arguments": "{not json", "call_id": "bad-1", "name": "exec_command", "type": "function_call"}, "timestamp": "2026-03-15T10:00:06.000Z", "type": "response_item"}
+{"payload": {"arguments": "{\"cmd\": [\"pytest\"]}", "call_id": "bad-2", "name": "exec_command", "type": "function_call"}, "timestamp": "2026-03-15T10:00:07.000Z", "type": "response_item"}
+{"payload": {"call_id": "call-1", "input": "text(await tools.exec_command({cmd:\"python3 -m unittest tests.test_app\"}))", "name": "exec", "status": "completed", "type": "custom_tool_call"}, "timestamp": "2026-03-15T10:00:08.000Z", "type": "response_item"}
+{"payload": {"call_id": "call-1", "output": [{"text": "not json", "type": "input_text"}], "type": "custom_tool_call_output"}, "timestamp": "2026-03-15T10:00:09.000Z", "type": "response_item"}
+{"payload": {"content": ["not a mapping"], "role": "user", "type": "message"}, "timestamp": "2026-03-15T10:00:10.000Z", "type": "response_item"}
+{"payload": {"call_id": "call-2", "input": "text(await tools.apply_patch(`*** Begin Patch\n*** Update File: src/after.py\n@@\n-a\n+b\n*** End Patch`))", "name": "exec", "status": "completed", "type": "custom_tool_call"}, "timestamp": "2026-03-15T10:00:11.000Z", "type": "response_item"}
+{"payload": {"call_id": "call-2", "output": [{"text": "Script completed\nWall time 0.1 seconds\nOutput:\n", "type": "input_text"}, {"text": "{}", "type": "input_text"}], "type": "custom_tool_call_output"}, "timestamp": "2026-03-15T10:00:12.000Z", "type": "response_item"}

@@ -4516,6 +4516,16 @@ NON_BEHAVIOR_COLLECTIONS = {
     ("mcp_tool_roster.py", "RUNNER_TOOLS"),
     ("mcp_tool_roster.py", "TOOL_TIERS"),
     ("reconcile_scan.py", "_CONFIG_KEY_TOOL_NAMES"),
+    # Transcript classifiers (specs 25m8p, 25sxh): they label tool calls read
+    # from past host transcripts and key no served behavior.
+    ("action_record.py", "_LEDGER_TOOLS"),
+    ("action_record.py", "_LIFECYCLE_TOOLS"),
+    ("action_record.py", "_PUBLISH_TOOLS"),
+    ("action_record.py", "_SCAFFOLD_TOOLS"),
+    ("action_record.py", "RECORD_TOOLS"),
+    ("action_record.py", "SEARCH_TOOLS"),
+    ("action_record.py", "WRITE_TOOLS"),
+    ("action_record.py", "TURN_LISTS"),
     ("retrieval_eval.py", "TOOLS"),
     ("retrieval_eval.py", "CALL_TIMEOUT_SECONDS"),
     ("retrieval_eval.py", "OPERATOR_REVIEW_P95_MS"),
