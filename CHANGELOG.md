@@ -33,6 +33,8 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The quiet Stop check can match a prior framework result to a proven close receipt on both supported hosts. A receipt alone cannot back an explicit test rerun. Wave 260d8.
+
 - The quiet trigger checks record, lifecycle, publish and other write tools for errors and dry runs. In a loop, one successful result can back the call unless the host or wrapper reports an error. Codex requires one identifiable call site. Claude Code now logs the safe `prompt_id` as `turn` (otherwise `null`) and skips the full transcript scan. Older rows retain their line counts. Wave 25x34.
 - Close previews count top-level entries before measuring subdirectories. The preview shows up to 20 names, prioritizes directories it could not fully measure and reports how many listed entries remain. The action record also filters token prefixes after percent-encoded bytes and terminal control sequences. Wave 25x34.
 

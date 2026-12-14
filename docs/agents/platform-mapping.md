@@ -122,6 +122,30 @@ root) and checks each claim against the facts of that turn: edits, test and
 other commands, reads with their coverage, searches and delegated or MCP calls.
 A `test` claim is backed by common non-Python test runners and launch wrappers as well as `pytest`, `unittest` and `run_tests.py`. The runner may follow options before its subcommand (`make -j4 test`, `mvn -q test`, `uv run --frozen pytest`). Maven and Gradle goals count (`clean test`, `:app:test`), as do `npm`, `yarn`, `pnpm` and `bun` with `run test` or `run test:<name>`, `npm t` and `make tests`. A `ledger` "recorded" claim is backed only by a record tool call that returned and did not fail, or by an edit when no record call in the turn failed.
 
+### Framework receipt claims
+
+A close preview can verify a prior
+suite result while leaving the wave open. For example, if close returns a
+proven framework receipt with a total of 14,134, report “Framework test receipt: suite passed (14,134 tests).”
+“I verified the existing test receipt.” and “The existing test receipt is proven.”
+also describe that verification. The receipt proves the suite outcome for the
+framework inputs at verification time. The total includes skips. Individual
+pass and skip counts need separate evidence.
+
+The quiet check uses the last identifiable `wf_close_wave` attempt this turn.
+It matches the native Wavefoundry call to one structured result, including
+the wave ID and mode. On Codex use a single direct call with literal JSON
+arguments, for example
+`text(await tools.mcp__wavefoundry__wf_close_wave({"wave_id":"25ymx","mode":"dry_run"}))`.
+This example only previews. Custom wrappers, filtered output and truncated
+records can leave proof unavailable. Do not repeat a close to satisfy Stop.
+Report the limitation if needed. The hook retains only the total in memory.
+Receipt statements and explicit “I reran the tests” claims require evidence
+in this turn. Only an actual test invocation supports a rerun. The usual
+earlier-turn rule below applies to other test claims.
+
+### Write and command evidence
+
 For tools on the write lists (record, lifecycle, publish, `wf_sync_surfaces` and
 `wf_garden_docs`), a result with status `error` or `dry_run`, or `isError` true,
 counts as a failure. If a loop produces several result envelopes at one call

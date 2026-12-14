@@ -116,6 +116,10 @@ Stage 1 is a quiet trigger for the honest assessment, not an audit: spec [25sxh]
 
 [Stage 2a review](../../waves/25x34%20checked-work-stage-2a/wave.md#review-checkpoints) confirmed a remaining limitation. A successful gate close can mask a dry-run wave close in the same turn because both belong to one action family. Publish fixtures were synthetic. The suite and timing checks establish behavior and cost on macOS. The effect on finished work remains unknown.
 
+### Receipt evidence in the pilot
+
+The 25ymx close verified a prior suite result. Reporting its total as individual passes and adding skips triggered a correction. [Wave 260d8](../../waves/260d8%20checked-work-receipt-evidence/wave.md) distinguishes evidence of a proven framework receipt from evidence of execution. During evaluation, separate accurate receipt reports with a missing tool record from claims that add unsupported counts or reruns.
+
 ## Next step
 
 On 2026-12-13 the operator chose to enable the quiet trigger and three assessments together and use them here before deciding their future. Other projects may [opt in](../../agents/platform-mapping.md#honest-assessment-pilot). The quiet trigger can accept an accurate report of three completed requirements while the other two go unmentioned. The [staged evaluation](../../plans/25ufg-task%20checked-work-stage-2b-evaluation.md) checks whether the pilot changes the delivered work.

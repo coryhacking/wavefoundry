@@ -10,6 +10,8 @@ Last closed wave [2608i](../waves/2608i%20rename-guru-to-investigator/wave.md) r
 
 Refresh host skills and restart any stale Wavefoundry MCP process before testing live routing. After upgrading, verify project-owned role paths even if the second render makes no changes.
 
+Earlier wave [260d8](../waves/260d8%20checked-work-receipt-evidence/wave.md) separated proven framework receipts from fresh test runs in the quiet Stop check. Codex needs the direct structured close result.
+
 Wave [25ymx](../waves/25ymx%20checked-work-checkpoint-pilot/wave.md) unified eligible Stop checks and three coordinator assessments under `honest_account_check`. This project opts in. Other projects default to off.
 
 ## Open questions / Deferred decisions

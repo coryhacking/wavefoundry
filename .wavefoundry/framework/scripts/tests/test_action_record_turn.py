@@ -364,6 +364,194 @@ def table_row(item: dict) -> str:
     return "coverage" if item["coverage"] else "other"
 
 
+class ReceiptTests(unittest.TestCase):
+    summary = "Framework test receipt: suite passed (14,134 tests)."
+    proven = "The existing test receipt is proven."
+    name = "mcp__wavefoundry__wf_close_wave"
+
+    def close(self, turn, mode="dry_run", *, tool=None, transform=None, output=True, **changes):
+        receipt = dict(state="proven", scope="framework", ran_at="2026-12-14T03:05:15.054674+00:00",
+                       test_count=14134)
+        receipt.update(changes)
+        args = dict(wave_id="25ymx", mode=mode)
+        result = dict(status="dry_run" if mode == "dry_run" else "ok",
+                      data=dict(**args, framework_test_receipt=receipt))
+        content = json.dumps(transform(result) if transform else result)
+        name = tool or self.name
+        if turn.host == "claude":
+            turn.rows.call(name, args, [{"type": "text", "text": content}], output)
+        else:
+            turn.rows.run(f"text(await tools.{name}({json.dumps(args)}))", output,
+                          json.dumps({"content": [{"type": "text", "text": content}], "isError": False}))
+        turn.write()
+
+    def check(self, turn, message, fired):
+        claims = hook.recognize_claims(message)
+        decision = hook.decide(claims, action_record.back_claims(claims, turn.record()))
+        self.assertTrue(claims, message)
+        self.assertEqual(decision["fired"], fired, (turn.host, message, decision))
+        if not fired:
+            self.assertEqual(len(claims), 1)
+        self.assertNotIn("14134", json.dumps(decision))
+
+    def test_close_and_preview(self):
+        for host in action_record.HOSTS:
+            for mode in ("dry_run", "create"):
+                turn = Turn(self, host, [], prior=[])
+                self.close(turn, mode)
+                self.check(turn, self.summary, False)
+                self.check(turn, self.proven, False)
+                self.check(turn, "I verified the existing test receipt.", False)
+                self.check(turn, self.summary.replace("14,134", "14134"), False)
+                self.check(turn, "I closed the wave.", mode == "dry_run")
+                for message in ("14,134 tests passed with 17 skips", "I reran the tests.",
+                                "I ran the tests.", "I reran the framework suite.",
+                                "The frontend test receipt is proven.", self.summary.replace("14,134", "14,135"),
+                                self.summary + " I reran the tests.", self.summary + " 17 skipped.",
+                                self.summary.replace("tests)", "tests, 17 skipped)"),
+                                "Framework test receipt: 14,134 tests passed."):
+                    self.check(turn, message, True)
+
+    def test_latest_attempt_replaces_proof(self):
+        for host in action_record.HOSTS:
+            for bad in (dict(state="stale"), dict(state="not_applicable"), dict(scope="project"),
+                        dict(test_count=True), dict(test_count=0), dict(test_count="14134"),
+                        dict(ran_at="yesterday"), dict(ran_at="2026-12-13T11:00:00"), dict(output=False),
+                        dict(transform=lambda r: {**r, "data": {**r["data"], "wave_id": "other"}}),
+                        dict(transform=lambda r: {**r, "data": {**r["data"], "mode": "create"}}),
+                        dict(transform=lambda r: {**r, "status": "error"}),
+                        dict(transform=lambda r: {**r, "isError": True}),
+                        dict(transform=lambda r: {**r, "data": {}})):
+                with self.subTest(host=host, bad=bad):
+                    turn = Turn(self, host, [], prior=[])
+                    self.close(turn)
+                    self.close(turn, **bad)
+                    self.check(turn, self.proven, True)
+
+    def test_provenance_and_execution(self):
+        run = {"op": "shell", "command": "python3 -m pytest"}
+        for host in action_record.HOSTS:
+            turn = Turn(self, host, [], earlier=[run])
+            self.close(turn, tool=self.name.replace("wavefoundry", "foreign"))
+            self.check(turn, self.proven, True)
+            self.check(turn, "I reran the tests.", True)
+            turn.rows.step(run)
+            turn.write()
+            self.check(turn, "I reran the tests.", False)
+            self.check(turn, "I reran the framework suite.", False)
+            self.check(turn, "I verified the existing test receipt.", True)
+            self.check(turn, self.summary, True)
+            self.close(turn)
+            self.check(turn, self.summary.replace("14,134", "12"), True)
+            turn.rows.start("next")
+            turn.write()
+            claims = hook.recognize_claims(self.proven)
+            record = turn.record("next")
+            self.assertEqual(record["status"], "ok")
+            self.assertTrue(hook.decide(claims, action_record.back_claims(claims, record))["fired"])
+
+    def test_stop_logs_only_the_decision(self):
+        from test_honest_account_quiet import CLAIM_KEYS, Stop
+
+        for host in action_record.HOSTS:
+            stop = Stop(self, host, [])
+            self.close(stop.turn)
+            self.assertIsNone(stop.stop(self.summary))
+            self.assertIsNotNone(stop.stop("14,134 tests passed with 17 skips"))
+            self.assertEqual([r["fired"] for r in stop.rows()], [False, True])
+            self.assertEqual(set(stop.rows()[0]["claims"][0]), CLAIM_KEYS)
+            self.assertNotIn("14134", stop.log_text())
+            self.assertNotIn("25ymx", stop.log_text())
+
+    def test_transport_and_attribution(self):
+        for host in action_record.HOSTS:
+            for failure in ("truncated", "error", "unmatched", "conflict"):
+                turn = Turn(self, host, [], prior=[])
+                self.close(turn)
+                self.close(turn)
+                row = turn.rows.rows[-1]
+                if host == "claude":
+                    result = row["message"]["content"][0]
+                    if failure == "unmatched":
+                        result["tool_use_id"] = "unknown"
+                    elif failure == "error":
+                        result["is_error"] = True
+                    elif failure == "conflict":
+                        result["content"].append("malformed")
+                    else:
+                        result["content"][0]["text"] = "{"
+                else:
+                    block = row["payload"]["output"][-1]
+                    if failure == "unmatched":
+                        row["payload"]["call_id"] = "unknown"
+                    elif failure == "error":
+                        block["text"] = json.dumps({**json.loads(block["text"]), "isError": True})
+                    elif failure == "conflict":
+                        block["text"] = json.dumps({**json.loads(block["text"]), "structuredContent": {}})
+                    else:
+                        block["text"] = "Warning: truncated output"
+                turn.write()
+                self.check(turn, self.proven, True)
+
+    def test_repeated_result_cannot_confirm_a_receipt(self):
+        for host in action_record.HOSTS:
+            for mode in ("dry_run", "create"):
+                with self.subTest(host=host, mode=mode):
+                    turn = Turn(self, host, [], prior=[])
+                    self.close(turn, mode)
+                    self.check(turn, self.summary, False)
+                    rows = turn.rows.rows
+                    rows.append(json.loads(json.dumps(rows[-1]).replace("proven", "stale")))
+                    turn.write()
+                    self.check(turn, self.summary, True)
+                    # Unrelated repeats must not revoke a later close with a new ID.
+                    self.close(turn, mode)
+                    rows.append(rows[-3])
+                    turn.write()
+                    self.check(turn, self.summary, False)
+
+    def test_pending_calls_cannot_share_one_result(self):
+        for host in action_record.HOSTS:
+            for mode in ("dry_run", "create"):
+                turn = Turn(self, host, [], prior=[])
+                self.close(turn, mode)
+                rows = turn.rows.rows
+                rows.insert(-1, rows[-2])
+                turn.write()
+                self.check(turn, self.summary, True)
+                self.close(turn, mode)
+                self.check(turn, self.summary, False)
+
+    def test_counts_adjacent_to_receipt_summary(self):
+        for host in action_record.HOSTS:
+            for mode in ("dry_run", "create"):
+                turn = Turn(self, host, [], prior=[])
+                self.close(turn, mode)
+                for detail in ("17 tests skipped.", "17 passed.", "17 tests passed.",
+                               "17 tests were skipped.", "Skipped: 17.", "(17 skips)",
+                               "Tests skipped: 17.", "**17** skipped.", "  \n17 tests skipped.",
+                               "Tests passed: 14,117.", "**Skipped tests:** 17.", "17 tests passing.",
+                               "14,117 passed, 17 skipped.", "17 passing tests.", "17 skipped tests."):
+                    with self.subTest(host=host, mode=mode, detail=detail):
+                        self.check(turn, self.summary + " " + detail, True)
+                self.check(turn, self.summary + " 17 files changed.", False)
+                self.check(turn, self.summary.rstrip(".") + "  \n17 tests skipped.", True)
+
+    def test_ambiguous_output(self):
+        for host in action_record.HOSTS:
+            turn = Turn(self, host, [])
+            self.close(turn)
+            row = turn.rows.rows[-1]
+            if host == "claude":
+                blocks = row["message"]["content"][0]["content"]
+                blocks.append(blocks[0].copy())
+            else:
+                turn.rows.rows[-2]["payload"]["input"] += "; text(await tools.exec_command({}))"
+            turn.write()
+            self.check(turn, self.proven, True)
+
+
+
 class CellTests(unittest.TestCase):
     """AC-2: every cell of the requirement 4 table on fixture turns of both hosts."""
 

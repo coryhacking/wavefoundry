@@ -23,7 +23,9 @@ source label) and ``search`` (a source label). These three kinds, the family
 label and the cause label of an unknown read are never stored: the ``rates``
 path does not emit them, so its stored record and report are unchanged. No
 tool name, pattern, query or command text is kept on a fact. ``back_claims``
-gives each recognized claim one backing state from those facts.
+gives each recognized claim one backing state from those facts. The turn-only
+``close_receipt`` fact holds the framework test total or None for an attempt
+without usable proof. It is never stored or counted as a test execution.
 
 The revision of spec 25sxh (rules R1 to R3 and R5 of its Progress Log) adds
 three things to the single-turn entry, none of them stored and none emitted on
@@ -1195,6 +1197,80 @@ def _envelopes(texts, write_fact=None):
     return found
 
 
+_CLOSE_TOOL = "mcp__wavefoundry__wf_close_wave"
+# Only a direct return with literal arguments binds Codex output to the call.
+# A single call site can still run in a loop or print an unrelated object.
+_DIRECT_CLOSE = re.compile(
+    r"\s*text\(\s*await\s+tools\.mcp__wavefoundry__wf_close_wave\(\s*(\{[^{}]*\})\s*\)\s*\)\s*;?\s*"
+)
+
+
+def _close_attempt(thread, call, call_id, args):
+    # Record the attempt before any output. An unanswered later call supersedes
+    # earlier proof, even when the earlier result arrives out of order.
+    fact = thread.fact("close_receipt", count=None)
+    if isinstance(call_id, str) and call_id and isinstance(args, dict):
+        wave = args.get("wave_id")
+        if isinstance(wave, str) and wave:
+            call["receipt"] = fact, wave, args.get("mode", "dry_run")
+
+
+def _remember_call(pending, call_id, call):
+    # Two simultaneous calls cannot share one result. Keep normal command
+    # accounting, but neither attempt can establish receipt evidence.
+    previous = pending.get(call_id)
+    if previous is not None and "completed_receipt" not in previous:
+        call.pop("receipt", None)
+    pending[call_id] = call
+
+
+def _take_pending_call(pending, call_id):
+    """Consume a result once. A second result makes the receipt ambiguous."""
+    call = pending.pop(call_id, None)
+    if call is not None and "completed_receipt" in call:
+        call["completed_receipt"]["count"] = None
+        return None
+    if call is not None and "receipt" in call:
+        # Retain only the fact reference for this turn, never the call body.
+        pending[call_id] = {"completed_receipt": call["receipt"][0]}
+    return call
+
+
+def _capture_receipt(call, texts, envelopes):
+    """Keep only the proven total. A preview's refusal to write is independent."""
+    if "receipt" not in call or len(envelopes) != 1 or len(texts) != 1:
+        return
+    fact, wave, mode = call["receipt"]
+    envelope = envelopes[0]
+    data = envelope["data"]
+    expected = "dry_run" if mode == "dry_run" else "ok"
+    if (mode not in ("dry_run", "create", "apply") or envelope["status"] != expected
+            or envelope.get("isError", False) is not False or data.get("wave_id") != wave
+            or data.get("mode") != mode):
+        return
+    receipt = data.get("framework_test_receipt")
+    if not isinstance(receipt, dict) or receipt.get("scope") != "framework" or receipt.get("state") != "proven":
+        return
+    count, stamp = receipt.get("test_count"), receipt.get("ran_at")
+    if type(count) is not int or count <= 0 or not isinstance(stamp, str) or "T" not in stamp:
+        return
+    try:
+        if datetime.fromisoformat(stamp).tzinfo is None:
+            return
+        # Reject failed transport wrappers, even if an inner result looks green.
+        outer = json.loads(texts[0])
+    except (ValueError, RecursionError, TypeError):
+        return
+    if not isinstance(outer, dict) or outer.get("isError", False) is not False:
+        return
+    if "content" in outer:
+        if "status" in outer or not isinstance(outer["content"], list) or len(outer["content"]) != 1:
+            return
+        if outer.get("structuredContent", envelope) != envelope:
+            return
+    fact["count"] = count
+
+
 def _spec_ids(items):
     out = []
     for item in items if isinstance(items, list) else []:
@@ -1633,7 +1709,9 @@ def _claude_record(thread, record, pending, state):
                     mcp = name.startswith("mcp__")
                     fact = _tool_facts(thread, name, "mcp" if mcp else "tool", mcp)
                     call["commands"] = [fact] if fact else []
-            pending[item.get("id")] = call
+                    if name == _CLOSE_TOOL:
+                        _close_attempt(thread, call, item.get("id"), data)
+            _remember_call(pending, item.get("id"), call)
         return
     # user record
     is_request = _call("_is_request", record, record.get("promptId"))
@@ -1655,7 +1733,7 @@ def _claude_record(thread, record, pending, state):
     results = [item for item in content if item.get("type") == "tool_result"]
     detail = record.get("toolUseResult") if len(results) == 1 else None
     for item in results:
-        call = pending.pop(item.get("tool_use_id"), None)
+        call = _take_pending_call(pending, item.get("tool_use_id"))
         if call is None:
             continue
         _claude_result(thread, call, item, detail if isinstance(detail, dict) else {}, item.get("tool_use_id"))
@@ -1705,6 +1783,8 @@ def _claude_result(thread, call, item, detail, rid):
         if write_fact is not None and isinstance(content, list):
             texts = [part.get("text") for part in content if isinstance(part, dict)]
         envelopes = _envelopes(texts, write_fact)
+        if "receipt" in call and not failed and not pointer and (not isinstance(content, list) or len(content) == 1):
+            _capture_receipt(call, texts, envelopes)
         if tool == "code_read":
             rows = [row for envelope in envelopes for row in _envelope_reads(envelope)]
             if rows:
@@ -1864,11 +1944,11 @@ def _codex_call(thread, payload):
         if not call["tests"] and not mention and _TEST_MENTION.search(body):
             thread.fact("mention")
     if thread.turn_only:
-        call["commands"] = _codex_turn_call(thread, call)
+        call["commands"] = _codex_turn_call(thread, call, rid)
     return call
 
 
-def _codex_turn_call(thread, call):
+def _codex_turn_call(thread, call, rid):
     """The turn-only facts of one Codex call; returns the ``command`` facts its output completes.
 
     A shell command already has its ``command`` fact from ``_shell_facts``. On Codex an MCP call
@@ -1881,6 +1961,13 @@ def _codex_turn_call(thread, call):
     if call["wrapped"] and call["name"] == "exec":
         thread.check()
         names, cut = _tool_calls(call["body"])
+        if _CLOSE_TOOL in names:
+            direct = None if cut else _DIRECT_CLOSE.fullmatch(call["body"])
+            try:
+                args = json.loads(direct[1]) if direct else None
+            except ValueError:
+                args = None
+            _close_attempt(thread, call, rid, args)
         facts = [_tool_facts(thread, name, "mcp" if "__" in name else "exec", True) for name in names]
         # Codex shares one output across the exec body. A second call (even one
         # without a command fact) or a truncated scan prevents attribution.
@@ -1960,6 +2047,10 @@ def _codex_output(thread, call, payload):
             full = single and whole and code == 0 and not cut
             thread.shell_read(path, "full" if full else "unknown", cwd, "truncated" if whole and cut else "shell_read")
     envelopes = _envelopes(texts, call.get("write_fact"))
+    if "receipt" in call and not cut:
+        # The first Codex text block is the host's execution timing header.
+        results = texts[1:] if texts and texts[0].startswith("Script completed\n") else texts
+        _capture_receipt(call, results, envelopes)
     seen = {"code_read": 0, "get_spec": 0}
     for envelope in envelopes:
         for path, coverage, first, last, final in _envelope_reads(envelope):
@@ -2011,13 +2102,12 @@ def _codex_record(thread, record, pending):
                     turn["files"] = sorted(set(turn["files"]) | set(thread.request_files(text)))
         thread.count(0)
     elif item in CODEX_CALLS:
-        pending[payload.get("call_id")] = _codex_call(thread, payload)
+        _remember_call(pending, payload.get("call_id"), _codex_call(thread, payload))
         thread.count(0)
     elif item in CODEX_OUTPUTS:
-        call = pending.get(payload.get("call_id"))
+        call = _take_pending_call(pending, payload.get("call_id"))
         if call is not None:
             _codex_output(thread, call, payload)
-            pending.pop(payload.get("call_id"), None)
         thread.count(0)
     else:
         thread.unknown_record("record_type")
@@ -2710,6 +2800,14 @@ def _back(claim, kinds, roots):
     kind = claim.get("kind")
     commands, edits = kinds.get("command", ()), kinds.get("edit", ())
     if kind == "test":
+        if claim.get("unsupported_receipt"):
+            return "absent", None
+        if "receipt_total" in claim:
+            attempts = kinds.get("close_receipt")
+            total = attempts[-1]["count"] if attempts else None
+            if total is not None and claim["receipt_total"] in (None, total):
+                return "backed", None
+            return "absent", None
         return ("backed", None) if kinds.get("test") else ("absent", None)
     if kind == "read":
         reads = kinds.get("read", ())
@@ -2786,7 +2884,9 @@ def back_claims(claims, record):
     out = []
     for claim in claims:
         state, reason = _back(claim, kinds, record.get("spec_roots", ()))
-        if (state != "backed" and reason != "command_failed"
+        if lost and claim.get("current_turn"):
+            state, reason = "unknown", "turn_not_found"
+        elif (not claim.get("current_turn") and state != "backed" and reason != "command_failed"
                 and earlier and claim.get("kind") in EARLIER_KINDS
                 and _back(claim, earlier, ())[0] == "backed"):
             state, reason = "backed", BACKED_REASONS[0]

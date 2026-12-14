@@ -614,6 +614,42 @@ _CENSUS_FORMS = (
 )
 
 
+_RECEIPT_REPORT = (
+    r"(?:framework\s+)?test\s+receipt(?:\s+(?:is|was)\s+(?:proven|verified)"
+    r"|\s*:\s*(?:suite\s+passed|proven|\d[\d,]*\s+tests\s+passed))"
+)
+_RECEIPT_TOTAL = re.compile(r"\s*\(([1-9]\d{0,11}|[1-9]\d{0,2}(?:,\d{3}){1,3}) tests\)", re.I)
+_VERIFIED_RECEIPT = r"verified\s+(?:the\s+)?(?:existing\s+)?(?:framework\s+)?test\s+receipt"
+_RERUN_REPORT = r"re-?ran\s+(?:the\s+)?(?:full\s+)?(?:framework\s+)?(?:tests|suite)"
+# A breakdown often follows the summary as a separate sentence or list item.
+_RECEIPT_BREAKDOWN = re.compile(
+    r"(?:\d[\d,]*\s+(?:tests?\s+)?(?:(?:was|were)\s+)?(?:skip(?:s|ped)?|pass(?:es|ed|ing)?)\b"
+    r"|(?:tests?\s+)?(?:skip(?:s|ped)?|pass(?:es|ed|ing)?)\b(?:\s+tests?)?\s*[:=]?\s*\d)", re.I,
+)
+
+
+def _test_evidence(form: str, text: str, start: int, end: int) -> dict:
+    if form == _RERUN_REPORT:
+        return {"current_turn": True}
+    if form not in (_RECEIPT_REPORT, _VERIFIED_RECEIPT):
+        return {}
+    # The receipt attests the suite and its total, never a count of passing
+    # or skipped tests. Leave unsupported qualifications unbacked.
+    tail = text[end:end + SCAN_WINDOW]
+    total = _RECEIPT_TOTAL.match(tail)
+    rest = (tail[total.end():] if total else tail).lstrip(" \t")
+    # Normalize Markdown emphasis and hard line breaks in the bounded suffix.
+    following = rest[1:].replace("*", "").replace("_", "").lstrip(" \t\r\n(•-")
+    count = int(total[1].replace(",", "")) if total else None
+    if ((form == _RECEIPT_REPORT and _words(_clause_prefix(text, start))
+         not in ([], ["the"], ["existing"], ["the", "existing"]))
+            or re.search(r"tests\s+passed$", text[start:end], re.I)
+            or (rest and rest[0] not in ".!;\n")
+            or _RECEIPT_BREAKDOWN.match(following)):
+        return {"current_turn": True, "unsupported_receipt": True}
+    return {"current_turn": True, "receipt_total": count}
+
+
 def _claim_rows(kinds: tuple[str, ...]) -> list[tuple[str, str, str | None, bool, str]]:
     """One row per form: kind, subject rule, object rule, coverage by form, pattern.
 
@@ -624,6 +660,9 @@ def _claim_rows(kinds: tuple[str, ...]) -> list[tuple[str, str, str | None, bool
     follow), ``code`` (one code span must follow) or none. Earlier rows win at
     one position, so "checked for" is ``search`` and never ``read``."""
     rows: list[tuple[str, str, str | None, bool, str]] = [
+        ("test", "own", None, False, _RECEIPT_REPORT),
+        ("test", "omit", None, False, _VERIFIED_RECEIPT),
+        ("test", "omit", None, False, _RERUN_REPORT),
         ("search", "omit", "any", False, r"searched|grepped|looked\s+for|checked\s+for"),
         ("search", "own", None, True, _CENSUS_FORMS),
     ]
@@ -824,6 +863,7 @@ def recognize_claims(message: str | None) -> list[dict]:
         clause = _claim_clause(stripped, start, end) if kind in ("read", "search") else ""
         claims.append({
             "kind": kind,
+            **(_test_evidence(rows[group][4], stripped, start, end) if kind == "test" else {}),
             "verb": verb,
             "family": ACTION_FAMILIES[verb] if verb else None,
             "coverage": kind in ("read", "search") and (by_form or _COVERAGE_WORDS.search(clause) is not None),
