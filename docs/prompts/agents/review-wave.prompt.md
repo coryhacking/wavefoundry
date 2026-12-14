@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-04
+Last verified: 2026-12-14
 
 Include delivery Explain with the result using the [public review handoff](../review-wave.prompt.md#explain-the-implementation-in-the-review-report).
 
@@ -24,9 +24,9 @@ You are running **Review wave** on Wavefoundry.
 
 When the current Prepare receipt requires delivery Council, Wavefoundry runs a delivery-phase council pass. The `council-chair` first declares a primer depth tier (`lightweight` / `standard` / `full`) based on trust boundaries touched and change scope; `red-team` then runs the adversarial primer (`council-adversarial-primer` mode) in isolation at that depth (Phase 1); fixed seats each receive the primer and must engage with it before producing findings (Phase 2); `council-chair` synthesizes all outputs and records `council-delivery` in `## Review Evidence` and the tradeoffs in `## Review checkpoints`.
 
-## Guru Orientation
+## Investigator Orientation
 
-All reviewer lanes have direct access to Guru tools — use them to verify claims without reading entire files:
+All reviewer lanes have direct access to Investigator tools — use them to verify claims without reading entire files:
 
 | Need | Tool |
 |------|------|

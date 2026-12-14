@@ -2,13 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-09-22
+Last verified: 2026-12-14
 
 ## Context
 
 You are running **Implement spec** on Wavefoundry (single-change path).
 
-## Guru Orientation
+## Investigator Orientation
 
 Before writing code, confirm the target exists and identify the dominant pattern:
 

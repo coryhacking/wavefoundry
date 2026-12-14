@@ -32,7 +32,7 @@ from declaration_support import base_declaration  # noqa: E402
 import vocabulary_profile as vp  # noqa: E402
 from prompt_vocabulary_support import prime_profile_render  # noqa: E402
 
-GURU_STUB = "# Guru\n\nRole: guru\n"
+INVESTIGATOR_STUB = "# Investigator\n\nRole: investigator\n"
 HOSTS = (".codex", ".claude", ".agents")
 PROMPT_DOC = "docs/prompts/acme-deploy.prompt.md"
 VALID_SPEC = {
@@ -83,7 +83,7 @@ _DROP = object()
 
 def _repo(root: Path, *, prompt: bool = True, hosts: "tuple[str, ...]" = HOSTS) -> None:
     (root / "docs" / "agents").mkdir(parents=True)
-    (root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+    (root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
     (root / "docs" / "prompts").mkdir(parents=True)
     if prompt:
         (root / PROMPT_DOC).write_text("# Acme deploy\n", encoding="utf-8")
@@ -217,7 +217,7 @@ class SharedPrefixSkillTests(unittest.TestCase):
         from unittest.mock import patch
         gated = next(skill for skill in ras.SKILL_REGISTRY if skill.requires_doc)
         for entrypoint in (ras.render_skills, ras.render_agent_surfaces):
-            for name in (gated.name, vp.skill_name("close-wave"), "wf-guru", "wf-plan-feature", "auto-guru", "wf-synthetic-upgrade"):
+            for name in (gated.name, vp.skill_name("close-wave"), "wf-investigate", "wf-plan-feature", "auto-guru", "wf-synthetic-upgrade"):
                 with self.subTest(entrypoint=entrypoint.__name__, name=name), tempfile.TemporaryDirectory() as temp:
                     root = Path(temp)
                     _repo(root)
@@ -249,16 +249,24 @@ class SharedPrefixSkillTests(unittest.TestCase):
                         for target, before in preserved.items():
                             self.assertEqual(target.read_bytes(), before)
                     with base_declaration(EXTENSION_SKILLS={"wf-renamed": VALID_SPEC, "wf-independent": VALID_SPEC}):
+                        if name == "auto-guru":
+                            # Renaming the declaration alone leaves a custom file
+                            # on a retired path. Require explicit manual recovery.
+                            legacy = root / ".codex/skills/auto-guru/SKILL.md"
+                            with self.assertRaisesRegex(RuntimeError, "custom or unrecognized skill"):
+                                entrypoint(root)
+                            self.assertEqual(legacy.read_bytes(), preserved[legacy])
+                            legacy.rename(root / "saved-codex-skill.md")
                         resumed = entrypoint(root)
                         self.assertFalse(resumed.partial)
                         self.assertTrue((root / ".claude/skills/wf-renamed/SKILL.md").is_file())
 
     def test_colliding_link_still_refuses_before_any_mutation(self):
         for entrypoint in (ras.render_skills, ras.render_agent_surfaces):
-            with tempfile.TemporaryDirectory() as temp, base_declaration(EXTENSION_SKILLS={"wf-guru": VALID_SPEC, "wf-independent": VALID_SPEC}):
+            with tempfile.TemporaryDirectory() as temp, base_declaration(EXTENSION_SKILLS={"wf-investigate": VALID_SPEC, "wf-independent": VALID_SPEC}):
                 root = Path(temp)
                 _repo(root)
-                target = root / ".codex/skills/wf-guru"
+                target = root / ".codex/skills/wf-investigate"
                 target.parent.mkdir(parents=True)
                 outside = root / "untouched"
                 outside.mkdir()
@@ -277,10 +285,10 @@ class SharedPrefixSkillTests(unittest.TestCase):
             result = SimpleNamespace(visited_entries=0)
             def entry(self):
                 self.result.visited_entries += 1
-        with base_declaration(EXTENSION_SKILLS={"wf-guru": VALID_SPEC, "wf-independent": VALID_SPEC}):
+        with base_declaration(EXTENSION_SKILLS={"wf-investigate": VALID_SPEC, "wf-independent": VALID_SPEC}):
             paths = list(reconcile_scan._mandatory_paths(Work()))
             self.assertIn(".claude/skills/wf-independent/SKILL.md", paths)
-            self.assertNotIn(".claude/skills/wf-guru/SKILL.md", paths)
+            self.assertNotIn(".claude/skills/wf-investigate/SKILL.md", paths)
 
     def test_case_variant_existing_collision_survives(self):
         with tempfile.TemporaryDirectory() as temp, base_declaration(EXTENSION_SKILLS={"wf-plan-feature": VALID_SPEC}):
@@ -600,7 +608,7 @@ class InvalidDeclarationRefusesRenderTests(unittest.TestCase):
         import render_platform_surfaces as rps
         import setup_wavefoundry
         prefix = "render_platform_surfaces: PARTIAL SKILL DELIVERY - "
-        declaration = {"wf-plan-feature": VALID_SPEC, "wf-guru": VALID_SPEC, "wf-independent": VALID_SPEC}
+        declaration = {"wf-plan-feature": VALID_SPEC, "wf-investigate": VALID_SPEC, "wf-independent": VALID_SPEC}
 
         def summaries(stderr: str) -> "list[str]":
             return [line for line in stderr.splitlines() if line.startswith(prefix)]
@@ -609,7 +617,7 @@ class InvalidDeclarationRefusesRenderTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             lines = summaries(result.stderr)
             self.assertEqual(len(lines), 1, result.stderr)
-            for name in ("wf-plan-feature", "wf-guru"):
+            for name in ("wf-plan-feature", "wf-investigate"):
                 self.assertIn(name, lines[0])
             self.assertNotIn("wf-independent", lines[0])
             self.assertIn("rename", lines[0])
@@ -714,12 +722,16 @@ def _head_document(skill: "ras.Skill", host: "str | None" = None) -> str:
         if host == ".claude" and skill.name in MANUAL_ONLY_CLAUDE_SKILLS
         else ""
     )
+    description = skill.description
     body = skill.body
+    if host == ".claude" and skill.name == "wf-investigate":
+        description += " Use wf-explain for plan, spec or wave walkthroughs, even when checking evidence."
+        body = ras._CLAUDE_INVESTIGATOR_SKILL_BODY
     if skill.scripted_orchestration:
         # Wave 25a5t: the review and implementation skills append a per-host line.
         line = ras.scripted_orchestration_line(f"{host}/skills" if host else None)
         body = f"{body.rstrip(chr(10))}\n{line}\n"
-    return f"---\nname: {skill.name}\ndescription: {skill.description}\n{manual_only}---\n\n{body}"
+    return f"---\nname: {skill.name}\ndescription: {description}\n{manual_only}---\n\n{body}"
 
 
 def _render_capturing(func, root: Path) -> "tuple[list[str], str]":
@@ -823,7 +835,7 @@ class DeclaredSkillOwnershipTests(unittest.TestCase):
             for host in (".codex", ".agents"):
                 self.assertIn(f"{host}/skills/acme-deploy/SKILL.md", written)
             self.assertIn(f".claude/skills/{vp.skill_name('plan-change')}/SKILL.md", written)
-            self.assertIn(".claude/agents/guru.md", written)
+            self.assertIn(".claude/agents/investigator.md", written)
 
     def test_pre_marker_rendering_is_adopted_lf_and_crlf(self) -> None:
         for label, legacy in (("lf", LEGACY_DOCUMENT), ("crlf", LEGACY_DOCUMENT.replace("\n", "\r\n"))):
@@ -1171,7 +1183,7 @@ class JudgedRemovalTests(unittest.TestCase):
 
             def _swap_then_read(read_root, path, **kwargs):
                 # Between the orphan judgment's ``lstat`` and the contained read.
-                if Path(path).name == "SKILL.md" and not swapped:
+                if Path(path).parts[-2:] == ("acme-deploy", "SKILL.md") and not swapped:
                     swapped.append(True)
                     _write(skill.with_name("replacement.tmp"), EXPECTED_DOCUMENT)
                     os.replace(skill.with_name("replacement.tmp"), skill)
@@ -1509,9 +1521,9 @@ class StockDeclarationSkillBytesTests(unittest.TestCase):
             by_name = {skill.name: skill for skill in ras.SKILL_REGISTRY}
             for rel in skill_paths:
                 text = (root / rel).read_text(encoding="utf-8")
-                if rel.startswith(".codex/skills/wf-guru/"):
-                    # The Codex guru skill is also a review carrier with reconciled regions.
-                    self.assertTrue(text.startswith(_head_document(by_name["wf-guru"])[:200]))
+                if rel.startswith(".codex/skills/wf-investigate/"):
+                    # The Codex investigator skill is also a review carrier with reconciled regions.
+                    self.assertTrue(text.startswith(_head_document(by_name["wf-investigate"])[:200]))
                     continue
                 self.assertEqual(text, _head_document(by_name[rel.split("/")[2]], rel.split("/")[0]), rel)
             self.assertFalse(any(MARKER in (root / rel).read_text(encoding="utf-8") for rel in skill_paths))

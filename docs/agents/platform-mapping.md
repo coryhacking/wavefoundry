@@ -14,22 +14,24 @@ For a Codex or Claude Code assignment, consult the [model starting points and li
 
 For the tested Claude Code and Codex CLI dispatch modes, see the [reviewer context qualification results](../contributing/review-and-evals.md#reviewer-context-qualification), including the separate project-instruction observations.
 
-## Auto-Guru routing (code and documentation Q&A)
+## Auto-Investigate routing (code and documentation Q&A)
 
-**Canonical (all hosts):** `AGENTS.md` § **Codebase and documentation questions (auto-Guru)** + `docs/agents/guru.md`.
+**Canonical (all hosts):** `AGENTS.md` § **Codebase and documentation questions (auto-Investigate)** + `docs/agents/investigator.md`.
 
 | Tier | Scope | Surfaces |
 |------|--------|----------|
-| 1 | Every agent host | `AGENTS.md`, `docs/agents/guru.md`, Wavefoundry MCP when attached |
+| 1 | Every agent host | `AGENTS.md`, `docs/agents/investigator.md`, Wavefoundry MCP when attached |
 | 2 | Each host thin pointer | One guardrail bullet → tier 1 (see per-host table below) |
 | 3 | Optional native affordance | Host-specific rules / subagents / skills (below) |
+
+Claude Code delegates every investigation, including small ones, to `investigator` when available. Otherwise the main session follows `docs/agents/investigator.md` directly. Direct lookups, lifecycle commands and `wf-explain` walkthroughs stay in the main session, including walkthroughs that verify delivery evidence.
 
 ### Tier 2 — thin pointers
 
 | Host | Entry file |
 |------|------------|
 | Claude Code | `CLAUDE.md` |
-| Cursor | `.cursor/rules/project-context.mdc` → `.cursor/rules/auto-guru.mdc` |
+| Cursor | `.cursor/rules/project-context.mdc` → `.cursor/rules/auto-investigate.mdc` |
 | Codex | `AGENTS.md` (+ optional tier 3 skill) |
 | GitHub Copilot | `.github/copilot-instructions.md` |
 | Junie | `.junie/guidelines.md` |
@@ -42,9 +44,9 @@ For the tested Claude Code and Codex CLI dispatch modes, see the [reviewer conte
 
 | Host | File | Notes |
 |------|------|--------|
-| Cursor | `.cursor/rules/auto-guru.mdc` | `alwaysApply` rule |
-| Claude Code | `.claude/agents/guru.md` | `PROACTIVELY` subagent |
-| Codex | `.codex/skills/wf-guru/SKILL.md` | `.codex/config.toml` (project-local, committed) |
+| Cursor | `.cursor/rules/auto-investigate.mdc` | `alwaysApply` rule |
+| Claude Code | `.claude/agents/investigator.md` | `PROACTIVELY` subagent |
+| Codex | `.codex/skills/wf-investigate/SKILL.md` | `.codex/config.toml` (project-local, committed) |
 
 ### Skills (`wf-` namespace, registry-rendered)
 
@@ -71,7 +73,7 @@ When an existing profile migration retires a default operator-skill path, the re
 | `wf-memory-review` | `docs/prompts/memory-review.prompt.md` | none |
 | `wf-pause-wave` | `docs/prompts/pause-wave.prompt.md` | none |
 | `wf-council` | `docs/prompts/council-review.prompt.md`, `docs/prompts/archetype-council.prompt.md`, `docs/prompts/red-team-review.prompt.md` | none |
-| `wf-guru` | `docs/agents/guru.md` (role doc) | `docs/agents/guru.md` present |
+| `wf-investigate` | `docs/agents/investigator.md` (role doc) | `docs/agents/investigator.md` present |
 | `wf-upgrade` | `docs/prompts/upgrade-wavefoundry.prompt.md` | none (maintenance checklist) |
 | `wf-package` | `docs/prompts/package-wavefoundry.prompt.md` | backing prompt present (seed 100 public-only/when-present, so normally the framework source repo only) |
 | `wf-code-cleanup` | `docs/prompts/codebase-cleanup-review.prompt.md` | backing prompt present (repo-local surface; no seed provisions it to targets) |
@@ -334,9 +336,9 @@ consent output reports them as already present and left unmanaged.
 
 ## Executable Review-Evidence Propagation
 
-Canonical reviewer/council docs are the source surfaces. `render_agent_surfaces.py` derives its finite destination manifest from `REVIEW_PROTOCOL_CARRIER_REGISTRY` and reconciles one `wave:executable-review-evidence` marker region per enabled carrier through the public `wf render-surfaces` path. Setup, full upgrade, targeted/full refresh, and Wavefoundry self-hosting use that same operation. Missing required canonical carriers are created from installed seeds or a bounded multi-output-owner pointer; Guru and repo-local optional lanes remain existing/enabled-only. The renderer owns only the marked section and preserves project-authored extensions outside it.
+Canonical reviewer/council docs are the source surfaces. `render_agent_surfaces.py` derives its finite destination manifest from `REVIEW_PROTOCOL_CARRIER_REGISTRY` and reconciles one `wave:executable-review-evidence` marker region per enabled carrier through the public `wf render-surfaces` path. Setup, full upgrade, targeted/full refresh, and Wavefoundry self-hosting use that same operation. Missing required canonical carriers are created from installed seeds or a bounded multi-output-owner pointer; Investigator and repo-local optional lanes remain existing/enabled-only. The renderer owns only the marked section and preserves project-authored extensions outside it.
 
-Native reviewer wrappers are not discovered by a broad glob. Only an existing `.claude/agents/<registered-role>.md` or `.codex/skills/agent-role-<registered-role>/SKILL.md` derived from a registered canonical role is eligible, plus the canonical Guru wrapper paths `.claude/agents/guru.md` and `.codex/skills/wf-guru/SKILL.md`. Wrappers created during a render are reconciled again before that same render returns. Repo-local docs-contract and release reviewer docs are likewise existing/enabled-only. QA's canonical source is `239-qa-reviewer.prompt.md` → `docs/agents/qa-reviewer.md`; seed 209 remains the single full protocol/checklist.
+Native reviewer wrappers are not discovered by a broad glob. Only an existing `.claude/agents/<registered-role>.md` or `.codex/skills/agent-role-<registered-role>/SKILL.md` derived from a registered canonical role is eligible, plus the canonical Investigator wrapper paths `.claude/agents/investigator.md` and `.codex/skills/wf-investigate/SKILL.md`. Wrappers created during a render are reconciled again before that same render returns. Repo-local docs-contract and release reviewer docs are likewise existing/enabled-only. QA's canonical source is `239-qa-reviewer.prompt.md` → `docs/agents/qa-reviewer.md`; seed 209 remains the single full protocol/checklist.
 
 ## Canonical Factor Docs (`docs/agents/`)
 
@@ -353,7 +355,7 @@ The dashboard surfaces these as a separate `Factor` group, not as specialists.
 
 | File | Role / Factor |
 |------|--------------|
-| `.claude/agents/guru.md` | Guru — codebase and documentation Q&A (auto-delegated) |
+| `.claude/agents/investigator.md` | Investigator — codebase and documentation Q&A (auto-delegated) |
 
 ## Generic Role Docs (`docs/agents/`)
 

@@ -14372,14 +14372,14 @@ class WaveCloseSummaryGenerationTests(unittest.TestCase):
         self.assertIn("Completed At:", closed_text)
 
 
-class GuruCitationContractRenderTests(unittest.TestCase):
+class InvestigatorCitationContractRenderTests(unittest.TestCase):
     """Release review round 6 P1: the code_ask citation-field block must stay
-    byte-identical between the canonical seed and the rendered guru surface,
+    byte-identical between the canonical seed and the rendered investigator surface,
     and its load-bearing claims must match the implementation — so this
     contract cannot silently diverge again.
 
-    Cross-reference (wave 1wip2): a SECOND seed-211/guru parity oracle,
-    GuruIndexScopeParityTests in test_shipped_reference_docs.py, byte-guards
+    Cross-reference (wave 1wip2): a SECOND seed-211/investigator parity oracle,
+    InvestigatorIndexScopeParityTests in test_shipped_reference_docs.py, byte-guards
     the `## Index Scope` section of the same file pair. The two oracles
     deliberately guard disjoint regions."""
 
@@ -14397,16 +14397,16 @@ class GuruCitationContractRenderTests(unittest.TestCase):
 
     def test_seed_and_rendered_blocks_are_byte_identical(self):
         repo = self._repo_root()
-        seed = repo / ".wavefoundry" / "framework" / "seeds" / "211-guru.prompt.md"
-        guru = repo / "docs" / "agents" / "guru.md"
-        if not seed.exists() or not guru.exists():
+        seed = repo / ".wavefoundry" / "framework" / "seeds" / "211-investigator.prompt.md"
+        investigator = repo / "docs" / "agents" / "investigator.md"
+        if not seed.exists() or not investigator.exists():
             self.skipTest("seed/render surfaces not present")
-        self.assertEqual(self._block(seed), self._block(guru),
+        self.assertEqual(self._block(seed), self._block(investigator),
                          "the rendered citation-field block diverged from the canonical seed")
 
     def test_block_claims_match_the_implementation(self):
         repo = self._repo_root()
-        seed = repo / ".wavefoundry" / "framework" / "seeds" / "211-guru.prompt.md"
+        seed = repo / ".wavefoundry" / "framework" / "seeds" / "211-investigator.prompt.md"
         if not seed.exists():
             self.skipTest("seed not present")
         block = self._block(seed)

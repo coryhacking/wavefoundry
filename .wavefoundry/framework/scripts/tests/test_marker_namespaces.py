@@ -61,8 +61,8 @@ class MarkerNamespaceTests(unittest.TestCase):
         self.assertEqual([(r['name'], r['start_line'], r['end_line']) for r in response['data']['marker_regions']], [('x', 1, 3)])
 
     def assert_stripper_site(self):
-        prefix = 'prefix\n## Code and documentation questions (auto-Guru)\nobsolete\n'
-        self.assertEqual(self.renderer.strip_legacy_auto_guru_section(prefix + self.region()), 'prefix\n\n' + self.region())
+        prefix = 'prefix\n## Code and documentation questions (auto-Investigate)\nobsolete\n'
+        self.assertEqual(self.renderer.strip_legacy_auto_investigator_section(prefix + self.region()), 'prefix\n\n' + self.region())
 
     def test_constant_and_capture_contract(self):
         self.assertEqual(self.namespaces.MARKER_NAMESPACES, ('wave', 'waveframework', 'wavefoundry', 'waveforge'))
@@ -104,9 +104,9 @@ class MarkerNamespaceTests(unittest.TestCase):
         self.assertTrue(self.chunker.chunk_file(self.region('unknown'), 'docs/example.md'))
 
     def test_stripper_retains_exact_newline_space_anchor(self):
-        prefix = 'prefix\n## Code and documentation questions (auto-Guru)\nobsolete\n'
+        prefix = 'prefix\n## Code and documentation questions (auto-Investigate)\nobsolete\n'
         for marker in (' <!-- wave:x begin -->', '<!--wave:x begin -->', '<!--  wave:x begin -->'):
-            self.assertNotIn(marker, self.renderer.strip_legacy_auto_guru_section(prefix + marker))
+            self.assertNotIn(marker, self.renderer.strip_legacy_auto_investigator_section(prefix + marker))
 
     def test_no_private_namespace_alternations(self):
         self.assertEqual(namespace_alternations(SCRIPTS), [])

@@ -297,7 +297,7 @@ FIXED_PROMPT_SLUGS: tuple[str, ...] = (
 # import the renderer; a test pins it to the registry), and the retired skill
 # folder names the renderer removes on every render.
 FIXED_SKILL_NAMES: tuple[str, ...] = (
-    "wf-review-plan", "wf-evaluate-decision", "wf-memory-review", "wf-council", "wf-guru",
+    "wf-review-plan", "wf-evaluate-decision", "wf-memory-review", "wf-council", "wf-investigate",
     "wf-stats", "wf-upgrade", "wf-package", "wf-code-cleanup", "wf-techdocs", "wf-envision", "wf-explain", "wf-contract",
 )
 FIXED_STALE_SKILL_NAMES: tuple[str, ...] = ("auto-guru", "wf-interrogate-plan", "wf-plan-feature", "wf-plan-initiative")

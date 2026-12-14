@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-03
+Last verified: 2026-12-14
 
 ## Verification Commands
 
@@ -483,7 +483,7 @@ findings ledger) stay excluded by path predicates and route through typed tools.
 indexed (use a markdown carrier page); `indexing.walk_reinclude_filenames` can restore a
 name-layer-excluded filename but never overrides the binary/sniff/machine-authority layers.
 Never widen prefixes into secret-bearing or machine-authority artifacts. The canonical
-carrier of this guidance is seed 211's Index Scope section (mirrored in `docs/agents/guru.md`).
+carrier of this guidance is seed 211's Index Scope section (mirrored in `docs/agents/investigator.md`).
 
 ### Dependency version sync on upgrade
 
@@ -732,16 +732,16 @@ wf docs-gardener && wf docs-lint
   - `wf_audit` (combined wave + lint + index check)
   - `index_build` (deterministic project index rebuild path)
 
-**Auto-Guru routing (agents — apply on every upgrade when Guru is in the pack):**
+**Auto-Investigate routing (agents — apply on every upgrade when Investigator is in the pack):**
 
-Agents running **Upgrade wave framework** must follow `docs/prompts/upgrade-wavefoundry.prompt.md` § **Agent surfaces and auto-Guru** and `seed-160` § **Agent surfaces and auto-Guru upgrade (agent procedure)**.
+Agents running **Upgrade wave framework** must follow `docs/prompts/upgrade-wavefoundry.prompt.md` § **Agent surfaces and auto-Investigate** and `seed-160` § **Agent surfaces, executable review evidence, and auto-Investigate upgrade (agent procedure)**.
 
-1. Run `wf render-surfaces` (includes `render_agent_surfaces.py`).
-2. Backfill `AGENTS.md` tier-1 sections (**Codebase and documentation questions (auto-Guru)**, **Agent platform routing**) when missing.
-3. Ensure `docs/agents/guru.md` exists; migrate legacy CIA paths when needed.
+1. Run `wf render-surfaces` before backfilling the role. If migration stops, follow the [manual recovery steps](../prompts/upgrade-wavefoundry.prompt.md#retire-the-guru-investigation-names) before continuing.
+2. Backfill `AGENTS.md` tier-1 sections (**Codebase and documentation questions (auto-Investigate)**, **Agent platform routing**) when missing.
+3. Ensure `docs/agents/investigator.md` exists; migrate legacy CIA paths when needed.
 4. Re-run the renderer after tier-1 backfill if it was just added.
-5. Confirm generated files: `.codex/skills/wf-guru/SKILL.md` (registry-rendered; pre-namespace `auto-guru/` is stale-cleaned), `.codex/config.toml` (Codex MCP registration); `.cursor/rules/auto-guru.mdc` and `.claude/agents/guru.md` when those host dirs exist; tier-2 marker blocks on thin pointers per `docs/agents/platform-mapping.md`.
-6. Do not hand-edit `<!-- wave:auto-guru begin` … `end -->` regions — fix templates in `render_agent_surfaces.py` instead.
+5. Confirm generated files: `.codex/skills/wf-investigate/SKILL.md` (registry-rendered; pre-namespace `auto-guru/` is stale-cleaned), `.codex/config.toml` (Codex MCP registration); `.cursor/rules/auto-investigate.mdc` and `.claude/agents/investigator.md` when those host dirs exist; tier-2 marker blocks on thin pointers per `docs/agents/platform-mapping.md`.
+6. Do not hand-edit `<!-- wave:auto-investigate begin` … `end -->` regions — fix templates in `render_agent_surfaces.py` instead.
 
 **Upgrade index rule:** the pack ships framework **source only** — there is no framework semantic index in it. There is a single semantic index (the project index at `.wavefoundry/index/`), and framework seeds fold into that project docs index at setup/upgrade. On an ordinary target-repo upgrade, update the project index after restarting the MCP server; a `CHUNKER_VERSION` bump forces a full rebuild.
 

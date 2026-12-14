@@ -29,7 +29,7 @@ PROJECT_ROOT = TESTS_ROOT.parents[2]  # .wavefoundry
 REPO_ROOT = PROJECT_ROOT.parent
 GEN_PATH = SCRIPTS_ROOT / "gen_codebase_map.py"
 RENDER_SCRIPT = SCRIPTS_ROOT / "render_agent_surfaces.py"
-GURU_STUB = "# Guru\n\nRole: guru\n"
+INVESTIGATOR_STUB = "# Investigator\n\nRole: investigator\n"
 
 
 def load_gen():
@@ -175,7 +175,7 @@ class RootBridgeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo_root = Path(tmp)
             (repo_root / "docs" / "agents").mkdir(parents=True)
-            (repo_root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+            (repo_root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
             (repo_root / "CLAUDE.md").write_text(
                 "# Claude\n\nThin pointer. Read `AGENTS.md` first for the full surface.\n\n"
                 "## Startup Order\n\n1. AGENTS.md\n",
@@ -195,7 +195,7 @@ class RootBridgeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo_root = Path(tmp)
             (repo_root / "docs" / "agents").mkdir(parents=True)
-            (repo_root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+            (repo_root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
             old_block = f"{ras.ROOT_BRIDGE_MARKER_BEGIN}\n@AGENTS.md\n{ras.ROOT_BRIDGE_MARKER_END}"
             (repo_root / "CLAUDE.md").write_text(
                 f"# Claude\n\n{old_block}\n\n## Startup Order\n\n1. x\n", encoding="utf-8",
@@ -212,7 +212,7 @@ class RootBridgeTests(unittest.TestCase):
             self._render(repo_root)
             self.assertEqual(_bridge_region((repo_root / "CLAUDE.md").read_text(encoding="utf-8")), ras.ROOT_BRIDGE_BLOCK)
 
-    def test_existing_bridge_without_guru_preserves_crlf_and_reports_changes(self):
+    def test_existing_bridge_without_investigator_preserves_crlf_and_reports_changes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = root / "CLAUDE.md"
@@ -236,7 +236,7 @@ class RootBridgeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo_root = Path(tmp)
             (repo_root / "docs" / "agents").mkdir(parents=True)
-            (repo_root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+            (repo_root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
             (repo_root / "CLAUDE.md").write_text(
                 "# Claude\n\nThin pointer. Read `AGENTS.md` first.\n\n## Startup Order\n\n1. x\n",
                 encoding="utf-8",

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-12-14
 
 **Shortcut phrases:** `Refresh TechDocs` · `Author TechDocs`
 
@@ -40,7 +40,7 @@ The `technical-writer` specialist coordinates this step (its role doc: precision
 
 | Supplier | Provides | When the lane is not available |
 | --- | --- | --- |
-| `guru` (with the Wavefoundry MCP) | Cited code facts for every behavior claim: `code_ask` with symbol anchors, per the citation rule in `docs/agents/guru.md` | The writer performs its own `code_read` / `code_search`-grounded verification and records it as such; no claim ships uncited |
+| `investigator` (with the Wavefoundry MCP) | Cited code facts for every behavior claim: `code_ask` with symbol anchors, per the citation rule in `docs/agents/investigator.md` | The writer performs its own `code_read` / `code_search`-grounded verification and records it as such; no claim ships uncited |
 | `software-architect` or `architecture-reviewer` | The current-state and boundary narrative; verification of every dogfood edit under `docs/architecture/` | The writer restates only what `docs/ARCHITECTURE.md` and its children already state, with citations |
 | `security-reviewer` | The security posture summary, sourced from `docs/SECURITY.md` and the threat model when present; never inventing controls | Omit the posture section rather than guessing; say so |
 | `qa-reviewer` or `reality-checker` | Verification of every claim that names behavior | The writer verifies against the tree and marks each claim as writer-verified |

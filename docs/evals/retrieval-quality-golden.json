@@ -593,7 +593,7 @@
             "value": "Index Scope"
           },
           "grade": 1,
-          "path": "docs/agents/guru.md",
+          "path": "docs/agents/investigator.md",
           "tools": [
             "code_ask",
             "docs_search"

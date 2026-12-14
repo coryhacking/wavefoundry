@@ -551,7 +551,7 @@ class EventsOnlyResidueCensusTests(unittest.TestCase):
         # Every committed platform family is inside the executable scope.
         self.assertIn(".agents/mcp_config.json", rels)
         self.assertIn(".claude/skills/wf-upgrade/SKILL.md", rels)
-        self.assertIn(".codex/skills/wf-guru/SKILL.md", rels)
+        self.assertIn(".codex/skills/wf-investigate/SKILL.md", rels)
         self.assertIn(".cursor/rules/project-context.mdc", rels)
         self.assertIn(".github/copilot-instructions.md", rels)
         self.assertIn(".junie/guidelines.md", rels)

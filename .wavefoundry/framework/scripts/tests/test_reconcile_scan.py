@@ -327,7 +327,7 @@ class GeneratedAndIgnoredScopeTests(unittest.TestCase):
                         and path.parts[:2] == ("docs", "agents") and path.suffix == ".md"):
                     live.add(f".codex/skills/agent-role-{path.stem}/SKILL.md")
             for _host, directory in render_agent_surfaces.SKILL_HOSTS:
-                live.add(f"{directory}/wf-guru/SKILL.md")
+                live.add(f"{directory}/wf-investigate/SKILL.md")
                 live.add(f"{directory}/project-check/SKILL.md")
             live.add("docs/prompts/project-check.prompt.md")
             for rel in live:
@@ -361,7 +361,7 @@ class GeneratedAndIgnoredScopeTests(unittest.TestCase):
             root = Path(td)
             outside = root / "generated"
             outside.mkdir()
-            self.write(root, "generated/guru.md")
+            self.write(root, "generated/investigator.md")
             (root / ".claude").mkdir()
             (root / ".claude/agents").symlink_to(outside, target_is_directory=True)
             if hasattr(os, "mkfifo"):
@@ -377,7 +377,7 @@ class GeneratedAndIgnoredScopeTests(unittest.TestCase):
             self.assertIn("link_refused", result.reasons)
             if hasattr(os, "mkfifo"):
                 self.assertIn("special_file_refused", result.reasons)
-            self.assertNotIn(".claude/agents/guru.md", {ref.file for ref in result.findings})
+            self.assertNotIn(".claude/agents/investigator.md", {ref.file for ref in result.findings})
 
     def test_git_failures_and_malformed_output_never_fall_back(self):
         import subprocess
@@ -776,31 +776,31 @@ class RetiredFeaturePromptNameTests(unittest.TestCase):
             ],
         )
 
-    def test_guru_agent_description_line_is_flagged_and_other_bare_phrases_are_not(self):
+    def test_investigator_agent_description_line_is_flagged_and_other_bare_phrases_are_not(self):
         header = (
             "---\n"
-            "name: guru\n"
+            "name: investigator\n"
             "description: Do not use for wave lifecycle commands (Plan feature, Implement wave).\n"
             "---\n\n"
             "Body mentions Plan feature in passing.\n"
         )
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            guru = root / ".claude/agents/guru.md"
-            guru.parent.mkdir(parents=True)
-            guru.write_text(header, encoding="utf-8")
+            investigator = root / ".claude/agents/investigator.md"
+            investigator.parent.mkdir(parents=True)
+            investigator.write_text(header, encoding="utf-8")
             other = root / ".claude/agents/other.md"
             other.write_text(header, encoding="utf-8")
             findings = self.scan.scan_repo(root)
         self.assertEqual(
             [(f.file, f.line, f.matched, f.suggested) for f in findings],
-            [(".claude/agents/guru.md", 3, "Plan feature", vocabulary_profile.shortcut("plan-change"))],
+            [(".claude/agents/investigator.md", 3, "Plan feature", vocabulary_profile.shortcut("plan-change"))],
         )
 
     @checkout_prompt_names()
-    def test_this_repository_guru_description_says_plan_change(self):
-        guru = (REPO_ROOT / ".claude/agents/guru.md").read_text(encoding="utf-8")
-        description = next(line for line in guru.splitlines() if line.startswith("description:"))
+    def test_this_repository_investigator_description_says_plan_change(self):
+        investigator = (REPO_ROOT / ".claude/agents/investigator.md").read_text(encoding="utf-8")
+        description = next(line for line in investigator.splitlines() if line.startswith("description:"))
         self.assertIn(vocabulary_profile.shortcut("plan-change"), description)
         self.assertNotIn("Plan feature", description)
 

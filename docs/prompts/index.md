@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-04
+Last verified: 2026-12-14
 
 The public catalog of shortcut phrases you can say to your agent. Each phrase routes to the documented prompt body for that command. See `AGENTS.md` for the agent-side routing table.
 
@@ -24,6 +24,7 @@ The behavioral rules below apply to every command in this catalog. They are summ
 
 Route ordinary requests by what the user wants to do, the artifact they mean, and where they want to stop. Use the workflow names in the project catalog. Honor an explicitly chosen workflow.
 
+- **Understand code or documentation.** Use **Investigate** even for a small question if answering it requires tracing behavior. Keep direct lookups and lifecycle commands in the main session. Use **Explain** for plan, spec and wave walkthroughs, including checks of delivery evidence.
 - **Define or refine a feature.** Use Plan spec. If the user asks only to specify behavior, leave a draft with the agreed outcome, requirements, and open questions. Pause there before the technical approach and task checklist. When engineering asks for those, resume the same draft and complete Plan spec before admission.
 - **Clarify.** “What should happen on timeout?” while drafting a spec calls for a requirement decision. Ask about the consequential choice and record the agreed answer. “What happens on timeout today?” calls for an explanation grounded in the current implementation.
 - **Review.** Use Review plan to challenge a proposed approach, Prepare wave to check readiness to build, and Review wave to verify delivered behavior. If “review this” could refer to either a plan or its implementation and the context leaves both plausible, ask which the user means.
@@ -67,7 +68,7 @@ Stop at the requested step. Defining behavior or breaking it into tasks authoriz
 | **Evaluate decision** | Red-team + council evaluation of an architectural decision or technology comparison; produces an ADR | `docs/prompts/evaluate-decision.prompt.md` |
 | **Framework config review** / **Config review** | Removal-biased audit of the agent operating surface (AGENTS.md/CLAUDE.md root + per-folder, seeds, prompts, constraints, memory, doc-sync) → keep/revise/retire; recommended each major/minor upgrade | `docs/prompts/framework-config-review.prompt.md` |
 | **Codebase cleanup review** / **Dead code review** | Code-reviewer's whole-codebase maintainability sweep — dead code, duplication, complexity, abandoned files, debt → keep/simplify/remove (graph-based, recommend-only, safe) | `docs/prompts/codebase-cleanup-review.prompt.md` |
-| **Guru** | Ask a natural-language question about the codebase; returns cited answer, next-hop citations, and rank metadata (`final_rank`, `demoted`) | `docs/agents/guru.md` — MCP: `code_ask(question)` |
+| **Investigate** | Ask how code or documentation works and get a cited answer. The same workflow runs automatically for investigation questions. | `docs/agents/investigator.md` · `/wf-investigate` |
 
 ## Wavefoundry Maintainer Commands
 
@@ -86,7 +87,6 @@ The following phrases are accepted for backwards compatibility but redirect to p
 | Upgrade wave framework / Upgrade wave context | Upgrade Wavefoundry |
 | Install Wavefoundry / Install wave framework / Install wave context | Init Wavefoundry (greenfield) or Upgrade Wavefoundry (already seeded) |
 | Package wave framework / Package wave context | Package Wavefoundry |
-| Ask codebase / Ask CIA / Code insight | Guru |
 | Interrogate this plan / Stress-test this plan | Review plan |
 
 ## Usage Notes
@@ -96,11 +96,11 @@ The following phrases are accepted for backwards compatibility but redirect to p
 - **Implement wave vs Implement spec:** Use **Implement wave** for multiple admitted changes; use **Implement spec** for a single docs-first change.
 - **Concurrency and protected surfaces:** See `docs/prompts/agent-routing-concurrency.prompt.md` for read-only vs write-owning lane rules.
 - **Review plan vs Review wave:** After **Plan spec**, use optional **Review plan** to walk unresolved branches before or after admission and before implementation; it records no typed signoff and satisfies no gate. **Review wave** is the later lifecycle command that runs the open wave's required lanes and records typed evidence.
-- **Skills (`/wf-…`):** In Claude Code, Codex, and Antigravity, every core lifecycle command above is also a project-local skill under the `wf-` prefix (`/wf-plan-spec`, `/wf-prepare-wave`, `/wf-implement-wave`, `/wf-review-wave`, `/wf-close-wave`, `/wf-close-spec`, `/wf-review-plan`, `/wf-pause-wave`, `/wf-council`, `/wf-evaluate-decision`, `/wf-memory-review`, plus `/wf-guru` and `/wf-upgrade`); typing `/wf` filters the host's command menu to the family. Each skill is a thin pointer to the same prompt doc as its phrase, so either invocation runs the identical workflow. The legacy phrases remain accepted, but no retired skill alias is rendered. Skills render on `wf setup` and **Upgrade Wavefoundry**; the phrase interface works on every host. Rendering and gating detail: `docs/agents/platform-mapping.md` § Skills.
+- **Skills (`/wf-…`):** In Claude Code, Codex, and Antigravity, every core lifecycle command above is also a project-local skill under the `wf-` prefix (`/wf-plan-spec`, `/wf-prepare-wave`, `/wf-implement-wave`, `/wf-review-wave`, `/wf-close-wave`, `/wf-close-spec`, `/wf-review-plan`, `/wf-pause-wave`, `/wf-council`, `/wf-evaluate-decision`, `/wf-memory-review`, plus `/wf-investigate` and `/wf-upgrade`); typing `/wf` filters the host's command menu to the family. Each skill is a thin pointer to the same prompt doc as its phrase, so either invocation runs the identical workflow. The legacy phrases remain accepted, but no retired skill alias is rendered. Skills render on `wf setup` and **Upgrade Wavefoundry**; the phrase interface works on every host. Rendering and gating detail: `docs/agents/platform-mapping.md` § Skills.
 - **Envision project (`wf-envision`):** Define an ambitious product vision and an adaptable roadmap through useful technical and nontechnical advances. Advisory coverage defaults to product strategy, domain/application workflow, senior architecture and independent challenge, with specialties selected by stakes. Archetypes are optional techniques or an explicitly requested standalone Council; read-only requests write nothing and authoring grants no implementation authority. Seed 100 authors a missing backing prompt; seed 160 guides agent-executed reconciliation when seed179 changes. Subsequent surface rendering emits the skill for active hosts. Setup and rendering alone do not merge project prose; installation and upgrade do not write a vision.
 - **MCP freshness workflow:** Use `wf_audit` for a combined read-only post-change check; `wf_validate_docs` for docs lint; `wf_garden_docs` for metadata-only refresh; `index_health` to decide whether search is ready, stale, missing, or degraded; `index_build_status` only to poll a detached refresh; `index_build` when you need a deterministic update or rebuild.
 - **Codebase map (MCP surface):** Read the generated orientation map via the resource `wavefoundry://codebase-map`. An existing map is served without a freshness check or write; if it is missing, the fail-safe fallback may write the map, its graph fingerprint, and the marker-bounded modules block in `docs/repo-index.md`. Force a map-only render with `index_build(content="map")`; the direct `wf codebase-map` / generator CLI remains change-only. Create-mode prepare-and-open/close and upgrade also refresh it. Ordinary index builds and ready-only/dry-run lifecycle modes do not. **Adoption caveat:** a newly registered MCP resource such as `wavefoundry://codebase-map` is startup-bound and requires reconnect/restart. For a new tool or option such as `content="map"`, start a fresh turn first; if it is still absent, reconnect the MCP client, then restart the host only if reconnect does not refresh it.
-- **Guru output:** `code_ask` citations preserve the reranker `score`, but `final_rank` reflects the post-partition order. When `demoted: true` is present, the citation was intentionally pushed behind stronger implementation evidence. Do not treat score order and output order as the same thing.
+- **Investigator output:** `code_ask` citations preserve the reranker `score`, but `final_rank` reflects the post-partition order. When `demoted: true` is present, the citation was intentionally pushed behind stronger implementation evidence. Do not treat score order and output order as the same thing.
 - **Wavefoundry self-hosting:** When editing framework seeds, use **Package Wavefoundry** to produce a distribution and **Upgrade Wavefoundry** in a target repo to consume it.
 
 ## Internal Agent-Oriented Prompt Bodies
@@ -109,7 +109,7 @@ Supporting agent-oriented prompt bodies live under `docs/prompts/agents/`. These
 
 | File | Lane |
 |------|------|
-| `docs/agents/guru.md` | Guru / `code_ask` retrieval agent — canonical role doc |
+| `docs/agents/investigator.md` | Investigator / `code_ask` retrieval agent — canonical role doc |
 | `docs/prompts/agents/performance-reviewer.prompt.md` | `performance-reviewer` |
 | `docs/prompts/agents/security-reviewer.prompt.md` | `security-reviewer` |
 

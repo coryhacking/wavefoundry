@@ -4695,7 +4695,7 @@ class CouncilSeedVerificationContractTests(unittest.TestCase):
         for name in (
             "170-plan-spec.prompt.md",
             "180-implement-spec.prompt.md",
-            "211-guru.prompt.md",
+            "211-investigator.prompt.md",
             "237-council-review.prompt.md",
             "215-council-chair.prompt.md",
         ):
@@ -4749,9 +4749,9 @@ class CouncilSeedVerificationContractTests(unittest.TestCase):
 
         Detection is keyed on the ORDER'S STRUCTURAL SIGNATURE, not a file
         list, so a copied or paraphrased exploration order in any seed (or
-        the live guru.md) is caught even though this test never names it.
+        the live investigator.md) is caught even though this test never names it.
         Signature forms, each verified to discriminate exactly on the real
-        tree (matches 180, 211, guru.md; matches none of the ~26 role seeds
+        tree (matches 180, 211, investigator.md; matches none of the ~26 role seeds
         whose tool-posture leads mention tools without restating the order):
         a numbered `code_*` list, the Tool Selection Quick Rules heading, or
         a run of `- Use `code_...`` bullets.  Mention-counting (e.g. four of
@@ -4769,9 +4769,9 @@ class CouncilSeedVerificationContractTests(unittest.TestCase):
             return numbered or heading or use_bullets
 
         targets = sorted(self.SEEDS_DIR.glob("*.prompt.md"))
-        live_guru = SCRIPTS_ROOT.parent.parent.parent / "docs" / "agents" / "guru.md"
-        if live_guru.exists():  # absent in target repos without the Guru surface
-            targets.append(live_guru)
+        live_investigator = SCRIPTS_ROOT.parent.parent.parent / "docs" / "agents" / "investigator.md"
+        if live_investigator.exists():  # absent in target repos without the Investigator surface
+            targets.append(live_investigator)
         carriers = []
         for path in targets:
             text = path.read_text(encoding="utf-8")
@@ -4785,7 +4785,7 @@ class CouncilSeedVerificationContractTests(unittest.TestCase):
                 )
         # Non-vacuity guard: the known carriers must trip the signature, so
         # a signature regression cannot silently empty the scan domain.
-        for known in ("180-implement-spec.prompt.md", "211-guru.prompt.md"):
+        for known in ("180-implement-spec.prompt.md", "211-investigator.prompt.md"):
             self.assertIn(known, carriers)
 
     def test_seed_237_carries_roster_honesty_contract(self) -> None:

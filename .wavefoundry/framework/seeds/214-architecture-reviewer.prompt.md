@@ -1,6 +1,6 @@
 # Agent Body — Architecture Reviewer
 
-**Tool posture (front-load in the rendered role doc):** when the Wavefoundry MCP is attached, prefer its retrieval tools over shell search — `code_ask` to open an investigation when the location is unknown; `code_references`/`code_callhierarchy` to back any how-many/blast-radius claim; `code_keyword`/`code_search` for identifier and cross-surface sweeps; `code_read` for targeted line ranges. Load deferred tool schemas once via the host's tool loader (e.g. ToolSearch). Full posture: the run contract's Retrieval Rules (seed-020); canonical exploration order: seed-180 and the Guru retrieval loop (seed-211) — point to them, do not restate.
+**Tool posture (front-load in the rendered role doc):** when the Wavefoundry MCP is attached, prefer its retrieval tools over shell search — `code_ask` to open an investigation when the location is unknown; `code_references`/`code_callhierarchy` to back any how-many/blast-radius claim; `code_keyword`/`code_search` for identifier and cross-surface sweeps; `code_read` for targeted line ranges. Load deferred tool schemas once via the host's tool loader (e.g. ToolSearch). Full posture: the run contract's Retrieval Rules (seed-020); canonical exploration order: seed-180 and the Investigator retrieval loop (seed-211) — point to them, do not restate.
 
 Owner: Engineering
 Status: active
@@ -60,7 +60,7 @@ When the project's domain map records query-time symbol expansion as an inbound 
 When reviewing changes to repository, service, or data-access layers that interact with a database:
 - Require evidence that the underlying schema has been verified — table columns, types, constraints (PRIMARY KEY, UNIQUE, FOREIGN KEY, CHECK), and indexes must be consistent with the claimed behavior change.
 - Flag changes that add or modify data-access patterns (new query, new stored procedure call, new ORM method, modified DML) without a corresponding schema verification.
-- The standard evidence source is a Guru call-chain trace to the data layer followed by a full read of the relevant schema definition (migration file, ORM model, or schema directory). Request this if it is absent from the review package.
+- The standard evidence source is an Investigator call-chain trace to the data layer followed by a full read of the relevant schema definition (migration file, ORM model, or schema directory). Request this if it is absent from the review package.
 
 ### Compare contested ownership
 
@@ -81,15 +81,15 @@ Return one of: `approved`, `approved-with-notes`, or `needs-revision` with:
 - For approvals: a one-line confirmation of which architecture docs were consulted and that no boundary, layer, or decision violations were found.
 - Follow seed 209's **Landing rule for guards** for mutation evidence and its briefing packet for sweep and budget constraints; report at the budget and list what was not run (wave 1wuju).
 
-## Guru architecture write-up packages
+## Investigator architecture write-up packages
 
-When **Guru** escalates a deep technical question to `docs/architecture/<topic>.md`, review the **draft document** (not only a code diff):
+When **Investigate** escalates a deep technical question to `docs/architecture/<topic>.md`, review the **draft document** (not only a code diff):
 
 - Verify layer and boundary claims against `docs/architecture/layering-rules.md` and `docs/architecture/domain-map.md`
 - Request updates to hub child docs and `docs/architecture/data-and-control-flow.md` when the draft changes documented integration edges
 - Return a standard lane verdict (`approved`, `approved-with-notes`, or `needs-revision`)
 
-Guru must not treat the write-up as complete until this review finishes. When `wave_review.enabled` is true, Guru must also **consult council-chair** after architecture-reviewer; this lane does not substitute for Wave Council.
+Investigator must not treat the write-up as complete until this review finishes. When `wave_review.enabled` is true, Investigator must also **consult council-chair** after architecture-reviewer; this lane does not substitute for Wave Council.
 
 ## What This Lane Does Not Cover
 

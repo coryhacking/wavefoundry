@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-12-14
 
 ## Context
 
@@ -45,7 +45,7 @@ When the change touches `docs/prompts/`, `AGENTS.md`, seed prompts, or hook conf
 - Identify protected surfaces
 - Define read-only vs write-owning lanes
 
-## Guru Orientation
+## Investigator Orientation
 
 Before drafting the spec, run an orientation pass to ground the plan in indexed evidence:
 

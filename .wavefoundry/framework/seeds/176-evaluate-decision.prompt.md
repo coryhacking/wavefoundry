@@ -26,7 +26,7 @@ Before running any evaluation:
 
 If the operator has not provided sufficient context, ask before proceeding. A poorly framed question produces a confident but useless evaluation.
 
-### Phase 1b — Guru: Current-State Grounding
+### Phase 1b — Investigator: Current-State Grounding
 
 Before the red-team argues, use available code and documentation search tools to characterize what is actually built. Do not rely on memory or general knowledge for this step.
 
@@ -86,7 +86,7 @@ The operator should ask until the framing feels settled. Productive question typ
 
 Respond to each operator question by updating the analysis, not by treating it as Q&A. If the operator's question changes the recommendation, say so directly.
 
-### Phase 4b — Guru: Implementation Feasibility Check
+### Phase 4b — Investigator: Implementation Feasibility Check
 
 After the operator interview and before writing the ADR, use code search tools to ground the council's recommendation in the current code or system structure.
 

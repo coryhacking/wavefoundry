@@ -528,7 +528,7 @@ REVIEW_POLICY_CARRIER_REGISTRY = (
     ReviewPolicyCarrier("docs/agents", "docs/agents", "direct_docs", ("policy", "repair_census"), True, False),
     ReviewPolicyCarrier("docs/references/dashboard-adapter-model.md", "docs/references/dashboard-adapter-model.md", "direct_docs", ("dashboard_policy",), True, False),
     ReviewPolicyCarrier("policy-baseline:dashboard-adapter", "docs/references/dashboard-adapter-model.md", "renderer", (), True, False),
-    ReviewPolicyCarrier("211-guru.prompt.md", "docs/agents/guru.md", "renderer", ("executable_review",), False, False),
+    ReviewPolicyCarrier("211-investigator.prompt.md", "docs/agents/investigator.md", "renderer", ("executable_review",), False, False),
     ReviewPolicyCarrier("239-qa-reviewer.prompt.md", "docs/agents/qa-reviewer.md", "renderer", ("executable_review",)),
     ReviewPolicyCarrier("214-architecture-reviewer.prompt.md", "docs/agents/architecture-reviewer.md", "renderer", ("executable_review",)),
     ReviewPolicyCarrier("212-performance-reviewer.prompt.md", "docs/agents/performance-reviewer.md", "renderer", ("executable_review",)),

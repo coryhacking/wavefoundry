@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-04
+Last verified: 2026-12-14
 
 ## Context
 
@@ -33,9 +33,9 @@ You are running **Prepare wave** on Wavefoundry. This is the stage gate for impl
 
 When the receipt requires readiness Council, `red-team` runs first as the adversarial primer (Phase 1) before any other seat; fixed Phase 2 seats are `architecture-reviewer`, `security-reviewer`, `qa-reviewer`, and `reality-checker` — each receives the primer and must engage with it; the fifth seat rotates from wave evidence.
 
-## Guru Orientation
+## Investigator Orientation
 
-During scope assessment (step 2), use Guru to answer "what does X currently do?" and "which files are affected?" without launching full file reads:
+During scope assessment (step 2), use Investigator to answer "what does X currently do?" and "which files are affected?" without launching full file reads:
 
 ```
 code_search(topic, kind="code-summary", limit=5) # which modules are in scope?

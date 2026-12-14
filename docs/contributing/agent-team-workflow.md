@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-12-14
 
 ## Host-neutral orchestration
 
@@ -74,7 +74,7 @@ Invoke these when the change needs deeper expertise than a generic role normally
 |------------|-------------|
 | `software-architect` | Major topology, subsystem decomposition, or cross-boundary design work |
 | `security-engineer` | Threat-model, authz, sensitive-data, or trust-boundary changes need more than a review lane |
-| `technical-writer` | Operator docs, onboarding docs, or durable reference docs need active authorship. **Refresh TechDocs** engages it as coordinator with `guru`, `software-architect` or `architecture-reviewer`, `security-reviewer`, `qa-reviewer` / `reality-checker`, and `docs-contract-reviewer` (`docs/prompts/refresh-techdocs.prompt.md`) |
+| `technical-writer` | Operator docs, onboarding docs, or durable reference docs need active authorship. **Refresh TechDocs** engages it as coordinator with `investigator`, `software-architect` or `architecture-reviewer`, `security-reviewer`, `qa-reviewer` / `reality-checker`, and `docs-contract-reviewer` (`docs/prompts/refresh-techdocs.prompt.md`) |
 | `codebase-onboarding-engineer` | Repo discovery, architecture walkthroughs, or onboarding maps are the primary output |
 | `workflow-architect` | Multi-step flows, handoffs, failure modes, or recovery paths need explicit design |
 | `reality-checker` | Claims need adversarial evidence review before closure or release; fixed seat in the default Wave Council template |
@@ -111,7 +111,7 @@ Carries the **Retrieval Rules** from the framework run contract (seed-020) for e
 - **Claim-backing rule:** any "how many callers / how many implementations / what's the blast radius" claim must be backed by `code_references`/`code_callhierarchy`, not a sampled grep. Only enumeration is evidence for a completeness claim.
 - Static orientation surfaces complement the tools: `docs/repo-index.md`, the codebase map, and per-area `AGENTS.md` are one targeted read with no setup — the fallback spearhead when MCP is absent, cold-start orientation only when it's attached.
 - Reserve `grep` / raw file reads for literal-byte checks, git inspection, and retrieval fallback only when the tools are not exposed at all, the load fails, or a call errors. Record a `Gapfill:` note naming which of those three happened. Stale indexed data or insufficient results alone do not authorize shell retrieval: use current-file MCP reads or report the unresolved retrieval limit, without treating stale results as reliable.
-- The canonical exploration order lives in seed `180-implement-spec.prompt.md` (MCP-first code exploration) and `docs/agents/guru.md` (retrieval loop) — point to them; do not restate. (`docs/prompts/implement-spec.prompt.md` is a thin shortcut file and carries no exploration order.)
+- The canonical exploration order lives in seed `180-implement-spec.prompt.md` (MCP-first code exploration) and `docs/agents/investigator.md` (retrieval loop) — point to them; do not restate. (`docs/prompts/implement-spec.prompt.md` is a thin shortcut file and carries no exploration order.)
 
 ## Concurrency
 

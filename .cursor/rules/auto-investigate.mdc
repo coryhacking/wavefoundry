@@ -1,0 +1,28 @@
+---
+description: Use the Investigator workflow for questions about how code and documentation work (code_ask, docs_search, validated reads); direct code_* lookups are always allowed
+globs: ["**/*"]
+alwaysApply: true
+---
+
+# Auto-Investigate (Cursor — optional native surface)
+
+Canonical rules for **all** agent hosts: `AGENTS.md` § **Codebase and documentation questions (auto-Investigate)** and `docs/agents/investigator.md`. This file is a Cursor-specific reinforcement of that contract.
+
+Applies to every chat in this workspace unless the user is invoking a **wave lifecycle** command from `docs/prompts/index.md` (**Plan spec**, **Implement wave**, **Close wave**, etc.).
+
+## When this rule applies
+
+You may call the `code_*` tools directly at any time. Treat the message as **Investigator work** when answering it needs an investigation of how repository **source code** or **project documentation** works: a how-or-why question about a mechanism, usually across files (including `docs/architecture/`, `docs/specs/`, framework scripts, seeds, and MCP/index behavior). A direct lookup, such as finding where something is defined or reading one value, does not need Investigator unless the answer needs the surrounding mechanism.
+
+## Required workflow
+
+1. Read `AGENTS.md` § **Codebase and documentation questions (auto-Investigate)** and `docs/agents/investigator.md`.
+2. Call Wavefoundry MCP **`code_ask`** and/or **`docs_search`** before synthesizing (server: `.cursor/mcp.json` → `wavefoundry`).
+3. Complete Investigator **Pass 3** (`code_outline`, targeted `code_read`, `code_keyword`) — never answer from the `code_ask` `answer` field or memory alone.
+4. For deep technical pipelines, follow Investigator **architecture write-up escalation** (architecture-reviewer + council when enabled).
+
+## Cursor-specific delegation
+
+- Prefer MCP tools over raw `grep`/`read` for orientation when the index is healthy (`index_health`).
+- For large investigations, use a **read-only subagent** (Task) with `docs/agents/investigator.md` as the prompt and return cited findings to the parent thread.
+- Operators do **not** need to say **Investigate**; the explicit shortcut remains in `docs/prompts/index.md`.

@@ -19458,7 +19458,7 @@ _ARTIFACT_PATH_CUE_RE = re.compile(
 # named artifact is the subject, with or without a leading article ("how does the
 # .aiignore file exclude paths"; reverification, RED-RV-3), a single noun between
 # article and name ("the file .aiignore"; RV3-3), or a multi-segment path as the
-# subject ("how does docs/agents/guru.md describe retrieval"; RV3-1).
+# subject ("how does docs/agents/investigator.md describe retrieval"; RV3-1).
 _MECHANISM_FRAME_RE = re.compile(
     r"^\s*(?:how\s+(?:does|do|is|are|did|was|were)\s+"
     r"(?!(?:(?:the|this|that|our|a|an)\s+)?(?:[\w-]+\s+)?[`'\"]?[\w./\\-]*\.[a-z])"
@@ -25147,7 +25147,7 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
         carries search_mode (hybrid | lexical_fallback; null on refusal/validation errors) and fallback_reason (null when healthy;
         else model_unavailable | index_missing | store_absent | index_not_ready | query_failed).
 
-        Orientation pass (Guru): use kind="code-summary" with max_per_file=1 for a fast file-level survey before targeted retrieval.
+        Orientation pass (Investigator): use kind="code-summary" with max_per_file=1 for a fast file-level survey before targeted retrieval.
 
         Tags pre-filter the search space before cosine ranking. Use to scope results to a specific file category.
         Tag vocabulary: wave, agent, lifecycle, reference, journal, memory, prompt, seed, framework, test, config;

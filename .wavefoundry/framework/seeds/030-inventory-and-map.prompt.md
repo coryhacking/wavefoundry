@@ -85,7 +85,7 @@ Tasks:
 
  If the repository has fewer than three source files with meaningful implementation to compare, record `code_patterns: { "status": "insufficient_history" }` and skip the catalog.
 
-9. **Module inventory format for `docs/repo-index.md`** — When recording top-level modules, use the structured `## Module: <name>` format below. This makes the inventory machine-readable for the Guru's orientation pass and consistent with `kind="code-summary"` chunks that the semantic index emits per source file:
+9. **Module inventory format for `docs/repo-index.md`** — When recording top-level modules, use the structured `## Module: <name>` format below. This makes the inventory machine-readable for the Investigator's orientation pass and consistent with `kind="code-summary"` chunks that the semantic index emits per source file:
 
  ```markdown
  ## Module: <name>

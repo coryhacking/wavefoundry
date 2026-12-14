@@ -343,18 +343,18 @@ def _retired_change_prompt_tables():
 (_RETIRED_FINALIZE_PROMPT_SUGGESTION, _CLOSE_CHANGE_OR_WAVE_SUGGESTION,
  _RETIRED_CHANGE_PROMPT_PATTERNS) = _retired_change_prompt_tables()
 
-# The renderer refreshes the BODY of the Claude guru agent and keeps its
+# The renderer refreshes the BODY of the Claude investigator agent and keeps its
 # frontmatter, replacing only a ``description:`` line that equals a previously
-# shipped Guru description. A hit here is therefore a customized description
+# shipped Investigator description. A hit here is therefore a customized description
 # that still carries the retired bare phrase. Matched only on that line.
-_CLAUDE_GURU_AGENT_FILE = ".claude/agents/guru.md"
-_GURU_DESCRIPTION_RETIRED_PHRASE = re.compile(r"(?<![\w-])Plan feature(?![\w-])")
+_CLAUDE_INVESTIGATOR_AGENT_FILE = ".claude/agents/investigator.md"
+_INVESTIGATOR_DESCRIPTION_RETIRED_PHRASE = re.compile(r"(?<![\w-])Plan feature(?![\w-])")
 
 
-def _guru_description_hits(rel: str, text: str) -> Iterator[tuple[int, str]]:
-    """Yield ``(offset, matched)`` for the retired phrase on the guru agent's
+def _investigator_description_hits(rel: str, text: str) -> Iterator[tuple[int, str]]:
+    """Yield ``(offset, matched)`` for the retired phrase on the investigator agent's
     frontmatter ``description:`` line."""
-    if rel != _CLAUDE_GURU_AGENT_FILE or not text.startswith("---"):
+    if rel != _CLAUDE_INVESTIGATOR_AGENT_FILE or not text.startswith("---"):
         return
     end = text.find("\n---", 3)
     if end < 0:
@@ -362,7 +362,7 @@ def _guru_description_hits(rel: str, text: str) -> Iterator[tuple[int, str]]:
     offset = 0
     for line in text[:end].split("\n"):
         if line.lstrip().startswith("description:"):
-            for m in _GURU_DESCRIPTION_RETIRED_PHRASE.finditer(line):
+            for m in _INVESTIGATOR_DESCRIPTION_RETIRED_PHRASE.finditer(line):
                 yield offset + m.start(), m.group(0)
         offset += len(line) + 1
 
@@ -372,7 +372,7 @@ def _guru_description_hits(rel: str, text: str) -> Iterator[tuple[int, str]]:
 # renamed key's default public path, agent path, skill name, and shortcut-shaped
 # shortcut and alias phrases (bold or backticked) are reported with the
 # profile's name (an alias with the key's current shortcut), and the bare
-# phrases on the guru agent's ``description:`` line too. A default token that
+# phrases on the investigator agent's ``description:`` line too. A default token that
 # equals any current derived token (a chain reuses it) is never reported.
 # Under the default profile the table is empty.
 def _profile_prompt_name_tables() -> "tuple[tuple[tuple[re.Pattern[str], str, str], ...], tuple[tuple[re.Pattern[str], str, str], ...]]":
@@ -388,7 +388,7 @@ def _profile_prompt_name_tables() -> "tuple[tuple[tuple[re.Pattern[str], str, st
         # is current, never retired.
         current.update(vocabulary_profile.shortcut_aliases(key))
     patterns: list[tuple[re.Pattern[str], str, str]] = []
-    guru: list[tuple[re.Pattern[str], str, str]] = []
+    investigator: list[tuple[re.Pattern[str], str, str]] = []
     for key, default in defaults.items():
         if names[key] == default:
             continue
@@ -412,17 +412,17 @@ def _profile_prompt_name_tables() -> "tuple[tuple[tuple[re.Pattern[str], str, st
                 pattern = re.compile(rf"(?<![\w-]){escaped}(?![\w-])")
             else:
                 pattern = _shortcut_phrase_pattern(token)
-                guru.append((re.compile(rf"(?<![\w-]){escaped}(?![\w-])"), token, suggestion))
+                investigator.append((re.compile(rf"(?<![\w-]){escaped}(?![\w-])"), token, suggestion))
             patterns.append((pattern, token, suggestion))
-    return tuple(patterns), tuple(guru)
+    return tuple(patterns), tuple(investigator)
 
 
-_PROFILE_PROMPT_NAME_PATTERNS, _PROFILE_GURU_DESCRIPTION_PHRASES = _profile_prompt_name_tables()
+_PROFILE_PROMPT_NAME_PATTERNS, _PROFILE_INVESTIGATOR_DESCRIPTION_PHRASES = _profile_prompt_name_tables()
 
 
-def _guru_description_lines(rel: str, text: str) -> Iterator[tuple[int, str]]:
-    """Yield ``(offset, line)`` for the guru agent's frontmatter ``description:`` line."""
-    if rel != _CLAUDE_GURU_AGENT_FILE or not text.startswith("---"):
+def _investigator_description_lines(rel: str, text: str) -> Iterator[tuple[int, str]]:
+    """Yield ``(offset, line)`` for the investigator agent's frontmatter ``description:`` line."""
+    if rel != _CLAUDE_INVESTIGATOR_AGENT_FILE or not text.startswith("---"):
         return
     end = text.find("\n---", 3)
     if end < 0:
@@ -1137,7 +1137,7 @@ class _ScanWork:
         self.started = time.monotonic()
         self.progress = progress
         self.profile_patterns = _PROFILE_PROMPT_NAME_PATTERNS
-        self.guru_phrases = _PROFILE_GURU_DESCRIPTION_PHRASES
+        self.investigator_phrases = _PROFILE_INVESTIGATOR_DESCRIPTION_PHRASES
         self.change_patterns = _RETIRED_CHANGE_PROMPT_PATTERNS
         self.finalize_suggestion = _RETIRED_FINALIZE_PROMPT_SUGGESTION
 
@@ -1298,7 +1298,7 @@ def _scan_directory(root, directory):
 _MANDATORY_FILES = (
     "AGENTS.md", "CLAUDE.md", "WARP.md", ".junie/guidelines.md",
     ".github/copilot-instructions.md", ".cursor/rules/project-context.mdc",
-    ".cursor/rules/auto-guru.mdc", ".mcp.json", ".cursor/mcp.json",
+    ".cursor/rules/auto-investigate.mdc", ".mcp.json", ".cursor/mcp.json",
     ".junie/mcp/mcp.json", ".agents/mcp_config.json", ".windsurf/hooks.json",
     ".codex/config.toml",
     # Spec 259kb: a renderer-owned merge target. The renderer owns only the entries
@@ -1681,7 +1681,7 @@ def _scan_file(root, path, rel, text, work, findings):
             )
     # Retired feature-named lifecycle prompts (1zyc5): renamed prompt and
     # seed paths, the retired skill, shortcut-shaped phrases, and the
-    # preserved guru agent description line.
+    # preserved investigator agent description line.
     for pat, retired, suggestion in work.change_patterns:
         for m in work.matches(pat, text):
             if _archived(m):
@@ -1696,12 +1696,12 @@ def _scan_file(root, path, rel, text, work, findings):
                     host_permission=host_perm,
                 )
             )
-    for position, matched in _guru_description_hits(rel, text):
+    for position, matched in _investigator_description_hits(rel, text):
         findings.append(
             StaleReference(
                 file=rel,
                 line=bisect_right(line_starts, position),
-                retired_surface="Plan feature (guru agent description)",
+                retired_surface="Plan feature (investigator agent description)",
                 matched=matched,
                 suggested=vocabulary_profile.shortcut("plan-change"),
                 host_permission=host_perm,
@@ -1722,15 +1722,15 @@ def _scan_file(root, path, rel, text, work, findings):
                     host_permission=host_perm,
                 )
             )
-    if work.guru_phrases:
-        for offset, line in _guru_description_lines(rel, text):
-            for pat, retired, suggestion in work.guru_phrases:
+    if work.investigator_phrases:
+        for offset, line in _investigator_description_lines(rel, text):
+            for pat, retired, suggestion in work.investigator_phrases:
                 for m in work.matches(pat, line):
                     findings.append(
                         StaleReference(
                             file=rel,
                             line=bisect_right(line_starts, offset + m.start()),
-                            retired_surface=f"{retired} (guru agent description)",
+                            retired_surface=f"{retired} (investigator agent description)",
                             matched=m.group(0),
                             suggested=suggestion,
                             host_permission=host_perm,
@@ -1821,7 +1821,7 @@ def scan_repo_result(root: Path | str, *, limits: ScanLimits | None = None, prog
             if not isinstance(manifest, dict):
                 raise ValueError("Expected a prompt-surface manifest object")
             scope.enter_context(using_repository_prompt_names(root, manifest))
-            work.profile_patterns, work.guru_phrases = _profile_prompt_name_tables()
+            work.profile_patterns, work.investigator_phrases = _profile_prompt_name_tables()
             work.finalize_suggestion, _, work.change_patterns = _retired_change_prompt_tables()
         for path, rel in _iter_scannable_files(root, work):
             file_findings = _FileFindings(work)

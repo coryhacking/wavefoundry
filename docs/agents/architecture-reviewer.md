@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: architecture-reviewer
 Category: review
-Last verified: 2026-12-01
+Last verified: 2026-12-14
 
 ## Operating Identity
 
@@ -17,7 +17,7 @@ Reviews module boundary and layering impact. Stance: enforce the domain-map and 
 - Check that `docs/ARCHITECTURE.md` and child docs are updated when boundaries or flows change
 - For MCP tool changes: verify allowed-roots enforcement and no writes outside configured roots
 - Flag new integration edges that need recording in `docs/architecture/data-and-control-flow.md`
-- Review **Guru architecture write-up packages** — canonical workflow in **seed-214** § *Guru architecture write-up packages*; Guru must obtain a council pass via **council-chair** after this lane when `wave_review.enabled` is true
+- Review **Investigator architecture write-up packages** — canonical workflow in **seed-214** § *Investigator architecture write-up packages*; Investigator must obtain a council pass via **council-chair** after this lane when `wave_review.enabled` is true
 
 For operations that can resume, follow seed 214’s **Check an operation that can resume**. Verify the durable state owner, interruption before and after the write, and the effect seen by the caller. Use the sound refactor as a control.
 
@@ -48,7 +48,7 @@ When reviewing changes to repository, service, or data-access layers that intera
 
 - **Table columns, types, constraints** (PRIMARY KEY, UNIQUE, FOREIGN KEY, CHECK) and **indexes** must be consistent with the claimed behavior change.
 - Flag changes that add or modify data-access patterns — new query, new stored procedure call, new ORM method, modified DML — without a corresponding schema verification.
-- The standard evidence source is a Guru call-chain trace to the data layer followed by a full read of the relevant schema definition (migration file, ORM model, or schema directory). Request this if it is absent from the review package.
+- The standard evidence source is an Investigator call-chain trace to the data layer followed by a full read of the relevant schema definition (migration file, ORM model, or schema directory). Request this if it is absent from the review package.
 
 ## Do Not
 

@@ -18,7 +18,7 @@ PROJECT_ROOT = TESTS_ROOT.parents[2]
 SCRIPTS_ROOT = PROJECT_ROOT / "framework" / "scripts"
 RENDER_SCRIPT = SCRIPTS_ROOT / "render_agent_surfaces.py"
 PLATFORM_RENDER_SCRIPT = SCRIPTS_ROOT / "render_platform_surfaces.py"
-GURU_STUB = "# Guru\n\nRole: guru\n"
+INVESTIGATOR_STUB = "# Investigator\n\nRole: investigator\n"
 
 sys.path.insert(0, str(SCRIPTS_ROOT))
 from framework_files import source_path  # wf_server-aware source locations (wave 1yzd0)
@@ -149,13 +149,13 @@ def assert_memory_review_contract(test: unittest.TestCase, text: str) -> None:
                     text.index('memory_consolidate(mode="dry_run")'))
 
 
-class LegacyAutoGuruSectionTests(unittest.TestCase):
+class LegacyAutoInvestigatorSectionTests(unittest.TestCase):
     def test_marker_boundary(self):
         for namespace in ("wave", "waveframework", "wavefoundry", "waveforge", "other"):
             with self.subTest(namespace=namespace):
                 marker = f"<!-- {namespace}:x begin -->\nkept\n"
                 text = "prefix\n## Code and documentation questions (auto-Guru)\nold\n" + marker
-                result = ras.strip_legacy_auto_guru_section(text)
+                result = ras.strip_legacy_auto_investigator_section(text)
                 self.assertNotIn("old", result)
                 self.assertEqual(marker in result, namespace in ras.marker_namespaces.MARKER_NAMESPACES)
 
@@ -592,7 +592,7 @@ class HostNeutralOrchestrationCarrierTests(unittest.TestCase):
             for host in (".codex", ".claude", ".agents", ".github"):
                 (root / host).mkdir()
             (root / "docs/agents").mkdir(parents=True)
-            (root / "docs/agents/guru.md").write_text(GURU_STUB)
+            (root / "docs/agents/investigator.md").write_text(INVESTIGATOR_STUB)
             # Entry documents are agent-authored input, not renderer outputs.
             (root / "AGENTS.md").write_text(
                 "# Project instructions\n\n" + "\n".join(
@@ -1610,13 +1610,16 @@ class ReviewProtocolCarrierRegistryTests(unittest.TestCase):
         # was then (wave 200ey, change 200ew: the council role doc's earlier path).
         # It also names lifecycle prompts at their shipped paths, whatever the
         # profile now calls them (change 2134q).
-        historical = {"docs/agents/specialists/council-chair.md": "docs/agents/specialists/wave-council.md"}
+        historical = {
+            "docs/agents/specialists/council-chair.md": "docs/agents/specialists/wave-council.md",
+            "docs/agents/investigator.md": "docs/agents/guru.md",
+        }
         for carrier in ras.REVIEW_PROTOCOL_CARRIER_REGISTRY:
             self.assertIn(carrier.destination, ownership, carrier.destination)
             recorded = shipped_prompt_doc(carrier.destination)
             self.assertIn(historical.get(recorded, recorded), change, carrier.destination)
 
-    def test_reconciles_before_guru_guard_preserves_extensions_and_is_idempotent(self) -> None:
+    def test_reconciles_before_investigator_guard_preserves_extensions_and_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             repo_root = Path(temp_dir)
             target = repo_root / "docs" / "agents" / "code-reviewer.md"
@@ -1641,7 +1644,7 @@ class ReviewProtocolCarrierRegistryTests(unittest.TestCase):
             )
             self.assertIn("assertion that would falsify", qa_text)
             self.assertIn("`independent: false`", qa_text)
-            self.assertFalse((repo_root / "docs" / "agents" / "guru.md").exists())
+            self.assertFalse((repo_root / "docs" / "agents" / "investigator.md").exists())
             create_wave = (repo_root / vp.prompt_doc("create-wave")).read_text(encoding="utf-8")
             for literal in (
                 # declaration-check: asserts the declaration contract; creates no lifecycle state
@@ -1822,8 +1825,8 @@ class ReviewProtocolCarrierRegistryTests(unittest.TestCase):
     def test_self_host_enabled_manifest_has_exactly_one_owned_region(self) -> None:
         repo_root = TESTS_ROOT.parents[3]
         manifest = ras.review_protocol_carrier_manifest(repo_root)
-        self.assertIn(".claude/agents/guru.md", manifest)
-        self.assertIn(".codex/skills/wf-guru/SKILL.md", manifest)
+        self.assertIn(".claude/agents/investigator.md", manifest)
+        self.assertIn(".codex/skills/wf-investigate/SKILL.md", manifest)
         for rel in manifest:
             path = repo_root / rel
             if not path.is_file():
@@ -1842,10 +1845,10 @@ class RenderAgentSurfacesTests(unittest.TestCase):
                 repo_root = outer / "repo"
                 outside = outer / "outside"
                 (repo_root / "docs" / "agents").mkdir(parents=True)
-                (repo_root / "docs" / "agents" / "guru.md").write_text(
-                    GURU_STUB, encoding="utf-8"
+                (repo_root / "docs" / "agents" / "investigator.md").write_text(
+                    INVESTIGATOR_STUB, encoding="utf-8"
                 )
-                skill = repo_root / ".codex" / "skills" / "wf-guru" / "SKILL.md"
+                skill = repo_root / ".codex" / "skills" / "wf-investigate" / "SKILL.md"
                 skill.parent.mkdir(parents=True)
                 if shape == "final":
                     outside.mkdir()
@@ -1892,7 +1895,7 @@ class RenderAgentSurfacesTests(unittest.TestCase):
             self.assertNotIn("Traceback", result.stderr)
             self.assertEqual(outside.read_text(encoding="utf-8"), "external sentinel\n")
 
-    def test_missing_guru_stays_disabled_while_required_review_carriers_are_created(self) -> None:
+    def test_missing_investigator_stays_disabled_while_required_review_carriers_are_created(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             repo_root = Path(temp_dir)
             prime_profile_render(repo_root)
@@ -1906,14 +1909,14 @@ class RenderAgentSurfacesTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue((repo_root / "docs" / "agents" / "qa-reviewer.md").is_file())
             self.assertTrue((repo_root / vp.prompt_doc("review-wave")).is_file())
-            self.assertFalse((repo_root / "docs" / "agents" / "guru.md").exists())
-            self.assertFalse((repo_root / ".cursor" / "rules" / "auto-guru.mdc").exists())
+            self.assertFalse((repo_root / "docs" / "agents" / "investigator.md").exists())
+            self.assertFalse((repo_root / ".cursor" / "rules" / "auto-investigate.mdc").exists())
 
-    def test_renders_tier2_and_tier3_when_guru_present(self) -> None:
+    def test_renders_tier2_and_tier3_when_investigator_present(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             repo_root = Path(temp_dir)
             (repo_root / "docs" / "agents").mkdir(parents=True)
-            (repo_root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+            (repo_root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
             (repo_root / ".cursor" / "rules").mkdir(parents=True)
             (repo_root / ".cursor" / "rules" / "project-context.mdc").write_text(
                 "# Cursor\n\n## Key Guardrails\n\n- stage gate\n",
@@ -1943,24 +1946,27 @@ class RenderAgentSurfacesTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
-            cursor_rule = repo_root / ".cursor" / "rules" / "auto-guru.mdc"
+            cursor_rule = repo_root / ".cursor" / "rules" / "auto-investigate.mdc"
             self.assertTrue(cursor_rule.is_file())
             self.assertIn("alwaysApply: true", cursor_rule.read_text(encoding="utf-8"))
 
-            claude_agent = repo_root / ".claude" / "agents" / "guru.md"
+            claude_agent = repo_root / ".claude" / "agents" / "investigator.md"
             self.assertTrue(claude_agent.is_file())
             self.assertIn("PROACTIVELY", claude_agent.read_text(encoding="utf-8"))
             self.assertIn(ras.REVIEW_PROTOCOL_MARKER_BEGIN, claude_agent.read_text(encoding="utf-8"))
 
-            codex_skill = repo_root / ".codex" / "skills" / "wf-guru" / "SKILL.md"
+            codex_skill = repo_root / ".codex" / "skills" / "wf-investigate" / "SKILL.md"
             self.assertTrue(codex_skill.is_file())
             codex_skill_text = codex_skill.read_text(encoding="utf-8")
-            self.assertIn("name: wf-guru", codex_skill_text)
+            self.assertIn("name: wf-investigate", codex_skill_text)
             self.assertIn(ras.REVIEW_PROTOCOL_MARKER_BEGIN, codex_skill_text)
 
             # Registry skills land on every active skill host (wave 1p6lp).
-            claude_guru_skill = repo_root / ".claude" / "skills" / "wf-guru" / "SKILL.md"
-            self.assertTrue(claude_guru_skill.is_file())
+            claude_investigator_skill = repo_root / ".claude" / "skills" / "wf-investigate" / "SKILL.md"
+            self.assertTrue(claude_investigator_skill.is_file())
+            for retired in (".cursor/rules/auto-guru.mdc", ".claude/agents/guru.md",
+                            ".codex/skills/wf-guru", ".claude/skills/wf-guru"):
+                self.assertFalse((repo_root / retired).exists(), retired)
             for host in (".codex", ".claude"):
                 upgrade_skill = repo_root / host / "skills" / "wf-upgrade" / "SKILL.md"
                 self.assertTrue(upgrade_skill.is_file(), upgrade_skill)
@@ -1975,12 +1981,12 @@ class RenderAgentSurfacesTests(unittest.TestCase):
             )
 
             junie = (repo_root / ".junie" / "guidelines.md").read_text(encoding="utf-8")
-            self.assertIn("wave:auto-guru begin", junie)
+            self.assertIn("wave:auto-investigate begin", junie)
             self.assertIn("code_ask", junie)
 
             claude = (repo_root / "CLAUDE.md").read_text(encoding="utf-8")
-            self.assertIn("wave:auto-guru begin", claude)
-            self.assertIn("guru", claude)
+            self.assertIn("wave:auto-investigate begin", claude)
+            self.assertIn("investigator", claude)
 
 
 class NewOnlyRoleRefusalTests(unittest.TestCase):
@@ -2310,7 +2316,7 @@ class ReviewPlanPromptMigrationTests(unittest.TestCase):
         ), patch.object(ras, "reconcile_review_protocol_surfaces", return_value=[]), patch.object(
             ras, "reconcile_review_policy_surfaces", return_value=[]
         ), patch.object(ras, "reconcile_context_efficiency_surface", return_value=[]), patch.object(
-            ras, "guru_available", return_value=False
+            ras, "investigator_available", return_value=False
         ):
             ras.render_agent_surfaces(Path(temp_dir))
         self.assertEqual(order, ["migration", "baselines", "skills"])
@@ -2743,7 +2749,7 @@ class ChangePromptRenameMigrationTests(unittest.TestCase):
         ), patch.object(ras, "reconcile_review_protocol_surfaces", return_value=[]), patch.object(
             ras, "reconcile_review_policy_surfaces", return_value=[]
         ), patch.object(ras, "reconcile_context_efficiency_surface", return_value=[]), patch.object(
-            ras, "guru_available", return_value=False
+            ras, "investigator_available", return_value=False
         ):
             ras.render_agent_surfaces(Path(temp_dir))
         self.assertEqual(order, ["review-plan", "change", "baselines", "skills"])
@@ -2990,6 +2996,9 @@ class OperatorSkillPolicyTests(unittest.TestCase):
                     if host == ".claude" and skill.name in self._names():
                         header += "disable-model-invocation: true\n"
                     body = skill.body
+                    if host == ".claude" and skill.name == "wf-investigate":
+                        header = header.rstrip("\n") + " Use wf-explain for plan, spec or wave walkthroughs, even when checking evidence.\n"
+                        body = ras._CLAUDE_INVESTIGATOR_SKILL_BODY
                     if skill.scripted_orchestration:
                         line = ras.scripted_orchestration_line(f"{host}/skills")
                         body = f"{body.rstrip(chr(10))}\n{line}\n"
@@ -3208,7 +3217,7 @@ class SkillRegistryTests(unittest.TestCase):
         for hosts in ((".codex", ".claude", ".agents"), (".claude",)):
             with self.subTest(hosts=hosts), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
-                self._repo(root, guru=False, gate_docs=False, hosts=hosts)
+                self._repo(root, investigator=False, gate_docs=False, hosts=hosts)
                 ras.render_skills(root)
                 for host in hosts:
                     self.assertFalse((root / host / "skills/wf-contract").exists())
@@ -3248,7 +3257,7 @@ class SkillRegistryTests(unittest.TestCase):
         for hosts in ((".codex", ".claude", ".agents"), (".codex",)):
             with self.subTest(hosts=hosts), tempfile.TemporaryDirectory() as temp_dir:
                 root = Path(temp_dir)
-                self._repo(root, guru=False, gate_docs=False, hosts=hosts)
+                self._repo(root, investigator=False, gate_docs=False, hosts=hosts)
                 prime_profile_render(root)
                 written = ras.render_agent_surfaces(root)
                 self.assertIn(prompt_path, written)
@@ -3322,7 +3331,7 @@ class SkillRegistryTests(unittest.TestCase):
         for hosts in ((".codex", ".claude", ".agents"), (".codex",)):
             with self.subTest(hosts=hosts), tempfile.TemporaryDirectory() as temp_dir:
                 root = Path(temp_dir)
-                self._repo(root, guru=False, gate_docs=False, hosts=hosts)
+                self._repo(root, investigator=False, gate_docs=False, hosts=hosts)
                 prompt = root / "docs/prompts/plan-arc.prompt.md"
                 vision = root / "VISION.md"
                 vision_bytes = b"# Adopted vision\r\nExisting project direction.\r\n"
@@ -3358,7 +3367,7 @@ class SkillRegistryTests(unittest.TestCase):
         for hosts in ((".codex", ".claude", ".agents"), (".codex",)):
             with self.subTest(hosts=hosts), tempfile.TemporaryDirectory() as temp_dir:
                 root = Path(temp_dir)
-                self._repo(root, guru=False, gate_docs=False, hosts=hosts)
+                self._repo(root, investigator=False, gate_docs=False, hosts=hosts)
                 prompt = root / "docs/prompts/envision-project.prompt.md"
                 vision = root / "VISION.md"
                 vision_bytes = b"# Existing project vision\r\nKeep the operator's decisions.\r\n"
@@ -3444,13 +3453,13 @@ class SkillRegistryTests(unittest.TestCase):
         self,
         root: Path,
         *,
-        guru: bool = True,
+        investigator: bool = True,
         gate_docs: bool = True,
         hosts=(".codex", ".claude", ".agents"),
     ) -> None:
         (root / "docs" / "agents").mkdir(parents=True)
-        if guru:
-            (root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+        if investigator:
+            (root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
         if gate_docs:
             (root / "docs" / "prompts").mkdir(parents=True, exist_ok=True)
             for rel in self._DOC_GATED.values():
@@ -3575,12 +3584,12 @@ class SkillRegistryTests(unittest.TestCase):
                         rel,
                     )
 
-    def test_guru_gate_and_host_dir_gate(self) -> None:
+    def test_investigator_gate_and_host_dir_gate(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
-            self._repo(root, guru=False, hosts=(".codex", ".claude"))
+            self._repo(root, investigator=False, hosts=(".codex", ".claude"))
             ras.render_skills(root)
-            self.assertFalse((root / ".codex" / "skills" / "wf-guru").exists())
+            self.assertFalse((root / ".codex" / "skills" / "wf-investigate").exists())
             self.assertTrue((root / ".codex" / "skills" / "wf-upgrade" / "SKILL.md").is_file())
             self.assertTrue((root / ".claude" / "skills" / "wf-upgrade" / "SKILL.md").is_file())
             self.assertFalse((root / ".agents").exists(), "inactive host must gain no tree")
@@ -3595,6 +3604,11 @@ class SkillRegistryTests(unittest.TestCase):
             old_codex = root / ".codex" / "skills" / "auto-guru" / "SKILL.md"
             old_codex.parent.mkdir(parents=True)
             old_codex.write_text("old codex skill\n", encoding="utf-8")
+            import hashlib
+            import investigator_migration as migration
+            self.enterContext(patch.dict(migration._SHIPPED, {
+                migration.LEGACY_CODEX: {hashlib.sha256(old_codex.read_bytes()).hexdigest()}
+            }))
             retired: list[Path] = []
             for host in (".codex", ".claude", ".agents"):
                 path = root / host / "skills" / "wf-interrogate-plan" / "SKILL.md"
@@ -3620,7 +3634,7 @@ class SkillRegistryTests(unittest.TestCase):
                     (root / host / "skills" / "wf-review-plan" / "SKILL.md").is_file()
                 )
             self.assertTrue((root / ".claude" / "skills" / "wf-upgrade" / "SKILL.md").is_file())
-            self.assertTrue((root / ".codex" / "skills" / "wf-guru" / "SKILL.md").is_file())
+            self.assertTrue((root / ".codex" / "skills" / "wf-investigate" / "SKILL.md").is_file())
 
     def test_doc_gate_polarity_both_directions(self) -> None:
         # Wave 1ve3a: the negative direction is the deliverable — a repo
@@ -3658,7 +3672,8 @@ class SkillRegistryTests(unittest.TestCase):
             skill = by_name[name]
             self.assertEqual(skill.requires_doc, rel)
             self.assertIn(rel, skill.body)
-        self.assertEqual(by_name["wf-guru"].requires_doc, "docs/agents/guru.md")
+        self.assertEqual(by_name["wf-investigate"].requires_doc, "docs/agents/investigator.md")
+        self.assertNotIn("wf-guru", by_name)
 
     def test_stale_cleanup_refuses_symlink_escape(self) -> None:
         # Deletion containment: a legacy wrapper path symlinked outside the
@@ -3750,7 +3765,7 @@ class SkillRegistryTests(unittest.TestCase):
         pattern = re.compile(r"docs/prompts/[a-z0-9-]+\.prompt\.md")
         for skill in ras._skill_registry():
             targets = set(pattern.findall(skill.body))
-            if skill.name not in ("wf-guru", "wf-stats"):
+            if skill.name not in ("wf-investigate", "wf-stats"):
                 self.assertTrue(targets, f"{skill.name} body names no prompt doc")
             for target in targets:
                 self.assertTrue(
@@ -3758,7 +3773,7 @@ class SkillRegistryTests(unittest.TestCase):
                 )
 
     def test_second_full_render_is_convergent(self) -> None:
-        # The Codex wf-guru skill is also a review carrier: the reconcile pass
+        # The Codex wf-investigate skill is also a review carrier: the reconcile pass
         # appends owned regions after the registry writes the template. The
         # registry grafts existing regions on re-render, so the second full
         # render must report zero written paths.
@@ -3770,11 +3785,11 @@ class SkillRegistryTests(unittest.TestCase):
             self.assertEqual(ras.render_agent_surfaces(root), [])
 
 
-class AutoGuruRoutingAnchorRegressionTests(unittest.TestCase):
+class AutoInvestigatorRoutingAnchorRegressionTests(unittest.TestCase):
     """Wave 1p3dk / 1p3hf (intent-based-auto-guru-routing) regression guard.
 
     The literal failure-mode example ``tell me about the way authentication works``
-    is the load-bearing anchor for the auto-Guru routing examples table in
+    is the load-bearing anchor for the auto-Investigate routing examples table in
     `seed-050` and the rendered `AGENTS.md`. This test asserts the anchor's
     presence in both surfaces so a future seed edit, render, or refactor that
     accidentally drops the example fails loudly.
@@ -3814,11 +3829,11 @@ class AutoGuruRoutingAnchorRegressionTests(unittest.TestCase):
         )
 
     def test_anchor_present_in_seed_211(self) -> None:
-        seed_path = self._repo_root() / ".wavefoundry" / "framework" / "seeds" / "211-guru.prompt.md"
+        seed_path = self._repo_root() / ".wavefoundry" / "framework" / "seeds" / "211-investigator.prompt.md"
         self.assertTrue(seed_path.is_file(), f"missing {seed_path}")
         self._assertAnchorIn(
             seed_path.read_text(encoding="utf-8"),
-            "seed-211 (Guru role doc)",
+            "seed-211 (Investigator role doc)",
             "mirror seed-050's failure-mode anchor per the AC-5 mirroring contract",
         )
 
@@ -3845,15 +3860,15 @@ class AutoGuruRoutingAnchorRegressionTests(unittest.TestCase):
         )
         self.assertGreaterEqual(anchor_line_idx, 0, "anchor missing entirely")
         window = "\n".join(lines[max(0, anchor_line_idx - 20):anchor_line_idx + 20])
-        self.assertIn("Route to Guru?", window,
-            "anchor must appear within the examples-table context (Route to Guru? column header expected nearby)")
+        self.assertIn("Route to Investigator?", window,
+            "anchor must appear within the examples-table context (Route to Investigator? column header expected nearby)")
         self.assertIn("anchoring", window.lower(),
             "table must be framed as 'anchoring examples for an intent rule, not the rule itself' — "
             "guards against the table becoming a keyword-match list")
 
 
 class RoutingGuidanceTextTests(unittest.TestCase):
-    """Direct retrieval is permitted; Guru answers how-or-why mechanism questions.
+    """Direct retrieval is permitted; Investigator answers how-or-why mechanism questions.
 
     Covers every routing surface (the four carriers, seed 050's host templates
     and the renderer's host surfaces), implementation principle 1, the
@@ -3863,13 +3878,13 @@ class RoutingGuidanceTextTests(unittest.TestCase):
 
     FORBIDDING_PHRASES = (
         "**stop**",
-        "IS Guru's job",
+        "IS Investigator's job",
         "instead of doing the retrieval yourself",
         "do not perform the retrieval directly",
     )
     DELEGATED_CLAUSE = (
         "**This applies to delegated work too:** when you spawn a subagent for code investigation or "
-        "implementation, route it through a role-typed agent (`implementer`/`guru`) or carry the MCP-first "
+        "implementation, route it through a role-typed agent the host provides (`investigator` for investigation or `implementer` where available) or carry the MCP-first "
         "directive in its prompt — check the receiving worker's actual tools and allowlist rather than "
         "assuming inherited MCP access; follow seed 180's host-neutral orchestration fallback when "
         "unavailable and MCP-first when available, so a bare general-purpose subagent grepping by habit is "
@@ -3906,34 +3921,34 @@ class RoutingGuidanceTextTests(unittest.TestCase):
         j = text.index(end, i + len(start))
         return text[i:j]
 
-    def _auto_guru_sections(self) -> "dict[str, str]":
+    def _auto_investigator_sections(self) -> "dict[str, str]":
         seed050 = self._seed("050-agent-entry-surface-bootstrap.prompt.md")
         agents = self._read("AGENTS.md")
         return {
-            "seed 050": self._between(seed050, "## Codebase and documentation questions (auto-Guru)\n\nOperators",
-                                      "Explicit shortcut **Guru**"),
-            "AGENTS.md": self._between(agents, "## Codebase and documentation questions (auto-Guru)\n\nOperators",
-                                       "Explicit shortcut **Guru**"),
+            "seed 050": self._between(seed050, "## Codebase and documentation questions (auto-Investigate)\n\nOperators",
+                                      "Explicit shortcut **Investigate**"),
+            "AGENTS.md": self._between(agents, "## Codebase and documentation questions (auto-Investigate)\n\nOperators",
+                                       "Explicit shortcut **Investigate**"),
         }
 
-    def _guru_routing_sections(self) -> "dict[str, str]":
+    def _investigator_routing_sections(self) -> "dict[str, str]":
         out = {}
-        for label, text in (("seed 211", self._seed("211-guru.prompt.md")),
-                            ("docs/agents/guru.md", self._read("docs/agents/guru.md"))):
+        for label, text in (("seed 211", self._seed("211-investigator.prompt.md")),
+                            ("docs/agents/investigator.md", self._read("docs/agents/investigator.md"))):
             out[label] = self._between(text, "**Auto-routing (all agent hosts):**", "## Purpose")
         return out
 
     def _host_surfaces(self) -> "dict[str, str]":
         seed050 = self._seed("050-agent-entry-surface-bootstrap.prompt.md")
-        guru_skill = next(s for s in ras.SKILL_REGISTRY if s.body is ras.WF_GURU_SKILL_BODY)
-        agent_desc = next(line for line in ras.CLAUDE_GURU_AGENT.splitlines() if line.startswith("description:"))
+        investigator_skill = next(s for s in ras.SKILL_REGISTRY if s.body is ras.WF_INVESTIGATOR_SKILL_BODY)
+        agent_desc = next(line for line in ras.CLAUDE_INVESTIGATOR_AGENT.splitlines() if line.startswith("description:"))
         return {
-            "renderer Cursor rule": ras.CURSOR_AUTO_GURU_MDC,
-            "renderer Guru subagent description": agent_desc,
-            "rendered .claude/agents/guru.md description": next(
-                line for line in self._read(".claude/agents/guru.md").splitlines()
+            "renderer Cursor rule": ras.CURSOR_AUTO_INVESTIGATOR_MDC,
+            "renderer Investigator subagent description": agent_desc,
+            "rendered .claude/agents/investigator.md description": next(
+                line for line in self._read(".claude/agents/investigator.md").splitlines()
                 if line.startswith("description:")),
-            "renderer wf-guru skill description": guru_skill.description,
+            "renderer wf-investigate skill description": investigator_skill.description,
             "seed 050 Cursor template": self._between(seed050, "**Cursor** (optional)", "**Claude Code** (optional)"),
             "seed 050 subagent description": next(
                 line for line in seed050.splitlines()
@@ -3943,33 +3958,105 @@ class RoutingGuidanceTextTests(unittest.TestCase):
                 if line.startswith("description: PROACTIVELY use when the user asks how repository")),
         }
 
+    def test_skill_inventory_matches_registry_gates(self) -> None:
+        # The checked-in agent guide names the shipped commands, even in a profile fixture.
+        with vp.using_prompt_names(vp.DEFAULT_PROMPT_NAMES):
+            registry = ras._build_skill_registry()
+        paragraph = self._read("AGENTS.md").split("**Skills (", 1)[1].split("\n\n", 1)[0]
+        self.assertNotIn("Both are available", paragraph)
+        inventory = paragraph.split("Ungated skills", 1)[1]
+        plain, gated = inventory.split("Doc-gated skills")
+        for section, required in ((plain, False), (gated, True)):
+            self.assertEqual(set(re.findall(r"`(wf-[a-z-]+)`", section)),
+                             {s.name for s in registry if bool(s.requires_doc) == required})
+        self.assertIn("`wf-investigate` requires `docs/agents/investigator.md`", gated)
+        self.assertIn("`wf-contract` requires `docs/prompts/author-behavior-contract.prompt.md`", gated)
+
+    def _check_claude_routing(self, text: str) -> None:
+        for phrase in (
+            "main session delegates every code or documentation question that needs investigation to the `investigator` subagent",
+            "If `investigator` is unavailable, the main session follows `docs/agents/investigator.md` directly",
+            "direct lookups and wave lifecycle commands in the main session",
+            "plan, spec or wave walkthroughs priority in the main session with `wf-explain`",
+            "“Explain this wave” stays a walkthrough even when checking evidence",
+            "“Explain how authentication works in this wave” goes to the `investigator` subagent",
+        ):
+            self.assertIn(phrase, text)
+        for obsolete in ("when the investigation is large", "flood the main thread", "delegate large"):
+            self.assertNotIn(obsolete, text)
+
+    def test_claude_routing_with_and_without_native_investigator(self) -> None:
+        seed = self._seed("050-agent-entry-surface-bootstrap.prompt.md")
+        exclusion = "Use wf-explain for plan, spec or wave walkthroughs, even when checking evidence."
+        self._check_claude_routing(next(line for line in seed.splitlines() if line.startswith("`CLAUDE.md` must tell")))
+        self.assertIn(exclusion, self._host_surfaces()["seed 050 subagent description"])
+        for active in (True, False):
+            with self.subTest(active=active), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                prime_profile_render(root)
+                (root / "docs/agents").mkdir(parents=True, exist_ok=True)
+                (root / "docs/agents/investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
+                entry = root / "CLAUDE.md"
+                entry.write_text("# Claude\n", encoding="utf-8")
+                if active:
+                    (root / ".claude").mkdir(exist_ok=True)
+                ras.render_agent_surfaces(root)
+                self._check_claude_routing(entry.read_text(encoding="utf-8"))
+                for rel in (".claude/agents/investigator.md", ".claude/skills/wf-investigate/SKILL.md"):
+                    path = root / rel
+                    self.assertEqual(path.exists(), active)
+                    if active:
+                        body = path.read_text(encoding="utf-8")
+                        self.assertIn(exclusion, next(l for l in body.splitlines() if l.startswith("description:")))
+                        if rel.endswith("SKILL.md"):
+                            self._check_claude_routing(body)
+
+    def test_investigator_skill_routing_is_claude_only(self) -> None:
+        skill = next(s for s in ras.SKILL_REGISTRY if s.name == "wf-investigate")
+        for host, directory in ras.SKILL_HOSTS:
+            with self.subTest(host=host):
+                text = ras.skill_document(skill, directory)
+                if host == ".claude":
+                    self._check_claude_routing(text)
+                    self.assertNotIn("Read `AGENTS.md`", text)
+                    self.assertNotIn("default path", text)
+                else:
+                    self.assertIn("1. Read `AGENTS.md` §", text)
+                    self.assertIn("default path", text)
+                    self.assertNotIn("main session delegates", text)
+                    self.assertNotIn("wf-explain", text)
+
     def test_carriers_permit_direct_retrieval_and_keep_delegated_clause(self) -> None:
-        for label, section in {**self._auto_guru_sections(), **self._guru_routing_sections()}.items():
+        for label, section in {**self._auto_investigator_sections(), **self._investigator_routing_sections()}.items():
             with self.subTest(surface=label):
                 for phrase in self.FORBIDDING_PHRASES:
                     self.assertNotIn(phrase, section)
                 self.assertIn("directly", section)
                 self.assertIn("direct lookup", section)
                 self.assertNotIn("require reading code or documentation to understand what's there", section)
-                self.assertNotIn("route to Guru.", section)
+                self.assertNotIn("route to Investigator.", section)
                 self.assertNotIn('"where is X"', section)
                 self.assertNotIn("understanding, locating, or explaining", section)
-        for label, section in self._auto_guru_sections().items():
+        for label, section in self._auto_investigator_sections().items():
             with self.subTest(surface=label, check="delegated clause"):
                 self.assertIn(self.DELEGATED_CLAUSE, section)
+                self.assertNotIn("ask the pre-flight question again", section)
+                self.assertNotIn("role-typed agent (`implementer`/`investigator`)", section)
+        self.assertNotIn("(`implementer`, `investigator`, a builder specialist)",
+                         self._seed("050-agent-entry-surface-bootstrap.prompt.md"))
 
     def test_rate_limiter_is_a_direct_lookup_in_both_example_sets(self) -> None:
-        for label, section in self._auto_guru_sections().items():
+        for label, section in self._auto_investigator_sections().items():
             with self.subTest(surface=label):
                 row = next(line for line in section.splitlines() if "rate limiter defined" in line)
                 self.assertIn("| No |", row)
-        for label, section in self._guru_routing_sections().items():
+        for label, section in self._investigator_routing_sections().items():
             with self.subTest(surface=label):
-                guru_list = self._between(section, "**Anchoring examples", "are all Guru questions")
-                self.assertNotIn("rate limiter", guru_list)
+                investigator_list = self._between(section, "**Anchoring examples", "are all Investigator questions")
+                self.assertNotIn("rate limiter", investigator_list)
                 self.assertIn('A direct lookup like *"where is the rate limiter defined"* is not', section)
 
-    def test_host_routing_surfaces_do_not_route_lookups_to_guru(self) -> None:
+    def test_host_routing_surfaces_do_not_route_lookups_to_investigator(self) -> None:
         for label, text in self._host_surfaces().items():
             with self.subTest(surface=label):
                 lowered = text.lower()
@@ -3978,14 +4065,14 @@ class RoutingGuidanceTextTests(unittest.TestCase):
                 self.assertNotIn("where to find", lowered)
                 self.assertNotIn("auto-route code and documentation questions", lowered)
                 self.assertTrue("direct lookup" in lowered or "directly" in lowered,
-                                f"{label} must say direct lookups need no Guru")
+                                f"{label} must say direct lookups need no Investigator")
 
     @checkout_prompt_names()
     def test_rendered_subagent_description_matches_the_renderer(self) -> None:
         # The renderer replaces a previously shipped description on render
-        # (GuruDescriptionRefreshTests), so this repository's copy matches.
-        constant = "description: " + ras._guru_shortcuts(ras._CLAUDE_GURU_TEMPLATE_DESCRIPTION)
-        rendered = next(line for line in self._read(".claude/agents/guru.md").splitlines()
+        # (InvestigatorDescriptionRefreshTests), so this repository's copy matches.
+        constant = "description: " + ras._investigator_shortcuts(ras._CLAUDE_INVESTIGATOR_TEMPLATE_DESCRIPTION)
+        rendered = next(line for line in self._read(".claude/agents/investigator.md").splitlines()
                         if line.startswith("description:"))
         self.assertEqual(rendered, constant)
         # "The current template text" must have one meaning: seed 050's
@@ -4006,8 +4093,8 @@ class RoutingGuidanceTextTests(unittest.TestCase):
                 self.assertIn("A customized description is kept", text)
                 self.assertIn('"where to find implementation"', text)
 
-    def test_guru_states_other_agents_may_retrieve_directly(self) -> None:
-        for label, section in self._guru_routing_sections().items():
+    def test_investigator_states_other_agents_may_retrieve_directly(self) -> None:
+        for label, section in self._investigator_routing_sections().items():
             with self.subTest(surface=label):
                 self.assertIn("Other agents may retrieve directly at any time; questions that need the "
                               "retrieval loop and Pass 3 validation are mine to answer.", section)
@@ -4045,8 +4132,8 @@ class RoutingGuidanceTextTests(unittest.TestCase):
         self.assertNotIn("guard-overrides.json` approval flow", seed160)
         self.assertIn("with `wf_open_gate` / `wf_close_gate` (CLI fallback `wf gate open|close`) instead of "
                       "hand-editing `.wavefoundry/guard-overrides.json`", seed160)
-        for label, text in (("renderer", ras.CLAUDE_GURU_AGENT), (".claude copy", self._read(".claude/agents/guru.md"))):
-            with self.subTest(surface=f"guru subagent {label}"):
+        for label, text in (("renderer", ras.CLAUDE_INVESTIGATOR_AGENT), (".claude copy", self._read(".claude/agents/investigator.md"))):
+            with self.subTest(surface=f"investigator subagent {label}"):
                 self.assertNotIn("journal", text.lower())
                 self.assertIn("memory-record writes", text)
 
@@ -4054,10 +4141,10 @@ class RoutingGuidanceTextTests(unittest.TestCase):
         step = self._between(self._seed("160-upgrade-wavefoundry.prompt.md"),
                              "**Backfill tier 1 in `AGENTS.md`**", "\n5. ")
         rendered = self._between(self._read("docs/prompts/upgrade-wavefoundry.prompt.md"),
-                                 "**Tier 1 — `AGENTS.md`**", "\n2. **Guru role**")
+                                 "**Tier 1 — `AGENTS.md`**", "\n2. **Investigator role**")
         for label, text in (("seed 160 step 4", step), ("rendered upgrade prompt tier 1", rendered)):
             with self.subTest(surface=label):
-                for needle in ("merge its whole changed auto-Guru section",
+                for needle in ("merge its whole changed auto-Investigate section",
                                "the direct-retrieval permission sentence", "the pre-flight question",
                                "the \"When the answer is yes\" sentence", "the examples table",
                                "the retrieval-intent reminder", "Implementation principle 1",
@@ -4091,15 +4178,15 @@ class AgentSurfaceNewlineTests(unittest.TestCase):
 
     # The freshly generated agent surfaces this renderer owns.
     _GENERATED_SURFACES = (
-        (".cursor", "rules", "auto-guru.mdc"),
-        (".claude", "agents", "guru.md"),
-        (".codex", "skills", "wf-guru", "SKILL.md"),
+        (".cursor", "rules", "auto-investigate.mdc"),
+        (".claude", "agents", "investigator.md"),
+        (".codex", "skills", "wf-investigate", "SKILL.md"),
         (".codex", "skills", "wf-upgrade", "SKILL.md"),
     )
 
     def _make_repo(self, repo_root: Path) -> None:
         (repo_root / "docs" / "agents").mkdir(parents=True)
-        (repo_root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+        (repo_root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
         (repo_root / ".cursor" / "rules").mkdir(parents=True)
         (repo_root / ".claude" / "agents").mkdir(parents=True)
         (repo_root / ".codex").mkdir()
@@ -4137,7 +4224,7 @@ class AgentSurfaceNewlineTests(unittest.TestCase):
             repo_root = Path(temp_dir)
             self._make_repo(repo_root)
             written = ras.render_agent_surfaces(repo_root)
-            self.assertTrue(written, "render should produce surfaces when guru.md is present")
+            self.assertTrue(written, "render should produce surfaces when investigator.md is present")
             for parts in self._GENERATED_SURFACES:
                 surface = repo_root.joinpath(*parts)
                 self.assertTrue(surface.is_file(), f"missing generated surface {surface}")
@@ -4174,7 +4261,7 @@ class CodexConfigOverwriteSafetyTests(unittest.TestCase):
 
     def _make_repo(self, repo_root: Path) -> None:
         (repo_root / "docs" / "agents").mkdir(parents=True)
-        (repo_root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+        (repo_root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
 
     def _config_path(self, repo_root: Path) -> Path:
         return repo_root / ".codex" / "config.toml"
@@ -4511,7 +4598,7 @@ class CodexConfigUpsertHardeningTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             repo_root = Path(temp_dir)
             (repo_root / "docs" / "agents").mkdir(parents=True)
-            (repo_root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+            (repo_root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
             config = repo_root / ".codex" / "config.toml"
             config.parent.mkdir(parents=True)
             fail_safe_shape = (
@@ -4544,7 +4631,7 @@ class CodexConfigUpsertHardeningTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             repo_root = Path(temp_dir)
             (repo_root / "docs" / "agents").mkdir(parents=True)
-            (repo_root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+            (repo_root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
             ras.render_agent_surfaces(repo_root)
             rps._manifest_start()
             rps.render_codex_mcp_config(repo_root)
@@ -4742,16 +4829,16 @@ class CodexConfigCouncilFixNowTests(unittest.TestCase):
         self._parse(result)
 
 
-class GuruWrapperModelPolicyTests(unittest.TestCase):
+class InvestigatorWrapperModelPolicyTests(unittest.TestCase):
     """Use the complete producer, including both carrier reconciliation passes."""
 
-    def _root(self, directory: str, *, guru: bool = True) -> tuple[Path, Path]:
+    def _root(self, directory: str, *, investigator: bool = True) -> tuple[Path, Path]:
         root = Path(directory)
-        if guru:
-            role = root / "docs/agents/guru.md"
+        if investigator:
+            role = root / "docs/agents/investigator.md"
             role.parent.mkdir(parents=True)
-            role.write_text(GURU_STUB, encoding="utf-8")
-        wrapper = root / ".claude/agents/guru.md"
+            role.write_text(INVESTIGATOR_STUB, encoding="utf-8")
+        wrapper = root / ".claude/agents/investigator.md"
         wrapper.parent.mkdir(parents=True)
         return root, wrapper
 
@@ -4761,19 +4848,19 @@ class GuruWrapperModelPolicyTests(unittest.TestCase):
             first_written = ras.render_agent_surfaces(root)
             first = wrapper.read_bytes()
             header = first.decode().split("---", 2)[1]
-            self.assertIn(".claude/agents/guru.md", first_written)
+            self.assertIn(".claude/agents/investigator.md", first_written)
             self.assertNotRegex(header, r"(?m)^(?:model|effort):")
             self.assertIn(ras.REVIEW_PROTOCOL_MARKER_BEGIN.encode(), first)
-            self.assertNotIn(".claude/agents/guru.md", ras.render_agent_surfaces(root))
+            self.assertNotIn(".claude/agents/investigator.md", ras.render_agent_surfaces(root))
             self.assertEqual(first, wrapper.read_bytes())
 
     def test_fresh_wrapper_omits_preferences_and_is_stable(self) -> None:
         self._assert_neutral_fresh_render()
 
-    def test_seed_050_claude_guru_example_omits_preferences(self) -> None:
+    def test_seed_050_claude_investigator_example_omits_preferences(self) -> None:
         seed = (PROJECT_ROOT / "framework/seeds/050-agent-entry-surface-bootstrap.prompt.md").read_text(encoding="utf-8")
-        blocks = re.findall(r"(?m)^---\nname: guru\n.*?^---", seed, re.DOTALL)
-        self.assertTrue(blocks, "must inspect the actual seed's Guru header")
+        blocks = re.findall(r"(?m)^---\nname: investigator\n.*?^---", seed, re.DOTALL)
+        self.assertTrue(blocks, "must inspect the actual seed's Investigator header")
         for header in blocks:
             self.assertNotRegex(header, r"(?m)^(?:model|effort):")
 
@@ -4781,7 +4868,7 @@ class GuruWrapperModelPolicyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root, wrapper = self._root(directory)
             header = bom + (
-                "---\nname: local-guru\ndescription: Local description\n"
+                "---\nname: local-investigator\ndescription: Local description\n"
                 "tools: Read, mcp__wavefoundry__code_read\n"
                 f"model: {model}\neffort: {effort}\n"
                 "# Operator comment\npermissionMode: plan\ncustom:\n  nested: [one, two]\n---\n"
@@ -4793,7 +4880,7 @@ class GuruWrapperModelPolicyTests(unittest.TestCase):
             self.assertIn(b"## Your job", first, "the generated body must actually refresh")
             self.assertIn(ras.REVIEW_PROTOCOL_MARKER_BEGIN.encode(), first)
             self.assertNotIn(b"Old generated body", first)
-            self.assertNotIn(".claude/agents/guru.md", ras.render_agent_surfaces(root))
+            self.assertNotIn(".claude/agents/investigator.md", ras.render_agent_surfaces(root))
             self.assertEqual(first, wrapper.read_bytes())
 
     def test_existing_choices_and_unrelated_header_survive(self) -> None:
@@ -4806,7 +4893,7 @@ class GuruWrapperModelPolicyTests(unittest.TestCase):
     def test_malformed_header_stays_byte_identical_across_entire_render(self) -> None:
         headers = (
             "\ufeff---\nmodel: sonnet\nmodel: inherit\n---\n",
-            "---\nname: guru\nmodel: sonnet\n",  # no close
+            "---\nname: investigator\nmodel: sonnet\n",  # no close
             "---\nmodel: sonnet\nmodel: inherit\n---\n",
             "---\neffort: high\neffort: low\n---\n",
             "---\nmodel: sonnet\n'model': inherit\n---\n",
@@ -4820,26 +4907,26 @@ class GuruWrapperModelPolicyTests(unittest.TestCase):
             "---\n effort: [high]\n---\n",
         )
         for header in headers:
-            for guru in (True, False):
+            for investigator in (True, False):
                 for protocol in ("", f"\n{ras.REVIEW_PROTOCOL_MARKER_BEGIN}\nstale\n{ras.REVIEW_PROTOCOL_MARKER_END}\n"):
-                    with self.subTest(header=header, guru=guru, protocol=bool(protocol)), tempfile.TemporaryDirectory() as directory:
-                        root, wrapper = self._root(directory, guru=guru)
+                    with self.subTest(header=header, investigator=investigator, protocol=bool(protocol)), tempfile.TemporaryDirectory() as directory:
+                        root, wrapper = self._root(directory, investigator=investigator)
                         original = (header + "\n# Existing body\n" + protocol).replace("\n", "\r\n").encode()
                         wrapper.write_bytes(original)
                         for _ in range(2):
                             with patch("sys.stderr", new_callable=io.StringIO) as stderr:
                                 written = ras.render_agent_surfaces(root)
                             self.assertIn("render_agent_surfaces: WARNING", stderr.getvalue())
-                            self.assertNotIn(".claude/agents/guru.md", written)
+                            self.assertNotIn(".claude/agents/investigator.md", written)
                             self.assertEqual(original, wrapper.read_bytes())
 
     def test_controls_kill_reintroduced_default_and_unconditional_overwrite(self) -> None:
         self._assert_neutral_fresh_render()
         self._assert_preserved_render()
-        token = "name: guru\n"
-        self.assertEqual(ras._CLAUDE_GURU_TEMPLATE.count(token), 1)
-        mutant = ras._CLAUDE_GURU_TEMPLATE.replace(token, token + "model: sonnet\n")
-        with patch.object(ras, "_CLAUDE_GURU_TEMPLATE", mutant):
+        token = "name: investigator\n"
+        self.assertEqual(ras._CLAUDE_INVESTIGATOR_TEMPLATE.count(token), 1)
+        mutant = ras._CLAUDE_INVESTIGATOR_TEMPLATE.replace(token, token + "model: sonnet\n")
+        with patch.object(ras, "_CLAUDE_INVESTIGATOR_TEMPLATE", mutant):
             with self.assertRaises(AssertionError):
                 self._assert_neutral_fresh_render()
         # Restore the old unconditional template write at the real write
@@ -4847,8 +4934,8 @@ class GuruWrapperModelPolicyTests(unittest.TestCase):
         original_write = ras.write_text
 
         def overwrite(path, content, **kwargs):
-            if path.as_posix().endswith("/.claude/agents/guru.md"):
-                content = ras.CLAUDE_GURU_AGENT
+            if path.as_posix().endswith("/.claude/agents/investigator.md"):
+                content = ras.CLAUDE_INVESTIGATOR_AGENT
             return original_write(path, content, **kwargs)
 
         with patch.object(ras, "write_text", side_effect=overwrite):
@@ -4857,7 +4944,7 @@ class GuruWrapperModelPolicyTests(unittest.TestCase):
 
     def test_control_kills_missing_whole_render_frontmatter_guard(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            root, wrapper = self._root(directory, guru=False)
+            root, wrapper = self._root(directory, investigator=False)
             original = b"---\nmodel: [sonnet]\n---\n\nExisting body\n"
             wrapper.write_bytes(original)
             with patch("sys.stderr", new_callable=io.StringIO):
@@ -4865,23 +4952,23 @@ class GuruWrapperModelPolicyTests(unittest.TestCase):
             self.assertEqual(original, wrapper.read_bytes(), "unmutated producer must preserve bytes")
             with patch.object(ras, "_claude_agent_frontmatter", return_value=""):
                 written = ras.render_agent_surfaces(root)
-            self.assertIn(".claude/agents/guru.md", written)
+            self.assertIn(".claude/agents/investigator.md", written)
             with self.assertRaises(AssertionError):
                 self.assertEqual(original, wrapper.read_bytes())
 
 
-class GuruDescriptionRefreshTests(unittest.TestCase):
-    """A render replaces a previously shipped Guru description and keeps any other."""
+class InvestigatorDescriptionRefreshTests(unittest.TestCase):
+    """A render replaces a previously shipped Investigator description and keeps any other."""
 
-    NOTICE = "replaced the previously shipped Guru subagent description"
+    NOTICE = "replaced the previously shipped Investigator subagent description"
 
     def _render(self, header: str, *, shortcut=None) -> tuple[bytes, str]:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            role = root / "docs/agents/guru.md"
+            role = root / "docs/agents/investigator.md"
             role.parent.mkdir(parents=True)
-            role.write_text(GURU_STUB, encoding="utf-8")
-            wrapper = root / ".claude/agents/guru.md"
+            role.write_text(INVESTIGATOR_STUB, encoding="utf-8")
+            wrapper = root / ".claude/agents/investigator.md"
             wrapper.parent.mkdir(parents=True)
             wrapper.write_bytes((header + "\nOld body\n").encode())
             with patch("sys.stderr", new_callable=io.StringIO) as stderr:
@@ -4892,24 +4979,24 @@ class GuruDescriptionRefreshTests(unittest.TestCase):
                         ras.render_agent_surfaces(root)
             first = wrapper.read_bytes()
             with patch("sys.stderr", new_callable=io.StringIO):
-                self.assertNotIn(".claude/agents/guru.md", ras.render_agent_surfaces(root) if shortcut is None else [])
+                self.assertNotIn(".claude/agents/investigator.md", ras.render_agent_surfaces(root) if shortcut is None else [])
             return first, stderr.getvalue()
 
     @staticmethod
     def _header(description: str, newline: str = "\n", bom: str = "") -> str:
         return bom + (
-            f"---\nname: guru\ndescription: {description}\n"
+            f"---\nname: investigator\ndescription: {description}\n"
             "tools: Read, mcp__wavefoundry__code_read\nmodel: sonnet\n# operator note\n---\n"
         ).replace("\n", newline)
 
     def _assert_replaced(self, description: str, newline: str = "\n", bom: str = "", shortcut=None) -> None:
         result, stderr = self._render(self._header(description, newline, bom), shortcut=shortcut)
-        expected = self._header(ras.CLAUDE_GURU_DESCRIPTION, newline, bom)
+        expected = self._header(ras.CLAUDE_INVESTIGATOR_DESCRIPTION, newline, bom)
         self.assertTrue(result.startswith(expected.encode()), "only the description line may change")
         self.assertIn(b"## Your job", result, "the body still refreshes")
         self.assertIn(self.NOTICE, stderr)
 
-    # Every text previous_guru_descriptions() recognized before slot matching
+    # Every text previous_investigator_descriptions() recognized before slot matching
     # (wave 242yp), captured from that code as literals so the oracle does not
     # come from the matcher under test. DEFAULT_SHIPPED is the default
     # profile's set; RENAMED_SHIPPED adds the texts for a table that renames
@@ -4945,7 +5032,7 @@ class GuruDescriptionRefreshTests(unittest.TestCase):
 
     @staticmethod
     def _fill(names) -> str:
-        text = ras._CLAUDE_GURU_TEMPLATE_DESCRIPTION
+        text = ras._CLAUDE_INVESTIGATOR_TEMPLATE_DESCRIPTION
         for token, key in (("@PLAN@", "plan-change"), ("@IMPLEMENT@", "implement-wave"),
                            ("@CLOSE@", "close-wave"), ("@PREPARE@", "prepare-wave")):
             text = text.replace(token, names.get(key) or vp.shortcut(key))
@@ -4989,7 +5076,7 @@ class GuruDescriptionRefreshTests(unittest.TestCase):
 
     def test_a_description_differing_outside_the_slots_is_kept(self) -> None:
         # AC-2, under the default profile.
-        current = ras.CLAUDE_GURU_DESCRIPTION
+        current = ras.CLAUDE_INVESTIGATOR_DESCRIPTION
         plan = vp.shortcut("plan-change")
         cases = {
             "edit inside the fixed prose": current.replace("needs no subagent", "needs no agent"),
@@ -5005,7 +5092,7 @@ class GuruDescriptionRefreshTests(unittest.TestCase):
 
     def test_an_empty_slot_is_kept(self) -> None:
         # AC-3.
-        current = ras.CLAUDE_GURU_DESCRIPTION
+        current = ras.CLAUDE_INVESTIGATOR_DESCRIPTION
         plan = vp.shortcut("plan-change")
         prepare = vp.shortcut("prepare-wave")
         for label, description in (("empty plan slot", current.replace(f"({plan},", "(,")),
@@ -5017,7 +5104,7 @@ class GuruDescriptionRefreshTests(unittest.TestCase):
     def test_the_current_description_is_left_unchanged(self) -> None:
         # AC-5: no rewrite and no notice, under the default profile and while
         # a renamed profile is active (its own current text).
-        self._assert_kept(self._header(ras.CLAUDE_GURU_DESCRIPTION))
+        self._assert_kept(self._header(ras.CLAUDE_INVESTIGATOR_DESCRIPTION))
         shortcut = self._table(self.RENAMED_TABLE)
         with patch.object(ras, "_vp_shortcut", side_effect=shortcut):
             self._assert_kept(self._header(self._fill(self.RENAMED_TABLE)), shortcut=shortcut)
@@ -5026,9 +5113,9 @@ class GuruDescriptionRefreshTests(unittest.TestCase):
         shipped = self.DEFAULT_SHIPPED[0]
         cases = {
             "customized": self._header("Answer questions about our billing code."),
-            "current": self._header(ras.CLAUDE_GURU_DESCRIPTION),
+            "current": self._header(ras.CLAUDE_INVESTIGATOR_DESCRIPTION),
             "two description lines": self._header(shipped).replace(
-                "name: guru\n", f"name: guru\ndescription: {shipped}\n"),
+                "name: investigator\n", f"name: investigator\ndescription: {shipped}\n"),
             "malformed": self._header(shipped).replace("model: sonnet\n", "model: [sonnet]\n"),
             # GURU-REFRESH-DEL-1: a continuation line makes the value longer
             # than the shipped text, and a quoted duplicate key is still a
@@ -5038,9 +5125,9 @@ class GuruDescriptionRefreshTests(unittest.TestCase):
             "continuation after an empty line": self._header(shipped).replace(
                 f"description: {shipped}\n", f"description: {shipped}\n\n  Also use for billing questions.\n"),
             "quoted duplicate key": self._header(shipped).replace(
-                "name: guru\n", "name: guru\n'description': Billing questions.\n"),
+                "name: investigator\n", "name: investigator\n'description': Billing questions.\n"),
             "double-quoted duplicate key": self._header(shipped).replace(
-                "name: guru\n", 'name: guru\n"description": Billing questions.\n'),
+                "name: investigator\n", 'name: investigator\n"description": Billing questions.\n'),
             "indented description": self._header(shipped).replace(
                 f"description: {shipped}\n", f" description: {shipped}\n"),
         }
@@ -5051,15 +5138,15 @@ class GuruDescriptionRefreshTests(unittest.TestCase):
                 self.assertNotIn(self.NOTICE, stderr)
 
     def test_known_set_is_non_empty_and_excludes_the_current_description(self) -> None:
-        known = ras.previous_guru_descriptions()
+        known = ras.previous_investigator_descriptions()
         # Three earlier forms: long, investigation and short.
         self.assertGreaterEqual(len(known), 3)
-        self.assertNotIn(ras.CLAUDE_GURU_DESCRIPTION, known)
+        self.assertNotIn(ras.CLAUDE_INVESTIGATOR_DESCRIPTION, known)
         self.assertEqual(len(known), len(set(known)))
         for form in known:
             self.assertIn("({plan}, {implement}, {close}", form, "every form slots its shortcuts")
         # The current constant's description is what a render writes.
-        self.assertIn(f"description: {ras.CLAUDE_GURU_DESCRIPTION}\n", ras.CLAUDE_GURU_AGENT)
+        self.assertIn(f"description: {ras.CLAUDE_INVESTIGATOR_DESCRIPTION}\n", ras.CLAUDE_INVESTIGATOR_AGENT)
 
     # The current description, with lifecycle shortcuts as placeholders so the
     # pin holds under every vocabulary profile.
@@ -5068,32 +5155,35 @@ class GuruDescriptionRefreshTests(unittest.TestCase):
         "works and answering needs an investigation — behavior, architecture, behavior contracts, framework scripts, "
         "indexing, chunking, or retrieval. A direct lookup, such as finding a definition or reading one "
         "value, needs no subagent. Do not use for wave lifecycle commands (@PLAN@, @IMPLEMENT@, @CLOSE@, "
-        "@PREPARE@, etc.)."
+        "@PREPARE@, etc.). Use wf-explain for plan, spec or wave walkthroughs, even when checking evidence."
     )
+
+    def test_previous_behavior_contract_description_refreshes(self) -> None:
+        self._assert_replaced("PROACTIVELY use when the user asks how this repository's source code or project documentation works and answering needs an investigation — behavior, architecture, behavior contracts, framework scripts, indexing, chunking, or retrieval. A direct lookup, such as finding a definition or reading one value, needs no subagent. Do not use for wave lifecycle commands (Plan spec, Implement wave, Close wave, Prepare wave, etc.).")
 
     def test_current_description_is_pinned(self) -> None:
         # When this fails, the description changed: add the outgoing form to
-        # previous_guru_descriptions() so upgraded projects receive the new
+        # previous_investigator_descriptions() so upgraded projects receive the new
         # one, then update this pin.
-        current = ras.CLAUDE_GURU_DESCRIPTION
+        current = ras.CLAUDE_INVESTIGATOR_DESCRIPTION
         for key, placeholder in (("plan-change", "@PLAN@"), ("implement-wave", "@IMPLEMENT@"),
                                  ("close-wave", "@CLOSE@"), ("prepare-wave", "@PREPARE@")):
             current = current.replace(vp.shortcut(key), placeholder)
         self.assertEqual(current, self.PINNED_CURRENT_DESCRIPTION,
-                         "Guru description changed: add the outgoing form to previous_guru_descriptions()")
+                         "Investigator description changed: add the outgoing form to previous_investigator_descriptions()")
 
     def test_control_without_the_known_set_leaves_a_stale_description(self) -> None:
         # An earlier-form text the current template cannot match, so removing
         # the earlier forms must leave it stale.
         shipped = self.DEFAULT_SHIPPED[0]
         self._assert_replaced(shipped)
-        with patch.object(ras, "previous_guru_descriptions", return_value=()):
+        with patch.object(ras, "previous_investigator_descriptions", return_value=()):
             with self.assertRaises(AssertionError):
                 self._assert_replaced(shipped)
 
 
-class GuruWrapperToolAllowlistTests(unittest.TestCase):
-    """Subagent MCP tool access — the rendered guru wrapper's frontmatter
+class InvestigatorWrapperToolAllowlistTests(unittest.TestCase):
+    """Subagent MCP tool access — the rendered investigator wrapper's frontmatter
     `tools:` allowlist must grant the read-only Wavefoundry retrieval tools its
     own body instructs it to use. An explicit allowlist is not additive in
     Claude Code, so omitting the MCP tools makes the wrapper self-contradictory
@@ -5129,14 +5219,14 @@ class GuruWrapperToolAllowlistTests(unittest.TestCase):
         "mcp__wavefoundry__seed_get",
     }
 
-    def _rendered_guru(self) -> str:
+    def _rendered_investigator(self) -> str:
         with tempfile.TemporaryDirectory() as temp_dir:
             repo_root = Path(temp_dir)
             (repo_root / "docs" / "agents").mkdir(parents=True)
-            (repo_root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+            (repo_root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
             (repo_root / ".claude" / "agents").mkdir(parents=True)
             ras.render_agent_surfaces(repo_root)
-            return (repo_root / ".claude" / "agents" / "guru.md").read_text(encoding="utf-8")
+            return (repo_root / ".claude" / "agents" / "investigator.md").read_text(encoding="utf-8")
 
     @staticmethod
     def _tools_entries(rendered: str) -> list[str]:
@@ -5146,29 +5236,29 @@ class GuruWrapperToolAllowlistTests(unittest.TestCase):
         return []
 
     def test_required_readonly_grants_present(self) -> None:
-        entries = set(self._tools_entries(self._rendered_guru()))
+        entries = set(self._tools_entries(self._rendered_investigator()))
         missing = self._REQUIRED_GRANTS - entries
         self.assertFalse(
             missing,
-            f"guru wrapper tools: allowlist is missing required read-only grants: {sorted(missing)}",
+            f"investigator wrapper tools: allowlist is missing required read-only grants: {sorted(missing)}",
         )
         # The pre-fix baseline tools stay granted.
         for base in ("Read", "Grep", "Glob", "Bash"):
             self.assertIn(base, entries)
 
     def test_no_mutating_wave_tool_granted(self) -> None:
-        entries = self._tools_entries(self._rendered_guru())
+        entries = self._tools_entries(self._rendered_investigator())
         offenders = [e for e in entries if e.startswith("mcp__wavefoundry__wave_")]
         self.assertEqual(
             offenders, [],
-            "guru wrapper must never grant wave_* lifecycle/mutating tools",
+            "investigator wrapper must never grant wave_* lifecycle/mutating tools",
         )
         # And never a bare server-level grant, which would include the mutators.
         self.assertNotIn("mcp__wavefoundry", entries)
         self.assertNotIn("mcp__wavefoundry__*", entries)
 
     def test_body_instructions_covered_by_grants(self) -> None:
-        rendered = self._rendered_guru()
+        rendered = self._rendered_investigator()
         entries = set(self._tools_entries(rendered))
         body = rendered.split("---", 2)[2] if rendered.count("---") >= 2 else rendered
         body_named = set(re.findall(r"`((?:code|docs)_[a-z_]+|seed_get|wave_[a-z_]+)`", body))
@@ -5681,7 +5771,7 @@ class TechdocsBaselinePreconditionAndPathTests(unittest.TestCase):
             root = _techdocs_repo(temp_dir)
             (root / ".claude").mkdir()
             (root / "docs" / "agents").mkdir(parents=True)
-            (root / "docs" / "agents" / "guru.md").write_text(GURU_STUB, encoding="utf-8")
+            (root / "docs" / "agents" / "investigator.md").write_text(INVESTIGATOR_STUB, encoding="utf-8")
 
             ras.render_agent_surfaces(root)
             for destination in _TECHDOCS_TRIO:
@@ -6829,7 +6919,7 @@ class StaleDefaultSkillNameTests(unittest.TestCase):
             "finding a definition or reading one value, needs no subagent. Do not use for wave "
             "lifecycle commands (Plan change, Implement batch, Close batch, Prepare batch, etc.)."
         )
-        self.assertTrue(ras._is_managed_guru_description(shipped, names.__getitem__))
+        self.assertTrue(ras._is_managed_investigator_description(shipped, names.__getitem__))
 
 
 
@@ -6972,45 +7062,45 @@ class LineEndingPreservationTests(unittest.TestCase):
                      expect_in="Project prose.")
 
     # -- render_agent_surfaces writers -------------------------------------
-    def _guru(self) -> None:
-        role = self.root / "docs/agents/guru.md"
+    def _investigator(self) -> None:
+        role = self.root / "docs/agents/investigator.md"
         role.parent.mkdir(parents=True, exist_ok=True)
-        role.write_text(GURU_STUB, encoding="utf-8")
+        role.write_text(INVESTIGATOR_STUB, encoding="utf-8")
 
     def _render(self) -> None:
         with patch("sys.stderr", new_callable=io.StringIO):
             ras.render_agent_surfaces(self.root)
 
     def test_render_claude_md_block(self) -> None:
-        self._guru()
+        self._investigator()
         path = self.root / "CLAUDE.md"
         before = "# Claude Code\n\n@AGENTS.md\n\n## Startup Order\n\n1. Read AGENTS.md.\n"
         self._matrix(path, self._render, before, expect_in=ras.MARKER_BEGIN)
 
     def test_render_cursor_project_context(self) -> None:
-        self._guru()
+        self._investigator()
         (self.root / ".cursor" / "rules").mkdir(parents=True)
         path = self.root / ".cursor" / "rules" / "project-context.mdc"
         before = "---\ndescription: context\n---\n\n# Project context\n\nProse.\n"
         self._matrix(path, self._render, before, expect_in=ras.MARKER_BEGIN)
 
-    def test_render_tier3_claude_guru_wrapper(self) -> None:
-        role = self.root / "docs/agents/guru.md"
+    def test_render_tier3_claude_investigator_wrapper(self) -> None:
+        role = self.root / "docs/agents/investigator.md"
         role.parent.mkdir(parents=True)
-        role.write_text(GURU_STUB, encoding="utf-8")
-        path = self.root / ".claude/agents/guru.md"
-        before = "---\nname: guru\ndescription: custom description\n---\n\nOld generated body\n"
+        role.write_text(INVESTIGATOR_STUB, encoding="utf-8")
+        path = self.root / ".claude/agents/investigator.md"
+        before = "---\nname: investigator\ndescription: custom description\n---\n\nOld generated body\n"
         after = self._matrix(path, self._render, before, expect_in="## Your job")
-        self.assertTrue(after.startswith("---\nname: guru\ndescription: custom description\n---\n"))
+        self.assertTrue(after.startswith("---\nname: investigator\ndescription: custom description\n---\n"))
 
     def test_new_carrier_and_new_wrapper_are_lf_under_simulation(self) -> None:
-        role = self.root / "docs/agents/guru.md"
+        role = self.root / "docs/agents/investigator.md"
         role.parent.mkdir(parents=True)
-        role.write_text(GURU_STUB, encoding="utf-8")
+        role.write_text(INVESTIGATOR_STUB, encoding="utf-8")
         (self.root / ".claude").mkdir()
         with self.windows_text_writes():
             self._render()
-        data = (self.root / ".claude/agents/guru.md").read_bytes()
+        data = (self.root / ".claude/agents/investigator.md").read_bytes()
         self.assertNotIn(b"\r", data)
 
     # -- AC-2: one stray CRLF line in a 200-line LF file -------------------

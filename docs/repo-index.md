@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-11
+Last verified: 2026-12-14
 
 ## Repository Summary
 
@@ -35,29 +35,29 @@ between the markers is machine-maintained; the surrounding narrative is not.
 
 | Area | Path | Kind | Size (nodes) |
 | ---- | ---- | ---- | ------------ |
-| tests | `.wavefoundry/framework/scripts/tests` | code | 25599 |
-| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1161 |
-| record_paths | `.wavefoundry/framework/scripts` | code | 908 |
-| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 590 |
-| upgrade_extensions | `.wavefoundry/framework/scripts` | code | 510 |
-| store | `.wavefoundry/framework/scripts` | code | 445 |
-| graph | `.wavefoundry/framework/scripts` | code | 423 |
-| sqlite_runtime | `.wavefoundry/framework/scripts` | code | 383 |
-| scripts/scripts/run_tests 1 | `.wavefoundry/framework/scripts` | code | 364 |
-| 1xny3 sqlite-graph-consolidation-evaluation | `docs/waves/1xny3 sqlite-graph-consolidation-evaluation` | code | 335 |
-| wave_lint_lib | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 281 |
+| tests | `.wavefoundry/framework/scripts/tests` | code | 25661 |
+| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1283 |
+| record_paths | `.wavefoundry/framework/scripts` | code | 1012 |
+| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 509 |
+| scripts/upgrade_extensions | `.wavefoundry/framework/scripts` | code | 508 |
+| graph | `.wavefoundry/framework/scripts` | code | 425 |
+| scripts/vendored_integrity | `.wavefoundry/framework/scripts` | code | 384 |
+| memory/1ywls-mem decision-the-server-package-is-wf-server-reached-through-fla | `.wavefoundry/framework/scripts` | code | 355 |
+| workflow-config | `.wavefoundry/framework/scripts` | code | 305 |
+| indexer | `.wavefoundry/framework/scripts` | code | 298 |
+| wave_lint_lib | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 247 |
+| store | `.wavefoundry/framework/scripts` | code | 244 |
 | dashboard | `.wavefoundry/framework/dashboard` | code | 235 |
 | chunker | `.wavefoundry/framework/scripts` | code | 229 |
-| action_record | `.wavefoundry/framework/scripts` | code | 213 |
-| scripts/vendored_integrity | `.wavefoundry/framework/scripts` | code | 210 |
-| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 110 |
-| mcp_tool_extensions | `.wavefoundry/framework/scripts` | code | 87 |
+| action_record | `.wavefoundry/framework/scripts` | code | 219 |
+| scripts/record_paths | `.wavefoundry/framework/scripts` | code | 126 |
+| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 113 |
+| vendored_integrity | `.wavefoundry/framework/scripts` | code | 101 |
 | contained_files | `.wavefoundry/framework/scripts` | code | 81 |
-| tensorwell_client | `.wavefoundry/framework/scripts` | code | 68 |
 | gen_codebase_map | `.wavefoundry/framework/scripts` | code | 67 |
+| upgrade_bridge_bootstrap | `.wavefoundry/framework/scripts` | code | 55 |
 | oracle | `.wavefoundry/framework/scripts/tests/oracle` | code | 52 |
-| graph_cluster | `.wavefoundry/framework/scripts` | code | 47 |
-| graph_di_signals | `.wavefoundry/framework/scripts` | code | 44 |
+| 1yd24 fixture-fidelity | `docs/waves/1yd24 fixture-fidelity` | code | 7 |
 | configuration | `(root)` | config | 15 |
 <!-- wave:repo-index-modules end -->
 
@@ -92,7 +92,7 @@ No shipped product implementation sources exist yet. The MCP Python package (`sr
 | `.wavefoundry/framework/scripts/docs_gardener.py`            | Refresh metadata timestamps and surface drift candidates                  |
 | `.wavefoundry/framework/scripts/build_pack.py`               | Package framework into dated `.zip` distribution                          |
 | `.wavefoundry/framework/scripts/render_platform_surfaces.py` | Render platform hook/config surfaces (.claude/, .cursor/, .github/hooks/); calls `render_agent_surfaces.py` |
-| `.wavefoundry/framework/scripts/render_agent_surfaces.py` | Render auto-Guru tier 2–3 agent routing (thin-pointer markers, Cursor rule, Claude subagent, Codex skill) |
+| `.wavefoundry/framework/scripts/render_agent_surfaces.py` | Render auto-Investigate tier 2–3 agent routing (thin-pointer markers, Cursor rule, Claude subagent, Codex skill) |
 | `.wavefoundry/framework/scripts/run_tests.py`                | Run framework script tests without bytecode                               |
 | `.wavefoundry/framework/scripts/tests/`                      | Unit and fixture tests for docs_lint and build_pack                       |
 | `.wavefoundry/framework/scripts/wave_lint_lib/`              | Library modules for docs_lint: validators, context, helpers               |

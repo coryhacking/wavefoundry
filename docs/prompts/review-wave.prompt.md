@@ -14,7 +14,7 @@ For an eligible small change, start a fresh independent code-reviewer context. I
 
 Follow `.wavefoundry/framework/seeds/180-implement-spec.prompt.md` **Host-neutral orchestration** across the lifecycle. Choose reviewer models and effort for the actual review risks. Read the existing scope, fingerprint, commands/results, findings and next action; independently verify the current tree. A host change does not itself establish independence. Use only available host capabilities; sequential implementation does not satisfy required independent review.
 
-For a change at a compatibility boundary, use Guru’s impact trace to identify the caller and QA’s consumer check to test the assumption. Exercise the released consumer on the changed input and a valid control. Cite what it produced and identify any inferred or untested coverage.
+For a change at a compatibility boundary, use Investigator’s impact trace to identify the caller and QA’s consumer check to test the assumption. Exercise the released consumer on the changed input and a valid control. Cite what it produced and identify any inferred or untested coverage.
 
 When a change affects shared state or retry, use the architecture reviewer’s **Check an operation that can resume** in seed 214. Ask who owns the invariant and what the caller can observe after interruption on either side of the write. Route adjacent compatibility, validation or cost checks to the applicable reviewers.
 

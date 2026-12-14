@@ -24,6 +24,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The close dry run warns that close removes the wave's work folder, giving its top-level entries (at most 20) and size, and names record lines that cite files inside it, so you can copy what matters into the wave's `evidence/` folder first. The counts are lower bounds when the listing budget runs out. The warning is off on native Windows, where close keeps the work folder. If you override seed 190, merge its work-folder review bullet. Wave 25h7s.
 - Stop skips headless Claude Code runs (`claude -p`, Agent SDKs). For scripted Codex runs set `WAVEFOUNDRY_HONEST_ACCOUNT=0` to suppress the hook. Codex runs the hook only after you trust it with `/hooks`. Outcomes (no message text) are logged in `.wavefoundry/cache/honest-account-log.jsonl`. Wave 2591h.
 
+### Changed
+
+- **Breaking change.** Replace the Guru shortcut with **Investigate**, `/wf-guru` with `/wf-investigate` and the Claude Code subagent `guru` with `investigator`. The old names have no aliases. Update scripts and prompts that invoke them. If upgrade stops on a customization or conflict, follow the [manual recovery steps](docs/prompts/upgrade-wavefoundry.prompt.md#retire-the-guru-investigation-names). Wave 2608i.
+- Claude Code delegates every code or documentation investigation to `investigator` when available. The main session follows the Investigator guide directly when the subagent is unavailable. Wave 25y1c.
+- Claude’s `wf-investigate` skill skips a redundant read of the agent guide. Plan, spec and wave walkthroughs stay in the main session with `wf-explain`, even when checking delivery evidence. Wave 25y1c.
+- The retrieval reminder now refers to roles available on the current host and points back to the pre-flight question. Wave 25y1c.
+
 ### Fixed
 
 - The quiet trigger checks record, lifecycle, publish and other write tools for errors and dry runs. In a loop, one successful result can back the call unless the host or wrapper reports an error. Codex requires one identifiable call site. Claude Code now logs the safe `prompt_id` as `turn` (otherwise `null`) and skips the full transcript scan. Older rows retain their line counts. Wave 25x34.

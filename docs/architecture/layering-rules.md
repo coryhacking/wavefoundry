@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-29
+Last verified: 2026-12-14
 
 ## Allowed Dependencies
 
@@ -163,7 +163,7 @@ a fixed `DEFAULT_PROMPT_NAMES` table (slug, shortcut and aliases per prompt)
 overlaid with the fork-edited `PROMPT_NAME_OVERRIDES` into `PROMPT_NAMES`, read
 through its helpers (`prompt_doc`, `agent_prompt_doc`, `skill_name`, `shortcut`,
 `shortcut_aliases`) by every consumer: the agent-surface renderer (lifecycle
-baselines, skill registry, guru templates), the review-policy carrier registry
+baselines, skill registry, investigator templates), the review-policy carrier registry
 and region texts, the lifecycle reconciler, the context-efficiency prompt map,
 docs-lint's required prompt files and carrier probes, and the reconcile scan's
 suggestions. Untiered and product-named prompts stay fixed. Validation refuses

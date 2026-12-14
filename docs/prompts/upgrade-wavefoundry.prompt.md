@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-01
+Last verified: 2026-12-14
 
 Shortcut: **`Upgrade Wavefoundry`** | Legacy: **`Upgrade wave framework`** / **`Upgrade wave context`**
 
@@ -490,19 +490,38 @@ On the next upgrade driven by the new runner, the plan prints one summary per ch
 2. Drift-detect against canonical framework (read-only subagents for inventory)
 3. Produce a file-level upgrade plan before broad edits
 4. Reconcile prompt surface, platform surfaces, `AGENTS.md`, manifests
-5. **Agent surfaces and auto-Guru** (when the pack includes `seed-050` / `render_agent_surfaces.py` / Guru) — see below
+5. **Agent surfaces and auto-Investigate** (when the pack includes `seed-050` / `render_agent_surfaces.py` / Investigator) — see below
 6. Verify docs gate: **with MCP**, run **`wf_garden_docs`** (when metadata needs refresh) then **`wf_validate_docs`**; **without MCP**, run `./.wavefoundry/bin/wf docs-gardener && ./.wavefoundry/bin/wf docs-lint` on POSIX or `.\\.wavefoundry\\bin\\wf.cmd docs-gardener && .\\.wavefoundry\\bin\\wf.cmd docs-lint` on native Windows
 
-## Agent surfaces and auto-Guru (agents must apply)
+## Retire the Guru investigation names
+
+This upgrade breaks explicit calls to the old names. There are no aliases. Update caller scripts, active instructions and the command catalog. Leave historical records intact.
+
+| Previous | Replacement |
+| --- | --- |
+| Guru | Investigate |
+| `wf-guru` | `wf-investigate` |
+| Claude Code subagent `guru` in `.claude/agents/guru.md` | `investigator` in `.claude/agents/investigator.md` |
+| `docs/agents/guru.md` | `docs/agents/investigator.md` |
+| `211-guru.prompt.md` | `211-investigator.prompt.md` |
+| `.cursor/rules/auto-guru.mdc` | `.cursor/rules/auto-investigate.mdc` |
+
+Run `wf render-surfaces` before backfilling the new role. Do not publish a second route. If ownership is unclear, a file has local changes or the destination conflicts, migration stops for the affected files. They stay in place without an automatic rename. Follow these steps before retrying.
+
+1. Save copies of the reported source and destination outside host discovery paths. Compare them with the shipped templates and confirm ownership with the operator.
+2. Keep local guidance in project-owned `AGENTS.md` outside generated blocks. Never merge it into generated skills, the Cursor rule or the generated agent body. Move conflicting destinations and unrecognized originals outside host discovery paths. Restore shipped sources when available. Remove an unmarked retired section only after saving its project rules. Keep the host disabled until its tool restrictions have been restored in host configuration and verified.
+3. Run `wf render-surfaces` again. Check each eligible host for a single investigation route, confirm local guidance and permissions survived and repeat the render to check for further changes.
+
+## Agent surfaces and auto-Investigate (agents must apply)
 
 During this same upgrade, read and execute `.wavefoundry/framework/seeds/160-upgrade-wavefoundry.prompt.md` § **Reader-centered writing reconciliation**. This includes fresh and customized writing references, the technical-writer identity, guide-only updates and retries. Inspect actual destinations, preserve local policy and metadata, and stop affected merges on conflicts; setup/rendering alone does not merge this prose.
 
-Canonical procedure: `.wavefoundry/framework/seeds/160-upgrade-wavefoundry.prompt.md` § **Agent surfaces and auto-Guru upgrade (agent procedure)**. Apply **all** steps in every target repository — not only Wavefoundry self-host.
+Canonical procedure: `.wavefoundry/framework/seeds/160-upgrade-wavefoundry.prompt.md` § **Agent surfaces, executable review evidence, and auto-Investigate upgrade (agent procedure)**. Apply **all** steps in every target repository — not only Wavefoundry self-host.
 
 **Required commands**
 
 ```bash
-# Hooks, MCP JSON, bin launchers, and auto-Guru surfaces (when docs/agents/guru.md exists)
+# Hooks, MCP JSON, bin launchers, and auto-Investigate surfaces (when docs/agents/investigator.md exists)
 wf render-surfaces
 
 # Optional: agent routing only
@@ -512,15 +531,15 @@ python3 .wavefoundry/framework/scripts/render_agent_surfaces.py
 **Agent checklist (merge + generate)**
 
 1. **Tier 1 — `AGENTS.md`** (manual merge when sections missing; renderer does not replace these):
-   - `## Codebase and documentation questions (auto-Guru)`
+   - `## Codebase and documentation questions (auto-Investigate)`
    - `### Agent platform routing` (all hosts; tier 1–2 for Junie, Air, Windsurf, Copilot, Warp)
-   - When `seed-050` changed, merge its whole changed auto-Guru section (the direct-retrieval permission sentence, the pre-flight question, the "When the answer is yes" sentence, the examples table and the retrieval-intent reminder) and Implementation principle 1 into the existing `AGENTS.md`: replace text inherited from the earlier seed, preserve project additions such as extra tool names or project-specific examples, and present ambiguous or conflicting local text to the operator instead of choosing
-2. **Guru role** — ensure `docs/agents/guru.md` exists (`Role: guru`); update `docs/prompts/index.md` **Guru** row
+   - When `seed-050` changed, merge its whole changed auto-Investigate section (the direct-retrieval permission sentence, the pre-flight question, the "When the answer is yes" sentence, the examples table and the retrieval-intent reminder) and Implementation principle 1 into the existing `AGENTS.md`: replace text inherited from the earlier seed, preserve project additions such as extra tool names or project-specific examples, and present ambiguous or conflicting local text to the operator instead of choosing
+2. **Investigator role** — ensure `docs/agents/investigator.md` exists (`Role: investigator`); update the **Investigate** row in `docs/prompts/index.md` and remove old investigation aliases
 3. **Re-run renderer** after tier-1 backfill if those sections were just added
-4. **Tier 2–3 — generated files** (do not hand-edit `wave:auto-guru` marker regions):
-   - `.cursor/rules/auto-guru.mdc`, `.codex/skills/wf-guru/SKILL.md`; `.claude/agents/guru.md` has a generated body with existing operator frontmatter preserved, except that a `description:` line equal to a previously shipped Guru description is replaced with the current one and reported on stderr; a customized description is kept, and when it still names a retired phrase (the reconcile scan flags one) or routes code-location lookups such as "where to find implementation" to Guru, edit that one line and keep every other frontmatter key
+4. **Tier 2–3 — generated files** (do not hand-edit `wave:auto-investigate` marker regions):
+   - `.cursor/rules/auto-investigate.mdc`, `.codex/skills/wf-investigate/SKILL.md`; `.claude/agents/investigator.md` has a generated body with existing operator frontmatter preserved, except that a `description:` line equal to a previously shipped Investigator description is replaced with the current one and reported on stderr; a customized description is kept, and when it still names a retired phrase (the reconcile scan flags one) or routes code-location lookups such as "where to find implementation" to Investigator, edit that one line and keep every other frontmatter key
    - Marked blocks in `CLAUDE.md`, `.cursor/rules/project-context.mdc`, `.junie/guidelines.md`, `WARP.md`, `.github/copilot-instructions.md` when those files exist
-5. **Verify** paths listed in `docs/agents/platform-mapping.md` § Auto-Guru routing, and, when a skill host root exists (`.claude/`, `.codex/`, `.agents/`), that `platform-mapping.md` § Skills lists the rendered skill set as found on disk (host skill directories, rendered skills, gating rules; seed-050 specifies the section, seed-100 points `docs/prompts/index.md` at it)
+5. **Verify** paths listed in `docs/agents/platform-mapping.md` § Auto-Investigate routing, and, when a skill host root exists (`.claude/`, `.codex/`, `.agents/`), that `platform-mapping.md` § Skills lists the rendered skill set as found on disk (host skill directories, rendered skills, gating rules; seed-050 specifies the section, seed-100 points `docs/prompts/index.md` at it)
 6. **Operator follow-up** — Codex: MCP reloads from committed `.codex/config.toml` automatically; Cursor/Claude: attach MCP and restart host; all hosts: restart MCP + project index per checklist below
 
 ## Secrets scan and resume
@@ -637,7 +656,7 @@ Inventory/drift-detection subagents run read-only. Broad edits to `docs/prompts/
    - Edit the moved prompts' authored prose (titles, shortcut lines, cross-references) to the current names (**Plan spec**, **Implement spec**, **Close spec**); the move never rewrites content.
    - For each retired closure prompt the scan reports by file identity, merge any unique project guidance into `docs/prompts/close-wave.prompt.md` or `docs/prompts/close-spec.prompt.md`, then remove the retired file. Never delete a customized prompt without that merge.
    - The render reports each markdown link that still targets a moved prompt as `file:line`, and the reconcile scan reports the same links. Edit each reported link to the new path, then rerun the docs gate. The render report also covers wave records, memory files, and other history records, which the reconcile scan skips; repair each such link, including in history records, by updating only the link path and leaving the surrounding text unchanged.
-   - `.claude/agents/guru.md`: the renderer refreshes the body and replaces a `description:` line that equals a previously shipped Guru description. A customized description is kept; when the scan flags it for the old phrase, edit that one line to say **Plan spec**.
+   - `.claude/agents/investigator.md`: the renderer refreshes the body and replaces a `description:` line that equals a previously shipped Investigator description. A customized description is kept; when the scan flags it for the old phrase, edit that one line to say **Plan spec**.
    - Repair every other reconcile finding for the renamed names in live docs.
 - **Distribution prompt names.** The lifecycle prompt names in the seeds (file names, headings, `Shortcut:` lines and skills) are framework defaults. A distribution may rename the tier-named lifecycle prompts through its vocabulary profile. The renderer moves default-named prompts and their agent bodies byte-for-byte to the profile's names and records the applied names under `prompt_names` in `docs/prompts/prompt-surface-manifest.json`. When that key is present, author or reconcile each listed prompt at its listed name: the file, its heading, its `Shortcut:` line (the shortcut its `public_prompt_surface` entry records), its `docs/prompts/index.md` row and its `AGENTS.md` shortcut row; otherwise use the defaults. Repair each reconcile finding that names a default prompt path, skill or shortcut.
 - **Spec-named lifecycle prompts.** The five change-named lifecycle prompts now default to spec names: **Plan spec**, **Add spec to wave**, **Remove spec from wave**, **Implement spec** and **Close spec**, at `docs/prompts/plan-spec.prompt.md`, `add-spec-to-wave.prompt.md`, `remove-spec-from-wave.prompt.md`, `implement-spec.prompt.md` and `close-spec.prompt.md`, with their agent bodies under `docs/prompts/agents/` and the skills `wf-plan-spec` and `wf-close-spec`. After `wf render-surfaces` moves the prompts byte-for-byte to these names, edit each moved prompt's authored title and `Shortcut:` line (the new phrase first, the earlier phrase as its alias), its `docs/prompts/index.md` row, its `AGENTS.md` shortcut row, and every other mention that the render's link report or a search finds for an earlier phrase (**Plan change**, **Add change to wave**, **Remove change from wave**, **Implement change**, **Close change**), an earlier `-change` prompt path, an earlier skill name (`wf-plan-change`, `wf-close-change`) or an earlier seed file name (`170-plan-change.prompt.md` and `180-implement-change.prompt.md`, now `170-plan-spec.prompt.md` and `180-implement-spec.prompt.md`). A seed file name written as inline code is not a link, so the docs gate and the link report do not flag it: search for both names and repoint each mention. The renderer never rewrites content, and the earlier phrases stay valid aliases meanwhile and afterwards. A distribution that renames these prompts keeps its own names: follow its recorded `prompt_names` as above.
@@ -801,7 +820,7 @@ When seeds 050, 100 or 180 or their lifecycle templates change, reconcile the ho
 | Missing-only lifecycle templates | Corresponding prepare-wave, implement-wave, review-wave and close-wave prompts; compare changed authored clauses even when the destination already exists. |
 | Seed 050 entry/coordinator clauses | AGENTS.md and docs/agents/wave-coordinator.md; replace presumed child MCP inheritance with actual receiving-worker capability and the seed 180 fallback. |
 | Seed 100 operating guidance | docs/contributing/agent-team-workflow.md and docs/agents/platform-mapping.md; concise pointers, not separate vendor policies. |
-| Seed 050 Claude wrapper defaults | **Preferred upgrade cleanup:** inventory `model:` and `effort:` pins in verified Wavefoundry-managed Claude wrappers, including `.claude/agents/guru.md` and framework-generated factor wrappers; filenames alone do not establish ownership. In the framework templates immediately before 1.26.0, the only shipped wrapper pin was `model: sonnet` in Guru; factor wrappers had no model pin and no wrapper had an `effort:` default. This identifies the former template, not current operator intent; the protections below still apply. Remove inherited framework defaults when prior templates/history or scoped operator confirmation establishes their provenance, so host/task-level selection can apply. Preserve deliberate operator choices even when their values match an old template; current operator intent takes precedence over historical origin. Never infer ownership from a model name. For unknown, incomplete or conflicting provenance, retain the pin, recommend removing the specific `model:` or `effort:` line, and ask the operator before editing. Limit this cleanup to the selected fields; preserve other frontmatter, `tools:`, wrapper bodies and project-owned custom agents. Rerender and verify cleaned headers stay unpinned and intentional pins survive. Report removed, retained and unresolved pins in the upgrade summary. Fresh wrappers continue to omit model/effort defaults; this is an authored editing-pass cleanup, not an automatic renderer migration. The renderer also preserves `tools:` verbatim: compare each wrapper against seed 050 and add missing read-only retrieval entries when reconciling stale framework defaults. Preserve deliberate operator restrictions; surface any unresolved mismatch between the tools granted and the refreshed body instead of silently broadening permissions. |
+| Seed 050 Claude wrapper defaults | **Preferred upgrade cleanup:** inventory `model:` and `effort:` pins in verified Wavefoundry-managed Claude wrappers, including `.claude/agents/investigator.md` and framework-generated factor wrappers; filenames alone do not establish ownership. In the framework templates immediately before 1.26.0, the only shipped wrapper pin was `model: sonnet` in Guru; factor wrappers had no model pin and no wrapper had an `effort:` default. This identifies the former template, not current operator intent; the protections below still apply. Remove inherited framework defaults when prior templates/history or scoped operator confirmation establishes their provenance, so host/task-level selection can apply. Preserve deliberate operator choices even when their values match an old template; current operator intent takes precedence over historical origin. Never infer ownership from a model name. For unknown, incomplete or conflicting provenance, retain the pin, recommend removing the specific `model:` or `effort:` line, and ask the operator before editing. Limit this cleanup to the selected fields; preserve other frontmatter, `tools:`, wrapper bodies and project-owned custom agents. Rerender and verify cleaned headers stay unpinned and intentional pins survive. Report removed, retained and unresolved pins in the upgrade summary. Fresh wrappers continue to omit model/effort defaults; this is an authored editing-pass cleanup, not an automatic renderer migration. The renderer also preserves `tools:` verbatim: compare each wrapper against seed 050 and add missing read-only retrieval entries when reconciling stale framework defaults. Preserve deliberate operator restrictions; surface any unresolved mismatch between the tools granted and the refreshed body instead of silently broadening permissions. |
 
 Verify the policy reaches each applicable destination, stale inheritance claims are removed from touched guidance, customization survives and a repeat merge makes no further changes. Run `wf render-surfaces` afterward for its managed regions, then the docs gate. Do not rewrite native host configs or create a model registry. This is an agent editing obligation, not an automatic prose migration claim.
 

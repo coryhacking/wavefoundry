@@ -68,7 +68,7 @@ def _build(root: Path, *, mkdocs: str | None = MKDOCS) -> None:
     _page(docs / "ARCHITECTURE.md", "Architecture")
     _page(docs / "references" / "project-overview.md", "Project overview")
     _page(docs / "prompts" / "index.md", "Commands")
-    _page(docs / "agents" / "guru.md", "Guru")  # excluded agent surface
+    _page(docs / "agents" / "investigator.md", "Investigator")  # excluded agent surface
     (root / "catalog-info.yaml").write_text("kind: Component\n", encoding="utf-8")
     if mkdocs is not None:
         (root / "mkdocs.yml").write_text(mkdocs, encoding="utf-8")
@@ -119,7 +119,7 @@ class TechdocsAuditFindingMatrixTests(unittest.TestCase):
         _page(index, "Behavior contracts",
               "[Return window](returns.md)\n\n"
               "[Wire format](../../references/responses.md?view=client#wire-format)\n\n"
-              "Repository only: [Maintainer checklist](https://example.org/repo/blob/main/docs/agents/guru.md)")
+              "Repository only: [Maintainer checklist](https://example.org/repo/blob/main/docs/agents/investigator.md)")
         return index
 
     def test_contract_index_checks_authoritative_targets_and_reports_the_broken_link(self):
@@ -181,8 +181,8 @@ class TechdocsAuditFindingMatrixTests(unittest.TestCase):
             self.assertIn(expected, follow(contracts, label).read_text(encoding="utf-8"))
         self.assertIn("Repository only", contracts.read_text(encoding="utf-8"))
         self.assertEqual(PageLinks(contracts).links["Maintainer checklist"],
-                         "https://example.org/repo/blob/main/docs/agents/guru.md")
-        self.assertFalse((self.root / "site/agents/guru/index.html").exists())
+                         "https://example.org/repo/blob/main/docs/agents/investigator.md")
+        self.assertFalse((self.root / "site/agents/investigator/index.html").exists())
 
     def test_clean_tree_produces_no_finding(self):
         report = audit.audit_techdocs(self.root)
@@ -379,14 +379,14 @@ class TechdocsAuditFindingMatrixTests(unittest.TestCase):
     def test_link_codes_and_their_precedence(self):
         docs = self.root / "docs"
         _page(docs / "references" / "links.md", "Links", body="\n".join([
-            "[excluded target](../agents/guru.md)",          # inside docs_dir, removed by exclude_docs
+            "[excluded target](../agents/investigator.md)",          # inside docs_dir, removed by exclude_docs
             "[outside docs_dir](../../catalog-info.yaml)",   # inside root, outside docs_dir
             "[missing](./nowhere.md)",                       # dangles inside the boundary
             "[dangling and excluded](../agents/gone.md)",    # both -> outside_boundary wins
         ]))
         report = audit.audit_techdocs(self.root)
         by_href = {f.href: f.code for f in report.findings if f.href}
-        self.assertEqual(by_href["../agents/guru.md"], "techdocs_link_outside_boundary")
+        self.assertEqual(by_href["../agents/investigator.md"], "techdocs_link_outside_boundary")
         self.assertEqual(by_href["../../catalog-info.yaml"], "techdocs_link_outside_boundary")
         self.assertEqual(by_href["./nowhere.md"], "techdocs_link_missing")
         # Precedence: a link that both dangles and is excluded reports the boundary code only.
@@ -394,11 +394,11 @@ class TechdocsAuditFindingMatrixTests(unittest.TestCase):
 
     def test_boundary_repairs_change_only_the_inputs_that_define_publication(self):
         source = "references/source-page.md"
-        href = "../agents/guru.md"
+        href = "../agents/investigator.md"
         _page(
             self.root / "docs" / source,
             "Source page",
-            body=f"[Guru operating guide]({href})",
+            body=f"[Investigator operating guide]({href})",
         )
 
         def state():
@@ -562,9 +562,9 @@ class TechdocsAuditBoundaryAgreementTests(unittest.TestCase):
         self.assertTrue(audit.excluded("sub/.hidden.md", []))
         # A page the defaults do NOT touch, which keeps the assertions above
         # from passing merely because everything is excluded.
-        self.assertFalse(audit.excluded("agents/guru.md", []))
+        self.assertFalse(audit.excluded("agents/investigator.md", []))
         # And with a real block, an ordinary page is removed by the block itself.
-        self.assertTrue(audit.excluded("agents/guru.md", GOLDEN_EXCLUDE))
+        self.assertTrue(audit.excluded("agents/investigator.md", GOLDEN_EXCLUDE))
 
     def test_a_malformed_character_class_matches_nothing_and_never_raises(self):
         """The class translation put raw text into re.compile.
@@ -960,7 +960,7 @@ class TechdocsAuditBoundaryAgreementTests(unittest.TestCase):
         a corpus that walked the family generically missed this one: only the
         DEGENERATE case, where stripping leaves nothing behind, was wrong.
         """
-        subtree = ["prompts/index.md", "references/deep/x.md", "a/b/c/d.md", "agents/guru.md"]
+        subtree = ["prompts/index.md", "references/deep/x.md", "a/b/c/d.md", "agents/investigator.md"]
         for rel in subtree:
             with self.subTest(rel=rel, pattern="/**/"):
                 self.assertTrue(audit.excluded(rel, ["/**/"]),
@@ -1236,7 +1236,7 @@ class TechdocsAuditDegradeTests(unittest.TestCase):
         report = audit.audit_techdocs(self.root)
         self.assertEqual(report.publication["exclude_docs"], GOLDEN_EXCLUDE)
         self.assertEqual(report.publication["survivor_count"], 4)
-        self.assertNotIn("agents/guru.md", report.publication["survivor_pages"])
+        self.assertNotIn("agents/investigator.md", report.publication["survivor_pages"])
 
         commented_nav = MKDOCS.replace(
             "  - Home: index.md",

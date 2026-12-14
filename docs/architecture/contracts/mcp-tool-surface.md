@@ -3025,7 +3025,7 @@ Python runtime advice is available under `index_health().data.setup_readiness.ad
 - **Upgrade-time refusal:** while an upgrade checkpoint exists, index and memory publishers fail fast. Follow the checkpoint's owning continuation and cleanup; no candidate-validation exemption remains.
 - Successful responses include a `stats` object with indexed-file and chunk counts, plus `up_to_date` when the rebuild was a no-op.
 - Rebuilds must honor any repo-local `docs/workflow-config.json` `indexing.project_include_prefixes` policy so additional opted-in roots are rebuilt consistently through MCP, not just through `wf update-indexes`.
-- Structured-format directories (OpenAPI specs, JSON Schemas, manifests) are searchable by DEFAULT — the code corpus spans the whole repository outside `.wavefoundry/`, the corpus exclusions, and ignore files; the include-prefixes list is the opt-back-in for `.wavefoundry/`-nested (self-hosting) subpaths. Missing-spec checklist and full guidance: seed 211's Index Scope section / `docs/agents/guru.md` and `docs/contributing/build-and-verification.md`.
+- Structured-format directories (OpenAPI specs, JSON Schemas, manifests) are searchable by DEFAULT — the code corpus spans the whole repository outside `.wavefoundry/`, the corpus exclusions, and ignore files; the include-prefixes list is the opt-back-in for `.wavefoundry/`-nested (self-hosting) subpaths. Missing-spec checklist and full guidance: seed 211's Index Scope section / `docs/agents/investigator.md` and `docs/contributing/build-and-verification.md`.
 - On success, the current MCP process must invalidate its loaded index state so subsequent search calls use the rebuilt files.
 - Recovery: rerun `wf update-indexes --root .`.
 

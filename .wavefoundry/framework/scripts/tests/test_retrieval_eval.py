@@ -380,7 +380,7 @@ class AdjudicationReceiptTests(unittest.TestCase):
         loaded = self._load(self._manifest(_receipt(
             fixture_id="seeded-wrong-section", metric="ndcg_at_10",
             verdict="oracle_anchor_miss",
-            anchor={"type": "section", "value": "Guru > Retrieval Loop"},
+            anchor={"type": "section", "value": "Investigator > Retrieval Loop"},
             observed="replayed the response; the returned chunk is the correct "
                      "document under a different heading than the anchor names",
             rationale="the anchor names a heading the target content does not "

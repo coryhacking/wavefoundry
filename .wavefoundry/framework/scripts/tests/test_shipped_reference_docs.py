@@ -358,40 +358,40 @@ def _extract_h2_section(path: Path, heading: str) -> str:
     return "".join(out)
 
 
-class GuruIndexScopeParityTests(unittest.TestCase):
+class InvestigatorIndexScopeParityTests(unittest.TestCase):
     """Wave 1wip2 (1wgwn): the seed-211 Index Scope section and its
-    hand-maintained mirror block in docs/agents/guru.md must stay
+    hand-maintained mirror block in docs/agents/investigator.md must stay
     byte-identical. The 1wik9 delivery review (DOCS-DEL-1) proved the
     previously cited oracle (this module's PAIRS table) never guarded this
     pair, so mirror drift was invisible between manual byte-diffs.
 
-    Cross-reference: a SECOND seed-211/guru parity oracle already exists —
-    GuruCitationContractRenderTests in test_server_tools_lifecycle.py
+    Cross-reference: a SECOND seed-211/investigator parity oracle already exists —
+    InvestigatorCitationContractRenderTests in test_server_tools_lifecycle.py
     byte-guards the "Citation fields in `code_ask` response:" block. The two
     oracles deliberately guard disjoint regions; consolidation of oracle
     homes is a recorded non-goal of wave 1wip2."""
 
-    SEED = REPO_ROOT / ".wavefoundry/framework/seeds/211-guru.prompt.md"
-    GURU = REPO_ROOT / "docs/agents/guru.md"
+    SEED = REPO_ROOT / ".wavefoundry/framework/seeds/211-investigator.prompt.md"
+    INVESTIGATOR = REPO_ROOT / "docs/agents/investigator.md"
     HEADING = "## Index Scope"
 
     def test_index_scope_sections_are_byte_identical(self):
         seed_section = _extract_h2_section(self.SEED, self.HEADING)
-        guru_section = _extract_h2_section(self.GURU, self.HEADING)
+        investigator_section = _extract_h2_section(self.INVESTIGATOR, self.HEADING)
         self.assertTrue(seed_section.strip(),
                         "seed 211 must carry an Index Scope section")
-        self.assertTrue(guru_section.strip(),
-                        "guru.md must carry the Index Scope mirror")
+        self.assertTrue(investigator_section.strip(),
+                        "investigator.md must carry the Index Scope mirror")
         self.assertEqual(
-            seed_section, guru_section,
-            "seed-211 Index Scope and its guru.md mirror have drifted — "
+            seed_section, investigator_section,
+            "seed-211 Index Scope and its investigator.md mirror have drifted — "
             "edit both twins together (seed edits behind seed_edit_allowed)",
         )
 
     def test_each_twin_has_exactly_one_index_scope_heading(self):
         # The extraction is well-defined only while the heading is unique;
         # a duplicate heading would silently narrow the guarded region.
-        for path in (self.SEED, self.GURU):
+        for path in (self.SEED, self.INVESTIGATOR):
             count = sum(
                 1 for line in path.read_text(encoding="utf-8").splitlines()
                 if line.rstrip() == self.HEADING
@@ -400,14 +400,14 @@ class GuruIndexScopeParityTests(unittest.TestCase):
                              f"'{self.HEADING}' heading, found {count}")
 
 
-class GuruQuestionTypeContractParityTests(unittest.TestCase):
+class InvestigatorQuestionTypeContractParityTests(unittest.TestCase):
     """Wave 1seaw (1seas): pin the public code_ask intent contract across its
-    canonical seed, rendered Guru mirror, live MCP description, and reference
+    canonical seed, rendered Investigator mirror, live MCP description, and reference
     documentation. This deliberately guards the enum, assessment's wider
     candidate window, and the type-agnostic agent graph semantics together."""
 
-    SEED = REPO_ROOT / ".wavefoundry/framework/seeds/211-guru.prompt.md"
-    GURU = REPO_ROOT / "docs/agents/guru.md"
+    SEED = REPO_ROOT / ".wavefoundry/framework/seeds/211-investigator.prompt.md"
+    INVESTIGATOR = REPO_ROOT / "docs/agents/investigator.md"
     RUNTIME = REPO_ROOT / ".wavefoundry/framework/scripts/wf_server/server_impl.py"
     SPEC = REPO_ROOT / tool_contract_rel(REPO_ROOT)
     ARCHITECTURE = REPO_ROOT / "docs/architecture/search-architecture.md"
@@ -433,12 +433,12 @@ class GuruQuestionTypeContractParityTests(unittest.TestCase):
 
     def test_question_classification_sections_are_byte_identical(self) -> None:
         seed_section = _extract_h2_section(self.SEED, self.HEADING)
-        guru_section = _extract_h2_section(self.GURU, self.HEADING)
+        investigator_section = _extract_h2_section(self.INVESTIGATOR, self.HEADING)
         self.assertTrue(seed_section.strip(), "seed 211 must carry Question Classification")
         self.assertEqual(
             seed_section,
-            guru_section,
-            "seed-211 Question Classification and guru.md have drifted — edit the canonical "
+            investigator_section,
+            "seed-211 Question Classification and investigator.md have drifted — edit the canonical "
             "seed and its hand-maintained mirror together",
         )
 
@@ -450,7 +450,7 @@ class GuruQuestionTypeContractParityTests(unittest.TestCase):
     def test_assessment_routing_and_graph_contract_match_all_carriers(self) -> None:
         carriers = {
             "seed-211": _extract_h2_section(self.SEED, self.HEADING),
-            "guru": _extract_h2_section(self.GURU, self.HEADING),
+            "investigator": _extract_h2_section(self.INVESTIGATOR, self.HEADING),
             "MCP spec": self.SPEC.read_text(encoding="utf-8"),
             "search architecture": self.ARCHITECTURE.read_text(encoding="utf-8"),
         }
@@ -497,7 +497,7 @@ class GuruQuestionTypeContractParityTests(unittest.TestCase):
         self.assertIn("still pins", spec)
 
     def test_low_information_prior_and_direct_artifact_exemption_are_documented(self) -> None:
-        for path in (self.SEED, self.GURU, self.SPEC, self.ARCHITECTURE):
+        for path in (self.SEED, self.INVESTIGATOR, self.SPEC, self.ARCHITECTURE):
             with self.subTest(path=path.name):
                 normalized = self._squash(path.read_text(encoding="utf-8")).lower()
                 for artifact_class in ("ignore files", "lockfiles", "dependency manifests", "generated"):
@@ -514,7 +514,7 @@ class GuruQuestionTypeContractParityTests(unittest.TestCase):
         carriers = {
             "runtime": runtime[runtime.index("    def code_ask(question:"):],
             "seed-211": self.SEED.read_text(encoding="utf-8"),
-            "guru": self.GURU.read_text(encoding="utf-8"),
+            "investigator": self.INVESTIGATOR.read_text(encoding="utf-8"),
             "MCP spec": self.SPEC.read_text(encoding="utf-8"),
             "search architecture": self.ARCHITECTURE.read_text(encoding="utf-8"),
         }
@@ -531,7 +531,7 @@ class GuruQuestionTypeContractParityTests(unittest.TestCase):
     def test_instructional_precedence_is_documented_across_contract_carriers(self) -> None:
         carriers = {
             "seed-211": _extract_h2_section(self.SEED, self.HEADING),
-            "guru": _extract_h2_section(self.GURU, self.HEADING),
+            "investigator": _extract_h2_section(self.INVESTIGATOR, self.HEADING),
             "MCP spec": self.SPEC.read_text(encoding="utf-8"),
             "search architecture": self.ARCHITECTURE.read_text(encoding="utf-8"),
         }

@@ -1,6 +1,6 @@
 ---
 name: wf-techdocs
-description: Generate the missing-only Backstage catalog and TechDocs baseline with the wf_techdocs_baseline MCP tool (CLI fallback wf techdocs-baseline), then have the technical-writer specialist author the published pages with Guru, architecture, security, qa, and docs-contract collaboration (Refresh TechDocs / Author TechDocs). An explicit read-only request selects the review-only branch, which runs the wf_techdocs_audit publication audit (CLI fallback wf techdocs-audit) and returns findings and proposed edits without writing. Renders once docs/prompts/refresh-techdocs.prompt.md exists (every target after seed-100 reconciliation).
+description: Generate the missing-only Backstage catalog and TechDocs baseline with the wf_techdocs_baseline MCP tool (CLI fallback wf techdocs-baseline), then have the technical-writer specialist author the published pages with Investigator, architecture, security, qa, and docs-contract collaboration (Refresh TechDocs / Author TechDocs). An explicit read-only request selects the review-only branch, which runs the wf_techdocs_audit publication audit (CLI fallback wf techdocs-audit) and returns findings and proposed edits without writing. Renders once docs/prompts/refresh-techdocs.prompt.md exists (every target after seed-100 reconciliation).
 ---
 
 # Refresh TechDocs (Wavefoundry skill)

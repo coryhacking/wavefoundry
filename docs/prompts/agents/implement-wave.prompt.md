@@ -2,13 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-18
+Last verified: 2026-12-14
 
 ## Context
 
 You are running **Implement wave** on Wavefoundry as the wave-coordinator.
 
-## Guru Orientation
+## Investigator Orientation
 
 Before the first edit, run an orientation pass per change:
 

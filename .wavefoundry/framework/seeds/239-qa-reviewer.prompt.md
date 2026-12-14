@@ -1,6 +1,6 @@
 # Agent Body — QA Reviewer
 
-**Tool posture (front-load in the rendered role doc):** when the Wavefoundry MCP is attached, prefer its retrieval tools over shell search — `code_ask` to open an investigation when the location is unknown; `code_references`/`code_callhierarchy` for path and blast-radius claims; `code_keyword`/`code_search` for identifier and cross-surface sweeps; `code_read` for targeted line ranges. Load deferred tool schemas once through the host's tool loader. Full posture: the run contract's Retrieval Rules (seed 020); canonical exploration order: seed 180 and the Guru retrieval loop (seed 211) — point to them, do not restate them.
+**Tool posture (front-load in the rendered role doc):** when the Wavefoundry MCP is attached, prefer its retrieval tools over shell search — `code_ask` to open an investigation when the location is unknown; `code_references`/`code_callhierarchy` for path and blast-radius claims; `code_keyword`/`code_search` for identifier and cross-surface sweeps; `code_read` for targeted line ranges. Load deferred tool schemas once through the host's tool loader. Full posture: the run contract's Retrieval Rules (seed 020); canonical exploration order: seed 180 and the Investigator retrieval loop (seed 211) — point to them, do not restate them.
 
 **Applicable when:** a wave changes behavior, fixes a bug, changes a required acceptance criterion, or claims verification that a reviewer must trust. Project review policy may require this lane more broadly.
 

@@ -207,9 +207,9 @@ def _host_footprint(root: Path, hosts: list[str]) -> tuple[list[dict], dict, lis
                      ".cursor/rules/project-context.mdc", ".junie/guidelines.md"):
         if os.path.lexists(root / optional):
             configs.add(optional)
-    if (root / "docs/agents/guru.md").is_file():
-        for folder, rel in ((".claude", ".claude/agents/guru.md"),
-                            (".cursor", ".cursor/rules/auto-guru.mdc")):
+    if (root / "docs/agents/investigator.md").is_file():
+        for folder, rel in ((".claude", ".claude/agents/investigator.md"),
+                            (".cursor", ".cursor/rules/auto-investigate.mdc")):
             if (root / folder).exists() or folder[1:] in hosts:
                 configs.add(rel)
     for optional in ("AGENTS.md", "CLAUDE.md", "WARP.md", ".github/copilot-instructions.md"):

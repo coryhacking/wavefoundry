@@ -2889,12 +2889,12 @@ class DocSummaryChunkTests(unittest.TestCase):
         source = (
             "# Agent Prompt\n\n"
             "## Purpose\n\n"
-            "Guru is the team's most knowledgeable resource on the codebase. More detail here.\n\n"
+            "Investigator is the team's most knowledgeable resource on the codebase. More detail here.\n\n"
             "## Retrieval Loop\n\nSteps.\n"
         )
         chunks = self.chunker.chunk_file(source, "docs/prompts/agents/cia.prompt.md")
         summary = next(c for c in chunks if c.kind == "doc-summary")
-        self.assertIn("Guru is the team's most knowledgeable resource on the codebase.", summary.text)
+        self.assertIn("Investigator is the team's most knowledgeable resource on the codebase.", summary.text)
         # Must not include the full paragraph
         self.assertNotIn("More detail here", summary.text)
 
@@ -2977,7 +2977,7 @@ class InferTagsTests(unittest.TestCase):
         self.assertIn("prompt", tags)
 
     def test_agent_tag_from_docs_agents(self):
-        tags = self.tag_utils.infer_tags("docs/agents/journals/guru.md")
+        tags = self.tag_utils.infer_tags("docs/agents/journals/investigator.md")
         self.assertIn("agent", tags)
         self.assertIn("journal", tags)
 
@@ -2998,7 +2998,7 @@ class InferTagsTests(unittest.TestCase):
         self.assertIn("prompt", tags)
 
     def test_seed_and_framework_tags(self):
-        tags = self.tag_utils.infer_tags(".wavefoundry/framework/seeds/211-guru.prompt.md")
+        tags = self.tag_utils.infer_tags(".wavefoundry/framework/seeds/211-investigator.prompt.md")
         self.assertIn("seed", tags)
         self.assertIn("framework", tags)
 

@@ -922,7 +922,7 @@ def claude_modernization_briefing_source() -> str:
             "Wavefoundry modernization briefing: Read AGENTS.md and follow "
             ".wavefoundry/framework/seeds/180-implement-spec.prompt.md, "
             "especially Host-neutral orchestration and its canonical retrieval rules "
-            "(docs/agents/guru.md for code/documentation investigation). "
+            "(docs/agents/investigator.md for code/documentation investigation). "
             "Stay within the assigned __ITEM_NOUN__/ACs and owned paths; honor forbidden paths "
             "and read-only assignments. Investigation may precede readiness; implementation "
             "requires the repository stage gate. Verify your actual available tools; use "

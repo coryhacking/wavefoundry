@@ -2060,31 +2060,31 @@ class CodeReadEnrichmentTests(unittest.TestCase):
         content = (
             "line 1\n"
             "line 2\n"
-            "<!-- wave:auto-guru begin -->\n"
+            "<!-- wave:auto-investigate begin -->\n"
             "marker content 1\n"
             "marker content 2\n"
-            "<!-- wave:auto-guru end -->\n"
+            "<!-- wave:auto-investigate end -->\n"
             "line 7\n"
         )
         self._write("foo.md", content)
         result = self.srv.code_read_response(self.root, "foo.md")
         regions = result["data"]["marker_regions"]
         self.assertEqual(len(regions), 1)
-        self.assertEqual(regions[0]["name"], "auto-guru")
+        self.assertEqual(regions[0]["name"], "auto-investigate")
         self.assertEqual(regions[0]["start_line"], 3)
         self.assertEqual(regions[0]["end_line"], 6)
         self.assertIn("renderer-owned", regions[0]["warning"])
 
     def test_marker_regions_accept_legacy_namespace(self):
         content = (
-            "<!-- waveframework:auto-guru begin -->\n"
+            "<!-- waveframework:auto-investigate begin -->\n"
             "legacy content\n"
-            "<!-- waveframework:auto-guru end -->\n"
+            "<!-- waveframework:auto-investigate end -->\n"
         )
         self._write("legacy.md", content)
         result = self.srv.code_read_response(self.root, "legacy.md")
         regions = result["data"]["marker_regions"]
-        self.assertEqual([(row["name"], row["start_line"], row["end_line"]) for row in regions], [("auto-guru", 1, 3)])
+        self.assertEqual([(row["name"], row["start_line"], row["end_line"]) for row in regions], [("auto-investigate", 1, 3)])
 
     def test_marker_regions_empty_list_when_none(self):
         """AC-15: marker_regions is empty list (not omitted) when no markers overlap."""
@@ -6999,7 +6999,7 @@ class RerankerTests(unittest.TestCase):
         self.assertEqual("", cue("and/or the reranker"))
         self.assertEqual("", cue("a ratio of 3/4.5 in the walk"))
         self.assertEqual("", cue("what is under docs/waves/ now?"))
-        self.assertEqual("docs/agents/guru.md", cue("where is docs/agents/guru.md rendered from?"))
+        self.assertEqual("docs/agents/investigator.md", cue("where is docs/agents/investigator.md rendered from?"))
         self.assertEqual("explanatory",
                          self.srv._classify_question("how does the walker handle input/output?"))
         # Reverification RV3-2: a dot-directory prefix of a longer path never leaks
@@ -7030,7 +7030,7 @@ class RerankerTests(unittest.TestCase):
         self.assertTrue(framed("How does the renderer rewrite the managed block inside .gitignore?"))
         # Reverification RV3-1/RV3-3: a path-named subject and a single noun between
         # article and name keep the pin; a file in object position stays framed.
-        self.assertFalse(framed("How does docs/agents/guru.md describe retrieval?"))
+        self.assertFalse(framed("How does docs/agents/investigator.md describe retrieval?"))
         self.assertFalse(framed("How does src/config.yaml set the model?"))
         self.assertFalse(framed("How does the file .aiignore exclude paths?"))
         self.assertTrue(framed("How does the walker index .aiignore?"))

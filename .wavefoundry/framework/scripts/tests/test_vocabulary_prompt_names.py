@@ -210,8 +210,8 @@ for job in jobs:
             "finalize": reconcile_scan._RETIRED_FINALIZE_PROMPT_SUGGESTION,
             "close_or_wave": reconcile_scan._CLOSE_CHANGE_OR_WAVE_SUGGESTION,
             "change_patterns": [[r, s] for _p, r, s in reconcile_scan._RETIRED_CHANGE_PROMPT_PATTERNS],
-            "cursor": ras.CURSOR_AUTO_GURU_MDC,
-            "guru": ras.CLAUDE_GURU_AGENT,
+            "cursor": ras.CURSOR_AUTO_INVESTIGATOR_MDC,
+            "investigator": ras.CLAUDE_INVESTIGATOR_AGENT,
             "localized": {key: vp.localize_prompt_template(key, "# Heading\n\nOwner: x\nShortcut: **`Old`**\nBody.\n")
                           for key in vp.DEFAULT_PROMPT_NAMES},
         })
@@ -417,7 +417,7 @@ class DefaultNamePinTests(unittest.TestCase):
         self.assertEqual([s.name for s in ras.SKILL_REGISTRY], [
             "wf-plan-spec", "wf-prepare-wave", "wf-implement-wave", "wf-review-wave", "wf-close-wave",
             "wf-close-spec", "wf-review-plan", "wf-evaluate-decision", "wf-memory-review", "wf-pause-wave",
-            "wf-council", "wf-guru", "wf-upgrade", "wf-package", "wf-code-cleanup", "wf-envision", "wf-techdocs",
+            "wf-council", "wf-investigate", "wf-upgrade", "wf-package", "wf-code-cleanup", "wf-envision", "wf-techdocs",
             "wf-plan-arc", "wf-contract", "wf-explain", "wf-stats",
         ])
         # The two skills named for an earlier default are retired on render.
@@ -427,8 +427,8 @@ class DefaultNamePinTests(unittest.TestCase):
         self.assertIn("The Prepare wave / Ready wave workflow.", ras.SKILL_REGISTRY[1].description)
         self.assertIn("Single-spec variant: Implement spec (`docs/prompts/implement-spec.prompt.md`).",
                       ras.SKILL_REGISTRY[2].body)
-        self.assertIn("(**Plan spec**, **Implement wave**, **Close wave**, etc.)", ras.CURSOR_AUTO_GURU_MDC)
-        self.assertIn("(Plan spec, Implement wave, Close wave, Prepare wave, etc.)", ras.CLAUDE_GURU_AGENT)
+        self.assertIn("(**Plan spec**, **Implement wave**, **Close wave**, etc.)", ras.CURSOR_AUTO_INVESTIGATOR_MDC)
+        self.assertIn("(Plan spec, Implement wave, Close wave, Prepare wave, etc.)", ras.CLAUDE_INVESTIGATOR_AGENT)
         self.assertEqual(list(review_policy.REVIEW_POLICY_SURFACE_BLOCKS)[:5], [
             "docs/prompts/prepare-wave.prompt.md", "docs/prompts/review-wave.prompt.md",
             "docs/prompts/close-wave.prompt.md", "docs/prompts/implement-wave.prompt.md",
@@ -492,7 +492,7 @@ class DefaultNamePinTests(unittest.TestCase):
         self.assertEqual(suggestions["Plan feature"], "Plan spec")
         self.assertEqual(suggestions["Implement feature"], "Implement spec")
         self.assertEqual(reconcile_scan._PROFILE_PROMPT_NAME_PATTERNS, ())
-        self.assertEqual(reconcile_scan._PROFILE_GURU_DESCRIPTION_PHRASES, ())
+        self.assertEqual(reconcile_scan._PROFILE_INVESTIGATOR_DESCRIPTION_PHRASES, ())
 
     def test_carrier_check_reports_nothing_on_this_repository(self) -> None:
         from wave_lint_lib.core_validators import check_prompt_name_migration, check_review_policy_carriers
@@ -688,7 +688,7 @@ class ProfileConsumerTests(unittest.TestCase):
         self.assertIn("docs/prompts/close-parcel.prompt.md", out["finalize"])
         self.assertIn(["wf-plan-feature", "wf-plan-task"], out["change_patterns"])
         self.assertIn("(**Plan task**, **Implement parcel**, **Close parcel**, etc.)", out["cursor"])
-        self.assertIn("(Plan task, Implement parcel, Close parcel, Prepare batch, etc.)", out["guru"])
+        self.assertIn("(Plan task, Implement parcel, Close parcel, Prepare batch, etc.)", out["investigator"])
         blocks = out["blocks"]
         self.assertIn("\nPrepare Batch is the single readiness authority.", blocks["docs/prompts/prepare-batch.prompt.md"])
         self.assertIn("\nClose Parcel consumes", blocks["docs/prompts/close-parcel.prompt.md"])
@@ -992,9 +992,9 @@ class ProfileMigrationTests(unittest.TestCase):
             _authored("Names") + "\nRun **Prepare wave**, then `Implement parcel`, then **Close parcel**.\n"
             "Use `wf-prepare-wave` and see docs/prompts/agents/prepare-wave.prompt.md.\n",
             encoding="utf-8")
-        guru = root / ".claude/agents/guru.md"
-        guru.parent.mkdir(parents=True, exist_ok=True)
-        guru.write_text("---\nname: guru\ndescription: Not for Plan change or Implement parcel.\n---\n\nBody.\n",
+        investigator = root / ".claude/agents/investigator.md"
+        investigator.parent.mkdir(parents=True, exist_ok=True)
+        investigator.write_text("---\nname: investigator\ndescription: Not for Plan change or Implement parcel.\n---\n\nBody.\n",
                         encoding="utf-8")
         (out,), _ = _drive(self.profiled, [{"action": "scan", "root": str(root)}])
         names = [row for row in out if row[0] == "docs/references/names.md"]
@@ -1006,12 +1006,12 @@ class ProfileMigrationTests(unittest.TestCase):
         matched = {row[3] for row in names}
         self.assertNotIn("`Implement parcel`", matched)  # a chain token: the container's current name
         self.assertNotIn("**Close parcel**", matched)
-        guru_rows = [row for row in out if row[0] == ".claude/agents/guru.md"]
-        self.assertEqual(guru_rows, [[".claude/agents/guru.md", 3, "Plan change (guru agent description)",
+        investigator_rows = [row for row in out if row[0] == ".claude/agents/investigator.md"]
+        self.assertEqual(investigator_rows, [[".claude/agents/investigator.md", 3, "Plan change (investigator agent description)",
                                       "Plan change", "Plan task"]])
         (default_out,), _ = _drive(self.default, [{"action": "scan", "root": str(root)}])
         self.assertEqual([row for row in default_out if row[0] in ("docs/references/names.md",
-                                                                   ".claude/agents/guru.md")], [])
+                                                                   ".claude/agents/investigator.md")], [])
 
     def test_scan_reports_a_default_alias_but_not_current_names(self) -> None:
         """AC-3 (wave 200xy, change 200xx): a bold or backticked default alias
@@ -1022,21 +1022,21 @@ class ProfileMigrationTests(unittest.TestCase):
             _authored("Aliases") + "\nSay **Ready wave** or `Ready wave`.\n"
             "Say **Prepare batch** or `Gather items`.\n",
             encoding="utf-8")
-        guru = root / ".claude/agents/guru.md"
-        guru.parent.mkdir(parents=True, exist_ok=True)
-        guru.write_text("---\nname: guru\ndescription: Not for Ready wave or Gather items.\n---\n\nBody.\n",
+        investigator = root / ".claude/agents/investigator.md"
+        investigator.parent.mkdir(parents=True, exist_ok=True)
+        investigator.write_text("---\nname: investigator\ndescription: Not for Ready wave or Gather items.\n---\n\nBody.\n",
                         encoding="utf-8")
         (out,), _ = _drive(self.profiled, [{"action": "scan", "root": str(root)}])
         rows = [row for row in out if row[0] == "docs/references/aliases.md"]
         self.assertIn(["docs/references/aliases.md", 9, "Ready wave", "**Ready wave**", "Prepare batch"], rows)
         self.assertIn(["docs/references/aliases.md", 9, "Ready wave", "`Ready wave`", "Prepare batch"], rows)
         self.assertEqual([row for row in rows if row[1] == 10], [])
-        guru_rows = [row for row in out if row[0] == ".claude/agents/guru.md"]
-        self.assertEqual(guru_rows, [[".claude/agents/guru.md", 3, "Ready wave (guru agent description)",
+        investigator_rows = [row for row in out if row[0] == ".claude/agents/investigator.md"]
+        self.assertEqual(investigator_rows, [[".claude/agents/investigator.md", 3, "Ready wave (investigator agent description)",
                                       "Ready wave", "Prepare batch"]])
         (default_out,), _ = _drive(self.default, [{"action": "scan", "root": str(root)}])
         self.assertEqual([row for row in default_out if row[0] in ("docs/references/aliases.md",
-                                                                   ".claude/agents/guru.md")], [])
+                                                                   ".claude/agents/investigator.md")], [])
 
 
     def test_a_manifest_nested_past_the_recursion_limit_is_reported_not_raised(self) -> None:
@@ -1136,19 +1136,19 @@ class FreshProfiledInstallTests(unittest.TestCase):
         manifest = json.loads((root / "docs/prompts/prompt-surface-manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["prompt_names"], {key: spec["slug"] for key, spec in OVERRIDES.items()})
 
-    def test_a_guru_enabled_first_render_also_skips_profile_paths(self) -> None:
-        # With Guru available the render runs a second carrier reconciliation
+    def test_an_investigator_enabled_first_render_also_skips_profile_paths(self) -> None:
+        # With Investigator available the render runs a second carrier reconciliation
         # after the native wrappers; it must honor the same skip set.
-        root = build_fresh_target(self.work / "fresh-profiled-guru")
-        guru = root / "docs" / "agents" / "guru.md"
-        guru.parent.mkdir(parents=True, exist_ok=True)
-        guru.write_text("# Guru\n\nOwner: x\nStatus: active\nLast verified: 2026-01-01\n", encoding="utf-8")
+        root = build_fresh_target(self.work / "fresh-profiled-investigator")
+        investigator = root / "docs" / "agents" / "investigator.md"
+        investigator.parent.mkdir(parents=True, exist_ok=True)
+        investigator.write_text("# Investigator\n\nOwner: x\nStatus: active\nLast verified: 2026-01-01\n", encoding="utf-8")
         before = _tree_digest(root)
         (first,), _ = _drive(self.profiled, [{"action": "render", "root": str(root)}])
         self.assertNotIn("error", first)
         after_first = _tree_digest(root)
         new_files = {rel for rel in after_first if after_first.get(rel) != before.get(rel)}
-        self.assertIn(".claude/agents/guru.md", new_files, "the Guru pass did not run")
+        self.assertIn(".claude/agents/investigator.md", new_files, "the Investigator pass did not run")
         self.assertEqual(new_files & _mapped_profile_paths(), set())
         self.assertEqual(set(first["written"]) & _mapped_profile_paths(), set())
 
@@ -1300,10 +1300,10 @@ class RetiredNameScanAliasTests(unittest.TestCase):
         names["prepare-wave"] = {"slug": "prepare-batch", "shortcut": "Prepare batch",
                                  "aliases": ["Prepare wave", "Ready wave"]}
         with reconcile_scan.vocabulary_profile.using_prompt_names(names):
-            patterns, guru = reconcile_scan._profile_prompt_name_tables()
+            patterns, investigator = reconcile_scan._profile_prompt_name_tables()
         tokens = {token for _pattern, token, _suggestion in patterns}
         self.assertNotIn("Prepare wave", tokens)
-        self.assertNotIn("Prepare wave", {token for _pattern, token, _suggestion in guru})
+        self.assertNotIn("Prepare wave", {token for _pattern, token, _suggestion in investigator})
         # The retired path and skill name are still reported.
         self.assertIn("docs/prompts/prepare-wave.prompt.md", tokens)
         self.assertIn("wf-prepare-wave", tokens)
@@ -1318,9 +1318,9 @@ class RetiredNameScanAliasTests(unittest.TestCase):
                  for key, spec in vocabulary_profile.DEFAULT_PROMPT_NAMES.items()}
         names["prepare-wave"] = {"slug": "prepare-batch", "shortcut": "Prepare batch", "aliases": ["Gather items"]}
         with reconcile_scan.vocabulary_profile.using_prompt_names(names):
-            patterns, guru = reconcile_scan._profile_prompt_name_tables()
+            patterns, investigator = reconcile_scan._profile_prompt_name_tables()
         self.assertIn(("Ready wave", "Prepare batch"), {(token, suggestion) for _p, token, suggestion in patterns})
-        self.assertIn(("Ready wave", "Prepare batch"), {(token, suggestion) for _p, token, suggestion in guru})
+        self.assertIn(("Ready wave", "Prepare batch"), {(token, suggestion) for _p, token, suggestion in investigator})
         tokens = {token for _pattern, token, _suggestion in patterns}
         self.assertNotIn("Gather items", tokens)
         self.assertNotIn("Prepare batch", tokens)

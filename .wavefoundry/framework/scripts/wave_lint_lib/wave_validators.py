@@ -192,7 +192,7 @@ _AGENT_ROLE_REQUIRED_PATHS = frozenset(
         # `factor_review` (1p79x) was also wrong because that is the broader applicability
         # *assessment*, not the operational lane set, so it false-blocked retired-lane
         # repos and over-required docs for assessment-only factors. Wave 1p7ac.
-        "docs/agents/guru.md",
+        "docs/agents/investigator.md",
         "docs/agents/implementer.md",
         "docs/agents/performance-reviewer.md",
         "docs/agents/planner.md",

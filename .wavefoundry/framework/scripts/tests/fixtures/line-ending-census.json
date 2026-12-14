@@ -543,6 +543,12 @@
       "reason": "Moves a prompt file to its new name with its own bytes; a replaced line keeps the ending of the line it replaces.",
       "wrapper_calls": 1
     },
+    "investigator_migration:migrate_investigator": {
+      "class": "in_place_raw",
+      "primitive_calls": 0,
+      "reason": "Moves a verified role document using byte substitutions that preserve existing line endings.",
+      "wrapper_calls": 1
+    },
     "render_agent_surfaces:migrate_council_role_renames": {
       "class": "in_place_raw",
       "primitive_calls": 0,
@@ -1608,6 +1614,9 @@
       "class": "wrapper"
     },
     "render_agent_surfaces:migrate_change_prompt_renames -> render_agent_surfaces:_write_move_target #1": {
+      "class": "in_place_raw"
+    },
+    "investigator_migration:migrate_investigator -> render_agent_surfaces:_write_move_target #1": {
       "class": "in_place_raw"
     },
     "render_agent_surfaces:migrate_council_role_renames -> render_agent_surfaces:_write_move_target #1": {

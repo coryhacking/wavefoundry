@@ -348,7 +348,7 @@ You don't have to memorize the phrases. In hosts that support skills — **Claud
 | `/wf-evaluate-decision` | `Evaluate decision` — ADR-shaped comparison of two options |
 | `/wf-memory-review` | `Memory review` — apply eligible memory consolidation and archival |
 | `/wf-stats` | Call `wf_stats` and format project statistics; CLI fallback `wf stats` |
-| `/wf-guru` | Cited code and documentation Q&A (also auto-routes; you rarely need to invoke it) |
+| `/wf-investigate` | `Investigate` — ask how code or documentation works and get a cited answer. This runs automatically for questions that need investigation. |
 | `/wf-upgrade` | `Upgrade Wavefoundry` — the framework-maintenance checklist |
 | `/wf-techdocs` | `Refresh TechDocs` — generate the missing-only Backstage catalog + TechDocs baseline (`wf_techdocs_baseline` over MCP, `wf techdocs-baseline` as the CLI fallback), then author the published pages; an explicit read-only request selects the review-only branch, which runs the `wf_techdocs_audit` publication audit and proposes edits without writing |
 

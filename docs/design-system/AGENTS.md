@@ -3,7 +3,7 @@
 
 Owner: Engineering
 Status: stub
-Last verified: 2026-06-22
+Last verified: 2026-12-13
 
 ## Before building any UI component
 1. Check `components/_index.json` — use an existing component if one matches.
@@ -53,5 +53,12 @@ which means the token source is newer than the exports — re-run `build-tokens`
 - Do not silently default to a value not found in evidence.
 - Low-confidence items (`source-map.json` confidence: low) must have a corresponding gap.
 
-<!-- Split B will extend this file with: microcopy lookup rules (content/microcopy.json),
-     icon lookup rules (icons/_index.json), form validation rules, state pattern rules. -->
+## Before writing copy or choosing interaction patterns
+
+- For microcopy, check `content/microcopy.json` and reuse wording that matches the action.
+- For icons, check `icons/_index.json` and reuse the icon for the same meaning.
+- For form validation, check `validation-patterns/_index.json` and follow the matching validation and error guidance.
+- For interface states, check `state-patterns/_index.json` and follow the matching pattern.
+
+For each lookup, if the index is empty or has no match, propose an addition in
+`proposed-additions.md` and record the missing guidance in `gaps.md`.
