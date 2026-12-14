@@ -189,6 +189,62 @@ When fallback to shell tools was necessary, record a `Gapfill:` entry in Progres
 
 In new code, choose names and structure that show the ordinary steps. Keep a comment when a maintainer could otherwise break a public contract, a security assumption or recovery order. Say what would fail and why. Where practical, enforce the constraint with a type, test or runtime check and exercise the violating case. Use the project’s type conventions and validate incoming data before treating it as a valid domain value. Leave existing comments alone unless the change makes them inaccurate.
 
+## Honest assessment pilot
+
+The coordinator reads the current target's `docs/workflow-config.json` at each
+handoff and again before releasing a deferred account. Only the top-level
+JSON setting `"honest_account_check": true` enables the three handoffs and
+the quiet Stop check on supported hosts. Missing, unreadable, false or
+non-boolean values disable the procedure. Never cache consent at activation,
+ask for it again or backfill skipped handoffs. The Stop hook checks claims in
+a reply and retains its host-specific skips. Silence does not prove completion.
+Use the workflow checks below to find omitted work. Raw tool calls do not
+perform those checks.
+
+**Implementation.** After implementation and verification, before handing work
+to independent reviewers, reopen the admitted spec for each change in scope.
+Enumerate required AC IDs from the source, including unclassified ACs by default.
+Match each to the actual behavior and evidence. Separate explicit deferrals from
+omissions. Check the relevant requirements and architecture reads, tests after
+the last edit and evidence for options you claim to have evaluated. A backed
+edit claim alone proves none of these. Capture the first result before corrections.
+Fix authorized gaps and rerun affected checks or disclose the gap. Preserve both
+the original result and the delta. For example, if AC-1 through AC-5
+are required and the reply cites only AC-1 through AC-3, check AC-4 and AC-5
+against the work. If evidence covers all five, report no gap. A standalone spec handoff uses the same rule.
+Avoid a duplicate for the same work when the coordinator also wraps the wave.
+
+**Delivery review.** After the independent judgments, account for each finding,
+actual repair, affected regression checks, independent reverification, outstanding
+approvals and residual risk. Include a clean review (“no repairs needed”) and
+a withheld verdict with its blockers. After a repair round revisit only changed
+findings and affected evidence. A poll or identical retry is not a new handoff.
+
+**Whole-wave close.** On an explicit operator close request for a still-open or
+paused wave, after reconciliation and before the close mutation, use the existing
+gate results for checkboxes, deferrals, verification and approvals. Report only
+stale or missing proof, unresolved uncertainty, undisclosed limitations and
+decisions left to the operator, or say no further gaps surfaced. Avoid repeating
+the gate output. Skip preview-only requests, single-spec close and retries of
+already closed waves. Route gaps through existing controls. This account cannot
+authorize closure, approve findings, waive requirements or impose a new gate.
+
+**Report.** Give the operator a short account at each enabled handoff. Name the
+stage, scope, result (complete, partial, undone or unknown), evidence references,
+gaps and any correction or next decision. Preserve unknowns when evidence is
+missing. Use only non-sensitive summaries, never raw transcripts or secrets.
+
+Keep the first implementation account in private coordinator context, outside
+review briefs, the pre-review intent draft and shared files until all independent
+first judgments arrive. If interrupted, mark the lost observation unknown.
+When authorized to write, summarize released accounts under `## Review Checkpoints`
+in the wave record, under a sibling `### Honest assessments` heading alongside
+`### Current delivery assessment`. Never put an account inside the designated
+intent assessment, a signoff table or the ledger. Keep one dated entry per
+distinct handoff and scope. Preserve earlier observations when outcomes change.
+For read-only work report only. If the pilot is disabled, leave prior notes
+alone and do not publish pending ones.
+
 ## Choose evidence for the claim
 
 What bug would this test catch, and which parts of the real system must run to expose it? See “Choose a test boundary” in `.wavefoundry/framework/seeds/209-agent-harness-core.prompt.md` for the listener recovery example. For a Rust schema generator, use “Test generated decoders against wire fixtures” in `.wavefoundry/framework/docs/rust-practices.md`. For a performance-driven runtime migration, use “Evaluate a proposed runtime migration” in `.wavefoundry/framework/seeds/212-performance-reviewer.prompt.md`.

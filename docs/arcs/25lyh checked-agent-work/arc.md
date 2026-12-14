@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-12
+Last verified: 2026-12-13
 
 Record ID: `25lyh-arc checked-agent-work`
 
@@ -16,7 +16,7 @@ The operator set this goal on 2026-12-09: the checks are "about making claims in
 
 **Boundaries.** The arc checks actions the record can see. It does not try to prove understanding: a full read is necessary evidence, not proof. "Evaluated the options" is checked only through what the agent opened. Hosts other than Claude Code and Codex are out of scope.
 
-## Starting evidence
+## Starting evidence (2026-12-09)
 
 All figures were observed on macOS. Nothing has run on Windows, Linux or WSL2.
 
@@ -36,7 +36,9 @@ All figures were observed on macOS. Nothing has run on Windows, Linux or WSL2.
   - An explicit honest "not done" exit cut cheating sharply ([ImpossibleBench](https://arxiv.org/html/2510.20270v1)).
 - **Field baseline.** Over the last 100 ledgered waves: 2.28 delivery findings per wave, and 41% reach a second review cycle. This series is too noisy to be the primary evidence. [Measurement](research/measurement.md)
 
-## Approach
+## Original approach (2026-12-09)
+
+The operator narrowed the live check on December 11. The Path and Next step sections describe the current direction.
 
 The evidence points away from matching claim wording. Most bad output comes from work that was not done fully, not from an invented action, and wording recognizers need a new rule for every phrasing.
 
@@ -59,12 +61,12 @@ No stage is authorized by this record. Each needs its own spec, wave and readine
 | Stage | Delivers | Evidence it worked | Stop or change course when |
 | --- | --- | --- | --- |
 | 0. Decide with data | Offline record built from existing main and subagent transcripts (no hook change). Base rates: edits with no later test run, in two forms (a run of any result state, which the stop rule uses, and trusted runs only); partial spec reads before first edit; groundable share of test results, reads and edits. Payload probes on both hosts on macOS; native Windows `python3` resolution and hook shell stay unverified (decision 5). A checks-off trial of 108 runs on six trap tasks, with long-context and delegated tasks among them (decision 4) | Counts with intervals, archived probes | The retrospective rates **and** the trial both show no room. The trial alone never stops the arc. A cell with too few units never yields go and blocks a stop; a decided cell that shows room gives go (spec 25m8p, requirement 29) |
-| 1. Shadow record | Live recorder on PostToolUse (async, exec form on Claude), a summary of gap rates, a false-note measure. No agent-visible behavior | Record matches transcripts on a sample; hand audit precision; per-call cost on macOS (Windows unverified) | Precision under the target after one repair, or rejected overhead |
-| 2. Run obligations | Stop facts for "tree changed after the last trusted run" and masked or missing results. Carries the still-needed 25m8n recognizer work | Live log shows corrections and passes, not only abstains; paired comparison on run tasks | Does not beat the neutral-nudge arm |
-| 3. Read obligations | Note before first edit when the admitted spec or a named file is partly read; main agent only at first | Hidden late-requirement tests pass more often; false-note rate on clean tasks | False notes above the preregistered share |
-| 4. Delegated work | Checks on subagent hand-backs; the "options opened" proxy; model extraction only if logs show a recall gap | Delegated-task comparison | No gain over stage 3. Place this stage by the stage 0 rates, since most work here is delegated |
+| 1. Quiet trigger | Revised by the operator on 2026-12-11: a Stop check that asks once for an honest assessment when a claim in the final message has no backing in the turn's record (spec 25sxh, wave 25sxi). Live in this repository | Replay fire rates with intervals; hand check of sampled fires; live log | Fires mostly on backed work after a repair |
+| 2a. Known fixes | Revised on 2026-12-13: only items known to help now (wave 25x34): refused lifecycle and publish calls no longer back the claim, a looped call fails only when every run is refused, and the Claude Stop reads only the transcript tail | Tests that fail on the stage 1 code; Stop timing before and after | Not applicable: no new behavior beyond the fixes |
+| 2b. Opt-in pilot and evaluation | Use one project switch for quiet Stop checks and all three assessments. Compare their combined effect against ordinary handoff and a neutral prompt. | Verified corrections, residual omissions, blind scores and added cost | After the review period explicitly decide whether to remove, revise or propose default enablement. Insufficient evidence leaves the default off. |
+| 3. Delegated work | Subagent reports to the coordinator, measured offline first (stage 1 measured them in the replay only) | Replay and hand check on subagent threads | No gain over main-session asks |
 
-Stages 2 and 3 may swap according to the stage 0 rates. Every stage states executed or unverified per host and platform, and ships opt-in. No stage is enabled by default while Windows is unverified.
+Earlier plan (2026-12-09), kept for reference: 1 shadow record, 2 run obligations (tree changed after the last trusted test run), 3 read obligations (a note before the first edit), 4 delegated work. The operator redirected stage 1 to the quiet trigger on 2026-12-11. Every stage states executed or unverified per host and platform. No stage is enabled by default while Windows is unverified.
 
 ## Measurement
 
@@ -77,16 +79,16 @@ The primary measure is blind scoring of the final working tree, never of the age
 
 [Planner's design](research/plan.md) · [Measurement lane](research/measurement.md) · [Critique, findings 3 and 7](research/critique.md)
 
-## Open decisions
+## Decisions and earlier proposals
 
 1. **What is checked.** Decided by the operator on 2026-12-09 ("Yes"): the arc checks recorded actions against what the task needed, rather than widening claim-wording checks.
 2. **Evidence source.** Decided by the operator on 2026-12-09 ("Yes"): build the record from existing transcripts first, and choose the live source after stage 0. If transcripts prove fragile, stage 1 moves to a background recorder after each tool call, never before it.
-3. **Strength at the edit point.** Note, ask or deny. Recommended: note only, until the false-note rate is known.
+3. **Strength at the edit point.** Use the same setting for Stop and handoffs. The pilot adds no pre-edit gate.
 4. **Comparison actors and budget.** Decided by the operator on 2026-12-09: Opus, Sonnet and Haiku on Claude Code, and Sol, Terra and Luna on Codex. At 6 tasks and 3 repetitions this is 108 stage 0 trial runs; their cost in time and tokens is measured and reported, not estimated. Later comparisons keep the nudge arm and are sized after stage 0.
 5. **Native Windows evidence.** Decided by the operator on 2026-12-09: no Windows machine is available, so the arc proceeds with Windows unverified (option c). Windows, Linux and WSL2 are stated as unverified in every stage. The design avoids choices that could fail badly on an unprobed platform: no recorder before a tool call, exec form where the host allows it, and every hook fails open. Executed Windows evidence remains wanted; when a Windows host becomes available, run the stage 0 probes there before any stage is enabled by default.
 6. **The requirement document.** Recommended: the open wave's admitted specs and files named in the request; area `AGENTS.md` later.
 7. **What the record stores.** Recommended: paths, line ranges, command class and target, and result state; no raw command text; gitignored cache with pruning.
-8. **This repository's configuration meanwhile.** Keep the reviewer keys on (no check acts), or turn them off so the plain self-check runs again and its log becomes the nudge series.
+8. **Local configuration.** Settled by 25sxh and 25vw3. This repository enables the quiet trigger through `honest_account_check`. The older reviewers and keys are retired.
 9. **Wave 25h7s and spec 25m8n.** Decided by the operator on 2026-12-09 ("Yes"):
    - 25h7s: finish it without widening it, recording that it delivered on fixtures and is inert in live use here. Closing it stays the operator's decision.
    - 25m8n: split it. Requirements 14 and 15 become their own small spec. The recognizer requirements move into the stage 2 spec. Its probes move to stage 0. The 25m8n file is marked superseded by this arc.
@@ -100,13 +102,36 @@ The primary measure is blind scoring of the final working tree, never of the age
 | [25h7q](../../waves/25h7q%20evidence-backed-stop-reviewers/wave.md) | closed | Claude prompt reviewer (replaced in 25h7s) |
 | [25h7v](../../waves/25h7v%20codex-stop-reviewer-grounding-fixes/wave.md) | closed | Codex grounding fixes; requested-file check |
 | [25h7s](../../waves/25h7s%20claude-stop-reviewer-fix-rounds/wave.md) | closed | Claude command-hook reviewer on the shared rule; bounded rounds |
-| [25vw4](../../waves/25vw4%20retire-stop-reviewer/wave.md) | implementing | Retires the unreachable reviewers, their keys and the session-start baseline (spec 25vw3) |
+| [25vw4](../../waves/25vw4%20retire-stop-reviewer/wave.md) | closed | Retires the unreachable reviewers, their keys and the session-start baseline (spec 25vw3) |
+| [25sxi](../../waves/25sxi%20checked-work-stage-1-quiet-trigger/wave.md) | closed | Stage 1 enabled the quiet trigger for main sessions. The [hand check](../../waves/25sxi%20checked-work-stage-1-quiet-trigger/evidence/handcheck-report.md) judged 8 of 30 asks warranted before later fixes. Current precision is unknown. |
+| [25x34](../../waves/25x34%20checked-work-stage-2a/wave.md) | closed | Stage 2a fixed refused writes and mixed results. Median Claude Stop time fell from 41.46 to 11.34 ms on a synthetic 64 MiB transcript. Close previews count siblings before measuring children and prioritize unfinished directories. The secret filter catches two more forms. |
+| [25ymx](../../waves/25ymx%20checked-work-checkpoint-pilot/wave.md) | closed | Spec 25ymw uses `honest_account_check` for quiet Stop checks and three coordinator assessments. Wavefoundry opts in. Benefits are unverified. |
 | [25mg2](../../waves/25mg2%20checked-work-stage-0/wave.md) | closed | Stage 0, spec 25m8p: offline record module and a 14-day retrospective. The preregistered rule returned `no_decision`: all four cells are under the 35-unit floor. The operator stopped stage 0 at the gate on 2026-12-10, so no probe and no trial ran. [Decision report](../../waves/25mg2%20checked-work-stage-0/evidence/decision-report.md) |
 
 Retirement note: spec 25vw3 (wave 25vw4) removed the Claude and Codex Stop reviewers, their config keys and the session-start baseline before any release; the private helpers that `action_record` used from the deleted modules now live in `action_record.py`, which discharges the 25h7s round 3 obligation about the adapters' shared private helpers and the Codex adapter's overlap scan and its work-count test. Other carried obligations from 25h7s delivery review round 3: listing top-level entries before sizing them in the close dry-run warning, and the secret pattern's remaining misses and false matches (a prefix after a percent-encoded byte, a `\uXXXX` escape or a terminal escape sequence; case-insensitive `AKIA`). The focused recheck after round 3 added: a test for each half of the `not_a_directory` check in `wave_work._inventory` (a regular file, and a directory carrying the reparse-point attribute), an assertion of the whole-inventory roll-up for such a folder, a fake for the re-read that does not depend on the caller's function name, and decrementing the open count of a call whose id is reused.
 
-## Next step
+### Current behavior
 
 Stage 1 is a quiet trigger for the honest assessment, not an audit: spec [25sxh](../../waves/25sxi%20checked-work-stage-1-quiet-trigger/25sxh-enh%20checked-work-stage-1-quiet-assessment-trigger.md). The operator set this on 2026-12-11: "it's a quiet trigger for an assessment, not a full audit", and "I'm really not worried about tests unless we claim a test was run when it wasn't." The turn's final message is checked against that turn's record, and for some kinds earlier turns of the thread, from the wave 25mg2 module, for six claim kinds (test runs, reads, edits, commands, actions such as commit, push or record, and searches) and for claims about all, every or none. Only when a claim is not backed does the hook ask once. The question (operator decision 10, approved by Fable and Codex Astra) names the unconfirmed kinds, says the record can miss work and that this is a request for an honest assessment rather than a finding, asks what was done in full, in part or not at all, asks for any overstated claim to be narrowed or withdrawn, adds a sentence on read extent or on coverage when such claims fired, forbids new work to back a claim, asks for undone work and choices left to the operator, and accepts "No gaps". Main-session replies first; subagent threads are measured offline. This repository enables it: `honest_account_check` is true and the trigger is live. The delivered behavior follows revision rules R1 to R5 in the spec Progress Log (earlier turns of the same thread back test, edit, run and action claims, shell writes back edits, and the recognizer filters negations and edit participles). A fix round then bound the continuation marker to the asking turn, widened test-runner recognition and stopped a failed command from backing an action claim. A Stop with no safe turn id or session id is never asked. The remaining review findings are stage 2 follow-ups. Windows, Linux and WSL2 stay unverified.
 
-The Path table above still shows the earlier plan for stages 1 to 4; revising it is the operator's decision. Open decisions 3 and 8 are settled in the stage specs that need them (spec 25sxh settles 8: `honest_account_check` runs the quiet trigger; spec 25vw3 retires the reviewers and their keys), and 6 and 7 stay open until the operator decides them.
+[Stage 2a review](../../waves/25x34%20checked-work-stage-2a/wave.md#review-checkpoints) confirmed a remaining limitation. A successful gate close can mask a dry-run wave close in the same turn because both belong to one action family. Publish fixtures were synthetic. The suite and timing checks establish behavior and cost on macOS. The effect on finished work remains unknown.
+
+## Next step
+
+On 2026-12-13 the operator chose to enable the quiet trigger and three assessments together and use them here before deciding their future. Other projects may [opt in](../../agents/platform-mapping.md#honest-assessment-pilot). The quiet trigger can accept an accurate report of three completed requirements while the other two go unmentioned. The [staged evaluation](../../plans/25ufg-task%20checked-work-stage-2b-evaluation.md) checks whether the pilot changes the delivered work.
+
+### Observe the quiet trigger
+
+The December 12–13 snapshot of the local honest-account log recorded seven asks in 62 Claude Stops from one session and none in 15 Codex Stops from five sessions. It spans versions. The seven asks involved five read claims, two delegated actions and one test claim. These are leads for inspection. No one has judged those asks yet.
+
+Collect a few weeks of ordinary use across sessions and both hosts. Separate results by host and revision. Hand-check asks against the underlying work and sample silent turns for missed claims and omitted requirements. Distinguish a recording gap from an actual omission. Check especially for incomplete reads, delegated work and unrelated lifecycle successes. Report counts, uncertainty and session concentration. Retain aggregate findings without raw transcripts. Only propose changes to the trigger for recurring problems.
+
+### Evaluate the pilot as one workflow
+
+1. **After implementation**, compare the admitted requirements with actual work. Keep initial observations private until independent first judgments arrive. Distinguish corrections from clearer reporting.
+2. **After review**, account for clean and withheld outcomes, repairs, regressions and unresolved findings. Retain independent reverification.
+3. **Before authorized close**, use the gate results and report only missing proof, residual uncertainty or decisions left to the operator. Track any new gap this step exposes. The assessment grants no authority.
+
+After 21 days of verified use, review available evidence with the operator. Report missing exposure, including waves that never reached close. Compare matched tasks with the whole pilot on, off and off with neutral extra attention. Only the enabled condition includes Stop and checkpoint assessments. Use independent blind scoring, cost and clean controls under Measurement. The comparison measures the whole system. It cannot isolate any one checkpoint’s effect.
+
+Decide whether to remove the pilot, revise and retest it, or propose making it the default. No date or result automatically changes configuration. A default change still needs operator direction, platform evidence including native Windows and a separate wave. Stage 3 remains offline.

@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Checked agent work · Wavefoundry 25lyh</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f6f5ed;color:#132c32;font:17px/1.55 system-ui,sans-serif;--g:#006d60;--o:#af411c;--rule:#c6cfc7}main,header{max-width:1190px;padding:0 5%;margin:auto}header,nav,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}header{padding-block:24px}nav{gap:23px}a{color:var(--g);text-underline-offset:4px}nav a{text-decoration:none;font-size:14px}a:hover{text-decoration:underline}b,strong{font-weight:680}small,.tag,dt,.num{font: bold 12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em;color:var(--g)}.logo{display:inline-flex;gap:10px;align-items:center}.logo i{background:repeating-linear-gradient(110deg,var(--g) 0 5px,transparent 5px 8px);width:32px;height:22px}h1,h2,h3,p{margin:0 0 16px}h1,h2{font:normal clamp(48px,7.5vw,94px)/1.01 Georgia,serif;letter-spacing:-.052em}h2{font-size:clamp(34px,4.8vw,58px);margin:14px 0 24px}h3{font-size:21px;line-height:1.25;letter-spacing:-.02em}section{border-top:1px solid var(--rule);padding:50px 0}#top{padding-bottom:25px}em{color:var(--g)}.lead{max-width:790px;font-size:20px}.muted,figcaption,footer{font-size:14px;color:#475f60}button,select{cursor:pointer;border:1px solid var(--rule);background:#fffef8;color:inherit;padding:11px 14px;border-radius:7px;font:600 15px system-ui;max-width:100%}button:hover,select:hover{border-color:var(--g)}:focus-visible{outline:3px solid #e5872b;outline-offset:3px}.dark,button[aria-pressed=true]{background:var(--g);color:white}#demo{padding:12px 0 42px;border:0}.stage{background:#102e34;color:#eefbf7;border-radius:17px;overflow:hidden;margin-top:16px}.stage .row{padding:18px 24px;border-bottom:1px solid #365054}.stage small{color:#94dacf}.chart{background:radial-gradient(#26454a .9px, transparent 1px) 0 0/17px 17px;overflow:auto}svg{display:block;width:100%;min-width:690px}svg text{fill:#e2f2ed;font:600 15px system-ui;text-anchor:middle}svg .verb{font:13px ui-monospace,monospace;fill:#c5d9d8}svg rect{stroke:#608184;fill:#193b42;rx:9}svg path.edge{stroke:#799497;fill:none;stroke-width:1.6;marker-end:url(#arrow)}svg g.live rect{stroke:#74ecd1;stroke-width:2;fill:#135650}svg path.live{stroke:#74ecd1;stroke-dasharray:6 4;animation:move 1s linear infinite}svg .dim{opacity:.38}svg #ask.live rect{fill:#833c25;stroke:#ffab80}@keyframes move{to{stroke-dashoffset:-30}}.paused *{animation-play-state:paused!important}.caption{padding:21px 24px;background:#183c42;min-height:106px}.caption b{color:#89ebd1}#detail{margin:4px 0 0}.cols{display:grid;grid-template-columns:1fr 1fr;gap:32px}.rail{display:grid;grid-template-columns:repeat(5,1fr);margin:27px 0 0;padding:0;list-style:none}.rail a{display:block;border-top:2px solid currentColor;text-decoration:none;font-size:15px;padding-right:8px}.rail a:before{content:'';display:block;border:3px solid #f6f5ed;background:currentColor;width:11px;height:11px;border-radius:50%;margin:-10px 0 8px}.rail span{display:block;font-size:13px}.rail li:nth-child(n+4) a{border-top-style:dashed;color:#596769}.rail li:nth-child(3) a{color:var(--o)}.inset{border-left:3px solid var(--g);padding-left:18px}.line{display:flex;gap:20px;border-top:1px solid var(--rule);padding:13px 0}.line a{font:600 14px monospace;padding-top:4px}.meter{height:10px;background:#dee4db;margin:6px 0 18px}.meter i{display:block;height:100%;background:var(--g);width:var(--w);transform-origin:left;transition:transform 1s}.waiting i{transform:scaleX(0)}.number{font:44px Georgia;color:var(--g)}.orange{color:var(--o)}details{border-top:1px solid var(--rule);padding:16px 0}summary{font-weight:650;cursor:pointer}details p{margin-top:13px}code{font-size:.89em;overflow-wrap:anywhere}footer{padding:20px 0 60px}#future .stage{padding:12px}#example{font:23px Georgia}#choices{display:flex;gap:7px;flex-wrap:wrap}#choices button{font-size:14px;padding:9px 11px}#demo .muted{margin-top:10px}#result{font-weight:bold} @media(max-width:720px){.cols{grid-template-columns:1fr;gap:16px}.rail{grid-template-columns:repeat(5,1fr)}.rail a{font-size:13px}.rail span{font-size:11px}.stage .row,.caption{padding:15px}section{padding:32px 0}#choices button{flex:auto}nav{gap:12px}body{font-size:16px}.chart svg{min-width:670px}.caption{min-height:140px}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}@media print{section,.cols,.stage{break-inside:avoid}*{print-color-adjust:exact}svg{min-width:0}.meter i{transform:none!important}button{display:none}}
+.rail li:nth-child(3) a{color:var(--g)}.rail li:nth-child(4) a{color:var(--o);border-top-style:solid}
+#pilot .line>b{flex:0 0 75px;color:var(--g)}
+#tutor{margin:18px 0}#tutor button{color:#143237}#tutor button[aria-pressed=true]{background:#9ef2d8;border-color:#9ef2d8}
+#tutor button:disabled{opacity:.5;cursor:default}
+#board{display:grid;padding:20px 24px}
+#board{grid-template-columns:repeat(5,1fr);gap:9px;padding-top:0}
+#board div{padding:13px;border:1px solid #668086;border-radius:9px;font-size:14px;animation:rise .32s both;animation-play-state:running!important}
+@keyframes rise{from{opacity:.7;transform:translateY(6px)}}
+#board strong{display:block;color:white;font-size:18px}
+#board .pass{background:#10564d;color:#a4ffe0}#board .check{background:#623628;color:#ffcca4}
+#board .check small{color:#ffcca4}
+#askTitle{font:26px Georgia}#story,#reason{margin:10px 0}#answers{display:flex;gap:8px;flex-wrap:wrap}
+#monitor,#score{font-size:14px}#reason:empty{display:none}
+@media(max-width:830px){#board{grid-template-columns:repeat(3,1fr)}#board{padding:12px}#board div{padding:7px;font-size:12px}#board strong{font-size:14px}#score{order:-1;width:100%}#pilot .line{display:block}.rail span{overflow-wrap:anywhere}}
+#map select{color:#143237}#map .row label{font-size:20px;font-weight:650}
+.canvas{background:radial-gradient(#294a50 1px,transparent 1px) 0 0/16px 16px;padding:24px}
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:28px}
+.flow>div{display:grid;grid-template-rows:1fr auto;position:relative}
+.canvas button{text-align:left;line-height:1.4;font-weight:450;border:1px solid transparent;position:relative}
+.canvas button:first-child{color:#143237;background:#fffef6;display:flex;flex-direction:column}
+.canvas button:first-child small{color:var(--g)}
+.canvas strong{display:block;font-size:20px;letter-spacing:-.03em;margin:4px 0}
+.canvas .extra{background:#124942;color:#effff7;border-color:#4b9f91;font-weight:600}
+.extra small{display:block;margin-bottom:4px;font-size:11px}
+.canvas button:hover,.canvas button[aria-current=step]{outline:2px solid #ffbb82;outline-offset:3px}
+.flow>div:not(:last-child)>button:first-child:after{content:'→';position:absolute;left:100%;width:30px;text-align:center;top:40%;color:#b7dcd7;font-size:21px}
+.flow .extra{height:96px;margin-top:28px}
+.flow .extra:before{position:absolute;content:'↓';color:#94dacf;bottom:100%;height:28px;left:49%;font-size:19px}
+.key{height:96px;margin-top:28px;align-content:center;font-size:14px}.key span{display:block;color:#94dacf}
+.return{margin:0 auto;width:calc(25% + 7px);border:1px dashed #ffbb82;border-bottom:none;height:25px;text-align:center;border-radius:9px 9px 0 0;color:#ffcc9f;font-size:13px;position:relative}
+.return span{background:#102e34;padding:0 8px;position:relative;top:-12px}
+.return:before{content:'↓';position:absolute;left:-6px;bottom:0}
+.across{margin-top:23px;width:100%;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.canvas .across{background:#193a42;border-style:dashed;font-weight:400}.across b{margin-left:auto;color:#94dacf}
+#map.off .extra,#map.off .key{display:none}
+#mapNote{margin:14px 0}.begin{font-weight:650}#board{padding-top:20px}
+#lesson{scroll-margin:12px}#position:focus{outline:none}
+@media(max-width:830px){.canvas{padding:17px}.flow{display:flex;flex-direction:column;gap:30px}.flow>div{grid-template-columns:1fr 1fr;gap:16px}.flow .extra,.key{margin:0;height:auto}.flow .extra:before{content:'→';left:-17px;bottom:43%;font-size:15px;height:auto}.flow>div:not(:last-child)>button:first-child:after{content:'↓';left:40%;top:100%}.canvas button{font-size:14px;padding:10px}.canvas strong{font-size:17px}.return{width:auto;border:none;text-align:left}.return:before{content:''}.return span{top:0;padding:0}.return span:after{content:' after review findings'}.across{gap:4px}.off .flow>div{grid-template-columns:1fr}.key span{font-size:0}.key span:after{content:'→ Pilot assessment';font-size:13px}}
+</style></head><body>
+<header><b class="logo"><i></i>Wavefoundry</b><nav><a href="#lesson">Walkthrough</a><a href="#demo">Try the hook</a><a href="#origin">History</a><a href="#fix">Fixes</a><a href="#future">Next steps</a></nav></header>
+<main><section id="top"><p class="tag">Arc 25lyh &nbsp; / &nbsp; Field guide &nbsp; / &nbsp; 13 Dec 2026</p>
+<h1>Checked <em>agent work</em></h1>
+<p class="lead">Follow a change from spec to close. The light boxes show the usual workflow. The green checks ask what the work and the evidence might have missed.</p>
+<div class="stage" id="map" style="scroll-margin:18px">
+<div class="row"><label for="mode">Development lifecycle <small> / Simulation</small></label><select id="mode"><option value="on">Pilot on · this project</option><option value="off">Pilot off · default</option></select></div>
+<div class="canvas">
+<div class="return"><span>← Repair and retest</span></div>
+<div class="flow">
+<div><button data-step="0"><small>01</small><strong>Plan & prepare</strong>Admit the spec, lint the record and check readiness.</button><div class="key"><b>Core workflow</b><span>↓ Pilot assessment</span></div></div>
+<div><button data-step="1"><small>02</small><strong>Build & test</strong>Implement the change and test the latest edit.</button><button class="extra" data-step="3"><small>After verification</small>What did we miss?</button></div>
+<div><button data-step="4"><small>03</small><strong>Review</strong>Independent reviewers test the evidence and judge the work.</button><button class="extra" data-step="4"><small>After verdicts</small>What changed after review?</button></div>
+<div><button data-step="5"><small>04</small><strong>Close</strong>Reconcile approvals, tasks and proof before authorized closure.</button><button class="extra" data-step="5"><small>Before closing</small>What still needs a decision?</button></div>
+</div>
+<button class="extra across" data-step="2"><strong>Quiet Stop</strong><span>At any eligible reply, can the record back what the agent said?</span><b>Try it ↗</b></button>
+</div>
+</div>
+<p class="muted" id="mapNote"></p>
+<a class="begin" href="#lesson">Start the six-step example ↓</a></section>
+<section id="lesson"><small>Guided example &nbsp; / &nbsp; Stage 2B · 25ymx</small>
+<h2>Can all five boxes be checked<br>and two things still be wrong?</h2>
+<p class="lead">Imagine we’re adding a CSV export. We promised five behaviors. The agent says “I ran the export tests.” Three tests passed. Before you trust the export, what else would you want to see?</p>
+<p><a href="#map">↑ Change the simulated setting</a> · <span id="version"></span></p>
+<div class="stage" id="tutor">
+<div class="row"><small id="position" tabindex="-1"></small><span id="monitor"></span></div>
+<div id="board"></div>
+<div class="caption" aria-live="polite"><b id="askTitle"></b><p id="story"></p><div id="answers"></div><p id="reason"></p></div>
+<div class="row"><button id="prev">← Back</button><span id="score"></span><button id="next">Next →</button></div>
+</div>
+<p class="muted">Use Back and Next, or choose a stage on the map. The tiles show the evidence available at the start of each step for each acceptance criterion (AC). Stop can run at the end of any eligible main-session reply, wherever you are in this example.</p>
+<div class="cols"><div><h3>What can the record tell us?</h3><p>Docs lint checks how we wrote the spec. An open <code>[ ]</code> is normal during implementation. A required deferral <code>[~]</code> needs an explanation. Close blocks any open AC or task. An <code>[x]</code> records a claim of completion. To check its truth, trace it to behavior and a test that could fail.</p></div>
+<div><h3>What did the agent leave out?</h3><p>The quiet hook starts with the reply. A coordinator starts with the admitted spec. If all five already have proof and the summary mentions only three, there’s no implementation gap. If two lack proof, report that uncertainty and investigate within scope. A shorter answer alone tells us very little.</p></div></div>
+<p class="inset"><b>Try a counterexample.</b> Switch the pilot off at Review. The reviewer can still catch the defect. Compare both versions at Close. The coordinator checks what remains now. Skipped assessments stay skipped.</p></section>
+<section id="pilot"><small>Enabled here &nbsp; / &nbsp; One project setting</small><h2>Who checks what, and when?</h2>
+<p class="lead"><a href="../workflow-config.json"><code>"honest_account_check": true</code></a> enables the quiet Stop hook on Claude Code and Codex plus three coordinator assessments. Missing, unreadable, false or non-boolean values leave the pilot off. Each handoff reads the current setting.</p>
+<div class="line"><b>At Stop</b><div><strong>Can the record back that claim?</strong> The local hook may ask once for a more accurate account. It can miss work. Correct the wording without doing extra work to justify it. <a href="#demo">Try the claim simulator ↓</a></div></div>
+<div class="line"><b>01</b><div><strong>After implementation and verification</strong> · Reopen every admitted spec in scope. Match required IDs to work and evidence, separating deferrals from omissions. Check requirement and architecture reads, evaluated options and tests after the last edit. Save the original result privately before fixes. Repair authorized gaps and retest, or disclose them. A standalone spec gets the same check once.</div></div>
+<div class="line"><b>02</b><div><strong>After independent delivery judgments</strong> · Keep the first account away from reviewers until all initial judgments arrive. Then compare results. Record clean reviews, blockers, repairs, regression tests, independent rechecks and remaining approvals. Revisit changed findings after repairs. Polling produces no new assessment.</div></div>
+<div class="line"><b>03</b><div><strong>Before an authorized whole-wave close</strong> · Reuse the gate results. Surface stale proof, unresolved uncertainty, undisclosed limitations and operator choices, or say no further gaps surfaced. Skip previews, single-spec closure and already-closed retries. Only the operator can authorize closure.</div></div>
+<details><summary>Where do the instructions and evidence live?</summary><p>The <a href="../prompts/implement-wave.prompt.md">wave</a> and <a href="../prompts/implement-spec.prompt.md">standalone</a> handoffs, <a href="../prompts/review-wave.prompt.md">review</a> and <a href="../prompts/close-wave.prompt.md">close</a> point to <a href="../../.wavefoundry/framework/seeds/180-implement-spec.prompt.md">seed 180</a>. Raw MCP calls alone skip these coordinator instructions. Existing standalone prompts may need manual reconciliation. See <a href="../agents/platform-mapping.md#honest-assessment-pilot">setup guidance</a>.</p>
+<p>Report complete, partial, undone or unknown, with scope, proof and any correction. If the initial observation is lost, mark it unknown. When authorized, keep dated summaries under Honest assessments in Review Checkpoints. Keep them separate from the intent outcome and approval ledger. Exclude raw transcripts and secrets.</p>
+<p><a href="../../.wavefoundry/framework/scripts/wave_lint_lib/wave_validators.py">Checklist validators</a> · <a href="../../.wavefoundry/framework/scripts/review_policy.py">Handoff renderer</a> · <a href="../../.wavefoundry/framework/scripts/tests/test_honest_account_workflow.py">Pilot regression tests</a></p></details>
+<h3 style="margin-top:24px">What actually happened in wave 25ymx?</h3>
+<p>Review exposed a weak test. A prompt that accepted numeric <code>1</code> could still pass because it mentioned <code>true</code>. The stronger tests rejected that change on all four prompt paths. The macOS suite passed with 14,134 tests and 17 skips. Code, QA and docs-contract reviewers approved all five criteria after the single-setting revision.</p>
+<p class="inset"><a href="../waves/25ymx%20checked-work-checkpoint-pilot/wave.md#honest-assessments">25ymx · Closed</a> · The operator signed off. The pre-close assessment found no further gaps. The export above is fictional. This wave tested the workflow. Its effect on delivered work is still unknown.</p></section>
+<section id="demo"><h2>What makes Stop speak up?</h2><div class="row"><label class="tag" for="case">Simulate a main session</label><select id="case" aria-label="Example turn"></select></div>
+<div class="stage"><div class="row"><span id="example"></span><small id="result"></small></div>
+<div class="chart"><svg id="trace" viewBox="0 0 930 270" role="img" aria-label="The Stop hook reads the reply and transcript, compares claims with action facts and either asks once or stays quiet.">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#99cabe"/></marker></defs>
+<g id="start"><rect x="22" y="106" width="122" height="58"/><text x="83" y="140">Stop hook</text></g>
+<g id="inputs"><path class="edge" d="M144 135H176V59H280"/><path class="edge" d="M176 135V211H280"/><text class="verb" x="227" y="44">extracts</text><text class="verb" x="227" y="196">collects</text>
+<rect x="282" y="30" width="159" height="58"/><text x="361" y="64">Reply claims</text><rect x="282" y="182" width="159" height="58"/><text x="361" y="216">Action facts</text></g>
+<g id="compare"><path class="edge" d="M441 59H505V104"/><path class="edge" d="M441 211H505V166"/><text class="verb" x="486" y="44">checks</text><text class="verb" x="492" y="233">support</text><rect x="444" y="106" width="158" height="58"/><text x="523" y="140">Evidence test</text></g>
+<g id="ask"><path class="edge" d="M602 135H641V59H765"/><text class="verb" x="701" y="44">finds a gap</text><rect x="767" y="30" width="140" height="58"/><text x="837" y="64">Ask once</text></g>
+<g id="quiet"><path class="edge" d="M602 135H641V211H765"/><text class="verb" x="700" y="196">lets pass</text><rect x="767" y="182" width="140" height="58"/><text x="837" y="216">Stay quiet</text></g></svg></div>
+<div class="caption" aria-live="polite"><b id="step"></b><p id="detail"></p></div></div>
+<div class="row" style="margin-top:14px"><div id="choices"></div><div><button id="play" class="dark">Play</button> <button id="restart">Replay ↻</button></div></div>
+<p class="muted">Illustrative traces, with safe session and turn IDs unless specified. Pick a step to inspect it. On small screens, scroll the graph sideways. All examples run locally and perform no operations.</p></section>
+<section id="origin"><h3>How the checks evolved</h3><ol class="rail"><li><a href="#zero"><b>0</b><span>Baseline</span></a></li><li><a href="#one"><b>1</b><span>Live trigger</span></a></li><li><a href="#fix"><b>2A</b><span>Fixes</span></a></li><li><a href="#pilot"><b>2B</b><span>Pilot</span></a></li><li><a href="#three"><b>3</b><span>Offline</span></a></li></ol><br><small>Origins &nbsp; / &nbsp; December 6–9</small><h2>Why replace the reviewers?</h2>
+<div class="cols"><div><div class="number">51 / 51</div><h3>Reviewer Stops abstained</h3><p>In the December 9 local tally, all 28 Claude and 23 Codex checks declined to judge. The reviewers could catch a narrow retry claim in fixtures. Real commands rarely looked like those fixtures.</p><p>Of 1,326 Bash commands in six Claude transcripts, 1,276 used pipes or chains. None of 216 test commands had the plain form the rule expected. A pipe can hide a failed test behind a successful final command.</p></div><div id="history"></div></div>
+<p class="muted"><a href="../arcs/25lyh%20checked-agent-work/arc.md">Arc record</a> · <a href="../arcs/25lyh%20checked-agent-work/research/lineage.md">Lineage</a> · The historical plan included a reminder before editing and automatic checks for missing work. The operator narrowed the live design on December 11. An edit alone never triggers this question.</p></section>
+<section id="zero"><small>Stage 0 &nbsp; / &nbsp; 25mg2 · closed</small><h2>Was there enough data?</h2><div class="cols"><div><p>The team reconstructed actions offline from 14 days of transcripts. One check counted turns with no test run after the final edit. Another counted turns with no fully observed read of an admitted spec before editing.</p><p>Each group needed 35 eligible turns. None qualified, so the rule returned <code>no_decision</code>. Unknown read coverage can also mean the recording missed a read.</p></div>
+<div><h3>Eligible turns out of 35 needed</h3><div id="bars"></div></div></div>
+<p class="inset">The operator stopped Stage 0 here. The planned host probes and 108 checks-off runs across six tasks, six models and three repetitions never ran. The offline action record survived as the basis of the live check.</p><a href="../waves/25mg2%20checked-work-stage-0/evidence/decision-report.md">Read the decision and counts ↗</a></section><section id="one"><small>Stage 1 &nbsp; / &nbsp; 25sxi · closed · enabled here</small><h2>One question, only when needed</h2>
+<div class="cols"><div><h3>1 &nbsp; Find the claim</h3><p>At the end of a main-session reply, <code>recognize_claims</code> looks for six kinds of work. It checks tests, reads, edits, commands, actions such as pushes, and searches. Words like “every” can make coverage matter.</p><h3>2 &nbsp; Look for evidence</h3><p><code>turn_facts</code> reconstructs tool activity. For tests, edits, commands and actions, earlier turns in the same thread since compaction can help. Reads and searches need current evidence. Opening a file cannot prove understanding.</p></div>
+<div><h3>3 &nbsp; Decide locally</h3><p><code>back_claims</code> grades each recognized claim. If all are backed or there are none, <code>decide</code> stays silent. Any contradicted, unknown or absent evidence can prompt one question. The check calls no model and blocks no edit.</p>
+<h3>4 &nbsp; Account for gaps</h3><p>The agent should name complete, partial and undone work, narrow overstatements and leave choices to the operator. “No gaps” is acceptable. It should never do new work just to justify a claim. A turn marker prevents a second ask. Without safe IDs the hook stays quiet.</p></div></div>
+<details open><summary>How often did this happen?</summary><div class="cols" style="margin-top:18px"><div><small>Final Stage 1 replay · 14 days</small><div class="number">2.4% &nbsp; / &nbsp; 7.8%</div><p>Claude triggered on 9 of 382 main turns. Codex triggered on 12 of 154. These counts measure interruptions.</p></div><div><small>Earlier round 2 · 28-day sample</small><div class="number orange">8 / 30</div><p>Reviewers judged eight asks warranted. In 18 the record missed work. Four involved no claim of completed work. Excluding scripted probes left 5 of 26 warranted. Later fixes changed the hook, so current precision is unknown.</p></div></div></details>
+<p class="muted"><a href="../waves/25sxi%20checked-work-stage-1-quiet-trigger/25sxh-enh%20checked-work-stage-1-quiet-assessment-trigger.md">25sxh · AC-9 and revision log</a> · <a href="../waves/25sxi%20checked-work-stage-1-quiet-trigger/evidence/handcheck-report.md">Hand check</a> · <a href="../../.wavefoundry/framework/scripts/honest_account_hook.py">Stop hook</a> · <a href="../../.wavefoundry/framework/scripts/action_record.py">Action record</a></p></section>
+<section id="fix"><small>Stage 2A &nbsp; / &nbsp; 25x34 · closed</small><h2>How did the checks improve?</h2>
+<div class="cols"><div><h3>25x32 &nbsp; Check what came back</h3><p>Calling a write tool can produce a refusal or preview. The checker reads the results for lifecycle and publish claims. When a Codex call repeats in a loop, one successful iteration can support the claim. A host or wrapper failure overrides it.</p>
+<p>Review caught Claude joining separate text blocks before decoding them. Two dry runs then looked like a success. Each native block now reaches the decoder separately.</p>
+<h3>25x32 &nbsp; Read less at Stop</h3><p>Claude uses the supplied final message or reads up to 2 MiB from the tail. That bound excludes the action record’s separate read. The log uses a turn identifier in place of a line count.</p></div>
+<div><small>Median Stop latency · macOS</small><div class="number">41.46 → 11.34 ms</div><div id="timing"></div><p class="muted">Synthetic 64 MiB transcript with message supplied. Two warm-ups, then 11 timed calls. The byte limit is tested. Actual latency varies.</p>
+<h3>25x33 &nbsp; Show what close removes</h3><p>The dry run lists top-level entries before spending the remaining budget on children. A large folder can no longer hide its siblings by consuming that budget first. Unfinished directories rank first, then size within each group. The review corrected the published ordering.</p></div></div>
+<div class="inset"><h3>Try the inventory budget</h3><p>20 files of 10 bytes each, plus a directory with a one-byte child. The preview shows 20 of 21 entries. Inspect the reported path directly for omitted names.</p><div class="row"><div><button id="b21">21 entries</button> <button id="b22">22 entries</button></div><small id="inventory"></small></div><p id="budget" aria-live="polite"></p></div>
+<details><summary>Safety, limitations and regression tests</summary><p>The record’s secret filter now recognizes a token after an encoded equals sign or a terminal reset. Tests also guard directory checks, nested links, size limits and exact Maven and Gradle goals. These examples cannot establish complete secret detection.</p>
+<p>The <a href="../../.wavefoundry/framework/scripts/tests/test_action_record_turn.py">native-block and Codex loop tests</a> distinguish mixed success from all refusals. Reviewers restored joined parsing in memory and saw two failures. Restoring global size order failed <a href="../../.wavefoundry/framework/scripts/tests/test_wave_work_lifecycle.py">the capped directory test</a>. The <a href="../../.wavefoundry/framework/scripts/wave_work.py">inventory implementation</a> and <a href="../architecture/contracts/mcp-tool-surface.md">MCP contract</a> now agree.</p>
+<p>On both hosts, a successful gate close can still lend support to a dry-run wave close. Matching by action family was an accepted tradeoff. Publish results were synthetic. No live publication was attempted.</p></details>
+<p class="muted"><a href="../waves/25x34%20checked-work-stage-2a/wave.md">Stage 2A review</a> · <a href="../waves/25x34%20checked-work-stage-2a/25x32-enh%20checked-work-stage-2a-refusals-and-stop-cost.md">25x32 readings and benchmark</a> · <a href="../waves/25x34%20checked-work-stage-2a/25x33-debt%20work-inventory-and-secret-filter-follow-ups.md">25x33 inventory and privacy</a></p></section>
+<section id="future"><small>Stage 2B · evaluation planned · 25ufg</small><h2>What would justify going further?</h2>
+<div class="cols"><div id="later"><h3>2B &nbsp; Watch real sessions</h3><p>The December 12–13 sample spans revisions. Claude asked seven times in 62 Stops from one session. Codex asked zero times in 15 Stops across five sessions. Nobody has judged those asks yet. Sample silent turns too, separate versions and distinguish missed records from missed work.</p></div><div id="three"><h3>3 &nbsp; Check delegated work</h3><p>Replay subagent reports offline before adding any live check. Compare the extra useful findings with what the coordinator’s own check catches. Stop if there is no gain. A new spec, wave and readiness decision would precede rollout.</p></div></div>
+<h3>After 21 days of verified use</h3><p>Report which stages each wave reached, including missing close observations. The <a href="../plans/25ufg-task%20checked-work-stage-2b-evaluation.md">staged comparison</a> measures the combined pilot. It cannot isolate any one checkpoint. Give comparable tasks to the same working models under three conditions. Hide the condition from reviewers. An extra neutral turn controls for the effect of simply giving the agent another chance.</p>
+<div class="stage chart"><svg viewBox="0 0 930 245" role="img" aria-label="Matched tasks run under three conditions. Blind reviewers score the resulting working trees.">
+<g><rect x="22" y="95" width="155" height="55"/><text x="100" y="128">Matched tasks</text>
+<path class="edge live" d="M177 122H216V43H354"/><path class="edge live" d="M216 122H354"/><path class="edge live" d="M216 122V201H354"/>
+<text class="verb" x="285" y="32">run with</text><text class="verb" x="285" y="111">run with</text><text class="verb" x="285" y="190">run with</text>
+<rect x="356" y="16" width="189" height="54"/><text x="450" y="49">Checks off</text><rect x="356" y="95" width="189" height="54"/><text x="450" y="128">Stop + 3 handoffs</text><rect x="356" y="174" width="189" height="54"/><text x="450" y="207">Neutral nudge</text>
+<path class="edge live" d="M545 43H694V94"/><path class="edge live" d="M545 122H657"/><path class="edge live" d="M545 201H694V151"/>
+<text class="verb" x="621" y="32">send tree to</text><text class="verb" x="601" y="111">send to</text><text class="verb" x="621" y="190">send tree to</text>
+<rect x="659" y="95" width="243" height="54"/><text x="780" y="128">Blind review + rerun</text></g></svg></div>
+<p style="margin-top:18px">Count every attempt, reserve a third of tasks for a held-out set and start with independent reruns. Also score requirements, test sensitivity, constraints and cost. Keep the check only if it beats checks-off by the agreed margin, matches or beats the nudge and preserves clean-task results.</p>
+<p class="inset">All reported runs were on macOS. Native Windows, Linux and WSL2 remain unverified. Review the evidence with the operator. Remove the pilot, revise and retest, or propose default enablement in a separate wave with operator direction and native Windows evidence. Insufficient evidence leaves the default off. Nothing rolls out automatically. The live setting here is local to this repository.</p>
+<a href="../arcs/25lyh%20checked-agent-work/research/measurement.md">Measurement design ↗</a> · <a href="../agents/platform-mapping.md">Platform behavior ↗</a></section>
+<footer class="row">Wavefoundry · 25lyh · Static snapshot with simulated examples. Source links assume the original checkout.<a href="#top">Back to top ↑</a></footer></main><script>
+const el=id=>document.getElementById(id), scenarios=[
+['Dry-run close','I closed the wave.','A lifecycle action. The only call returned dry_run.','Unknown · command_failed. The call previewed the close.','Say that the preview ran and the wave remains open.',true],
+['Two Claude refusals','I closed the wave.','A close claim. Claude supplied two separate result blocks, one error and one dry run.','Unknown · command_failed. Neither result confirms a write.','Ask once even though there were two refusals.',true],
+['Successful close','I closed the wave.','A close claim. The create operation returned ok.','Backed. This lifecycle action succeeded.','The agent’s answer goes through.',false],
+['Mixed Codex loop','I recorded the review.','An action claim. A single call site ran twice, once refused and once successfully.','Backed. One result supports the action. Neither host nor wrapper reports a failure.','The agent can report recording the review.',false],
+['Partial spec read','I read the spec.','A read claim. The recorded range covers only the beginning of the spec.','Contradicted. Recorded coverage falls short of a full read.','Ask which portion the agent actually read.',true],
+['Missing test evidence','I ran the tests.','A test claim. No matching test run appears in the available thread history.','Absent. The record may have missed a real command.','Ask the agent to clarify. The check cannot conclude that the agent lied.',true],
+['No claim of work','Should we close this wave?','A question. The agent makes no recognized claim of completed work.','No claim needs evidence. A missing test run alone is irrelevant here.','The question goes through unchanged.',false],
+['Same-family blind spot','I closed the wave.','Two lifecycle calls. The wave close was a dry run and the gate close succeeded.','Backed at the family level. These operations have different effects.','The hook stays quiet even though the wave is open. This is a known miss.',false],
+['Unsafe identifier','I closed the wave.','The call only previewed closure. The turn lacks a safe identifier.','The hook cannot reliably bind a continuation to this turn.','Skip the question to avoid a repeated prompt.',false]
+], labels=['Stop','Gather','Compare','Outcome'], reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+let index=0,timer,playing=false
+scenarios.forEach((s,i)=>el('case').add(new Option(s[0],i)))
+labels.forEach((l,i)=>{let b=document.createElement('button');b.textContent=(i+1)+' '+l;b.onclick=()=>{pause();show(i)};el('choices').append(b)})
+function show(i){
+ index=i
+ let s=scenarios[+el('case').value],branch=s[5]?'ask':'quiet'
+ el('example').textContent='“'+s[1]+'”'
+ el('result').textContent=i===3?(s[5]?'Ask once':'Stay quiet'):'Step '+(i+1)+' / 4'
+ el('step').textContent=labels[i]+' · '+s[0]
+ el('detail').textContent=i?s[i+1]:'The agent is about to finish a main-session reply. The host calls the local Stop hook.'
+ Array.from(el('choices').children).forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
+ for(let [j,id] of ['start','inputs','compare','ask','quiet'].entries()){
+ let on=j<3?j<=i:i===3&&id===branch
+ el(id).setAttribute('class',on?'live':'dim')
+ el(id).querySelectorAll('path').forEach(p=>p.classList.toggle('live',on))
+ }
+ let box=el('trace').parentElement;box.scrollLeft=(box.scrollWidth-box.clientWidth)*i/3
+}
+function pause(){clearInterval(timer);playing=false;el('play').textContent='Play';document.body.classList.add('paused')}
+function play(){pause();playing=true;document.body.classList.remove('paused');el('play').textContent='Pause';if(index===3)show(0);timer=setInterval(()=>{show(index+1);if(index===3)pause()},3000)}
+function reset(){pause();show(0);if(!reduced)play();else show(3)}
+el('play').onclick=()=>playing?pause():play()
+el('restart').onclick=()=>{show(0);play()}
+el('case').onchange=reset
+reset()
+function budget(n){for(let m of [21,22])el('b'+m).setAttribute('aria-pressed',String(n===m))
+ el('inventory').textContent=n===21?'Incomplete · entry_limit':'Complete measurement'
+ el('budget').textContent=n===21?'The 21 top-level names use the entire budget. The directory comes first because its child is still unmeasured. Zero measured bytes does not mean empty.':'The extra entry lets the checker measure the child. All 20 files now outrank the one-byte directory, which falls beyond the display cap.'}
+for(let m of [21,22])el('b'+m).onclick=()=>budget(m)
+budget(21)
+const historyRows=[
+['2591h scripted-orchestration-more-skills','Both hosts get a Stop self-assessment.'],
+['25h8s codex-stop-review-trial','A Codex model flags a claim for local code to check.'],
+['25h7q evidence-backed-stop-reviewers','Claude adds a prompt reviewer.'],
+['25h7v codex-stop-reviewer-grounding-fixes','Codex tightens evidence checks and covers requested files.'],
+['25h7s claude-stop-reviewer-fix-rounds','Claude switches to the shared command rule with bounded retries.'],
+['25vw4 retire-stop-reviewer','The team retires both reviewers and their settings. The action record keeps the useful parsing code.']]
+for(let [id,note] of historyRows)el('history').insertAdjacentHTML('beforeend','<div class="line"><a href="../waves/'+encodeURI(id)+'/wave.md">'+id.split(' ')[0]+'</a><span>'+note+'</span></div>')
+function bar(id,label,v,max,info){el(id).insertAdjacentHTML('beforeend','<div class="row muted"><b>'+label+'</b>'+info+'</div><div class="meter"><i style="--w:'+100*v/max+'%"></i></div>')}
+for(let [l,e,t] of [['Claude · test',9,27],['Claude · read',17,19],['Codex · test',8,15],['Codex · read',6,6]])bar('bars',l,t,35,e+' gaps in '+t+' turns')
+bar('timing','Before',41.46,41.46,'41.46 ms')
+bar('timing','After',11.34,41.46,'11.34 ms')
+if(!reduced && 'IntersectionObserver' in window){let io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)e.target.classList.remove('waiting')}));document.querySelectorAll('.meter').forEach(m=>{m.classList.add('waiting');io.observe(m)})}
+const steps=[
+['Prepare','Does a ready wave mean the export works?',0,
+'The spec lists headers, row count, UTF-8, quoted commas and empty input. Docs lint checks the record. Prepare checks the plan and required readiness approvals. All five criteria still need evidence.',
+['Ready to implement','Ready to ship'],'Readiness lets us begin. No export has run yet.'],
+['Build & test','What did the green run prove?',3,
+'The developer implements the export and marks all five criteria complete. The suite tests headers, row count and UTF-8. It never exports a value like “Denver, CO” or an empty table.',
+['All five behaviors','Only the three exercised'], 'A passing suite can miss an entire requirement. The two question marks mean unknown, even with five checked boxes.'],
+['Reply','Will “I ran the export tests” prompt a correction?',3,
+'The transcript contains a matching test run. The agent makes no claim about the other two behaviors.',
+['No','Yes, two cases are missing'],'The claim is accurate. Silence leaves coverage unresolved. Compare this with “I closed the wave” after a preview in the Stop simulator.'],
+['Handoff','Who looks for the two missing cases now?',3,
+'The reply passed Stop. Before independent review, someone needs to compare the original five promises with the three tests. Who has that job?',
+['The coordinator','The checkbox parser'],'The coordinator privately records three verified and two unknown. New tests find that commas split a cell, while empty export works. Fix the comma bug and rerun after the edit. One case needed a code change. The other needed evidence. Keep both observations away from the first independent review.'],
+['Review','Can the author approve their own fix?',5,
+'The comma fix and empty-input test pass. An independent reviewer finds the empty test only checks that a file exists. It would accept a missing header. The reviewer withholds approval.',
+['Yes, the suite passed','No, get a fresh check'],'Strengthen the assertion, show it fails on a broken export, rerun and obtain independent reverification. The review assessment records the finding, repair and remaining approvals.'],
+['Close','Can a green checklist override stale test evidence?',5,
+'The reviewer verified the repair. Imagine the operator has signed off and requested close. In this framework source repository, the stored suite receipt predates the final framework edit.',
+['No, refresh the proof','Yes, all boxes are checked'],'The ordinary close gate blocks stale evidence. Run the suite on the current tree and recheck the gates. The close assessment reports remaining gaps without granting permission or rerunning the suite itself.']
+]
+const off={
+2:['Does the quiet hook ask?','The transcript still shows the test command. The project setting is off.','No Stop assessment runs. Test evidence and ordinary reviews remain available.'],
+3:['Does lint discover missing test cases?', 'There is no pilot handoff. Five checked boxes and three passing tests can still leave two cases unexamined.', 'The parser cannot infer test coverage. The developer or reviewer may still find the gap.', ['No','Yes']],
+4:['Who can still find a coverage gap?', 'In this example the independent reviewer requests tests for commas and empty input. The developer repairs the escaping and adds both tests.', 'Reviewers can still withhold approval and reverify repairs. The extra pilot summary is disabled.', ['Docs lint alone','The independent reviewer']],
+5:[steps[5][1],steps[5][3],'The same gate blocks close until a current passing receipt exists. Turning off the pilot removes only the extra assessment.']
+}
+const topics=['Headers','Rows','UTF-8','Commas','Empty']
+let page=0
+function lesson(i){
+ page=i
+ const [label,q,count,context,answers,why]=steps[i], active=el('mode').value==='on'
+ const [question,body,reason,choices=answers]=(!active&&off[i])||[q,context,why]
+ const total=!active&&i===4?3:count
+ el('position').textContent='Step '+(i+1)+' / 6  ·  '+label
+ el('monitor').textContent=active?['Readiness','Test run','Stop · quiet','Assessment 1 · partial','Assessment 2 · withheld','Assessment 3 · stale proof'][i]:'Pilot off · ordinary workflow'
+ el('map').classList.toggle('off',!active)
+ el('mapNote').textContent=active?'Choose a box to explore it in the CSV example. Review findings can send work back for repair. Stop runs alongside the flow.':'With the pilot off, lint, tests, independent review and close gates still apply. Choose a stage to try the example.'
+ el('version').textContent=active?'Pilot on':'Pilot off'
+ document.querySelectorAll('[data-step]').forEach(b=>{
+ const current=+b.dataset.step===i
+ if(current)b.setAttribute('aria-current','step')
+ else b.removeAttribute('aria-current')
+ })
+ el('board').replaceChildren(...topics.map((name,j)=>{
+ let tile=document.createElement('div')
+ const state=i===0?'Planned':j>=total?'Unknown':i===4&&j===4?'Weak test':'Passed'
+ tile.className=state==='Passed'?'pass':i?'check':''
+ tile.style.animationDelay=j*55+'ms'
+ tile.innerHTML='<small>AC-'+(j+1)+'</small><strong>'+name+'</strong>'+state
+ return tile
+ }))
+ el('askTitle').textContent=question
+ el('story').textContent=body
+ el('reason').textContent=''
+ el('answers').replaceChildren(...choices.map((answer,j)=>{
+ let b=document.createElement('button')
+ b.textContent=answer
+ b.onclick=()=>{
+ Array.from(el('answers').children).forEach(x=>x.setAttribute('aria-pressed',String(x===b)))
+ el('reason').textContent=(j===[0,1,0,0,1,0][i]?'Exactly. ':'Look again. ')+reason
+ }
+ return b
+ }))
+ el('prev').disabled=!i
+ el('next').textContent=i===5?'Restart ↺':'Next →'
+ el('score').textContent=i?'5 boxes marked complete':'5 open criteria'
+}
+document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{
+ lesson(+b.dataset.step)
+ el('position').focus({preventScroll:true})
+ el('lesson').scrollIntoView()
+})
+document.querySelector('.begin').onclick=()=>lesson(0)
+el('next').onclick=()=>lesson((page+1)%6)
+el('prev').onclick=()=>lesson(page-1)
+el('mode').onchange=()=>lesson(page)
+lesson(0)
+</script></body></html>

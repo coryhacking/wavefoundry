@@ -533,6 +533,12 @@ class SharedRuleTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIsNone(action_record._SECRET.search(text))
 
+    def test_secret_prefix_after_encoded_bytes_and_terminal_controls(self):
+        for separator in ("%3D", "%2f", "\x1b[0m", "\x1b[1;31m", r"\x1b[0m", r"\u001b[1;31m"):
+            for prefix in ("sk-", "github_pat_", "ghp_", "AKIA"):
+                with self.subTest(separator=separator, prefix=prefix):
+                    self.assertIsNotNone(action_record._SECRET.search("key" + separator + prefix + "abcdefgh12345"))
+
     def test_secret_like_tokens_match_after_a_separator_or_escape(self):
         for text in ("token sk-abcdefgh12345", "use=sk-abcdefgh12345", "ghp_abcdefgh12345", "AKIAABCDEFGH1234",
                      "KEY_sk-abcdefgh12345", "test_ghp_abcdefgh12345", "line one\\nsk-abcdefgh12345",

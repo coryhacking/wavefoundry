@@ -250,13 +250,39 @@ class TriggerTests(_RootCase):
         self.assertIsNone(hook.run("claude", "stop", json.dumps(data), root=self.root, env=self.env))
         self.assertEqual(self.log_lines()[-1]["outcome"], "no_gaps")
 
+    def test_claude_stop_reads_only_the_missing_message_tail(self):
+        import action_record
+
+        class CountedStream(io.BytesIO):
+            total = 0
+
+            def read(self, size=-1):
+                block = super().read(size)
+                self.total += len(block)
+                return block
+
+        # Isolate the hook's message read from the record builder's own tail read.
+        record = {"status": "turn_not_found", "reason": "unreadable", "facts": [], "spec_roots": ()}
+        for given in (True, False):
+            with self.subTest(given=given):
+                payload = json.loads(self.payload("claude", "I closed the wave.", turn=str(given)))
+                data = Path(payload["transcript_path"]).read_bytes()
+                stream = CountedStream(b" " * hook.TRANSCRIPT_TAIL_BYTES + b"\n" + data)
+                if given:
+                    payload["last_assistant_message"] = "Here is the summary."
+                with patch.object(action_record, "_guarded_open", return_value=(stream, None)), \
+                        patch.object(action_record, "turn_facts", return_value=record):
+                    result = hook.run("claude", "stop", json.dumps(payload), root=self.root, env=self.env)
+                self.assertLessEqual(stream.total, 0 if given else hook.TRANSCRIPT_TAIL_BYTES)
+                self.assertEqual(self.log_lines()[-1]["turn"], payload["prompt_id"])
+                self.assertEqual(result is None, given)
+
     def test_claude_final_message_is_the_text_after_the_last_tool_result(self):
         with open(transcript(self.base / "t.jsonl", "Final words."), "rb") as stream:
-            message, lines = hook._claude_final(stream)
+            message = hook._claude_final(stream)
         self.assertEqual(message, "Final words.")
-        self.assertEqual(lines, 4)
         with open(transcript(self.base / "u.jsonl", None), "rb") as stream:
-            self.assertEqual(hook._claude_final(stream), (None, 3))
+            self.assertIsNone(hook._claude_final(stream))
 
 
 class NonGitTriggerTests(TriggerTests):
@@ -758,10 +784,7 @@ class OutcomeLogTests(_RootCase):
                                      ["host", "outcome", "session_id", "time", "trigger", "turn"])
                     self.assertEqual((record["host"], record["session_id"], record["outcome"],
                                       record["trigger"]), (host, "log", expected, "quiet"))
-                    if host == "codex":
-                        self.assertEqual(record["turn"], turn)
-                    else:
-                        self.assertEqual(record["turn"], 4 if message is not None else 3)
+                    self.assertEqual(record["turn"], turn)
         text = (self.root / hook.LOG_REL).read_text(encoding="utf-8")
         self.assertNotIn("reviewed 6 of 24", text)
 

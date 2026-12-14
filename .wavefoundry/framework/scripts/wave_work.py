@@ -766,11 +766,13 @@ def work_folder_contents(root, key: str, *, cap: int = REMOVAL_ENTRY_LIST_CAP,
     ``None`` when the work root is absent or a link, or ``key`` is not an
     immediate plain child directory. Otherwise ``{"path", "count", "entries",
     "more", "bytes", "complete", "reason"}``: ``entries`` lists at most ``cap``
-    top-level entries largest first as ``{"name", "kind", "bytes"}`` (``kind``
+    top-level entries as ``{"name", "kind", "bytes"}`` (``kind``
     ``file``, ``directory`` or ``link``; a directory's ``bytes`` is the logical
     size of everything under it, a link's is ``None`` and it is never
     followed), ``more`` counts the rest, and ``bytes`` is the folder total.
-    The framework's owner file is not listed. Every walked entry counts
+    Directories whose walks stopped or were skipped come first. Each group
+    is ordered by descending size, then name. The framework's owner file is
+    excluded. Listing precedes all walks. Every listed or walked entry counts
     against ``entry_limit`` (default ``INVENTORY_ENTRY_LIMIT``); a stopped or
     unreadable walk reports ``complete: false`` with ``reason`` and lower-bound
     sizes. Reads only and never raises for filesystem conditions.
@@ -788,6 +790,8 @@ def work_folder_contents(root, key: str, *, cap: int = REMOVAL_ENTRY_LIST_CAP,
         return None
     budget = _Budget(INVENTORY_ENTRY_LIMIT if entry_limit is None else entry_limit)
     listed: list[dict] = []
+    directories: list[Path] = []
+    stopped: list[dict] = []
     reason: str | None = None
     try:
         with os.scandir(folder) as listing:
@@ -795,7 +799,7 @@ def work_folder_contents(root, key: str, *, cap: int = REMOVAL_ENTRY_LIST_CAP,
                 if entry.name == OWNER_FILE:
                     continue
                 if not budget.take():
-                    reason = reason or "entry_limit"
+                    reason = "entry_limit"
                     break
                 try:
                     info = entry.stat(follow_symlinks=False)
@@ -806,25 +810,34 @@ def work_folder_contents(root, key: str, *, cap: int = REMOVAL_ENTRY_LIST_CAP,
                 if _is_link_metadata(info):
                     listed.append({"name": name, "kind": "link", "bytes": None})
                 elif stat.S_ISDIR(info.st_mode):
-                    try:
-                        full = _stat_dir(Path(entry.path), info)
-                    except OSError as exc:
-                        reason = reason or "unreadable:" + _errno_name(exc)
-                        listed.append({"name": name, "kind": "directory", "bytes": 0})
-                        continue
-                    if full.st_dev != folder_info.st_dev:
-                        reason = reason or "other_filesystem"
-                        size = 0
-                    else:
-                        _entries, size, walk_reason = _measure(Path(entry.path), full, budget)
-                        reason = reason or walk_reason
-                    listed.append({"name": name, "kind": "directory", "bytes": size})
+                    directories.append(Path(entry.path))
                 else:
                     listed.append({"name": name, "kind": "file",
                                    "bytes": info.st_size if stat.S_ISREG(info.st_mode) else 0})
     except OSError as exc:
         reason = reason or "unreadable:" + _errno_name(exc)
-    listed.sort(key=lambda item: (-(item["bytes"] or 0), item["name"]))
+
+    for directory in directories:
+        size = 0
+        try:
+            # The entry may have been replaced while we listed its siblings.
+            full = os.lstat(directory)
+        except OSError as exc:
+            walk_reason = "unreadable:" + _errno_name(exc)
+        else:
+            if _is_link_metadata(full) or not stat.S_ISDIR(full.st_mode):
+                walk_reason = "not_a_directory"
+            elif full.st_dev != folder_info.st_dev:
+                walk_reason = "other_filesystem"
+            else:
+                _entries, size, walk_reason = _measure(directory, full, budget)
+        reason = "entry_limit" if walk_reason == "entry_limit" else reason or walk_reason
+        group = stopped if walk_reason else listed
+        group.append({"name": display_name(directory.name), "kind": "directory", "bytes": size})
+
+    for group in (stopped, listed):
+        group.sort(key=lambda item: (-(item["bytes"] or 0), item["name"]))
+    listed = stopped + listed
     shown = listed[:max(0, int(cap))]
     return {"path": WORK_ROOT.as_posix() + "/" + display_name(key), "count": len(listed),
             "entries": shown, "more": len(listed) - len(shown),

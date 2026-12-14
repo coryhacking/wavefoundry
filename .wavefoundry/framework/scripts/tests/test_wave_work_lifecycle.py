@@ -10,6 +10,7 @@ import contextlib
 import json
 import os
 import shutil
+import stat
 import tempfile
 import threading
 import unittest
@@ -1616,13 +1617,15 @@ class WorkFolderInventoryGuardTests(unittest.TestCase):
         self.assertTrue(report["complete"], report)
 
     def test_a_directory_on_another_file_system_is_not_walked(self):
-        real = self.wave_work._stat_dir
+        real = os.lstat
 
-        def other_device(path, info):
-            found = real(path, info)
+        def other_device(path, *args, **kwargs):
+            found = real(path, *args, **kwargs)
+            if Path(path) != self.folder / "scratch":
+                return found
             return os.stat_result((found.st_mode, found.st_ino, found.st_dev + 1, *tuple(found)[3:10]))
 
-        with patch.object(self.wave_work, "_stat_dir", other_device):
+        with patch.object(os, "lstat", other_device):
             report = self.wave_work.work_folder_contents(self.root, "25zzz")
         listed = {item["name"]: item for item in report["entries"]}
         self.assertEqual(listed["scratch"], {"name": "scratch", "kind": "directory", "bytes": 0})
@@ -1665,27 +1668,67 @@ class WorkFolderInventoryGuardTests(unittest.TestCase):
         self.assertEqual(item["bytes"], 50)
         self.assertTrue(item["complete"], item)
 
-    def test_a_folder_replaced_by_a_link_after_listing_is_not_measured(self):
-        # The inventory re-reads the folder's metadata before measuring it; a
-        # link or file found there is never walked.
-        import stat as stat_module
-        import sys
+    def test_nested_file_with_link_metadata_contributes_no_bytes(self):
+        real = self.wave_work._is_link_metadata
+
+        def link_metadata(info):
+            # Only the nested note has this size and regular-file mode.
+            return (stat.S_ISREG(info.st_mode) and info.st_size == 40) or real(info)
+
+        with patch.object(self.wave_work, "_is_link_metadata", link_metadata):
+            report = self.wave_work.work_folder_contents(self.root, "25zzz")
+        self.assertTrue(report["complete"], report)
+        self.assertEqual(report["bytes"], 10)
+
+    def test_replaced_folder_is_not_measured_and_marks_inventory_incomplete(self):
         real = os.lstat
+        directory = real(self.folder)
+        surrogate = SimpleNamespace(st_mode=directory.st_mode, st_dev=directory.st_dev,
+                                    st_ino=directory.st_ino, st_reparse_tag=0xA0000003)
 
         def lstat(path, *args, **kwargs):
-            found = real(path, *args, **kwargs)
-            if Path(path) == self.folder and sys._getframe(1).f_code.co_name == "_inventory":
-                fields = list(found)
-                fields[0] = stat_module.S_IFLNK | 0o777
-                return os.stat_result(fields)
-            return found
+            if Path(path) == replaced_path:
+                return replacement
+            return real(path, *args, **kwargs)
 
-        with patch.object(self.wave_work.os, "lstat", lstat):
-            item = self.wave_work.inventory_work_folder(self.root, "25zzz")
-        self.assertEqual(item["bytes"], 0)
-        self.assertEqual(item["entries"], 0)
-        self.assertFalse(item["complete"])
-        self.assertEqual(item["reason"], "not_a_directory")
+        for replacement in (real(self.folder / "kept.txt"), surrogate):
+            with self.subTest(mode=replacement.st_mode), patch.object(os, "lstat", lstat):
+                replaced_path = self.folder / "scratch"
+                contents = self.wave_work.work_folder_contents(self.root, "25zzz")
+                self.assertEqual(contents["reason"], "not_a_directory")
+                self.assertEqual(contents["bytes"], 10)
+                replaced_path = self.folder
+                report = self.wave_work.inventory_work_root(self.root)
+                self.assertFalse(report["complete"])
+                self.assertEqual(report["totals"]["bytes"], 0)
+                self.assertEqual(report["totals"]["entries"], 0)
+                item, = report["leftovers"]
+                self.assertEqual(item["bytes"], 0)
+                self.assertEqual(item["entries"], 0)
+                self.assertFalse(item["complete"])
+                self.assertEqual(item["reason"], "not_a_directory")
+
+    def test_top_level_listing_precedes_any_walk(self):
+        (self.folder / "second").mkdir()
+        (self.folder / "scratch" / "note.txt").write_bytes(b"x")
+        for name in ("scratch", "second"):
+            for index in range(6):
+                (self.folder / name / str(index)).write_bytes(b"x")
+        report = self.wave_work.work_folder_contents(self.root, "25zzz", entry_limit=5)
+        self.assertEqual(report["count"], 3)
+        self.assertEqual({item["name"] for item in report["entries"]},
+                         {"scratch", "second", "kept.txt"})
+        self.assertFalse(report["complete"])
+        self.assertEqual(report["reason"], "entry_limit")
+        self.assertEqual(report["bytes"], 12)
+
+    def test_stopped_directory_precedes_larger_file_under_cap(self):
+        report = self.wave_work.work_folder_contents(self.root, "25zzz", cap=1, entry_limit=2)
+        self.assertEqual(report["entries"], [{"name": "scratch", "kind": "directory", "bytes": 0}])
+        self.assertEqual(report["more"], 1)
+        self.assertEqual(report["bytes"], 10)
+        self.assertFalse(report["complete"])
+        self.assertEqual(report["reason"], "entry_limit")
 
     def test_the_entry_budget_stops_a_flat_listing(self):
         for index in range(6):

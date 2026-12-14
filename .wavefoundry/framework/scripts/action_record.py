@@ -155,8 +155,9 @@ _SECRET = re.compile(
     r"authorization\s*:|bearer\s|secret\s*[:=]|"
     # A token prefix counts after anything but a letter or digit (so ``KEY_sk-``
     # and ``test_ghp_`` match while ``task-`` and ``risk-`` do not), and after
-    # an escaped newline, return or tab written out as text.
-    r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))(?:sk-|github_pat_|gh[pousr]_|AKIA)[\w-]{8,}"
+    # escaped whitespace, percent-encoded bytes and terminal control sequences.
+    r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt])|%[0-9a-f]{2}|(?:\x1b|\\x1b|\\u001b)\[[0-?]*[ -/]*[@-~])"
+    r"(?:sk-|github_pat_|gh[pousr]_|AKIA)[\w-]{8,}"
 )
 _IDENTIFIER = re.compile(r"[A-Za-z0-9_./-]{1,160}\Z")
 _NATIVE_EXIT = re.compile(r"\A(?:Chunk ID: [\w-]+\n)?Wall time: [\d.]+ seconds\nProcess exited with code (\d+)\b")
@@ -1158,24 +1159,39 @@ def _record_refused(value):
     return value.get("status") in ("error", "dry_run") or value.get("isError") is True
 
 
-def _envelopes(text, record_fact=None):
-    """Collect Wavefoundry envelopes and flag refusals even on MCP wrappers without data."""
-    if not isinstance(text, str) or not text.lstrip().startswith(("{", "[")):
-        return []
-    try:
-        value = json.loads(text)
-    except (ValueError, RecursionError):
-        return []
-    if record_fact is not None and isinstance(value, dict) and _record_refused(value):
-        record_fact["failed"] = True
-    if isinstance(value, dict) and isinstance(value.get("data"), dict) and isinstance(value.get("status"), str):
-        return [value]
+def _envelopes(texts, write_fact=None):
+    """Attribute all outputs together: a loop may have both refused and successful iterations."""
     found = []
-    parts = value.get("content") if isinstance(value, dict) else value
-    if isinstance(parts, list):
-        for part in parts:
-            if isinstance(part, dict) and isinstance(part.get("text"), str):
-                found.extend(_envelopes(part["text"], record_fact))
+    refused = succeeded = False
+
+    def collect(text):
+        nonlocal refused, succeeded
+        if not isinstance(text, str) or not text.lstrip().startswith(("{", "[")):
+            return
+        try:
+            value = json.loads(text)
+        except (ValueError, RecursionError):
+            return
+        if isinstance(value, dict):
+            failed = _record_refused(value)
+            refused |= failed
+            if isinstance(value.get("data"), dict) and isinstance(value.get("status"), str):
+                found.append(value)
+                succeeded |= value["status"] == "ok" and not failed
+                return
+            # A transport error applies to the whole call, even with successful content.
+            if failed and write_fact is not None and value.get("isError") is True:
+                write_fact["failed"] = True
+            value = value.get("content")
+        if isinstance(value, list):
+            for part in value:
+                if isinstance(part, dict):
+                    collect(part.get("text"))
+
+    for text in texts:
+        collect(text)
+    if write_fact is not None and refused and not succeeded:
+        write_fact["failed"] = True
     return found
 
 
@@ -1681,8 +1697,14 @@ def _claude_result(thread, call, item, detail, rid):
         _claude_bash(thread, call, item, detail, body, rid)
     elif name.startswith("mcp__"):
         tool = name.rsplit("__", 1)[-1]
-        record_fact = next((fact for fact in call.get("commands", ()) if fact["record"]), None)
-        envelopes = _envelopes(body, record_fact)
+        write_fact = next((fact for fact in call.get("commands", ()) if fact["write"]), None)
+        # Native Claude blocks can each contain a complete result. Joining two
+        # JSON documents turns an all-refused call into an unreadable result.
+        content = item.get("content")
+        texts = [body]
+        if write_fact is not None and isinstance(content, list):
+            texts = [part.get("text") for part in content if isinstance(part, dict)]
+        envelopes = _envelopes(texts, write_fact)
         if tool == "code_read":
             rows = [row for envelope in envelopes for row in _envelope_reads(envelope)]
             if rows:
@@ -1862,8 +1884,8 @@ def _codex_turn_call(thread, call):
         facts = [_tool_facts(thread, name, "mcp" if "__" in name else "exec", True) for name in names]
         # Codex shares one output across the exec body. A second call (even one
         # without a command fact) or a truncated scan prevents attribution.
-        if not cut and len(names) == 1 and facts[0] and facts[0]["record"]:
-            call["record_fact"] = facts[0]
+        if not cut and len(names) == 1 and facts[0] and facts[0]["write"]:
+            call["write_fact"] = facts[0]
         commands.extend(fact for fact in facts if fact)
         if cut:
             commands.append(_command_fact(thread, "exec", unsplit=True))
@@ -1937,7 +1959,7 @@ def _codex_output(thread, call, payload):
         for path, whole in shape["reads"]:
             full = single and whole and code == 0 and not cut
             thread.shell_read(path, "full" if full else "unknown", cwd, "truncated" if whole and cut else "shell_read")
-    envelopes = [envelope for text in texts for envelope in _envelopes(text, call.get("record_fact"))]
+    envelopes = _envelopes(texts, call.get("write_fact"))
     seen = {"code_read": 0, "get_spec": 0}
     for envelope in envelopes:
         for path, coverage, first, last, final in _envelope_reads(envelope):

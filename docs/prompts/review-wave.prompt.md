@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-04
+Last verified: 2026-12-13
 
 Shortcut: **`Review wave`**
 
@@ -111,6 +111,12 @@ authentication.
 
 <!-- wavefoundry:review-policy:begin -->
 ## Review-policy delivery
+
+At each delivery verdict, including clean or withheld reviews, read the current `docs/workflow-config.json`.
+Run **Delivery review** and **Report** under **Honest assessment pilot** in
+seed 180 (`.wavefoundry/framework/seeds/180-*.prompt.md`) only if
+`honest_account_check` is the JSON boolean `true`.
+Otherwise skip the pilot without a note or question.
 
 Review Wave consumes the shared delivery evaluator selected by the current
 review-policy receipt. After a repair, search the same root cause and adjacent

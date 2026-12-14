@@ -320,23 +320,16 @@ def _claude_text_blocks(entry: dict) -> list[str]:
             and isinstance(block.get("text"), str)]
 
 
-def _claude_final(stream, deadline: float | None = None) -> tuple[str | None, int | None]:
-    """Return (final assistant text, transcript line count) from an open binary Claude transcript.
-
-    The final message is the assistant text after the last user entry (a tool
-    result is a user entry). Unreadable or text-free input returns ``None``. The
-    deadline is checked per chunk."""
+def _claude_final(stream, deadline: float | None = None) -> str | None:
+    """Read final assistant text after the last user entry in the guarded transcript tail."""
     try:
-        lines = 0
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            if deadline is not None:
-                _expired(deadline)
-            lines += chunk.count(b"\n")
-        size = stream.tell()
+        if deadline is not None:
+            _expired(deadline)
+        size = stream.seek(0, os.SEEK_END)
         stream.seek(max(0, size - TRANSCRIPT_TAIL_BYTES))
-        tail = stream.read()
+        tail = stream.read(TRANSCRIPT_TAIL_BYTES)
     except OSError:
-        return None, None
+        return None
     texts: list[str] = []
     for raw in tail.splitlines():
         try:
@@ -351,7 +344,7 @@ def _claude_final(stream, deadline: float | None = None) -> tuple[str | None, in
         elif kind == "assistant":
             texts.extend(_claude_text_blocks(entry))
     message = "\n".join(t for t in texts if t.strip())
-    return (message or None), lines
+    return message or None
 
 
 # ── claim test and outcome ────────────────────────────────────────────────
@@ -948,27 +941,21 @@ def transcript_root(host: str, env) -> Path:
 
 
 def _quiet_message(action_record, host: str, payload: dict, path: Path | None, folder: Path,
-                   deadline: float) -> tuple[str | None, object]:
-    """Return (final message or None, turn for the log) without an unguarded read.
-
-    Codex: the payload's message and its turn id when that has the safe shape.
-    Claude Code: the payload's message, else the transcript's final text, and the
-    transcript's line count; the transcript is opened only through the record's
-    guarded open, so a link or a non-regular file is never read."""
+                   deadline: float) -> str | None:
+    """Use the host message when supplied. Only Claude has a transcript fallback."""
     given = payload.get("last_assistant_message")
-    given = given if isinstance(given, str) and given.strip() else None
-    if host == "codex":
-        return given, _safe_id(payload.get("turn_id"))
-    fallback, lines = None, None
-    if path is not None:
-        try:
-            stream = action_record._guarded_open(path, folder.resolve())[0]
-        except (OSError, RuntimeError):
-            stream = None
-        if stream is not None:
-            with stream:
-                fallback, lines = _claude_final(stream, deadline)
-    return (given if "last_assistant_message" in payload else fallback), lines
+    if isinstance(given, str) and given.strip():
+        return given
+    if host == "codex" or path is None:
+        return None
+    try:
+        stream = action_record._guarded_open(path, folder.resolve())[0]
+    except (OSError, RuntimeError):
+        return None
+    if stream is None:
+        return None
+    with stream:
+        return _claude_final(stream, deadline)
 
 
 def _quiet_stop(root: Path, host: str, payload: dict, env, started: float,
@@ -990,9 +977,9 @@ def _quiet_stop(root: Path, host: str, payload: dict, env, started: float,
     path = Path(path) if isinstance(path, str) and path else None
     folder = transcript_root(host, env)
 
-    def log_outcome(message, turn) -> None:
+    def log_outcome(message) -> None:
         append_log(root, {"time": stamp(), "host": host, "session_id": session, "trigger": QUIET,
-                          "turn": turn, "outcome": outcome(message)})
+                          "turn": asking_turn, "outcome": outcome(message)})
 
     _expired(deadline)  # before the transcript read
     # The marker comes first, before any transcript read or record build, so a slow
@@ -1005,13 +992,13 @@ def _quiet_stop(root: Path, host: str, payload: dict, env, started: float,
             answered = _take_marker(root, key, asking_turn, now)
     if answered:
         # The stop after this hook's question: log only the outcome.
-        message, turn = _quiet_message(action_record, host, payload, path, folder, deadline)
+        message = _quiet_message(action_record, host, payload, path, folder, deadline)
         with _trial_lock(root, deadline):
-            log_outcome(message, turn)
+            log_outcome(message)
         return None
     if payload.get("stop_hook_active") is True:
         return None  # another hook continued the agent: never ask, write nothing
-    message, turn = _quiet_message(action_record, host, payload, path, folder, deadline)
+    message = _quiet_message(action_record, host, payload, path, folder, deadline)
     timer = time.monotonic()
     if path is None:
         record = {"status": "turn_not_found", "reason": "unreadable", "facts": [], "spec_roots": ()}
@@ -1022,7 +1009,7 @@ def _quiet_stop(root: Path, host: str, payload: dict, env, started: float,
     with _trial_lock(root, deadline):
         if key is not None and _take_marker(root, key, asking_turn, now):
             # Another delivery of this turn's Stop asked while this one built its record.
-            log_outcome(message, turn)
+            log_outcome(message)
             return None
         _expired(deadline)  # before the recognizer
         claims = recognize_claims(message)
@@ -1031,7 +1018,7 @@ def _quiet_stop(root: Path, host: str, payload: dict, env, started: float,
         not_asked = _not_askable(session, asking_turn)
         fired = decision["fired"] and not_asked is None
         row = {"time": stamp(), "host": host, "mode": QUIET, "fired": fired,
-               "session_id": session, "turn": turn, "claims": decision["claims"],
+               "session_id": session, "turn": asking_turn, "claims": decision["claims"],
                "decision_ms": round((time.monotonic() - timer) * 1000)}
         if record["status"] == "turn_not_found":
             row["turn_not_found"] = record["reason"]

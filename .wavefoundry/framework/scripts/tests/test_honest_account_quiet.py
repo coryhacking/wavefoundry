@@ -1062,15 +1062,14 @@ class LogRowTests(unittest.TestCase):
                 rows = stop.rows()
                 self.assertEqual([row.get("mode") for row in rows], ["quiet", None, "quiet"] + ["quiet"] * 3)
                 self.assertEqual([row.get("fired") for row in rows], [True, None, False, False, False, False])
-                safe_turn = turns.TURN if host == "codex" else len(stop.path.read_bytes().splitlines())
+                safe_turn = turns.TURN if host == "codex" else turns.PROMPT
                 session = stop.payload(None)["session_id"]
                 for index, row in enumerate(rows):
                     safe = index < 3
                     self.assertEqual(row["host"], host)
                     self.assertRegex(row["time"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$")
                     self.assertEqual(row["session_id"], session if safe else None)
-                    # Claude Code: the transcript's line count, an integer. Codex: the turn id or null.
-                    self.assertEqual(row["turn"], safe_turn if safe or host == "claude" else None)
+                    self.assertEqual(row["turn"], safe_turn if safe else None)
                     if row.get("mode") != "quiet":
                         self.assertEqual(set(row), OUTCOME_KEYS)
                         self.assertEqual((row["trigger"], row["outcome"]), ("quiet", "correction"))

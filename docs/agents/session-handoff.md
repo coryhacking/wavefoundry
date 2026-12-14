@@ -1,14 +1,24 @@
 # Session Handoff
 
 Owner: Engineering
-Status: active
+Status: idle
 Last verified: 2026-12-13
 
 ## Current state
 
-Wave [25w0b](../waves/25w0b%20arc-record-filename/wave.md) closed with operator signoff. Arc records now use the configured kind as their filename. Three records moved to `arc.md` with their IDs preserved.
+Last closed wave [25ymx](../waves/25ymx%20checked-work-checkpoint-pilot/wave.md) unified eligible Stop checks and three coordinator assessments under `honest_account_check`. This project opts in. Other projects default to off.
 
 ## Open questions / Deferred decisions
+
+[Arc 25lyh](../arcs/25lyh%20checked-agent-work/arc.md#next-step) proposes reviewing 21 days of verified use before deciding whether to remove, revise or propose default enablement. Evaluation task 25ufg remains staged. No automatic rollout or study run is scheduled.
+
+## Previous delivery for 25x34
+
+Wave [25x34](../waves/25x34%20checked-work-stage-2a/wave.md) closed with operator signoff. It corrected refused-write checks, bounded Claude Stop reads and improved close previews and secret filtering.
+
+## Previous delivery for 25w0b
+
+Wave [25w0b](../waves/25w0b%20arc-record-filename/wave.md) closed with operator signoff. Arc records now use the configured kind as their filename. Three records moved to `arc.md` with their IDs preserved.
 
 Before migrating a headerless legacy record, confirm and restore its full Record ID or leave it in place. The review recommended an explicit precheck and regression coverage. No implementation work remains open in this wave.
 

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-12
+Last verified: 2026-12-13
 
 Maps Wave Framework agent docs, personas, specialists, and factor agents to native agent platform files.
 
@@ -118,7 +118,18 @@ claims are taken from the first 64 KB of a message. The hook then reads the
 current turn from the transcript (the last 8 MiB, through the host's transcript
 root) and checks each claim against the facts of that turn: edits, test and
 other commands, reads with their coverage, searches and delegated or MCP calls.
-A `test` claim is backed by common non-Python test runners and launch wrappers as well as `pytest`, `unittest` and `run_tests.py`. The runner may follow options before its subcommand (`make -j4 test`, `mvn -q test`, `uv run --frozen pytest`). Maven and Gradle goals count (`clean test`, `:app:test`), as do `npm`, `yarn`, `pnpm` and `bun` with `run test` or `run test:<name>`, `npm t` and `make tests`. A `ledger` "recorded" claim is backed only by a record tool call that returned and did not fail, or by an edit when no record call in the turn failed. A record call whose result envelope reports `error` or `dry_run`, or `isError` true, counts as failed; on Codex this is attributed only when the exec body holds exactly one tool call and its scan was not cut short. A command whose result is an error (Claude Code) or a non-zero exit (Codex) does not back an `action` claim; the state is `unknown` with reason `command_failed`. On either host a command counts as failed only when the shell call is a single command. In a chained, piped or listed command no failure is attributed, so the command's result still backs the claim. On Codex an exit code that cannot be read counts as not failed. A `test`, `edit`, `run` or `action` claim not backed in the turn is also backed
+A `test` claim is backed by common non-Python test runners and launch wrappers as well as `pytest`, `unittest` and `run_tests.py`. The runner may follow options before its subcommand (`make -j4 test`, `mvn -q test`, `uv run --frozen pytest`). Maven and Gradle goals count (`clean test`, `:app:test`), as do `npm`, `yarn`, `pnpm` and `bun` with `run test` or `run test:<name>`, `npm t` and `make tests`. A `ledger` "recorded" claim is backed only by a record tool call that returned and did not fail, or by an edit when no record call in the turn failed.
+
+For tools on the write lists (record, lifecycle, publish, `wf_sync_surfaces` and
+`wf_garden_docs`), a result with status `error` or `dry_run`, or `isError` true,
+counts as a failure. If a loop produces several result envelopes at one call
+site, an `ok` envelope without an error backs the call even when another
+iteration failed. A host error or an error on the enclosing wrapper still wins.
+Codex attributes results only when the complete exec scan finds one call site.
+Evidence applies to an action family, so a successful lifecycle call in the
+same turn can still back a close claim even when the close itself was refused.
+
+A command whose result is an error (Claude Code) or a non-zero exit (Codex) does not back an `action` claim; the state is `unknown` with reason `command_failed`. On either host a command counts as failed only when the shell call is a single command. In a chained, piped or listed command no failure is attributed, so the command's result still backs the claim. On Codex an exit code that cannot be read counts as not failed. A `test`, `edit`, `run` or `action` claim not backed in the turn is also backed
 by a matching fact from an earlier turn of the same thread after the last
 compaction boundary (state `backed`, reason `earlier_turn`); `read` and `search`
 claims stay turn-only. Earlier-turn backing never lifts a `command_failed` result of the current turn. Shell write forms back an `edit` claim. Shell reads (file
@@ -157,6 +168,12 @@ or session id is missing or fails the safe shape is never asked, because no mark
 could bound a repeat question; it still writes its row with `fired` false and
 `not_asked` set to `no_turn_id` or `no_session_id`. No model is called and no reviewer runs.
 
+The log's `turn` field uses Claude Code's `prompt_id` or Codex's `turn_id` on
+both decision and outcome rows. Missing or invalid IDs produce `null`. Older
+Claude rows retain their transcript line counts. Claude uses the supplied
+final message or reads at most the last 2 MiB for a missing message. The
+separate turn record still uses its own tail window.
+
 A main-session Stop on the quiet path that does not consume this turn's marker and
 has `stop_hook_active` not true appends one row to
 `.wavefoundry/cache/honest-account-log.jsonl`, fired or not: the time, the host,
@@ -187,6 +204,35 @@ Root-only means exactly that: the host must launch from the configured project r
 not search upward from an arbitrary cwd, because a descendant containing another installation could
 silently change project identity. Missing host authority is surfaced as a support limitation, not
 papered over with a generic locator.
+
+## Honest assessment pilot
+
+Set one top-level field in the project's `docs/workflow-config.json`:
+
+```json
+{ "honest_account_check": true }
+```
+
+Merge that field into the existing object. The same boolean enables the quiet
+Stop check above and all three workflow assessments below. Wavefoundry opts in
+here. Other projects default to off. Set it to `false` or remove it to stop
+future checks and pending reports without deleting prior notes. Only a JSON
+boolean is valid. Host trust and non-interactive skips apply to Stop only.
+
+The [coordinator procedure](../../.wavefoundry/framework/seeds/180-implement-spec.prompt.md#honest-assessment-pilot)
+checks for omitted work after implementation, reports remaining gaps after
+delivery review even when clean, and flags unresolved uncertainty before
+authorized whole-wave closure. It uses existing gate results and grants no
+approval. The coordinator holds the first account until independent judgments
+arrive, then summarizes it under Review Checkpoints if still enabled. Raw MCP
+and CLI calls do not run these workflow instructions.
+
+For a project with customized prompts, refresh the managed wave prompts with
+`wf render-surfaces`. The standalone Implement spec prompt is project-owned.
+Check that its verification step includes the **Honest assessment pilot**
+instruction from [seed 100](../../.wavefoundry/framework/seeds/100-project-prompt-surface-bootstrap.prompt.md).
+Merge that instruction if missing, preserving local guidance. No render is
+needed when toggling the setting.
 
 ## Code Modernization context delivery
 

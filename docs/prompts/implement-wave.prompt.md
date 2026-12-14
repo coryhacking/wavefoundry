@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-01
+Last verified: 2026-12-13
 
 Shortcut: **`Implement wave`**
 
@@ -76,6 +76,12 @@ Implementation is complete only when the admitted behavior, docs, tests, and rev
 
 <!-- wavefoundry:review-policy:begin -->
 ## Review-policy implementation
+
+At implementation completion before review, read the current `docs/workflow-config.json`.
+Run **Implementation** and **Report** under **Honest assessment pilot** in
+seed 180 (`.wavefoundry/framework/seeds/180-*.prompt.md`) only if
+`honest_account_check` is the JSON boolean `true`.
+Otherwise skip the pilot without a note or question.
 
 Prepare Wave is the single readiness authority. Implementation consumes the
 current shared delivery evaluator and never recreates a separate readiness

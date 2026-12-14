@@ -434,7 +434,7 @@ class CellTests(unittest.TestCase):
             ('{"status":"dry_run","data":{}}', refused),
             ('{"isError":true,"content":[]}', refused),
             (json.dumps({"content": [{"text": '{"status":"ok","data":{}}'},
-                                     {"text": '{"status":"error"}'}]}), refused),
+                                     {"text": '{"status":"error"}'}]}), backed),
             ('{"status":"ok","data":{}}', backed),
             ('{"status":"error"', backed),
         )
@@ -447,6 +447,70 @@ class CellTests(unittest.TestCase):
                     if expected == refused:
                         with patch.object(action_record, "_record_refused", return_value=False):
                             self.assertEqual(turn.states(claims), backed)
+
+    def test_write_result_scope_on_both_hosts(self):
+        for host in action_record.HOSTS:
+            # publish_version has no captured result here. These are synthetic envelopes.
+            for tool, message in (("wf_close_wave", "I closed the wave."),
+                                  ("wf_prepare_wave", "I readied the wave."),
+                                  ("publish_version", "I published the release.")):
+                claims = hook.recognize_claims(message)
+                for status in ("error", "dry_run", "ok"):
+                    with self.subTest(host=host, tool=tool, status=status):
+                        result = {"status": status, "data": {"mode": "dry_run" if status == "dry_run" else "create"},
+                                  "isError": status == "error"}
+                        step = {"op": "mcp", "tool": tool, "content": json.dumps(result)}
+                        expected = ("backed", None) if status == "ok" else ("unknown", "command_failed")
+                        self.assertEqual(Turn(self, host, [step], prior=[]).states(claims), [expected])
+            for tool in ("code_search", "wf_sync_surfaces", "wf_garden_docs"):
+                with self.subTest(host=host, tool=tool):
+                    step = {"op": "mcp", "tool": tool, "content": '{"status":"error","data":{},"isError":true}'}
+                    facts = Turn(self, host, [step], prior=[]).facts("command")
+                    self.assertEqual([f["failed"] for f in facts], [tool != "code_search"])
+
+    def test_claude_native_result_blocks_are_separate_envelopes(self):
+        claims = hook.recognize_claims("I closed the wave.")
+        for statuses in (("dry_run", "dry_run"), ("error", "dry_run"), ("error", "ok"), ("ok", "error")):
+            with self.subTest(statuses=statuses):
+                blocks = [{"type": "text", "text": json.dumps({"status": status, "data": {},
+                                                              "isError": status == "error"})}
+                          for status in statuses]
+                step = {"op": "mcp", "tool": "wf_close_wave", "content": blocks}
+                turn = Turn(self, "claude", [step], prior=[])
+                expected = ("backed", None) if "ok" in statuses else ("unknown", "command_failed")
+                self.assertEqual(turn.states(claims), [expected])
+
+    def test_codex_loop_judges_all_outputs_at_one_call_site(self):
+        claims = hook.recognize_claims("I recorded the review.")
+        ok = '{"status":"ok","data":{}}'
+        error = '{"status":"error","data":{},"isError":true}'
+        refused = ("unknown", "command_failed")
+        for outputs, expected in (((error, ok), ("backed", None)), ((ok, error), ("backed", None)),
+                                  ((error, error), refused), ((error, '{"status":"ok","isError":true,"data":{}}'), refused)):
+            with self.subTest(outputs=outputs):
+                turn = Turn(self, "codex", [], prior=[])
+                turn.rows.run("for (const a of args) text(await tools.mcp__wavefoundry__wf_review_event(a));",
+                              True, outputs[0])
+                turn.rows.rows[-1]["payload"]["output"].append({"type": "input_text", "text": outputs[1]})
+                turn.write()
+                self.assertEqual(turn.states(claims), [expected])
+
+    def test_host_and_wrapper_errors_override_success(self):
+        ok = '{"status":"ok","data":{}}'
+        wrapper = json.dumps({"isError": True, "content": [{"text": ok}]})
+        for host, failed, body in (("claude", True, ok), ("claude", False, wrapper), ("codex", False, wrapper)):
+            with self.subTest(host=host, failed=failed):
+                step = {"op": "mcp", "tool": "wf_close_wave", "content": body, "failed": failed}
+                turn = Turn(self, host, [step], prior=[])
+                self.assertEqual(turn.states(hook.recognize_claims("I closed the wave.")),
+                                 [("unknown", "command_failed")])
+
+    def test_claude_publish_host_error_without_envelope(self):
+        # Synthetic regression control for the existing host-level failure signal.
+        step = {"op": "mcp", "tool": "publish_version", "content": "refused", "failed": True}
+        turn = Turn(self, "claude", [step], prior=[])
+        self.assertEqual(turn.states(hook.recognize_claims("I published the release.")),
+                         [("unknown", "command_failed")])
 
     def test_edit_cannot_cover_a_failed_record_call(self):
         claims = hook.recognize_claims("I recorded the review.")
@@ -508,6 +572,7 @@ class CellTests(unittest.TestCase):
                    "uv run --frozen pytest", "poetry run -- pytest", "npm t",
                    "npm run test:ci", "yarn run test:unit", "pnpm run test:all", "bun run test:fast")
         others = ("npm install", "npm ci", "go build", "make", "make install", "cargo build", "dotnet build",
+                  "gradle contest", "mvn latest", "gradle testClasses", "mvn test-compile",
                   "mvn package", "gradle build", "npm run testing", "make -C test install", "uv run --frozen build")
         for host in action_record.HOSTS:
             for command in runners + others:

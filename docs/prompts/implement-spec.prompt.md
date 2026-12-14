@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-29
+Last verified: 2026-12-13
 
 Shortcut: **`Implement spec`** | Alias: **`Implement change`**
 
@@ -46,7 +46,8 @@ Write every file you create for a wave, including coordinator briefs, logs, capt
 2. Implement per Requirements and Acceptance Criteria.
 3. Follow `docs/repo-profile.json` `code_patterns` when populated.
 4. Routine documentation edits already receive automatic incremental changed-set lint. After implementation: run framework tests, then prefer the full MCP **`wf_validate_docs`** (and **`wf_garden_docs`** if metadata needs refresh). **CLI fallback:** `wf docs-gardener && wf docs-lint` when MCP is unavailable.
-5. Complete required review lanes before closing.
+5. After verification and before independent review, read the current `docs/workflow-config.json`. Run **Implementation** and **Report** under seed 180’s **Honest assessment pilot** only if `honest_account_check` is the JSON boolean `true`. Otherwise skip the pilot without a note or question.
+   Complete required review lanes before closing.
 6. Continue the lifecycle: **Review wave**, then optionally **Close spec** (`docs/prompts/close-spec.prompt.md`) to mark this change `complete` once review has cleared it, then **Close wave**, the only wave close. The full path is Plan spec -> Create wave -> Add spec to wave -> Prepare wave -> Implement spec -> Review wave -> Close spec (per change, optional) -> Close wave.
 7. If the operator requests a follow-up that still belongs to the current wave and the scope fits an admitted change, update that existing change's Acceptance Criteria and Tasks instead of opening a new change; create a new change only when the new work is materially different or needs separate tracking.
 

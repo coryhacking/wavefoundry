@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-10
+Last verified: 2026-12-13
 
 Shortcut: **`Close wave`**
 
@@ -132,6 +132,12 @@ leaves a compact active pointer; it does not delete history.
 
 <!-- wavefoundry:review-policy:begin -->
 ## Review-policy closure
+
+At operator-authorized whole-wave close before the mutation, read the current `docs/workflow-config.json`.
+Run **Whole-wave close** and **Report** under **Honest assessment pilot** in
+seed 180 (`.wavefoundry/framework/seeds/180-*.prompt.md`) only if
+`honest_account_check` is the JSON boolean `true`.
+Otherwise skip the pilot without a note or question.
 
 Close Wave consumes the same shared delivery evaluator and current
 `wave_review.delivery_mode`; it performs closure-only delta checks and does not

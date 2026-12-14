@@ -328,6 +328,14 @@ TOOL_CONTRACT = "docs/architecture/contracts/mcp-tool-surface.md"
 LEGACY_TOOL_CONTRACT = "docs/specs/mcp-tool-surface.md"
 TOOL_CONTRACT_PATHS = (TOOL_CONTRACT, LEGACY_TOOL_CONTRACT)
 
+def _assessment_handoff(phase: str, when: str) -> str:
+    return f"""At {when}, read the current `docs/workflow-config.json`.
+Run **{phase}** and **Report** under **Honest assessment pilot** in
+seed 180 (`.wavefoundry/framework/seeds/180-*.prompt.md`) only if
+`honest_account_check` is the JSON boolean `true`.
+Otherwise skip the pilot without a note or question."""
+
+
 REVIEW_POLICY_SURFACE_BLOCKS = {
     _prepare_doc: f"""## Review-policy readiness
 
@@ -345,6 +353,8 @@ single document being edited. Expect one re-Prepare per open wave, disclose it
 in the spec, and avoid making the edit while waves are readied but
 unclosed without saying so.""",
     _review_doc: f"""## Review-policy delivery
+
+{_assessment_handoff("Delivery review", "each delivery verdict, including clean or withheld reviews")}
 
 {vocabulary_profile.shortcut_title("review-wave")} consumes the shared delivery evaluator selected by the current
 review-policy receipt. After a repair, search the same root cause and adjacent
@@ -370,10 +380,14 @@ discover semantic amendments hidden only in narration. Use the canonical heading
 unsupported or ambiguous Progress Log headings may remain digested.""",
     _close_doc: f"""## Review-policy closure
 
+{_assessment_handoff("Whole-wave close", "operator-authorized whole-wave close before the mutation")}
+
 {vocabulary_profile.shortcut_title("close-wave")} consumes the same shared delivery evaluator and current
 `wave_review.delivery_mode`; it performs closure-only delta checks and does not
 recompute a parallel review policy.""",
     _implement_doc: f"""## Review-policy implementation
+
+{_assessment_handoff("Implementation", "implementation completion before review")}
 
 {_PREPARE_TITLE} is the single readiness authority. Implementation consumes the
 current shared delivery evaluator and never recreates a separate readiness
