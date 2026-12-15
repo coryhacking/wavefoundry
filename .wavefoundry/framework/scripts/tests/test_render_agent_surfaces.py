@@ -6838,7 +6838,7 @@ class CodexPatchWorkflowCarrierTests(unittest.TestCase):
             commands = [hook["command"] for groups in entries.values() for group in groups for hook in group["hooks"]]
             self.assertTrue(commands)
             for command in commands:
-                self.assertIn("honest_account_hook.py", command)
+                self.assertIn("stop_coordinator.py", command)
                 self.assertNotIn("pre-edit", command)
             rps.render_platform_entrypoints(root, "codex")
             self.assertEqual(config.read_bytes(), before)

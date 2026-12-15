@@ -69,7 +69,7 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     # Passed to _admitted_change_re_for, which compiles rf"(?m)^{member_id_label_re}:".
     ("memory_supply.py", "(profile or _vocab).MEMBER_ID_LABEL_RE)"): "variable",
     # The Stop hook reads it as s.startswith(_wf_id_prefix + ":") on stripped lines.
-    ("render_platform_surfaces.py", "getattr(_wf_vocab, \"ID_KEY\", None)"): "variable",
+    ("stop_capture.py", "getattr(_wf_vocab, \"ID_KEY\", None)"): "variable",
     ("wave_lint_lib/docs_constants_validators.py", "still says '{_vocab.BACKREF_LABEL}: TBD'"): "message",
     ("wave_lint_lib/docs_constants_validators.py", "'{_vocab.BACKREF_LABEL}: {value}' does not match"): "message",
     # status_label / label / dependency_label below feed only failure messages.

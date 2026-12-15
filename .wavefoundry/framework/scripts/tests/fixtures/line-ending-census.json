@@ -319,13 +319,17 @@
       "wrapper_calls": 0
     },
     "indexer:mark_reindex_pending": {
-      "callers": [],
+      "callers": [
+        "stop_coordinator:refresh"
+      ],
       "class": "generated",
       "primitive_calls": 1,
       "wrapper_calls": 0
     },
     "indexer:record_hook_reindex_spawn": {
-      "callers": [],
+      "callers": [
+        "stop_coordinator:refresh"
+      ],
       "class": "generated",
       "primitive_calls": 1,
       "wrapper_calls": 0
@@ -1545,6 +1549,23 @@
       ],
       "class": "generated",
       "primitive_calls": 1,
+      "wrapper_calls": 0
+    },
+    "stop_capture:main": {
+      "callers": [
+        "stop_capture:<module>"
+      ],
+      "class": "generated",
+      "primitive_calls": 1,
+      "wrapper_calls": 0
+    },
+    "stop_coordinator:coordinate": {
+      "callers": [
+        "stop_coordinator:<module>"
+      ],
+      "class": "exempt",
+      "primitive_calls": 2,
+      "reason": "The host response stream and null device are process I/O, outside the repository.",
       "wrapper_calls": 0
     }
   },

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-12-15
 
 This document describes how Wavefoundry builds and maintains its search indexes. It covers
 every stage of the pipeline: file discovery, change detection, chunking, embedding, and
@@ -130,9 +130,11 @@ each other: a prompt **turn-end** trigger and a slow **quiet-period safety net**
 
 - **Post-edit hook → turn-end reindex (primary).** On an index-worthy edit the rendered post-edit hook
   **marks a `reindex-pending` sentinel** (`indexer.mark_reindex_pending`) and does **not** spawn a
-  reindex per edit. On **Claude** the **`Stop` hook** flushes it once per turn
-  (`consume_reindex_pending` + one detached `indexer.py` spawn, skipped while a build is live) — so a
-  whole turn's edits collapse into a single incremental pass. Hosts without a turn-end hook
+  reindex per edit. At **Stop**, Claude Code and Codex schedule a detached worker for pending work.
+  Under the refresh lock it renames the marker to `stop-refresh.inflight`, runs one incremental
+  `indexer.py --content all` build and removes only that claim on success. The next Stop retries
+  an abandoned claim. When neither marker exists, Codex checks freshness in the background
+  and builds only on confirmed staleness. Hosts without a turn-end hook
   (Cursor/Copilot/…) consume the marker under a long leading-edge debounce
   (`HOOK_REINDEX_DEBOUNCE_SECONDS`, 45 s). Trade-off: mid-turn semantic search sees the pre-turn index
   until the turn ends (agents read their own just-written files directly).

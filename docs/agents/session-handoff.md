@@ -2,11 +2,17 @@
 
 Owner: Engineering
 Status: idle
-Last verified: 2026-12-14
+Last verified: 2026-12-15
 
 ## Current state
 
-Last closed wave [2608i](../waves/2608i%20rename-guru-to-investigator/wave.md) replaced Guru with Investigate, wf-investigate and investigator without aliases. [25y1c](../waves/25y1c%20instruction-surface-audit-fixes/wave.md) clarified delegation and preserved wf-explain for delivery walkthroughs. Both closed on 2026-12-14 using one verified framework receipt covering 14,157 tests with 17 skips.
+Last closed wave [25ykh](../waves/25ykh%20single-stop-coordinator/wave.md) delivered one managed Stop per host for Claude Code and Codex. Both capture session progress, schedule projection and handle pending index work independently of the optional assessment.
+
+No wave is open. All five specialists, the delivery council and the operator approved. The operator reported a promising first downstream install of local build `1.60.0+qaag`. The checkout version is unchanged.
+
+The verified framework receipt covers 14,181 tests including 17 skips. Both compatibility profiles passed comparison. Live host behavior and native Windows still need field verification.
+
+Earlier wave [2608i](../waves/2608i%20rename-guru-to-investigator/wave.md) replaced Guru with Investigate, wf-investigate and investigator without aliases. [25y1c](../waves/25y1c%20instruction-surface-audit-fixes/wave.md) clarified delegation and preserved wf-explain for delivery walkthroughs. Both closed on 2026-12-14 using one verified framework receipt covering 14,157 tests with 17 skips.
 
 Refresh host skills and restart any stale Wavefoundry MCP process before testing live routing. After upgrading, verify project-owned role paths even if the second render makes no changes.
 

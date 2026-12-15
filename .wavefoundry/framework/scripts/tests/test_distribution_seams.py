@@ -96,9 +96,8 @@ class ContainerStatusContractTests(unittest.TestCase):
     def test_open_consumers_preserve_planned_paused_and_unknown_controls(self):
         import context_efficiency as ce
         from wf_server import server_impl as srv
-        import render_platform_surfaces as renderer
         from wave_lint_lib.constants import OPEN_CONTAINER_STATUSES
-        tree = ast.parse(renderer.claude_stop_source())
+        tree = ast.parse((SCRIPTS / "stop_capture.py").read_text(encoding="utf-8"))
         active = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_active_wave")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -120,16 +119,13 @@ class ContainerStatusContractTests(unittest.TestCase):
                     with mock.patch.object(srv, "list_waves", return_value=[{"status": status, "path": str(wave)}]):
                         self.assertEqual(srv._find_other_active_wave(root, root / "other.md") is not None, expected)
 
-    def test_complete_rendered_hook_imports_shared_statuses_and_degrades_when_unavailable(self):
-        import render_platform_surfaces as renderer
+    def test_capture_module_imports_shared_statuses_and_degrades_when_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             folder = waves_dir(root) / "1abcd specimen"
             folder.mkdir(parents=True)
             wave = folder / vocabulary_profile.RECORD_FILENAME
-            hook = root / ".claude/hooks/capture.py"
-            hook.parent.mkdir(parents=True)
-            hook.write_text(renderer.claude_stop_source())
+            hook = SCRIPTS / "stop_capture.py"
             code = r"""import builtins, json, runpy, sys
 from pathlib import Path
 original = builtins.__import__
@@ -1059,8 +1055,7 @@ if __name__ == "__main__":
 
 class AmbiguousCaptureTests(unittest.TestCase):
     def test_capture_reports_multiple_open_waves_without_selecting_first(self):
-        import render_platform_surfaces as renderer
-        tree = ast.parse(renderer.claude_stop_source())
+        tree = ast.parse((SCRIPTS / "stop_capture.py").read_text(encoding="utf-8"))
         active = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_active_wave")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

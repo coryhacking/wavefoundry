@@ -33,7 +33,6 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-import render_platform_surfaces  # noqa: E402
 import test_vocabulary_census as _census  # noqa: E402  (module imports keep their tests out of this module)
 import test_vocabulary_second_profile as _second  # noqa: E402
 import vocabulary_profile  # noqa: E402
@@ -287,7 +286,7 @@ class DefaultProfileWriterTests(unittest.TestCase):
         # Golden for the hook-body diff: these lines are the whole routed delta
         # against the pre-change body, which named the record file and id key
         # literally at three sites.
-        body = render_platform_surfaces.claude_stop_source()
+        body = (SCRIPTS_DIR / "stop_capture.py").read_text(encoding="utf-8")
         routed = [line.strip() for line in body.splitlines()
                   if re.search(r"_wf_vocab\b|_wf_record_file\b|_wf_id_prefix\b", line)]
         self.assertEqual(routed, [

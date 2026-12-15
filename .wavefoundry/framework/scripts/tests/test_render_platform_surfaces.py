@@ -196,6 +196,13 @@ class CodexPlatformOwnershipTests(unittest.TestCase):
             self.assertEqual(hooks["PreToolUse"], [empty_group])
             self.assertEqual(hooks["Stop"][0], empty_group)
             self.assertEqual(len(hooks["Stop"]), 2)
+            command, = hooks["Stop"][1]["hooks"]
+            self.assertTrue(command["command"].startswith("python3 -I -c "))
+            self.assertIn("stop_coordinator.py", command["command"])
+            self.assertNotIn(".claude", command["command"])
+            self.assertEqual(command["timeout"], 30)
+            self.assertEqual(command["statusMessage"], "Finishing Wavefoundry tasks...")
+            self.assertFalse((root / ".claude").exists())
             mod.render_codex_hooks(root)
             self.assertEqual(target.read_bytes(), first)
 
@@ -434,9 +441,9 @@ class RenderPlatformSurfacesScriptTests(unittest.TestCase):
                 expected_claude_command,
             )
 
-            # Wave 1p5ti: session-end capture hook is rendered for Stop + SubagentStop.
+            # One managed coordinator handles main-session Stop.
             expected_stop_command = mod.launcher_command(
-                ".claude/hooks/session-capture", "CLAUDE_PROJECT_DIR"
+                ".claude/hooks/wf-stop", "CLAUDE_PROJECT_DIR"
             )
             self.assertEqual(
                 claude_settings["hooks"]["Stop"][0]["hooks"][0]["command"],
@@ -477,7 +484,9 @@ class RenderPlatformSurfacesScriptTests(unittest.TestCase):
             self.assertTrue((repo_root / ".claude" / "hooks" / "pre-edit.py").exists())
             self.assertFalse((repo_root / ".claude" / "hooks" / "pre-edit").exists())
             self.assertFalse((repo_root / ".claude" / "hooks" / "pre-edit.cmd").exists())
-            self.assertTrue((repo_root / ".claude" / "hooks" / "session-capture.py").exists())
+            self.assertTrue((repo_root / ".claude/hooks/wf-stop.py").is_file())
+            for retired in ("session-capture.py", "context-efficiency-project.py"):
+                self.assertFalse((repo_root / ".claude/hooks" / retired).exists())
             self.assertFalse((repo_root / ".claude" / "hooks" / "session-capture").exists())
             self.assertFalse((repo_root / ".claude" / "hooks" / "session-capture.cmd").exists())
             self.assertTrue((repo_root / ".cursor" / "hooks" / "framework-plan-warn.py").exists())
@@ -528,8 +537,6 @@ class RenderPlatformSurfacesScriptTests(unittest.TestCase):
                 repo_root / ".claude" / "hooks" / "pre-edit.py",
                 repo_root / ".claude" / "hooks" / "post-edit.py",
                 repo_root / ".claude" / "hooks" / "simulate-hooks.py",
-                # Wave 1p7pm: session-capture is rendered via compose_script too — it MUST bootstrap.
-                repo_root / ".claude" / "hooks" / "session-capture.py",
                 repo_root / ".cursor" / "hooks" / "after-file-edit.py",
                 repo_root / ".cursor" / "hooks" / "docs-lint.py",
                 repo_root / ".cursor" / "hooks" / "framework-plan-warn.py",
@@ -1233,30 +1240,14 @@ def _write_active_record(wave_dir: Path) -> None:
 
 
 class SessionCaptureHookTests(unittest.TestCase):
-    """Wave 1p5ti: the generated session-end capture script is fast, fail-safe,
-    always exits 0, captures open-wave/AC state, and never writes memory/commits."""
+    """The standalone capture task records progress without changing project history."""
 
-    def setUp(self) -> None:
-        self.mod = _load_render_module()
-        self._tmp = tempfile.TemporaryDirectory()
-        self.script = Path(self._tmp.name) / "session-capture.py"
-        self.script.write_text(self.mod.claude_stop_source(), encoding="utf-8")
-
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
+    script = SCRIPT_PATH.with_name("stop_capture.py")
 
     def _run(self, cwd: Path):
-        # Wave 1y0gz: the hook resolves the waves root through `record_paths`
-        # (in a real repo HOOK_BOOTSTRAP puts the scripts dir on sys.path); the
-        # script is rendered into a bare temp dir here, so supply that path.
-        env = dict(os.environ)
-        env["PYTHONPATH"] = os.pathsep.join(
-            p for p in (str(Path(SCRIPT_PATH).parent), env.get("PYTHONPATH", "")) if p
-        )
         return subprocess.run(
-            ["python3", str(self.script)],
-            cwd=str(cwd), text=True, capture_output=True, input="{}", timeout=15,
-            env=env,
+            [sys.executable, "-B", str(self.script)],
+            cwd=cwd, text=True, capture_output=True, input="{}", timeout=15,
         )
 
     def test_captures_active_wave_and_ac_progress(self) -> None:
@@ -1278,8 +1269,7 @@ class SessionCaptureHookTests(unittest.TestCase):
             self.assertIn("memory candidate", text)
 
     def _run_with_layout(self, cwd: Path, **layout):
-        # Wave 1y0gz: run the rendered hook in a child whose `record_paths`
-        # constants are set first (the hook imports the same module object).
+        # Set record_paths constants before the capture task imports the module.
         from record_layout_support import layout_prelude
 
         code = "\n".join([
@@ -1328,16 +1318,15 @@ class SessionCaptureHookTests(unittest.TestCase):
 
     def test_never_writes_memory_or_commits(self) -> None:
         # The capture source must not write memory files or invoke git commit.
-        src = self.mod.claude_stop_source()
+        src = self.script.read_text(encoding="utf-8")
         self.assertNotIn("git commit", src)
         self.assertNotIn("/memory/", src)
 
 
 class ContextEfficiencyStopHookTests(unittest.TestCase):
-    """The dedicated Claude Stop adapter is detached, fail-safe, and separate."""
+    """The shared projection task detaches its child from the Stop caller."""
 
-    def setUp(self) -> None:
-        self.mod = _load_render_module()
+    script = SCRIPT_PATH.with_name("stop_projection.py")
 
     def test_stop_adapter_uses_owner_root_when_cwd_is_outside_repo(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1345,13 +1334,10 @@ class ContextEfficiencyStopHookTests(unittest.TestCase):
             root = outer / "project"
             outside = outer / "outside"
             outside.mkdir()
-            hook = root / ".claude" / "hooks" / "context-efficiency-project.py"
-            hook.parent.mkdir(parents=True)
-            hook.write_text(
-                self.mod.claude_context_efficiency_source(), encoding="utf-8"
-            )
             scripts = root / ".wavefoundry" / "framework" / "scripts"
-            scripts.mkdir(parents=True)
+            shutil.copytree(SCRIPT_PATH.parent, scripts,
+                            ignore=shutil.ignore_patterns("tests", "__pycache__", "*.pyc", "benchmarks"))
+            hook = scripts / self.script.name
             marker = root / ".wavefoundry" / "projection-ran"
             release = root / ".wavefoundry" / "release-projection"
             completed = root / ".wavefoundry" / "projection-completed"
@@ -1367,15 +1353,11 @@ class ContextEfficiencyStopHookTests(unittest.TestCase):
                 encoding="utf-8",
             )
             env = dict(os.environ)
-            env["CLAUDE_PROJECT_DIR"] = str(root)
+            env.pop("CLAUDE_PROJECT_DIR", None)
             result = subprocess.run(
-                self.mod.launcher_command(
-                    ".claude/hooks/context-efficiency-project",
-                    "CLAUDE_PROJECT_DIR",
-                ),
-                cwd=str(outside),
+                [sys.executable, "-B", str(hook)],
+                cwd=outside,
                 env=env,
-                shell=True,
                 input="{}",
                 text=True,
                 capture_output=True,
@@ -1397,12 +1379,14 @@ class ContextEfficiencyStopHookTests(unittest.TestCase):
             self.assertEqual(completed.read_text(encoding="utf-8"), "ok")
 
     def test_session_capture_remains_projection_free(self):
-        capture = self.mod.claude_stop_source()
-        adapter = self.mod.claude_context_efficiency_source()
+        capture = SCRIPT_PATH.with_name("stop_capture.py").read_text(encoding="utf-8")
+        adapter = self.script.read_text(encoding="utf-8")
         self.assertNotIn("project_context_efficiency.py", capture)
         self.assertIn("project_context_efficiency.py", adapter)
-        self.assertIn("start_new_session", adapter)
-        self.assertIn("CREATE_NO_WINDOW", adapter)
+        self.assertIn("detach(worker", adapter)
+        coordinator = SCRIPT_PATH.with_name("stop_coordinator.py").read_text(encoding="utf-8")
+        self.assertIn("start_new_session", coordinator)
+        self.assertIn("CREATE_NO_WINDOW", coordinator)
 
 
 class ModernizationBriefingTests(unittest.TestCase):
@@ -1597,9 +1581,6 @@ class ClaudeHookSimulateParityTests(unittest.TestCase):
 
     def _settings_hook_names(self, settings: dict) -> set[str]:
         """Script basenames referenced by every hook entry in .claude/settings.json.
-
-        Wave 1p88t: the command is `python3 ".claude/hooks/session-capture.py"` ->
-        "session-capture".
         """
         names: set[str] = set()
         for entries in settings.get("hooks", {}).values():
@@ -1631,12 +1612,12 @@ class ClaudeHookSimulateParityTests(unittest.TestCase):
                 f"from the simulate-hooks HOOKS map (drift)",
             )
 
-    def test_session_capture_is_simulatable(self) -> None:
+    def test_stop_coordinator_is_simulatable(self) -> None:
         simulate_src = self.mod.claude_simulate_hooks_source()
         self.assertIn(
-            '"session-capture": REPO_ROOT / ".claude" / "hooks" / "session-capture.py"',
+            '"wf-stop": REPO_ROOT / ".claude" / "hooks" / "wf-stop.py"',
             simulate_src,
-            "the Stop session-capture hook must be present in the simulate HOOKS map",
+            "the Stop coordinator must be present in the simulate HOOKS map",
         )
 
 
@@ -1774,7 +1755,7 @@ class RenderedEditHookPathTests(unittest.TestCase):
     def test_pre_edit_launchers_fail_closed_and_others_do_not(self):
         bodies = {
             ".claude/hooks/pre-edit.py": "raise RuntimeError('boom')\n",
-            ".claude/hooks/session-capture.py": "raise RuntimeError('boom')\n",
+            ".claude/hooks/wf-stop.py": "raise RuntimeError('boom')\n",
             ".github/hooks/pre-tool-use.py": "raise RuntimeError('boom')\n",
             ".windsurf/hooks/seed-protect.py": "raise RuntimeError('boom')\n",
         }
@@ -1783,7 +1764,7 @@ class RenderedEditHookPathTests(unittest.TestCase):
             (self.root / rel).write_text(body, encoding="utf-8")
         root_env = {"CLAUDE_PROJECT_DIR": str(self.root)}
         claude_pre = self.mod.launcher_command(".claude/hooks/pre-edit", "CLAUDE_PROJECT_DIR", fail_closed=True)
-        claude_stop = self.mod.launcher_command(".claude/hooks/session-capture", "CLAUDE_PROJECT_DIR")
+        claude_stop = self.mod.launcher_command(".claude/hooks/wf-stop", "CLAUDE_PROJECT_DIR")
         self.assertEqual(self._launch(claude_pre, root_env), 2)
         self.assertEqual(self._launch(claude_pre), 2)
         self.assertEqual(self._launch(claude_stop, root_env), 1)
@@ -2396,7 +2377,7 @@ class LauncherCommandTests(unittest.TestCase):
     def test_launcher_command_nt_invokes_python_on_py_body(self):
         mod = self.mod
         with patch.object(mod.os, "name", "nt"):
-            anchored = mod.launcher_command(".claude/hooks/session-capture", "CLAUDE_PROJECT_DIR")
+            anchored = mod.launcher_command(".claude/hooks/wf-stop", "CLAUDE_PROJECT_DIR")
             self.assertNotIn("\\", anchored)
             self.assertNotIn("cmd.exe", anchored)
             self.assertIn("os.environ.get('CLAUDE_PROJECT_DIR')", anchored)
@@ -2409,7 +2390,7 @@ class LauncherCommandTests(unittest.TestCase):
         mod = self.mod
         with patch.object(mod.os, "name", "posix"):
             anchored = mod.launcher_command(
-                ".claude/hooks/session-capture", "CLAUDE_PROJECT_DIR"
+                ".claude/hooks/wf-stop", "CLAUDE_PROJECT_DIR"
             )
             self.assertIn("os.environ.get('CLAUDE_PROJECT_DIR')", anchored)
             self.assertEqual(
@@ -2471,6 +2452,31 @@ class LauncherCommandTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
         self.assertNotIn("KeyError", result.stderr)
 
+    def test_upgrade_refuses_to_take_over_a_project_stop_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = root / ".claude/hooks/wf-stop.py"
+            script.parent.mkdir(parents=True)
+            script.write_text("print('custom')")
+            with self.assertRaisesRegex(ValueError, "not managed"):
+                self.mod.render_platform_entrypoints(root, "claude")
+            self.assertEqual(script.read_text(), "print('custom')")
+            self.assertFalse((root / ".claude/settings.json").exists())
+
+    def test_upgrade_leaves_retired_stop_helpers_on_disk_but_unregistered(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            hooks = root / ".claude/hooks"
+            hooks.mkdir(parents=True)
+            retired = ("session-capture.py", "context-efficiency-project.py")
+            for name in retired:
+                (hooks / name).write_bytes(b"# existing helper")
+            self.mod.render_platform_entrypoints(root, "claude")
+            settings = json.loads((root / ".claude/settings.json").read_bytes())
+            for name in retired:
+                self.assertEqual((hooks / name).read_bytes(), b"# existing helper")
+                self.assertNotIn(name, json.dumps(settings["hooks"]["Stop"]))
+
     def test_claude_settings_preserve_operator_hooks_and_replace_only_owned_entries(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -2482,12 +2488,12 @@ class LauncherCommandTests(unittest.TestCase):
             custom_notification = {
                 "hooks": [{"type": "command", "command": "python notify.py"}]
             }
-            old_owned = {
-                "hooks": [{
-                    "type": "command",
-                    "command": "python3 .claude/hooks/context-efficiency-project.py",
-                }]
-            }
+            custom = {"type": "command", "command": "echo .claude/hooks/session-capture.py"}
+            old_owned = {"hooks": [
+                {"type": "command", "command": self.mod.launcher_command(
+                    f".claude/hooks/{name}", "CLAUDE_PROJECT_DIR")}
+                for name in ("session-capture", "context-efficiency-project", "honest-account")
+            ] + [custom, {"type": "command", "command": "python3 .claude/hooks/context-efficiency-project.py"}]}
             settings.write_text(
                 json.dumps({
                     "theme": "dark",
@@ -2505,13 +2511,13 @@ class LauncherCommandTests(unittest.TestCase):
             self.assertEqual(rendered["theme"], "dark")
             self.assertIn(custom_stop, rendered["hooks"]["Stop"])
             self.assertEqual(rendered["hooks"]["Notification"], [custom_notification])
-            owned_commands = [
-                command["command"]
-                for entry in rendered["hooks"]["Stop"]
-                for command in entry.get("hooks", [])
-                if "context-efficiency-project.py" in command.get("command", "")
-            ]
-            self.assertEqual(len(owned_commands), 1)
+            stops = rendered["hooks"]["Stop"]
+            self.assertEqual(stops[:-1], [custom_stop, {"hooks": [custom]}])
+            self.assertEqual(len(stops[-1]["hooks"]), 1)
+            coordinator = stops[-1]["hooks"][0]
+            self.assertEqual(coordinator["command"], self.mod.launcher_command(
+                ".claude/hooks/wf-stop", "CLAUDE_PROJECT_DIR"))
+            self.assertEqual(coordinator["timeout"], 30)
 
             self.mod.render_claude_settings(root)
             self.assertEqual(settings.read_bytes(), first)
@@ -2572,7 +2578,7 @@ class ClaudeHonestAccountRenderTests(unittest.TestCase):
 
     def _honest_account_entries(self, root: Path) -> list[dict]:
         return [c for c in self._stop_commands(root)
-                if ".claude/hooks/honest-account.py" in str(c.get("command", ""))]
+                if ".claude/hooks/wf-stop.py" in str(c.get("command", ""))]
 
     def test_every_configuration_renders_one_command_entry_and_no_env(self):
         cases = {
@@ -2594,7 +2600,7 @@ class ClaudeHonestAccountRenderTests(unittest.TestCase):
                 honest = self._honest_account_entries(root)
                 self.assertEqual(len(honest), 1)
                 self.assertEqual(honest[0]["type"], "command")
-                self.assertEqual(honest[0]["statusMessage"], "Checking the turn's account...")
+                self.assertEqual(honest[0]["statusMessage"], "Finishing Wavefoundry tasks...")
                 self.assertEqual([c for c in self._stop_commands(root) if c.get("type") == "prompt"], [])
                 first = (root / ".claude" / "settings.json").read_bytes()
                 self.mod.render_claude_settings(root)
@@ -2764,31 +2770,31 @@ class HookReindexDetachTests(unittest.TestCase):
         self.assertIn("close_fds=True", src, "hook_helpers: missing close_fds=True")
         self.assertNotIn('close_fds=os.name', src, "hook_helpers: per-OS close_fds is back")
 
-    def test_rendered_background_spawns_keep_their_isolation_arguments(self):
-        # Wave 2134v AC-2: the three rendered background reindex spawns keep
-        # DEVNULL stdio, an explicit cwd and their detach keyword splat, and
-        # pass close_fds=True.
+    def test_background_spawns_keep_their_isolation_arguments(self):
         import ast as _ast
 
         def is_devnull(value):
             return (isinstance(value, _ast.Attribute) and value.attr == "DEVNULL"
                     and isinstance(value.value, _ast.Name) and value.value.id == "subprocess")
 
-        for name in ("hook_helpers", "claude_context_efficiency_source", "claude_stop_source"):
-            with self.subTest(template=name):
-                tree = _ast.parse(getattr(self.mod, name)())
+        sources = {"hook_helpers": self.mod.hook_helpers()}
+        sources["stop_coordinator"] = SCRIPT_PATH.with_name("stop_coordinator.py").read_text(encoding="utf-8")
+        for name, source in sources.items():
+            with self.subTest(source=name):
+                tree = _ast.parse(source)
                 spawns = [node for node in _ast.walk(tree)
                           if isinstance(node, _ast.Call) and isinstance(node.func, _ast.Attribute)
                           and node.func.attr == "Popen"
-                          and any(k.arg == "close_fds" for k in node.keywords)]
-                self.assertEqual(len(spawns), 1, f"{name}: expected one background Popen")
-                keywords = {k.arg: k.value for k in spawns[0].keywords}
-                for stream in ("stdin", "stdout", "stderr"):
-                    self.assertTrue(is_devnull(keywords.get(stream)), f"{name}: {stream} is not subprocess.DEVNULL")
-                self.assertIn("cwd", keywords, f"{name}: missing cwd")
-                self.assertNotIsInstance(keywords["cwd"], _ast.Constant, f"{name}: cwd must name the repository root")
-                self.assertIn(None, keywords, f"{name}: missing the detach keyword splat")
-                self.assertTrue(isinstance(keywords["close_fds"], _ast.Constant) and keywords["close_fds"].value is True)
+                          and (name != "hook_helpers" or any(k.arg == "close_fds" for k in node.keywords))]
+                self.assertTrue(spawns, f"{name}: expected a background Popen")
+                for spawn in spawns:
+                    keywords = {k.arg: k.value for k in spawn.keywords}
+                    for stream in ("stdin", "stdout", "stderr"):
+                        self.assertTrue(is_devnull(keywords.get(stream)), f"{name}: {stream} is not subprocess.DEVNULL")
+                    self.assertIn("cwd", keywords, f"{name}: missing cwd")
+                    self.assertNotIsInstance(keywords["cwd"], _ast.Constant, f"{name}: cwd must name the repository root")
+                    self.assertIn(None, keywords, f"{name}: missing the detach keyword splat")
+                    self.assertTrue(isinstance(keywords["close_fds"], _ast.Constant) and keywords["close_fds"].value is True)
 
     def test_no_spawn_passes_close_fds_other_than_true(self):
         # Wave 2134v census: every framework script outside tests/ and every
@@ -2853,7 +2859,7 @@ class HookReindexDetachTests(unittest.TestCase):
         # Every rendered body source function that may contain a child spawn.
         body_funcs = [
             "claude_pre_edit_source", "claude_post_edit_source", "claude_simulate_hooks_source",
-            "cursor_after_file_edit_source", "claude_stop_source",
+            "cursor_after_file_edit_source", "claude_stop_coordinator_source",
             "cursor_seed_warn_source", "cursor_framework_warn_source", "cursor_docs_lint_source",
             "windsurf_seed_protect_source", "windsurf_docs_lint_source",
         ]
@@ -4506,12 +4512,10 @@ class RosterRegistrationParityTests(unittest.TestCase):
         self.assertIn('_load_script("mcp_tool_roster")', source)
 
 
-# Change 1zrag: the 13 rendered hooks that carry HOOK_BOOTSTRAP (census in the spec).
+# Rendered hooks that carry HOOK_BOOTSTRAP. The thin Stop launcher delegates to framework scripts.
 _BOOTSTRAP_HOOKS = {
     ".claude/hooks/pre-edit.py": ("claude_pre_edit_source", "gate"),
     ".claude/hooks/post-edit.py": ("claude_post_edit_source", "degrade"),
-    ".claude/hooks/session-capture.py": ("claude_stop_source", "degrade"),
-    ".claude/hooks/context-efficiency-project.py": ("claude_context_efficiency_source", "degrade"),
     ".claude/hooks/simulate-hooks.py": ("claude_simulate_hooks_source", "spawner"),
     ".cursor/hooks/seed-warn.py": ("cursor_seed_warn_source", "gate"),
     ".cursor/hooks/framework-plan-warn.py": ("cursor_framework_warn_source", "gate"),
@@ -4586,7 +4590,8 @@ class HookVenvMismatchTests(unittest.TestCase):
 
     def _run(self, rel, payload, venv, *, args=(), isolated=True):
         env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "WAVEFOUNDRY_TOOL_VENV"}}
-        env.update(WAVEFOUNDRY_TOOL_VENV=str(venv), WF_TEST_SPAWN_LOG=str(self.spawn_log))
+        env.update(WAVEFOUNDRY_TOOL_VENV=str(venv), WF_TEST_SPAWN_LOG=str(self.spawn_log),
+                   CLAUDE_PROJECT_DIR=str(self.root))
         # -S: the hook interpreter has no site-packages, like a system python3 after an upgrade.
         argv = [sys.executable, "-B", *(["-S"] if isolated else []), str(self.root / rel), *args]
         return subprocess.run(argv, input=payload, text=True, capture_output=True, cwd=str(self.root),
@@ -4729,12 +4734,16 @@ class HookVenvMismatchTests(unittest.TestCase):
         self.index.mkdir(parents=True)
         marker = self.index / "reindex-pending"
         docs_payload = self._payload(self.root / "docs/page.md")
-        stop_payload = "{}"
+        stop = ".claude/hooks/wf-stop.py"
+        (self.root / "AGENTS.md").touch()
+        (self.root / stop).write_text(self.mod.claude_stop_coordinator_source(), encoding="utf-8")
+        # Projection has independent detached-process coverage and must not
+        # keep writing cache files during this fixture's teardown.
+        (self.root / ".wavefoundry/framework/scripts/project_context_efficiency.py").unlink()
         for rel in (".claude/hooks/post-edit.py", ".cursor/hooks/docs-lint.py", ".cursor/hooks/after-file-edit.py",
-                    ".github/hooks/post-tool-use.py", ".windsurf/hooks/docs-lint.py",
-                    ".claude/hooks/session-capture.py", ".claude/hooks/context-efficiency-project.py"):
+                    ".github/hooks/post-tool-use.py", ".windsurf/hooks/docs-lint.py", stop):
             with self.subTest(rel):
-                payload = stop_payload if "session-capture" in rel or "context-efficiency" in rel else docs_payload
+                payload = "{}" if rel == stop else docs_payload
                 result = self._run(rel, payload, self.mismatched)
                 self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(marker.exists(), "the deferral keeps the in-process indexer.py loads marking")
@@ -4749,11 +4758,13 @@ class HookVenvMismatchTests(unittest.TestCase):
         result = self._run(".claude/hooks/post-edit.py", docs_payload, self.usable, isolated=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("docs_lint.py", self._spawns())
-        result = self._run(".claude/hooks/session-capture.py", stop_payload, self.usable, isolated=False)
+        result = self._run(stop, "{}", self.usable, isolated=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         deadline = time.time() + 30
-        while "indexer.py" not in self._spawns() and time.time() < deadline:
+        finished = self.index / "hook-reindex.last-spawn"
+        while not finished.exists() and time.time() < deadline:
             time.sleep(0.2)
+        self.assertTrue(finished.exists(), self._spawns())
         self.assertIn("indexer.py", self._spawns())
         self.assertFalse(marker.exists(), "the usable-venv flush consumed the marker")
 
@@ -4787,7 +4798,7 @@ class HookVenvMismatchTests(unittest.TestCase):
             env={**os.environ, "WAVEFOUNDRY_SKIP_PYTHON_HEAL": "1"}, timeout=300)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         for rel in [*_BOOTSTRAP_HOOKS, ".claude/hooks/wf-session-start.py", ".claude/hooks/wf-modernization-briefing.py",
-                    ".claude/hooks/honest-account.py"]:
+                    ".claude/hooks/wf-stop.py"]:
             with self.subTest(rel):
                 committed = (repo / rel).read_bytes()
                 fresh = (render_root / rel).read_bytes()

@@ -85,6 +85,7 @@ ROUTED = {
     ("wf_server/server_impl.py", "run_validate", "_mcp_subprocess_run"): 1,
     ("wf_server/server_impl.py", "run_validate_changed", "_mcp_subprocess_run"): 1,
     ("sensor_runner.py", "run_sensor", "run_with_tree_kill"): 1,
+    ("stop_capture.py", "_git_dirty_count", "run_with_tree_kill"): 1,
     ("reconcile_scan.py", "_git_run", "run_with_tree_kill"): 1,
     ("setup_index.py", "_install_pinned_uv", "_run_install_step"): 1,
     # Change 230k7: the one bounded version probe, shared by setup and the startup installer.

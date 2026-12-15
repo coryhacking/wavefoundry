@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-13
+Last verified: 2026-12-15
 
 Behavioral contract for the Wavefoundry local MCP server. This behavior contract covers the
 tool names, response conventions, safety rules, and compatibility expectations that
@@ -1305,8 +1305,8 @@ the unified estimate rather than disappearing from it.
   components stay in the machine state.
 - Lifecycle boundaries project pending generations. MCP reload and framework
   upgrade refuse to proceed until all pending generations are projected.
-  Claude Code additionally renders a dedicated, detached main-session `Stop`
-  adapter. Every MCP process owns an independent generation-stable projection
+  Claude Code and Codex immediately schedule detached projection through
+  the shared main-session `Stop` coordinator. Every MCP process owns an independent generation-stable projection
   monitor, so hosts without a verified native turn-end event converge after
   `context_efficiency.projection.quiet_period_seconds` (default 120, clamped
   90–600). Automatic projection is accounting-neutral and fail-fast on the

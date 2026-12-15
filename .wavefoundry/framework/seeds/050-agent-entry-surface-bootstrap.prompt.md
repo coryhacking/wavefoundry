@@ -395,10 +395,16 @@ Known limits of the edit gates (state these to targets; do not describe the gate
 - **The shell tool is not gated on any host.** An agent that writes a file through a shell command (Claude `Bash`, Copilot `bash`/`powershell`, a terminal) bypasses every pre-write gate.
 - **File-writing MCP tools are gated on Claude only by a recognised path field.** The Claude pre-edit hook has no matcher, so it receives every tool call. It exempts the Wavefoundry read-tier MCP tools, and blocks another tool, such as a write through the Wavefoundry server or a third-party server, only when its input names a gated path in a path field the hook recognises (for example `file_path`, `notebook_path`, `path` or `tool_info.file_path`); any other call goes through with a compatibility warning.
 - **Check-then-use.** A hook resolves and classifies the path, and then the host performs the write; a path swapped in between (for example by retargeting a symlink) is written unchecked. Exploiting that window needs an actor who can already write the repository.
-- **Codex `apply_patch` is not gated.** Wavefoundry renders no Codex hook, so the rules in `AGENTS.md` are the only control there.
+- **Codex `apply_patch` is not gated.** The `Stop` command runs after the turn. Enforce edit rules through `AGENTS.md`.
 - **A missing `python3` fails open on Claude and Windsurf.** The launcher needs `python3` on `PATH`; when it is missing the shell returns 127, not 2, and those hosts treat any exit other than 2 as allow. (Copilot denies on any non-zero `preToolUse` exit.)
 
-For Codex, Air, Junie, and Warp, reinforce rules in `AGENTS.md` and the respective thin-pointer or native-wrapper files only.
+For Codex, Air, Junie, and Warp, reinforce edit rules in `AGENTS.md` and the respective thin-pointer or native-wrapper files only.
+
+### Shared Stop command for Claude Code and Codex
+
+Render one managed `Stop` command per enabled host with `timeout` 30 seconds and `statusMessage` set to `Finishing Wavefoundry tasks...`. Both launch `.wavefoundry/framework/scripts/stop_coordinator.py <host>`. The coordinator reads one bounded payload and evaluates the optional honest-account check before capture. Only that check can return a continuation. Session capture, detached Context Efficiency projection and pending index refresh run independently of assessment opt-in.
+
+For Codex, render `.codex/hooks.json` with the isolated `python3 -I -c` launcher and its `commandWindows` form. Resolve the coordinator only from the session working directory. Never search parents or require `.claude/`. Codex has no managed `PostToolUse` hook. Without a pending marker, Codex checks an existing index in a detached worker and schedules an incremental refresh only for confirmed stale inputs.
 
 ### Claude Code
 
@@ -412,8 +418,7 @@ Seed or update `.claude/settings.json` with the hooks below. **Merge with any ex
  { "matcher": "Edit|Write|MultiEdit|NotebookEdit", "hooks": [ { "type": "command", "command": "python3 \".claude/hooks/post-edit.py\"", "statusMessage": "Running docs gates..." } ] }
  ],
  "Stop": [
- { "hooks": [ { "type": "command", "command": "python3 \".claude/hooks/session-capture.py\"", "statusMessage": "Capturing session state..." } ] },
- { "hooks": [ { "type": "command", "command": "python3 \".claude/hooks/context-efficiency-project.py\"", "statusMessage": "Scheduling context-efficiency projection..." } ] }
+ { "hooks": [ { "type": "command", "command": "python3 \".claude/hooks/wf-stop.py\"", "statusMessage": "Finishing Wavefoundry tasks...", "timeout": 30 } ] }
  ],
  "SessionStart": [
  { "matcher": "startup|resume|clear", "hooks": [ { "type": "command", "command": "python3 \".claude/hooks/wf-session-start.py\"", "statusMessage": "Checking Wavefoundry setup readiness...", "timeout": 15 } ] }
@@ -427,8 +432,7 @@ The rendered commands resolve each body from `CLAUDE_PROJECT_DIR`; the JSON abov
 Generated entrypoints (single `<name>.py` body each):
 - `.claude/hooks/pre-edit.py` — seed protection + framework plan gate
 - `.claude/hooks/post-edit.py` — `docs-lint`
-- `.claude/hooks/session-capture.py` — session-end capture (never blocks)
-- `.claude/hooks/context-efficiency-project.py` — detached Context Efficiency projection
+- `.claude/hooks/wf-stop.py` — thin launcher for `stop_coordinator.py claude` in the project identified by `CLAUDE_PROJECT_DIR`
 - `.claude/hooks/wf-session-start.py` — setup-readiness report at session start and resume; runs the read-only check before any tool-environment activation, is silent when ready, reports and asks otherwise, never runs setup, and always exits 0
 - `.claude/hooks/simulate-hooks.py` — local test harness for the above
 

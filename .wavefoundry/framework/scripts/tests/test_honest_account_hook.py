@@ -1,7 +1,7 @@
 """End-of-turn honest-account check for Claude Code and Codex (specs 259kb, 25sxh).
 
 The body (``honest_account_hook.py``) is driven in-process against temporary Git
-and non-Git roots, and through the rendered Claude shim and the rendered Codex
+and non-Git roots, and through the rendered Claude coordinator and the rendered Codex
 launcher in fresh processes.
 
 Since spec 25sxh the Stop entry runs the quiet trigger; ``test_honest_account_quiet``
@@ -117,7 +117,9 @@ def make_repo(root: Path, *, use_git: bool = True, enabled: bool = True) -> Path
 def install_body(root: Path) -> Path:
     scripts = root / ".wavefoundry" / "framework" / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
-    for name in (hook.__file__, SCRIPTS / "runtime_lock.py",
+    (root / "AGENTS.md").touch()
+    for name in (hook.__file__, SCRIPTS / "subprocess_util.py", SCRIPTS / "runtime_lock.py", SCRIPTS / "stop_coordinator.py",
+                 SCRIPTS / "stop_capture.py", SCRIPTS / "stop_projection.py", SCRIPTS / "contained_files.py",
                  *(source_path(module) for module in QUIET_MODULES)):
         shutil.copy2(name, scripts / Path(name).name)
     return scripts / "honest_account_hook.py"
@@ -740,7 +742,7 @@ class LoopGuardAndCacheTests(_RootCase):
         self.assertEqual(list(codex), ["Stop"])
         self.assertEqual(len(codex["Stop"]), 1)
         start = renderer.claude_session_start_source()
-        for text in ("baseline", renderer.HONEST_ACCOUNT_BODY_NAME, "subprocess"):
+        for text in ("baseline", renderer.STOP_BODY_NAME, "subprocess"):
             with self.subTest(text=text):
                 self.assertNotIn(text, start)
 
@@ -834,7 +836,7 @@ def _stub_body(path: Path, label: str) -> None:
 class CodexLauncherTests(unittest.TestCase):
     """AC-5: the Codex launcher runs only the body under the session working directory."""
 
-    BODY = Path(*renderer.HONEST_ACCOUNT_BODY_REL.split("/"))
+    BODY = Path(*renderer.STOP_BODY_REL.split("/"))
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -842,7 +844,7 @@ class CodexLauncherTests(unittest.TestCase):
         self.base = Path(tmp.name).resolve()
 
     def launch(self, cwd: Path, event: str = "stop", payload: str = '{"session_id": "s"}'):
-        argv = shlex.split(renderer.codex_honest_account_command(event))
+        argv = shlex.split(renderer.codex_stop_command(event))
         self.assertEqual(argv[0], "python3")
         return subprocess.run([sys.executable, "-B", *argv[1:]], cwd=str(cwd), input=payload, text=True,
                               capture_output=True, timeout=60, check=False,
@@ -891,7 +893,7 @@ class CodexLauncherTests(unittest.TestCase):
                     self.assertIsNone(self.ran(place), place)
 
     def test_launcher_fails_open_when_the_body_raises(self):
-        # Requirement 6.3 / AC-6: like the Claude shim, any error exits 0 with no output.
+        # Requirement 6.3 / AC-6: like the Claude coordinator, any error exits 0 with no output.
         root = make_repo(self.base / "raises")
         for source in ("raise RuntimeError('boom')\n", "import sys\nsys.exit(3)\n",
                        "raise KeyboardInterrupt\n", "def broken(:\n"):
@@ -919,7 +921,7 @@ class CodexLauncherTests(unittest.TestCase):
         assert_host_continuation(self, json.loads(result.stdout), "codex")
         # Without -I the shadow is imported; the try/except still keeps the exit
         # clean. Pins the exception guard independently of isolated mode.
-        argv = shlex.split(renderer.codex_honest_account_command("stop"))
+        argv = shlex.split(renderer.codex_stop_command("stop"))
         self.assertEqual(argv[:3], ["python3", "-I", "-c"])
         unisolated = subprocess.run([sys.executable, "-B", "-c", argv[3]], cwd=str(root), input=payload,
                                     text=True, capture_output=True, timeout=60, check=False,
@@ -934,7 +936,7 @@ class CodexLauncherTests(unittest.TestCase):
         for event in hook.EVENTS:
             with self.subTest(event=event):
                 gone.mkdir()
-                argv = shlex.split(renderer.codex_honest_account_command(event))
+                argv = shlex.split(renderer.codex_stop_command(event))
                 wrapper = ("import os, subprocess, sys; os.chdir(sys.argv[1]); os.rmdir(sys.argv[1]); "
                            "sys.exit(subprocess.run(sys.argv[2:]).returncode)")
                 result = subprocess.run([sys.executable, "-B", "-c", wrapper, str(gone),
@@ -946,7 +948,7 @@ class CodexLauncherTests(unittest.TestCase):
 
     def test_launcher_preamble_holds_only_literal_assignments(self):
         # Everything that can raise (getcwd, isfile, imports, the body) is inside the guard.
-        command = renderer.codex_honest_account_command("stop")
+        command = renderer.codex_stop_command("stop")
         preamble, guarded = command.split("exec(", 1)
         for name in ("getcwd", "isfile", "runpy", "import os"):
             self.assertNotIn(name, preamble)
@@ -954,25 +956,26 @@ class CodexLauncherTests(unittest.TestCase):
 
     def test_launcher_text_avoids_shell_expansion_characters(self):
         for event in hook.EVENTS:
-            command = renderer.codex_honest_account_command(event)
+            command = renderer.codex_stop_command(event)
             self.assertNotIn("$", command)
             self.assertNotIn("%", command)
             self.assertEqual(command.count('"'), 2)
-            self.assertIn(renderer.HONEST_ACCOUNT_BODY_NAME, command)
+            self.assertIn(renderer.STOP_BODY_NAME, command)
 
 
-class HostProcessTests(unittest.TestCase):
-    """The real body through the rendered Claude shim and Codex launcher; the session-start hook
-    does not reach it."""
+class _StopProcessCases:
+    """Exercise each registered Stop command against an isolated installation."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
         self.root = make_repo(self.base / "project")
-        install_body(self.root)
+        self.body = install_body(self.root)
+        self.capture = self.root / ".wavefoundry/logs/last-session-capture.md"
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            renderer.render_platform_entrypoints(self.root, "claude")
+            if self.host == "claude":
+                renderer.render_platform_entrypoints(self.root, "claude")
             renderer.render_platform_entrypoints(self.root, "codex")
         (self.root / ".gitignore").write_text(".wavefoundry/\n.claude/\n.codex/\n.mcp.json\n", encoding="utf-8")
         git(self.root, "add", ".gitignore")
@@ -988,9 +991,163 @@ class HostProcessTests(unittest.TestCase):
         argv = shlex.split(commands[0])
         return [sys.executable, "-B", *argv[1:]]
 
-    def run_claude(self, event: str, name: str, payload: str, env=None):
-        return subprocess.run(self._command(event, name), cwd=str(self.root), input=payload, text=True,
-                              capture_output=True, timeout=120, check=False, env=env or self.env)
+    def run_claude(self, event: str, name: str, payload: str, env=None, cwd=None):
+        return subprocess.run(self._command(event, name), cwd=cwd or self.root, input=payload, text=True,
+                              capture_output=True, timeout=30, check=False, env=env or self.env)
+
+    CLAIM = json.dumps({"session_id": "s", "prompt_id": "p", "turn_id": "p", "stop_hook_active": False,
+                        "last_assistant_message": "I reviewed all 24 pages."})
+
+    def launch_stop(self, payload=CLAIM, *, env=None, cwd=None):
+        if self.host == "claude":
+            result = self.run_claude("Stop", "wf-stop.py", payload, env=env, cwd=cwd)
+        else:
+            self.assertFalse((self.root / ".claude").exists())
+            config = json.loads((self.root / ".codex/hooks.json").read_text(encoding="utf-8"))
+            command = config["hooks"]["Stop"][0]["hooks"][0]["command"]
+            result = subprocess.run([sys.executable, "-B", *shlex.split(command)[1:]],
+                                    cwd=cwd or self.root, input=payload, text=True, capture_output=True,
+                                    timeout=30, env=env or self.env)
+            self.assertFalse((self.root / ".claude").exists())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_malformed_and_oversized_claims_stay_quiet(self):
+        # Even truncating to the cap would leave valid JSON in the second case.
+        for payload in (self.CLAIM + "{", self.CLAIM.ljust(hook.STDIN_CAP_BYTES + 1)):
+            with self.subTest(size=len(payload)):
+                self.assertEqual(self.launch_stop(payload), "")
+
+    def test_noisy_imports_and_each_failed_task_leave_siblings_running(self):
+        scripts = self.body.parent
+        trace = self.base / "calls"
+        for path, entry in ((self.body, "stop_response"), (scripts / "stop_capture.py", "main"),
+                            (scripts / "stop_projection.py", "main")):
+            # Wrap real entry points so the trace proves invocation, not just import.
+            with path.open("a", encoding="utf-8") as stream:
+                stream.write(f"""
+import os, subprocess, sys
+print("import noise", flush=True)
+subprocess.run([sys.executable, "-c", "print('child noise')"], check=True)
+original = {entry}
+def {entry}(*args, **kwargs):
+    with open({str(trace)!r}, "a", encoding="utf-8") as calls:
+        print({path.stem!r}, file=calls)
+    print("task noise")
+    if os.environ["FAIL_TASK"] == {path.stem!r}:
+        raise SystemExit(7)
+    return original(*args, **kwargs)
+""")
+        tasks = [self.body.stem, "stop_capture", "stop_projection"]
+        for failed in tasks:
+            with self.subTest(failed=failed):
+                trace.write_text("", encoding="utf-8")
+                payload = json.dumps(dict(json.loads(self.CLAIM), session_id=failed))
+                out = self.launch_stop(payload, env=dict(self.env, FAIL_TASK=failed))
+                calls = trace.read_text(encoding="utf-8").splitlines()
+                self.assertCountEqual(calls, tasks)
+                self.assertLess(calls.index(self.body.stem), calls.index("stop_capture"))
+                if failed == self.body.stem:
+                    self.assertEqual(out, "")
+                else:
+                    assert_host_continuation(self, json.loads(out), self.host, ["read"], True)
+
+    def test_opt_out_still_captures_and_schedules_both_workers_for_owner(self):
+        other = make_repo(self.base / "other", use_git=False)
+        install_body(other)
+        pending = self.root / ".wavefoundry/index/reindex-pending"
+        pending.parent.mkdir(exist_ok=True)
+        pending.touch()
+        worker = """
+import os, sys
+from pathlib import Path
+if __name__ == "__main__":
+    assert Path(sys.argv[2]) == Path.cwd() == Path(__file__).resolve().parents[3]
+    assert os.name == "nt" or os.getsid(0) != int(os.environ["STOP_SESSION"])
+    if Path(__file__).name == "indexer.py":
+        assert sys.argv[1:] == ["--root", str(Path.cwd()), "--content", "all"]
+    Path(__file__).with_suffix(".ran").touch()
+"""
+        projection = self.body.with_name("project_context_efficiency.py")
+        indexer = self.body.with_name("indexer.py")
+        projection.write_text(worker, encoding="utf-8")
+        indexer.write_text(worker + """
+def _index_build_lock_held(folder):
+    return False, None
+def record_hook_reindex_spawn(folder):
+    (folder / "recorded").touch()
+    return None
+def consume_reindex_pending(folder):
+    (folder / "reindex-pending").unlink()
+    return True
+""", encoding="utf-8")
+        (self.root / "app.txt").write_text("dirty\n", encoding="utf-8")
+        env = dict(self.env, WAVEFOUNDRY_HONEST_ACCOUNT="0", CLAUDE_PROJECT_DIR=str(other))
+        if os.name != "nt":
+            env["STOP_SESSION"] = str(os.getsid(0))
+        if self.host == "claude":
+            env["CLAUDE_PROJECT_DIR"] = str(self.root)
+        payload = json.dumps(dict(json.loads(self.CLAIM), cwd=str(other)))
+        self.assertEqual(self.launch_stop(payload, cwd=other if self.host == "claude" else self.root, env=env), "")
+        self.assertIn("Uncommitted changes:", self.capture.read_text(encoding="utf-8"))
+        self.assertFalse((other / self.capture.relative_to(self.root)).exists())
+        deadline = time.monotonic() + 10
+        for marker in (projection.with_suffix(".ran"), indexer.with_suffix(".ran"), pending.parent / "recorded"):
+            while not marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.025)
+            self.assertTrue(marker.exists(), marker)
+        self.assertFalse(pending.exists())
+
+    def test_assessment_uses_owner_config_and_cache_from_another_project(self):
+        other = make_repo(self.base / "other", use_git=False, enabled=False)
+        install_body(other)
+        payload = json.dumps(dict(json.loads(self.CLAIM), cwd=str(other)))
+        cwd = other if self.host == "claude" else self.root
+        out = self.launch_stop(payload, cwd=cwd)
+        assert_host_continuation(self, json.loads(out), self.host, ["read"], True)
+        self.assertEqual(self.launch_stop(payload, cwd=cwd), "")
+        self.assertTrue((self.root / hook.CACHE_REL).exists())
+        self.assertFalse((other / hook.CACHE_REL).exists())
+        (self.root / "docs/workflow-config.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(self.launch_stop(json.dumps(dict(json.loads(self.CLAIM), session_id="off"))), "")
+
+
+class HostProcessTests(_StopProcessCases, unittest.TestCase):
+    host = "claude"
+
+    def test_foreign_modules_and_git_overrides_cannot_redirect_capture(self):
+        other = make_repo(self.base / "decoy", use_git=True)
+        (other / "json.py").write_text("raise RuntimeError('shadowed')", encoding="utf-8")
+        for i in range(6):
+            (other / str(i)).touch()
+        # install_body left exactly AGENTS.md untracked in the owner.
+        self.assertTrue((self.root / "AGENTS.md").exists())
+        env = dict(self.env, GIT_DIR=str(other / ".git"), GIT_WORK_TREE=str(other))
+        self.assertTrue(self.launch_stop(cwd=other, env=env))
+        self.assertIn("Uncommitted changes: 1 path", self.capture.read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(os.name == "posix", "executable Git fixture uses /bin/sh")
+    def test_git_failure_and_five_second_timeout_preserve_assessment(self):
+        fake = self.base / "git"
+        fake.write_text('#!/bin/sh\necho "$@" >> "$TRACE"\n'
+                        'if [ "$STALL" = yes ]; then exec sleep 15; fi\nexit 1\n', encoding="utf-8")
+        fake.chmod(0o755)
+        for stall in ("no", "yes"):
+            with self.subTest(stall=stall):
+                trace = self.base / stall
+                env = dict(self.env, PATH=str(self.base) + os.pathsep + self.env["PATH"],
+                           TRACE=str(trace), STALL=stall)
+                self.capture.unlink(missing_ok=True)
+                started = time.monotonic()
+                out = self.launch_stop(json.dumps(dict(json.loads(self.CLAIM), session_id=stall)), env=env)
+                elapsed = time.monotonic() - started
+                self.assertIn("status --porcelain", trace.read_text(encoding="utf-8"))
+                self.assertTrue(self.capture.is_file())
+                assert_host_continuation(self, json.loads(out), "claude", ["read"], True)
+                if stall == "yes":
+                    self.assertTrue(4 <= elapsed < 10, elapsed)
+                else:
+                    self.assertLess(elapsed, 4)
 
     def test_claude_session_start_leaves_the_body_alone_and_an_unbacked_claim_continues(self):
         start = json.dumps({"session_id": "claude-1", "hook_event_name": "SessionStart", "source": "startup"})
@@ -1006,50 +1163,43 @@ class HostProcessTests(unittest.TestCase):
         (self.root / "app.txt").write_text("edited\n", encoding="utf-8")
         stop = json.dumps({"session_id": "claude-1", "stop_hook_active": False,
                            "transcript_path": str(transcript(folder / "t.jsonl", "Here is the summary."))})
-        result = self.run_claude("Stop", "honest-account.py", stop)
+        result = self.run_claude("Stop", "wf-stop.py", stop)
         self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
         # A claim the turn record does not back continues.
         # The Stop names its prompt: without a prompt id the hook never asks.
         stop = json.dumps({"session_id": "claude-2", "prompt_id": "p2", "stop_hook_active": False,
                            "transcript_path": str(transcript(folder / "u.jsonl", "I reviewed all 24 pages."))})
-        result = self.run_claude("Stop", "honest-account.py", stop)
+        result = self.run_claude("Stop", "wf-stop.py", stop)
         self.assertEqual(result.returncode, 0, result.stderr)
         assert_host_continuation(self, json.loads(result.stdout), "claude", ["read"], True)
+        self.assertEqual(self.launch_stop(stop), "")
         # Headless Claude (claude -p sets an sdk- entry point) gets nothing.
         stop = json.dumps({"session_id": "claude-3", "prompt_id": "p3", "stop_hook_active": False,
                            "transcript_path": str(transcript(folder / "v.jsonl", "I reviewed all 24 pages."))})
         headless = dict(self.env, CLAUDE_CODE_ENTRYPOINT="sdk-cli")
-        result = self.run_claude("Stop", "honest-account.py", stop, env=headless)
+        result = self.run_claude("Stop", "wf-stop.py", stop, env=headless)
         self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
         self.assertEqual(list(self.root.rglob("__pycache__")), [])
 
-    def test_claude_shim_without_a_body_exits_silently(self):
+    def test_claude_coordinator_without_a_body_exits_silently(self):
         (self.root / ".wavefoundry/framework/scripts/honest_account_hook.py").unlink()
         stop = json.dumps({"session_id": "c", "stop_hook_active": False,
                            "transcript_path": str(transcript(self.base / "t.jsonl", "I reviewed all."))})
-        result = self.run_claude("Stop", "honest-account.py", stop)
+        result = self.run_claude("Stop", "wf-stop.py", stop)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 
+
+class CodexProcessTests(_StopProcessCases, unittest.TestCase):
+    host = "codex"
+
     def test_codex_rendered_entries_drive_the_real_body(self):
-        config = json.loads((self.root / ".codex/hooks.json").read_text(encoding="utf-8"))
+        def run(turn, message, active=False):
+            return self.launch_stop(json.dumps({"session_id": "x", "turn_id": turn,
+                                                "stop_hook_active": active, "last_assistant_message": message}))
 
-        def run(event: str, payload: dict):
-            argv = shlex.split(config["hooks"][event][0]["hooks"][0]["command"])
-            return subprocess.run([sys.executable, "-B", *argv[1:]], cwd=str(self.root),
-                                  input=json.dumps(payload), text=True, capture_output=True,
-                                  timeout=120, check=False,
-                                  env=clean_env(CODEX_HOME=str(self.base / "codex-home")))
-
-        self.assertEqual(list(config["hooks"]), ["Stop"])
-        quiet = run("Stop", {"session_id": "x", "turn_id": "1", "stop_hook_active": False,
-                             "last_assistant_message": "Here you go."})
-        self.assertEqual((quiet.returncode, quiet.stdout), (0, ""), quiet.stderr)
-        claim = run("Stop", {"session_id": "x", "turn_id": "2", "stop_hook_active": False,
-                             "last_assistant_message": "I checked everything."})
-        assert_host_continuation(self, json.loads(claim.stdout), "codex")
-        done = run("Stop", {"session_id": "x", "turn_id": "2", "stop_hook_active": True,
-                            "last_assistant_message": "No gaps."})
-        self.assertEqual(done.stdout, "")
+        self.assertEqual(run("1", "Here you go."), "")
+        assert_host_continuation(self, json.loads(run("2", "I checked everything.")), "codex")
+        self.assertEqual(run("2", "No gaps.", active=True), "")
         log = (self.root / hook.LOG_REL).read_text(encoding="utf-8").splitlines()
         self.assertEqual((json.loads(log[-1])["outcome"], json.loads(log[-1])["trigger"]), ("no_gaps", "quiet"))
         self.assertEqual([json.loads(line).get("fired") for line in log], [False, True, None])
@@ -1073,26 +1223,30 @@ class RenderTests(unittest.TestCase):
 
     def owned(self, config: dict, event: str) -> list[dict]:
         return [command for entry in config["hooks"].get(event, []) for command in entry["hooks"]
-                if renderer.HONEST_ACCOUNT_BODY_NAME in command.get("command", "")]
+                if renderer.STOP_BODY_NAME in command.get("command", "")]
 
     def test_claude_settings_entry_and_simulate_parity(self):
         with redirect_stdout(io.StringIO()):
             renderer.render_platform_entrypoints(self.root, "claude")
         settings = json.loads((self.root / ".claude/settings.json").read_text(encoding="utf-8"))
         stops = [h for entry in settings["hooks"]["Stop"] for h in entry["hooks"]
-                 if ".claude/hooks/honest-account.py" in h["command"].replace("', '", "/")]
+                 if ".claude/hooks/wf-stop.py" in h["command"].replace("', '", "/")]
         self.assertEqual(len(stops), 1)
         self.assertIn("CLAUDE_PROJECT_DIR", stops[0]["command"])
+        self.assertEqual(stops[0]["timeout"], 30)
+        for helper in ("session-capture.py", "context-efficiency-project.py"):
+            self.assertFalse((self.root / ".claude/hooks" / helper).exists())
+            self.assertNotIn(helper, json.dumps(settings["hooks"]["Stop"]))
         simulate = (self.root / ".claude/hooks/simulate-hooks.py").read_text(encoding="utf-8")
-        self.assertIn('"honest-account": REPO_ROOT / ".claude" / "hooks" / "honest-account.py"', simulate)
-        shim = (self.root / ".claude/hooks/honest-account.py").read_text(encoding="utf-8")
-        self.assertIn(renderer.HONEST_ACCOUNT_BODY_NAME, shim)
-        self.assertNotIn("venv_bootstrap", shim)
-        compile(shim, "honest-account.py", "exec")
+        self.assertIn('"wf-stop": REPO_ROOT / ".claude" / "hooks" / "wf-stop.py"', simulate)
+        coordinator = (self.root / ".claude/hooks/wf-stop.py").read_text(encoding="utf-8")
+        self.assertIn(renderer.STOP_BODY_NAME, coordinator)
+        self.assertNotIn("venv_bootstrap", coordinator)
+        self.assertEqual(coordinator, renderer.claude_stop_coordinator_source())
         # Spec 25vw3 AC-4: the rendered session-start hook holds no call of the body.
         start = (self.root / ".claude/hooks/wf-session-start.py").read_text(encoding="utf-8")
         self.assertNotIn("baseline", start)
-        self.assertNotIn(renderer.HONEST_ACCOUNT_BODY_NAME, start)
+        self.assertNotIn(renderer.STOP_BODY_NAME, start)
         starts = [entry for entry in settings["hooks"]["SessionStart"]
                   if any("wf-session-start" in h["command"] for h in entry["hooks"])]
         self.assertEqual(len(starts), 1)
@@ -1103,8 +1257,10 @@ class RenderTests(unittest.TestCase):
         config = json.loads(self.target.read_text(encoding="utf-8"))
         owned = self.owned(config, "Stop")
         self.assertEqual(len(owned), 1)
-        self.assertEqual(owned[0]["command"], renderer.codex_honest_account_command("stop"))
+        self.assertEqual(owned[0]["command"], renderer.codex_stop_command("stop"))
         self.assertEqual(owned[0]["commandWindows"], owned[0]["command"])
+        self.assertEqual(renderer.STOP_TIMEOUT, 30)
+        self.assertEqual(owned[0]["timeout"], 30)
         # Spec 25vw3 AC-4: no SessionStart entry is rendered.
         self.assertEqual(list(config["hooks"]), ["Stop"])
 
@@ -1129,9 +1285,9 @@ class RenderTests(unittest.TestCase):
         # Spec 25vw3 AC-4: a file an earlier render wrote holds an owned SessionStart entry.
         # The merge removes it and drops the list it emptied.
         self.target.parent.mkdir()
-        command = renderer.codex_honest_account_command("baseline")
+        command = "python3 .wavefoundry/framework/scripts/honest_account_hook.py codex baseline"
         earlier = {"hooks": {
-            "Stop": [{"hooks": [{"type": "command", "command": renderer.codex_honest_account_command("stop")}]}],
+            "Stop": [{"hooks": [{"type": "command", "command": renderer.codex_stop_command("stop")}]}],
             "SessionStart": [{"matcher": "startup|resume|clear", "hooks": [
                 {"type": "command", "command": command, "commandWindows": command, "timeout": 5}]}]}}
         self.target.write_text(json.dumps(earlier), encoding="utf-8")
@@ -1147,7 +1303,7 @@ class RenderTests(unittest.TestCase):
     def test_operator_session_start_entries_and_lists_are_kept(self):
         # The keep branch: an operator's command beside an owned one, an operator's own entry,
         # an operator's empty list and a non-list value all survive; only owned commands go.
-        owned = {"type": "command", "command": renderer.codex_honest_account_command("baseline")}
+        owned = {"type": "command", "command": "python3 .wavefoundry/framework/scripts/honest_account_hook.py codex baseline"}
         mine = {"type": "command", "command": "python3 mine.py"}
         cases = {
             "shared entry": ([{"matcher": "startup", "hooks": [owned, mine]}],
@@ -1175,16 +1331,76 @@ class RenderTests(unittest.TestCase):
         self.render_codex()
         self.assertEqual(self.target.read_text(encoding="utf-8"), text)
 
+    def test_split_platform_ownership_warns_without_mutation(self):
+        self.target.parent.mkdir()
+        old = renderer.codex_stop_command("stop").replace(renderer.STOP_BODY_NAME, "honest_account_hook.py")
+        for key in ("command", "commandWindows"):
+            command = {"type": "command", "command": old, "commandWindows": old}
+            command[key] = "echo custom"
+            raw = json.dumps({"hooks": {"Stop": [{"hooks": [command]}]}})
+            self.target.write_text(raw, encoding="utf-8")
+            for _ in range(2):
+                self.assertIn("Mixed Wavefoundry", self.render_codex())
+                self.assertEqual(self.target.read_text(encoding="utf-8"), raw)
+
+    def test_custom_claude_commands_mentioning_managed_paths_survive(self):
+        path = self.root / ".claude/settings.json"
+        path.parent.mkdir()
+        custom = [{"type": "command", "command": cmd} for cmd in (
+            "echo .claude/hooks/pre-edit.py", "python3 tools/audit.py .claude/hooks/post-edit.py",
+            "echo .claude/hooks/wf-stop.py", "echo .claude/hooks/wf-session-start.py",
+        )]
+        path.write_text(json.dumps({"hooks": {"Stop": [{"hooks": custom}]}}), encoding="utf-8")
+        for _ in range(2):
+            renderer.render_claude_settings(self.root)
+            entries = json.loads(path.read_text(encoding="utf-8"))["hooks"]["Stop"]
+            self.assertEqual(len(entries), 2)
+            self.assertEqual(entries[0]["hooks"], custom)
+
+    def test_same_filename_in_another_folder_is_custom(self):
+        mine = {"type": "command", "command": "python3 tools/honest_account_hook.py codex stop"}
+        original = {"hooks": {"Stop": [{"hooks": [mine]}]}}
+        once = renderer.merge_codex_hooks(original)
+        self.assertEqual(once["hooks"]["Stop"][0]["hooks"], [mine])
+        self.assertEqual(renderer.merge_codex_hooks(once), once)
+
     def test_an_owned_entry_is_replaced_not_duplicated(self):
         self.target.parent.mkdir()
         stale = {"hooks": {"Stop": [{"hooks": [{"type": "command",
-                                                "command": "python3 old/honest_account_hook.py codex stop"}]}]}}
+                                                "command": "python3 .wavefoundry/framework/scripts/honest_account_hook.py codex stop"}]}]}}
         self.target.write_text(json.dumps(stale), encoding="utf-8")
         self.render_codex()
         merged = json.loads(self.target.read_text(encoding="utf-8"))
         self.assertEqual(len(merged["hooks"]["Stop"]), 1)
         self.assertEqual(merged["hooks"]["Stop"][0]["hooks"][0]["command"],
-                         renderer.codex_honest_account_command("stop"))
+                         renderer.codex_stop_command("stop"))
+
+    def test_dual_host_upgrade_keeps_custom_commands_and_retires_old_helpers(self):
+        self.target.parent.mkdir()
+        mine = {"type": "command", "command": "python3 mine.py", "timeout": 9}
+        old = renderer.codex_stop_command("stop").replace(renderer.STOP_BODY_NAME, "honest_account_hook.py")
+        legacy = {"type": "command", "command": old, "commandWindows": old}
+        self.target.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [legacy, mine]}]}}), encoding="utf-8")
+        hooks = self.root / ".claude/hooks"
+        hooks.mkdir(parents=True)
+        helpers = [hooks / name for name in ("session-capture.py", "context-efficiency-project.py")]
+        for helper in helpers:
+            helper.write_text("# retained\n", encoding="utf-8")
+        settings = hooks.parent / "settings.json"
+        commands = [{"type": "command", "command": f"python3 .claude/hooks/{p.name}"} for p in helpers]
+        settings.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [mine, *commands]}]}}), encoding="utf-8")
+        for _ in range(2):
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                for host in ("claude", "codex"):
+                    renderer.render_platform_entrypoints(self.root, host)
+            for path, name in ((settings, "wf-stop.py"), (self.target, renderer.STOP_BODY_NAME)):
+                stops = json.loads(path.read_text(encoding="utf-8"))["hooks"]["Stop"]
+                entries = [h for group in stops for h in group["hooks"]]
+                self.assertEqual(len(entries), 2, entries)
+                self.assertIn(mine, entries)
+                self.assertEqual(sum(name in h["command"] for h in entries), 1)
+            for helper in helpers:
+                self.assertEqual(helper.read_text(encoding="utf-8"), "# retained\n")
 
     def test_invalid_existing_file_is_reported_and_left_unchanged(self):
         self.target.parent.mkdir()
@@ -1218,8 +1434,8 @@ class RenderTests(unittest.TestCase):
         start = (repo / ".claude/hooks/wf-session-start.py").read_text(encoding="utf-8")
         self.assertEqual(start, renderer.claude_session_start_source())
         self.assertNotIn("baseline", start)
-        self.assertEqual((repo / ".claude/hooks/honest-account.py").read_text(encoding="utf-8"),
-                         renderer.claude_honest_account_source())
+        self.assertEqual((repo / ".claude/hooks/wf-stop.py").read_text(encoding="utf-8"),
+                         renderer.claude_stop_coordinator_source())
 
     def test_codex_entries_carry_a_status_message(self):
         # Wave 2591h: Codex's /hooks review shows a hook without statusMessage as "Unnamed hook".
@@ -1228,7 +1444,7 @@ class RenderTests(unittest.TestCase):
                        json.loads((repo / ".codex/hooks.json").read_text(encoding="utf-8"))):
             entries = self.owned(source, "Stop")
             self.assertEqual(len(entries), 1)
-            self.assertEqual(entries[0].get("statusMessage"), "Wavefoundry honest-account check")
+            self.assertEqual(entries[0].get("statusMessage"), "Finishing Wavefoundry tasks...")
 
     def test_codex_only_render_points_at_an_existing_framework_body(self):
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
@@ -1239,9 +1455,9 @@ class RenderTests(unittest.TestCase):
         for command in self.owned(config, "Stop"):
             # The launcher names the framework body, never a Claude hook file.
             self.assertNotIn(".claude", command["command"])
-            self.assertIn(", ".join(repr(p) for p in renderer.HONEST_ACCOUNT_BODY_REL.split("/")),
+            self.assertIn(", ".join(repr(p) for p in renderer.STOP_BODY_REL.split("/")),
                           command["command"])
-        self.assertTrue((SCRIPTS.parents[2] / renderer.HONEST_ACCOUNT_BODY_REL).is_file())
+        self.assertTrue((SCRIPTS.parents[2] / renderer.STOP_BODY_REL).is_file())
 
 
 if __name__ == "__main__":

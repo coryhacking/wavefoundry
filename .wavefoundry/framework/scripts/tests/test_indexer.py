@@ -5251,7 +5251,8 @@ class ContentScopeFreshnessTests(unittest.TestCase):
         # spawn the indexer with --content all.
         render_src = (SCRIPTS_ROOT / "render_platform_surfaces.py").read_text(encoding="utf-8")
         self.assertIn('str(indexer), "--root", str(REPO_ROOT), "--content", "all"', render_src)
-        self.assertIn('str(indexer_path), "--root", str(root), "--content", "all"', render_src)
+        stop_src = (SCRIPTS_ROOT / "stop_coordinator.py").read_text(encoding="utf-8")
+        self.assertIn('"--root", str(ROOT), "--content", "all"', stop_src)
         repo_root = SCRIPTS_ROOT.parents[2]
         hook = repo_root / ".claude" / "hooks" / "post-edit.py"
         if hook.is_file():

@@ -80,8 +80,7 @@ HOSTS = ("claude", "codex")
 EVENTS = ("stop",)
 
 CONFIG_KEY = "honest_account_check"
-# Leave headroom inside the Codex Stop handler's 30-second timeout; the Claude Code
-# Stop entry sets no timeout, so the host default applies there.
+# Leave headroom inside both managed Stop handlers’ 30-second timeout.
 STOP_BUDGET_SECONDS = 26.0
 ENV_OPT_OUT = "WAVEFOUNDRY_HONEST_ACCOUNT"
 CACHE_REL = ".wavefoundry/cache/honest-account-fingerprints.json"
@@ -1134,23 +1133,31 @@ def safe_run(host: str, event: str, raw: str, **kwargs) -> dict | None:
         return None
 
 
-def main(argv: list[str]) -> int:
+def stop_response(argv: list[str]) -> dict | None:
+    """Read one bounded host payload. The caller owns the response stream."""
     started = time.monotonic()
     try:
         if len(argv) != 2:
-            return 0
+            return None
         # Read the payload before any bootstrap, so an empty or terminal stdin
         # (no host payload) exits without importing or writing anything.
         try:
             if sys.stdin is None or sys.stdin.isatty():
-                return 0
+                return None
             data = sys.stdin.buffer.read(STDIN_CAP_BYTES + 1)
         except (OSError, ValueError, AttributeError):
-            return 0
+            return None
         if not data.strip() or len(data) > STDIN_CAP_BYTES:
-            return 0
+            return None
         _bootstrap()
-        result = safe_run(argv[0], argv[1], data.decode("utf-8", errors="replace"), started=started)
+        return safe_run(argv[0], argv[1], data.decode("utf-8", errors="replace"), started=started)
+    except BaseException:
+        return None
+
+
+def main(argv: list[str]) -> int:
+    try:
+        result = stop_response(argv)
         if result is not None:
             sys.stdout.write(json.dumps(result) + "\n")
             sys.stdout.flush()

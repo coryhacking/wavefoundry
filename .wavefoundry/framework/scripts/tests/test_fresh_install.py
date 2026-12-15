@@ -226,17 +226,21 @@ class FreshInstallTests(unittest.TestCase):
         merged = json.loads(hooks.read_text())
         self.assertEqual(merged["note"], "operator")
         self.assertEqual(merged["hooks"]["Stop"][0], foreign["hooks"]["Stop"][0])
-        self.assertTrue(install._honest_account_registered(merged))
+        self.assertTrue(install._codex_stop_registered(merged))
         self.assertNotIn("SessionStart", merged["hooks"])
 
-    def test_honest_account_registration_requires_only_the_owned_stop_entry(self):
-        owned = {"hooks": [{"type": "command", "command": f"python3 {install.HONEST_ACCOUNT_MARKER} codex stop"}]}
-        foreign = {"hooks": [{"type": "command", "command": "python3 mine.py"}]}
-        self.assertTrue(install._honest_account_registered({"hooks": {"Stop": [foreign, owned]}}))
-        for settings in ({"hooks": {"Stop": [foreign]}}, {"hooks": {"SessionStart": [owned]}},
+    def test_codex_stop_registration_requires_only_the_owned_stop_entry(self):
+        import render_platform_surfaces as renderer
+        command = renderer.codex_stop_command("stop")
+        owned = {"hooks": [{"type": "command", "command": command, "commandWindows": command}]}
+        incomplete = {"hooks": [{"type": "command", "command": command}]}
+        self.assertFalse(install._codex_stop_registered({"hooks": {"Stop": [incomplete]}}))
+        foreign = {"hooks": [{"type": "command", "command": "echo stop_coordinator.py"}]}
+        self.assertTrue(install._codex_stop_registered({"hooks": {"Stop": [foreign, owned]}}))
+        for settings in ({"hooks": {"Stop": [owned, owned]}}, {"hooks": {"Stop": [foreign]}}, {"hooks": {"SessionStart": [owned]}},
                          {"hooks": {"Stop": []}}, {"hooks": {}}, {}, []):
             with self.subTest(settings=settings):
-                self.assertFalse(install._honest_account_registered(settings))
+                self.assertFalse(install._codex_stop_registered(settings))
 
     def test_codex_hooks_without_the_owned_entry_fail_verification(self):
         hooks = self.root / install.CODEX_HOOKS
@@ -244,9 +248,27 @@ class FreshInstallTests(unittest.TestCase):
         hooks.write_text('{"hooks": {}}')
         import render_platform_surfaces as renderer
         renderer.render_codex_mcp_config(self.root)
-        with self.assertRaisesRegex(ValueError, "honest-account hook entry"):
+        with self.assertRaisesRegex(ValueError, "Stop hook entry"):
             install._verify_host_outputs(self.root, ["codex"])
         self.assertNotIn(install.CODEX_HOOKS, install.FULL_FILE_CONFIGS)
+
+    def test_mixed_platform_override_conflicts_even_beside_valid_stop(self):
+        import render_platform_surfaces as renderer
+        path = self.root / install.CODEX_HOOKS
+        path.parent.mkdir()
+        renderer.render_codex_mcp_config(self.root)
+        for key in ("command", "commandWindows"):
+            settings = renderer.merge_codex_hooks({})
+            commands = settings["hooks"]["Stop"][0]["hooks"]
+            commands.append({**commands[0], key: "echo custom"})
+            path.write_text(json.dumps(settings))
+            rc, result = self.invoke("install-preview", "--json")
+            self.assertEqual(rc, 1)
+            self.assertIn("Mixed Wavefoundry", str(json.loads(result)["conflicts"]))
+            self.assertFalse(install._codex_stop_registered(settings))
+            with self.assertRaisesRegex(ValueError, "Stop"):
+                install._verify_host_outputs(self.root, ["codex"])
+            self.assertEqual(json.loads(path.read_text()), settings)
 
     def test_unparseable_codex_hooks_are_a_preview_conflict(self):
         hooks = self.root / install.CODEX_HOOKS
@@ -256,13 +278,49 @@ class FreshInstallTests(unittest.TestCase):
         self.assertEqual(1, rc)
         self.assertIn(".codex/hooks.json: cannot merge", json.loads(result)["conflicts"][0])
 
-    def test_honest_account_shim_name_is_framework_owned(self):
-        existing = self.root / ".claude/hooks/honest-account.py"
+    def test_echo_wrappers_are_neither_required_nor_counted_as_launchers(self):
+        import render_platform_surfaces as renderer
+        for host in ("codex", "claude"):
+            renderer.render_platform_entrypoints(self.root, host)
+        for rel in (".codex/hooks.json", ".claude/settings.json"):
+            path = self.root / rel
+            original = path.read_text()
+            config = json.loads(original)
+            commands = config["hooks"]["Stop"][0]["hooks"]
+            echo = {**commands[0]}
+            for key in ("command", "commandWindows"):
+                if key in echo:
+                    echo[key] = "echo " + echo[key]
+            commands.append(echo)
+            path.write_text(json.dumps(config))
+            install._verify_host_outputs(self.root, ["claude"])
+            commands.pop(0)
+            path.write_text(json.dumps(config))
+            with self.assertRaisesRegex(ValueError, "Stop"):
+                install._verify_host_outputs(self.root, ["claude"])
+            path.write_text(original)
+
+    def test_claude_stop_verification_requires_one_coordinator(self):
+        import render_platform_surfaces as renderer
+        renderer.render_codex_mcp_config(self.root)
+        renderer.render_codex_hooks(self.root)
+        renderer.render_platform_entrypoints(self.root, "claude")
+        settings = self.root / ".claude/settings.json"
+        config = json.loads(settings.read_text())
+        stop = config["hooks"]["Stop"]
+        for entries in ([], stop * 2, [{"hooks": [{"type": "command", "command": "echo 'wf-stop.py'"}]}]):
+            config["hooks"]["Stop"] = entries
+            settings.write_text(json.dumps(config))
+            with self.assertRaisesRegex(ValueError, "one Wavefoundry Stop"):
+                install._verify_host_outputs(self.root, ["claude"])
+
+    def test_stop_coordinator_name_is_framework_owned(self):
+        existing = self.root / ".claude/hooks/wf-stop.py"
         existing.parent.mkdir(parents=True)
         existing.write_text("print('mine')\n")
         rc, result = self.invoke("install-preview", "--json")
         self.assertEqual(1, rc)
-        self.assertTrue(any("honest-account.py: existing hook uses a framework-owned name" in c
+        self.assertTrue(any("wf-stop.py: existing hook uses a framework-owned name" in c
                             for c in json.loads(result)["conflicts"]), result)
 
 

@@ -56,7 +56,11 @@ class SessionStartRenderTests(unittest.TestCase):
         self.assertEqual(command['timeout'], 15)
         self.assertIn('.claude', command['command'])
         self.assertIn('wf-session-start.py', command['command'])
-        for event in ('PreToolUse', 'PostToolUse', 'Stop'):
+        stops = [hook for entry in settings['hooks']['Stop'] for hook in entry['hooks']]
+        self.assertEqual(len(stops), 1)
+        self.assertIn('wf-stop.py', stops[0]['command'])
+        self.assertEqual(stops[0]['timeout'], 30)
+        for event in ('PreToolUse', 'PostToolUse'):
             for entry in settings['hooks'][event]:
                 for hook in entry['hooks']:
                     self.assertNotIn('timeout', hook, event)

@@ -23,12 +23,14 @@ if __package__:
     sys.path.insert(0, str(scripts))
     try:
         import record_paths
+        import render_platform_surfaces as renderer
         from venv_bootstrap import tool_venv_base
     finally:
         sys.path.pop(0)
 else:
     import contained_files
     import record_paths
+    import render_platform_surfaces as renderer
     import subprocess_util
     from venv_bootstrap import tool_venv_base
 
@@ -53,9 +55,9 @@ HOST_CONFIGS = {
 # project-authored entry deserves a conflict before any install bytes land.
 HOOK_NAMES = {
     "claude": (".claude/hooks", {"common", "pre-edit", "post-edit", "pycache-cleanup",
-                                 "simulate-hooks", "session-capture", "wf-session-start",
-                                 "wf-modernization-briefing", "context-efficiency-project",
-                                 "honest-account"}),
+                                 "simulate-hooks", "wf-session-start",
+                                 "wf-modernization-briefing",
+                                 "wf-stop"}),
     "cursor": (".cursor/hooks", {"after-file-edit", "seed-warn", "framework-plan-warn",
                                  "docs-lint", "reformat"}),
     "copilot": (".github/hooks", {"pre-tool-use", "post-tool-use"}),
@@ -66,7 +68,6 @@ FULL_FILE_CONFIGS = {".cursor/hooks.json", ".github/hooks/hooks.json", ".windsur
 # command names this marker and preserves every other entry, so an existing file
 # is merged, never a whole-file conflict.
 CODEX_HOOKS = ".codex/hooks.json"
-HONEST_ACCOUNT_MARKER = "honest_account_hook.py"
 
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -151,16 +152,25 @@ def _registered(entry: object, argument: str = SERVER_SCRIPT) -> bool:
             and entry.get("args") == [argument] and entry.get("enabled") is not False)
 
 
-def _honest_account_registered(settings: object) -> bool:
+def _codex_stop_registered(settings: object) -> bool:
     """True when the renderer-owned Stop entry is present."""
     hooks = settings.get("hooks") if isinstance(settings, dict) else None
     if not isinstance(hooks, dict):
         return False
-    return isinstance(hooks.get("Stop"), list) and any(
-        isinstance(command, dict) and HONEST_ACCOUNT_MARKER in str(command.get("command", ""))
-        for entry in hooks["Stop"] if isinstance(entry, dict)
-        for command in (entry.get("hooks") if isinstance(entry.get("hooks"), list) else [])
-    )
+    try:
+        owned = [
+            (event, command)
+            for event, entries in hooks.items() if isinstance(entries, list)
+            for entry in entries if isinstance(entry, dict) and isinstance(entry.get("hooks"), list)
+            for command in entry["hooks"] if renderer._codex_owned_command(command)
+        ]
+    except ValueError:  # A managed launcher paired with a custom platform override.
+        return False
+    if len(owned) != 1:
+        return False
+    event, command = owned[0]
+    expected = renderer.codex_stop_command("stop")
+    return event == "Stop" and command.get("command") == command.get("commandWindows") == expected
 
 
 def _codex_merge_possible(text: str) -> None:
@@ -244,6 +254,8 @@ def _host_footprint(root: Path, hosts: list[str]) -> tuple[list[dict], dict, lis
                         hooks = value.get("hooks", {})
                         if not isinstance(hooks, dict) or not all(isinstance(v, list) for v in hooks.values()):
                             raise ValueError("expected hook event lists")
+                        if rel == CODEX_HOOKS:
+                            renderer.merge_codex_hooks(value)  # Check platform ownership before extraction.
                         if rel == ".claude/settings.json" and not isinstance(value.get("permissions", {}), dict):
                             raise ValueError("expected a permissions object")
                 except (ValueError, UnicodeError) as exc:
@@ -401,8 +413,8 @@ def _verify_host_outputs(root: Path, hosts: list[str]) -> None:
             if rel == ".codex/config.toml":
                 servers = tomllib.loads(raw.decode("utf-8")).get("mcp_servers")
             elif rel == CODEX_HOOKS:
-                if not _honest_account_registered(json.loads(raw)):
-                    raise ValueError(f"setup did not register the honest-account hook entry at {rel}; "
+                if not _codex_stop_registered(json.loads(raw)):
+                    raise ValueError(f"setup did not register the Stop hook entry at {rel}; "
                                      "resolve the conflict and follow the install log's Phase 1 recovery")
                 continue
             else:
@@ -410,6 +422,17 @@ def _verify_host_outputs(root: Path, hosts: list[str]) -> None:
                 if not isinstance(settings, dict):
                     raise ValueError(f"setup did not produce a valid host configuration at {rel}")
                 if rel in FULL_FILE_CONFIGS or rel == ".claude/settings.json":
+                    if rel == ".claude/settings.json":
+                        hooks = settings.get("hooks")
+                        stops = hooks.get("Stop") if isinstance(hooks, dict) else None
+                        if not isinstance(stops, list) or sum(
+                            isinstance(c, dict) and c.get("type") == "command"
+                            and c.get("command") == renderer.launcher_command(
+                                ".claude/hooks/wf-stop", "CLAUDE_PROJECT_DIR")
+                            for row in stops if isinstance(row, dict) and isinstance(row.get("hooks"), list)
+                            for c in row["hooks"]
+                        ) != 1:
+                            raise ValueError(f"setup did not register one Wavefoundry Stop command at {rel}")
                     if not settings.get("hooks"):
                         raise ValueError(f"setup did not register host hooks at {rel}")
                     continue

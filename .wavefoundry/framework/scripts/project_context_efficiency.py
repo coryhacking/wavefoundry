@@ -16,6 +16,8 @@ import sys  # noqa: E402
 # never beside the sources; writes stay off until configure() enables the cache.
 if __name__ == "__main__" or sys.pycache_prefix is None:
     sys.dont_write_bytecode = True
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bytecode_cache  # noqa: E402
 
 if __name__ == "__main__":

@@ -1302,7 +1302,7 @@ _MANDATORY_FILES = (
     ".junie/mcp/mcp.json", ".agents/mcp_config.json", ".windsurf/hooks.json",
     ".codex/config.toml",
     # Spec 259kb: a renderer-owned merge target. The renderer owns only the entries
-    # whose command names the framework-owned body honest_account_hook.py (under the
+    # whose command invokes the framework-owned stop_coordinator.py (under the
     # excluded .wavefoundry/framework tree) and preserves every other entry, so the
     # file is scanned like the other merged host configs even when ignored.
     ".codex/hooks.json",

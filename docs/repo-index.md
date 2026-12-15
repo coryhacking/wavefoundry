@@ -35,29 +35,29 @@ between the markers is machine-maintained; the surrounding narrative is not.
 
 | Area | Path | Kind | Size (nodes) |
 | ---- | ---- | ---- | ------------ |
-| tests | `.wavefoundry/framework/scripts/tests` | code | 25661 |
-| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1283 |
-| record_paths | `.wavefoundry/framework/scripts` | code | 1012 |
-| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 509 |
-| scripts/upgrade_extensions | `.wavefoundry/framework/scripts` | code | 508 |
-| graph | `.wavefoundry/framework/scripts` | code | 425 |
-| scripts/vendored_integrity | `.wavefoundry/framework/scripts` | code | 384 |
-| memory/1ywls-mem decision-the-server-package-is-wf-server-reached-through-fla | `.wavefoundry/framework/scripts` | code | 355 |
-| workflow-config | `.wavefoundry/framework/scripts` | code | 305 |
-| indexer | `.wavefoundry/framework/scripts` | code | 298 |
-| wave_lint_lib | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 247 |
-| store | `.wavefoundry/framework/scripts` | code | 244 |
-| dashboard | `.wavefoundry/framework/dashboard` | code | 235 |
+| tests | `.wavefoundry/framework/scripts/tests` | code | 25690 |
+| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1843 |
+| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 547 |
+| scripts/upgrade_extensions | `.wavefoundry/framework/scripts` | code | 505 |
+| graph | `.wavefoundry/framework/scripts` | code | 423 |
+| framework/scripts — setup_command | `.wavefoundry/framework/scripts` | code | 371 |
+| 1xny3 sqlite-graph-consolidation-evaluation | `docs/waves/1xny3 sqlite-graph-consolidation-evaluation` | code | 332 |
+| scripts/wave_lint_lib — record_root_is_dir | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 318 |
+| indexer | `.wavefoundry/framework/scripts` | code | 300 |
+| workflow-config | `.wavefoundry/framework/scripts` | code | 279 |
+| dashboard | `.wavefoundry/framework/dashboard` | code | 233 |
 | chunker | `.wavefoundry/framework/scripts` | code | 229 |
-| action_record | `.wavefoundry/framework/scripts` | code | 219 |
-| scripts/record_paths | `.wavefoundry/framework/scripts` | code | 126 |
-| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 113 |
-| vendored_integrity | `.wavefoundry/framework/scripts` | code | 101 |
-| contained_files | `.wavefoundry/framework/scripts` | code | 81 |
-| gen_codebase_map | `.wavefoundry/framework/scripts` | code | 67 |
-| upgrade_bridge_bootstrap | `.wavefoundry/framework/scripts` | code | 55 |
+| store | `.wavefoundry/framework/scripts` | code | 228 |
+| action_record | `.wavefoundry/framework/scripts` | code | 220 |
+| framework/scripts — collect_files | `.wavefoundry/framework/scripts` | code | 210 |
+| scripts/wave_lint_lib — check_hardcoded_secrets | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 208 |
+| scripts/record_paths | `.wavefoundry/framework/scripts` | code | 134 |
+| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 110 |
+| contained_files | `.wavefoundry/framework/scripts` | code | 76 |
+| scripts/wave_lint_lib — compile_regex | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 69 |
+| scripts/design_token_build | `.wavefoundry/framework/scripts` | code | 68 |
+| gen_codebase_map | `.wavefoundry/framework/scripts` | code | 66 |
 | oracle | `.wavefoundry/framework/scripts/tests/oracle` | code | 52 |
-| 1yd24 fixture-fidelity | `docs/waves/1yd24 fixture-fidelity` | code | 7 |
 | configuration | `(root)` | config | 15 |
 <!-- wave:repo-index-modules end -->
 

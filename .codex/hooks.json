@@ -5,10 +5,10 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I -c \"import sys; t=('.wavefoundry', 'framework', 'scripts', 'honest_account_hook.py'); e=('codex', 'stop'); n='__main__'; exec('try:\\n import os,runpy\\n p=os.path.join(os.getcwd(), *t)\\n if os.path.isfile(p):\\n  sys.argv=[p, *e]\\n  runpy.run_path(p, run_name=n)\\nexcept BaseException:\\n pass')\"",
-            "commandWindows": "python3 -I -c \"import sys; t=('.wavefoundry', 'framework', 'scripts', 'honest_account_hook.py'); e=('codex', 'stop'); n='__main__'; exec('try:\\n import os,runpy\\n p=os.path.join(os.getcwd(), *t)\\n if os.path.isfile(p):\\n  sys.argv=[p, *e]\\n  runpy.run_path(p, run_name=n)\\nexcept BaseException:\\n pass')\"",
+            "command": "python3 -I -c \"import sys; t=('.wavefoundry', 'framework', 'scripts', 'stop_coordinator.py'); e=('codex', 'stop'); n='__main__'; exec('try:\\n import os,runpy\\n p=os.path.join(os.getcwd(), *t)\\n if os.path.isfile(p):\\n  sys.argv=[p, *e]\\n  runpy.run_path(p, run_name=n)\\nexcept BaseException:\\n pass')\"",
+            "commandWindows": "python3 -I -c \"import sys; t=('.wavefoundry', 'framework', 'scripts', 'stop_coordinator.py'); e=('codex', 'stop'); n='__main__'; exec('try:\\n import os,runpy\\n p=os.path.join(os.getcwd(), *t)\\n if os.path.isfile(p):\\n  sys.argv=[p, *e]\\n  runpy.run_path(p, run_name=n)\\nexcept BaseException:\\n pass')\"",
             "timeout": 30,
-            "statusMessage": "Wavefoundry honest-account check"
+            "statusMessage": "Finishing Wavefoundry tasks..."
           }
         ]
       }

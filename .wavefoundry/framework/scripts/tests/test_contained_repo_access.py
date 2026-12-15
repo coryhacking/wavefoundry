@@ -458,7 +458,7 @@ class RendererContainmentTests(_Fixture):
         expected = {
             "pre-edit.py": self.rps.claude_pre_edit_source(),
             "post-edit.py": self.rps.claude_post_edit_source(),
-            "session-capture.py": self.rps.claude_stop_source(),
+            "wf-stop.py": self.rps.claude_stop_coordinator_source(),
         }
         for name, source in expected.items():
             with self.subTest(hook=name):
