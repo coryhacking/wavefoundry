@@ -12,6 +12,8 @@ The operator closed 261bt, 262e2, 262iw, 262iy, 265la, 265lc and finally 265le o
 
 ## Open questions / Deferred decisions
 
+The operator chose the field-tested uv 0.13.7 bootstrap pin for 1.60.0. Wave 266ug is paused. Recheck the eligible version before resuming after this release.
+
 The [pilot](../reports/concurrent-initialization.md) showed earlier documentation access. Its endpoint gain fell within baseline variation. Keep the arc active for [field trials](../reports/concurrent-initialization-replay.md#field-checks) through the final audit, including Windows recovery and downstream SQL. Explicit health caught stale results and incremental retry restored current text on a local fixture. The original Windows stall remains unexplained. Machine-wide installation belongs in a separate successor arc.
 
 ## Previous state
@@ -699,3 +701,16 @@ Operator selected version **1.44.0** for the next local test package. Operator s
 ## Current Session
 
 **Active wave:** *(none)*
+
+
+### Paused wave 266ug — uv bootstrap refresh
+
+**Done.** Readiness review approved the 0.13.10 candidate. The operator deferred the update for 1.60.0. All trial runtime and changelog edits were reverted.
+
+**Next.** Reassess PyPI eligibility, verify every wheel digest, then repeat setup and release qualification on the chosen version.
+
+**Files touched.** Only the plan, review record and handoff remain. The bootstrap constants in `.wavefoundry/framework/scripts/setup_index.py` match the tested release source.
+
+**Test state.** Direct unittest discovery on the trial reported 6 failures and 5 errors. The managed runner passed 220 focused tests. The restored source matches the existing 14,219-test receipt.
+
+**Blockers.** None for 1.60.0. The operator deferred the bootstrap change until a later release.
