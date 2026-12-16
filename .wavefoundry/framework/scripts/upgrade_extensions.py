@@ -392,6 +392,54 @@ def _preflight_member_status(root, rel, layout, cache, status_match, historical_
     return "unknown"
 
 
+# An installed runner predating the rename cannot import this checker itself.
+# Load the selected ZIP's whole renderer dependency graph in a clean interpreter.
+_INVESTIGATOR_CHECK = """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from render_agent_surfaces import check_investigator_surfaces
+try:
+    paths = check_investigator_surfaces(Path.cwd())
+except (OSError, ValueError, RuntimeError) as exc:
+    print(json.dumps({"blocked": str(exc)}))
+else:
+    print(json.dumps({"checked": paths}))
+"""
+
+
+def _investigator_preflight(root, pack):
+    """Return a blocking finding even when a legacy preview swallows exceptions."""
+    try:
+        # Avoid starting Python on projects with no retired role or host files.
+        for relative in ("docs/agents/guru.md", ".claude/agents/guru.md",
+                         ".cursor/rules/auto-guru.mdc", ".codex/skills/auto-guru/SKILL.md",
+                         ".agents/skills/wf-guru/SKILL.md", ".claude/skills/wf-guru/SKILL.md",
+                         ".codex/skills/wf-guru/SKILL.md"):
+            try:
+                (root / relative).lstat()
+            except FileNotFoundError:
+                continue
+            break
+        else:
+            return None
+        processes = _incoming_framework_module("subprocess_util", pack)
+        scripts = Path(pack).resolve() / ".wavefoundry/framework/scripts"
+        child = _preflight_child(processes, ["-I", "-c", _INVESTIGATOR_CHECK, str(scripts)],
+                                 root, _preflight_timeout(root))
+        if child.returncode == 0:
+            reply = json.loads(child.stdout)
+            if isinstance(reply, dict) and set(reply) == {"checked"} and isinstance(reply["checked"], list):
+                if all(isinstance(path, str) for path in reply["checked"]):
+                    print("Investigator migration checked: " + ", ".join(reply["checked"]), flush=True)
+                    return None
+            if isinstance(reply, dict) and isinstance(reply.get("blocked"), str) and reply["blocked"]:
+                return reply["blocked"]
+    except Exception as exc:
+        return f"Investigator check failed ({type(exc).__name__}). Verify the selected pack and retry."
+    return "Investigator check failed. Verify the selected pack and retry."
+
+
 def _docs_preflight(ctx):
     pack = getattr(ctx, "zip_path", None)
     if not pack:
@@ -437,6 +485,12 @@ def _docs_preflight(ctx):
         if marker:
             reasons.append("retained " + marker)
         else:
+            # Both incoming post_preflight and the older dry-run hook reach
+            # this verdict. Keep collecting ordinary document findings too.
+            conflict = _investigator_preflight(root, pack)
+            if conflict:
+                result["blocking"] += 1
+                result["findings"].append(conflict)
             # Older installed runners may have a different helper API.
             processes = _incoming_framework_module("subprocess_util", pack)
             checklist = _incoming_framework_module("change_doc_checklist", pack)
@@ -4602,6 +4656,7 @@ def post_extract(ctx):
     it there.
     """
     if getattr(ctx, "dry_run", False):
+        _docs_preflight(ctx)
         if os.path.lexists(ctx.root / "docs/specs"):
             try:
                 with _scripts_on_sys_path(_journal_scripts_dir(ctx.root)):
@@ -4617,7 +4672,6 @@ def post_extract(ctx):
                         "contracts", "--root", str(ctx.root)]
                 print(f"Behavior contracts retained; preview unavailable ({error}). "
                       f"After upgrade run {_render_command(argv)}.")
-        _docs_preflight(ctx)
         lifecycle_baseline_report(ctx)
         print("journal hook preview: " + json.dumps(
             _journal_hook_preview(ctx.root, getattr(ctx, "zip_path", None)), sort_keys=True

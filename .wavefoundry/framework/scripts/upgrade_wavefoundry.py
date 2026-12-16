@@ -1656,6 +1656,19 @@ def _ensure_scripts_on_path() -> None:
         sys.path.insert(0, str(SCRIPTS_DIR))
 
 
+def _check_investigator_upgrade(root: Path) -> bool:
+    from render_agent_surfaces import check_investigator_surfaces
+
+    try:
+        paths = check_investigator_surfaces(root)
+    except (OSError, ValueError, RuntimeError) as exc:
+        _err(str(exc))
+        return False
+    if paths:
+        _log("Investigator migration checked: " + ", ".join(paths))
+    return True
+
+
 def _check_installed_review_plan_prompt(root: Path) -> None:
     # A legacy installed tree may lack this helper; incoming post_preflight is
     # the early-detection authority for that supported old-code window.
@@ -1725,6 +1738,8 @@ def phase_dry_run(root: Path, *, explicit_pack: Path | None = None,
         return retained
 
     _check_installed_review_plan_prompt(root)
+    if not _check_investigator_upgrade(root):
+        return 3
 
     # Dashboard
     dash_running, dash_pid, dash_url = _detect_dashboard(root)
@@ -1979,6 +1994,8 @@ def phase_preflight(
     import upgrade_lib
 
     _check_installed_review_plan_prompt(root)
+    if not _check_investigator_upgrade(root):
+        raise SystemExit(3)
 
     # Check for existing lock
     existing_lock = upgrade_lib.read_upgrade_lock(root)

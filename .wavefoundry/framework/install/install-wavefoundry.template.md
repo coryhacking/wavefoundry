@@ -20,13 +20,14 @@
    ```
 
    Show the operator the target, host and planned changes before requesting approval. Setup writes project instructions and host settings, scans eligible project files for secrets, and builds a local index. It may download dependencies and models into shared user storage. Proxy support uses existing certificate settings and can cache a bundle for Wavefoundry's downloads. The OS trust store stays untouched. Stop on preview conflicts.
+   Fresh setup starts code indexing in the background by default so independent project work can begin after restart. To wait for code indexing, append `--foreground` to both `install-preview` and `install-apply`. Changing modes requires a new preview and approval.
 4. **Apply the approved plan.** Recheck the same private ZIP against the official checksum immediately before running apply. Use the printed fingerprint with the same project and host. If the archive, target, host or settings change, preview again and get approval for the new plan.
 
    ```text
    python3 -I "path/to/private/archive.zip" install-apply --root "path/to/project" --host claude --fingerprint FINGERPRINT
    ```
 
-   Apply stages the framework, creates `.wavefoundry/install-log.md` from `install-log.template.md`, and runs Phase 1 setup. On success, tell the operator to restart their agent host and say **Install Wavefoundry** again.
+   Apply stages the framework, creates `.wavefoundry/install-log.md` from `install-log.template.md`, and runs Phase 1 setup. On success, tell the operator to restart their agent host and say **Install Wavefoundry** again. Background launch leaves code indexing unverified. Follow the live log and seed 012 after restart. Wait for the existing job before considering any setup retry.
 
 ## Quick reference
 

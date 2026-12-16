@@ -5839,22 +5839,7 @@ def reconcile_context_efficiency_surface(
 
 
 @_repository_prompt_scope
-def render_agent_surfaces(repo_root: Path, *, upgrade_baselines: bool = False) -> list[str]:
-    """Render auto-Investigate tier 2–3 surfaces. Returns paths written or updated."""
-    # Wave 1skt1: this must run before the historical Investigator-availability early
-    # return so setup/upgrade/render can repair review carriers in repositories
-    # that intentionally do not expose Investigator.
-    if vocabulary_profile.custom_planning_vocabulary():
-        try:
-            _, _, manifest = _read_prompt_manifest(repo_root)
-        except ValueError:
-            pass  # Existing migration reports an unreadable record.
-        else:
-            _validated_prompt_plan(repo_root, _applied_migration_names(manifest))
-    preflight_agent_surface_paths(repo_root)
-    # Wave 1w047: this fresh-code migration is the first mutating step. It must
-    # resolve the project-owned old/new prompt state before a renamed skill can
-    # point at it and before missing-only baselines can materialize beside it.
+def check_investigator_surfaces(repo_root: Path, *, dry_run: bool = True) -> list[str]:
     from investigator_migration import migrate_investigator
 
     # A hand-written routing section has no trustworthy end boundary.
@@ -5874,7 +5859,27 @@ def render_agent_surfaces(repo_root: Path, *, upgrade_baselines: bool = False) -
                     f"Ambiguous routing guidance in {rel}. Preserve local rules in AGENTS.md, "
                     "resolve unmarked sections or duplicate delimiters and rerun the render."
                 )
-    investigation_paths = migrate_investigator(repo_root)
+    return migrate_investigator(repo_root, dry_run=dry_run)
+
+
+@_repository_prompt_scope
+def render_agent_surfaces(repo_root: Path, *, upgrade_baselines: bool = False) -> list[str]:
+    """Render auto-Investigate tier 2–3 surfaces. Returns paths written or updated."""
+    # Wave 1skt1: this must run before the historical Investigator-availability early
+    # return so setup/upgrade/render can repair review carriers in repositories
+    # that intentionally do not expose Investigator.
+    if vocabulary_profile.custom_planning_vocabulary():
+        try:
+            _, _, manifest = _read_prompt_manifest(repo_root)
+        except ValueError:
+            pass  # Existing migration reports an unreadable record.
+        else:
+            _validated_prompt_plan(repo_root, _applied_migration_names(manifest))
+    preflight_agent_surface_paths(repo_root)
+    # Wave 1w047: this fresh-code migration is the first mutating step. It must
+    # resolve the project-owned old/new prompt state before a renamed skill can
+    # point at it and before missing-only baselines can materialize beside it.
+    investigation_paths = check_investigator_surfaces(repo_root, dry_run=False)
     replaced, protected = replace_upgrade_baselines(repo_root) if upgrade_baselines else ([], set())
     migration_written = [*investigation_paths, *replaced, *migrate_review_plan_prompt(repo_root)]
     # Wave 1zyc5: same fresh-code position. Preflights every feature-to-change

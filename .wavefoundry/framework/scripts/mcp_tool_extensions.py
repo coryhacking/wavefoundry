@@ -267,7 +267,7 @@ FRAMEWORK_SCRIPT_MODULE_NAMES = frozenset({
     'exploration_avoided', 'fresh_install', 'gardener_metadata', 'gen_codebase_map', 'gpu_doctor',
     'graph_call_census', 'graph_cluster', 'graph_di_signals', 'graph_indexer',
     'graph_quality_eval', 'graph_query', 'graph_snapshot', 'graph_store', 'history_paths', 'honest_account_hook',
-    'index_compatibility', 'index_paths', 'index_source_guard', 'index_state_store', 'indexer', 'install_log_lib',
+    'index_compatibility', 'index_paths', 'index_source_guard', 'index_state_store', 'indexer', 'install_audit', 'install_log_lib',
     'investigator_migration',
     'lexical_ranking_eval', 'lifecycle_gate_support', 'lifecycle_gates', 'lifecycle_id', 'line_endings',
     'lifecycle_lock', 'machine_authority', 'markdown_layout', 'marker_namespaces', 'mcp_tool_extensions',

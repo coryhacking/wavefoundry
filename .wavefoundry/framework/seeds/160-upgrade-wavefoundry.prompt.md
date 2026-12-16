@@ -854,6 +854,10 @@ Required upgrade behaviors:
 
 ## Retire the Guru investigation names
 
+Keep `docs/agents/guru.md` in place. The incoming runner checks the migration during preview and again before apply. A recognizable Guru role keeps its project owner, contract paths and local notes. Only the role header and recognized shipped lines change. Review any remaining live references in customized paragraphs after rendering. A modified native skill, ambiguous role or conflicting destination still blocks migration.
+
+Use the ordinary upgrade preview with the session open. The selected package checks the role automatically. Read the preview summary even when the command succeeds. If `docs_preflight.verdict` is `would_be_refused`, resolve the named conflicts and repeat the ordinary preview before applying. Apply checks the current files again before extraction.
+
 Replace explicit `wf-guru` invocations with `wf-investigate`, the Guru shortcut with Investigate and the `guru` subagent with `investigator`. No alias remains. Run the full surface render before backfilling the new role. If the renderer reports a conflict, back up both versions, preserve project guidance in `AGENTS.md` outside generated blocks and move conflicting files outside discovery paths. Restore shipped sources if available. Remove unmarked old sections after saving local rules. Rerun the renderer. Never merge project rules into generated skills, Cursor rules or agent bodies. Restore and verify host permission restrictions before enabling the host. Verify a single route on each eligible host. Update caller scripts, the command catalog and active project instructions, including the role path `docs/agents/investigator.md`. Leave historical records intact.
 
 ## Agent surfaces, executable review evidence, and auto-Investigate upgrade (agent procedure)

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-14
+Last verified: 2026-12-15
 
 Shortcut: **`Upgrade Wavefoundry`** | Legacy: **`Upgrade wave framework`** / **`Upgrade wave context`**
 
@@ -495,6 +495,10 @@ On the next upgrade driven by the new runner, the plan prints one summary per ch
 
 ## Retire the Guru investigation names
 
+Keep `docs/agents/guru.md` in place. The incoming runner checks the migration during preview and again before apply. A recognizable Guru role keeps its project owner, contract paths and local notes. Only the role header and recognized shipped lines change. Review any remaining live references in customized paragraphs after rendering. A modified native skill, ambiguous role or conflicting destination still blocks migration.
+
+Use the ordinary upgrade preview with the session open. The selected package checks the role automatically. Read the preview summary even when the command succeeds. If `docs_preflight.verdict` is `would_be_refused`, resolve the named conflicts and repeat the ordinary preview before applying. Apply checks the current files again before extraction.
+
 This upgrade breaks explicit calls to the old names. There are no aliases. Update caller scripts, active instructions and the command catalog. Leave historical records intact.
 
 | Previous | Replacement |
@@ -506,7 +510,7 @@ This upgrade breaks explicit calls to the old names. There are no aliases. Updat
 | `211-guru.prompt.md` | `211-investigator.prompt.md` |
 | `.cursor/rules/auto-guru.mdc` | `.cursor/rules/auto-investigate.mdc` |
 
-Run `wf render-surfaces` before backfilling the new role. Do not publish a second route. If ownership is unclear, a file has local changes or the destination conflicts, migration stops for the affected files. They stay in place without an automatic rename. Follow these steps before retrying.
+Run `wf render-surfaces` before backfilling the new role. Do not publish a second route. If ownership is unclear, a generated host file has local changes or the destination conflicts, migration stops for the affected files. They stay in place without an automatic rename. Follow these steps before retrying.
 
 1. Save copies of the reported source and destination outside host discovery paths. Compare them with the shipped templates and confirm ownership with the operator.
 2. Keep local guidance in project-owned `AGENTS.md` outside generated blocks. Never merge it into generated skills, the Cursor rule or the generated agent body. Move conflicting destinations and unrecognized originals outside host discovery paths. Restore shipped sources when available. Remove an unmarked retired section only after saving its project rules. Keep the host disabled until its tool restrictions have been restored in host configuration and verified.

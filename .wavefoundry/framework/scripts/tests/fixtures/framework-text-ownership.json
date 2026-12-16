@@ -83,6 +83,7 @@
     "scripts/indexer.py",
     "scripts/inference_profile.py",
     "scripts/inference_provider.py",
+    "scripts/install_audit.py",
     "scripts/install_log_lib.py",
     "scripts/investigator_migration.py",
     "scripts/lexical_ranking_eval.py",

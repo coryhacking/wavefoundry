@@ -46,6 +46,81 @@ class FreshInstallTests(unittest.TestCase):
         self.assertEqual(0, status, output)
         return json.loads(output)
 
+    def test_index_mode_is_an_approved_input_before_staging(self):
+        default = self.preview()
+        rc, out = self.invoke("install-preview", "--foreground", "--json")
+        self.assertEqual(rc, 0, out)
+        foreground = json.loads(out)
+        self.assertEqual(default["index_mode"], "background-code")
+        self.assertEqual(foreground["index_mode"], "foreground")
+        self.assertNotEqual(default["fingerprint"], foreground["fingerprint"])
+        for flags, wording in (([], "background"), (["--foreground"], "in the foreground")):
+            status, message = self.invoke("install-preview", *flags)
+            self.assertEqual(status, 0, message)
+            self.assertIn(wording, message.split("Fingerprint:")[0])
+        for plan, flags in ((default, ["--foreground"]), (foreground, [])):
+            with patch.object(install, "_stage") as stage:
+                rc, out = self.invoke("install-apply", "--fingerprint", plan["fingerprint"], *flags)
+            self.assertNotEqual(rc, 0)
+            self.assertIn("fingerprint differs", out)
+            stage.assert_not_called()
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_restart_instruction_precedes_checked_log_in_both_modes(self):
+        write = install.contained_files.write_contained_bytes
+        for mode in ("foreground", "background-code"):
+            with self.subTest(mode=mode):
+                self.root = self.base / mode
+                self.root.mkdir()
+                self.options = ["--root", str(self.root), "--host", "claude"]
+                if mode == "foreground":
+                    self.options.append("--foreground")
+                approved = self.preview()["fingerprint"]
+                output = io.StringIO()
+
+                def interrupt(root, path, data, **kwargs):
+                    if path == root / install.LOG and b"- [x] 1.3" in data:
+                        self.assertIn("Restart the agent host", output.getvalue())
+                        self.assertNotIn("Phase 1 complete", output.getvalue())
+                        raise KeyboardInterrupt
+                    return write(root, path, data, **kwargs)
+
+                with patch.object(install.contained_files, "write_contained_bytes", side_effect=interrupt), \
+                     patch.object(subprocess, "run", side_effect=self._setup_side_effect()), \
+                     patch.object(sys, "argv", [str(self.archive)]), contextlib.redirect_stdout(output), \
+                     self.assertRaises(KeyboardInterrupt):
+                    install.main(["install-apply", *self.options, "--fingerprint", approved])
+                self.assertNotIn("- [x]", (self.root / install.LOG).read_text())
+
+    def test_foreground_apply_and_recovery_preserve_choice(self):
+        self.options.append("--foreground")
+        approved = self.preview()["fingerprint"]
+        with patch.object(subprocess, "run", side_effect=self._setup_side_effect()) as command:
+            status, out = self.invoke("install-apply", "--fingerprint", approved)
+        self.assertEqual(status, 0, out)
+        self.assertNotIn("--background-code", command.call_args.args[0])
+        log = (self.root / install.LOG).read_text()
+        self.assertIn("Index mode: foreground", log)
+        self.assertNotIn("--background-code", log)
+        self.assertNotIn("code indexing unverified", out)
+
+    def test_pending_note_survives_interruption_at_launch(self):
+        with zipfile.ZipFile(self.archive, "a") as bundle:
+            bundle.writestr("upgrade/payload/models.json", "{}")
+        approved = self.preview()["fingerprint"]
+        with patch.object(subprocess, "run", side_effect=KeyboardInterrupt) as command:
+            with self.assertRaises(KeyboardInterrupt):
+                self.invoke("install-apply", "--fingerprint", approved)
+        argv = command.call_args.args[0]
+        self.assertIn("--background-code", argv)
+        self.assertEqual(argv[-2:], ["--model-bundle", str(self.archive.resolve())])
+        log = (self.root / install.LOG).read_text()
+        self.assertIn("code indexing unverified", log)
+        self.assertIn("active or unknown", log)
+        self.assertIn("--background-code", log)
+        self.assertIn("--model-bundle", log)
+        self.assertNotIn("- [x]", log)
+
     def test_preview_is_read_only_and_local_and_honors_selected_host(self):
         config = self.root / ".mcp.json"
         original = b'{"mcpServers":{"portfolio":{"command":"keep"}}}'
@@ -132,6 +207,8 @@ class FreshInstallTests(unittest.TestCase):
             status, message = self.invoke("install-apply", "--fingerprint", approved)
         self.assertEqual(status, 7, message)
         self.assertIn("rerun this setup argv", message)
+        self.assertIn("--background-code", message)
+        self.assertNotIn("- [x]", (self.root / install.LOG).read_text())
         argv = command.call_args.args[0]
         self.assertEqual(argv[-2:], ["--install-host", "claude"])
         self.assertFalse((self.root / "__main__.py").exists())
@@ -176,6 +253,7 @@ class FreshInstallTests(unittest.TestCase):
     def test_successful_setup_verifies_config_before_marking_phase_one(self):
         approved = self.preview()["fingerprint"]
         def setup(argv, **kwargs):
+            self.assertIn("--background-code", argv)
             import render_platform_surfaces as renderer
             renderer.render_codex_mcp_config(self.root)
             renderer.render_codex_hooks(self.root)
@@ -192,6 +270,8 @@ class FreshInstallTests(unittest.TestCase):
         self.assertEqual(0, status, out)
         data = (self.root / install.LOG).read_bytes()
         self.assertEqual(3, data.count(b"- [x]"))
+        self.assertIn("code indexing unverified", out)
+        self.assertIn(b"code indexing unverified", data)
         self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
 
     def _setup_side_effect(self):

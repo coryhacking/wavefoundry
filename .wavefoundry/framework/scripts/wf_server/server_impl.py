@@ -113,6 +113,7 @@ for _wll_key in list(sys.modules):
             "child_tee",  # wave 20b3a: current canonical child-output sanitization
             "setup_commands",  # stateless recovery formatting follows loaded source
             "advisory_lint_identity",
+            "install_audit",
             "mcp_tool_extensions",
             "inference_profile",
             "inference_provider",
@@ -1512,8 +1513,10 @@ class WaveIndex:
     def _layer_current_hashes(self, layer: str = "project") -> dict[str, str]:
         return self._layer_current_state(layer)[0]
 
-    def _layer_current_state(self, layer: str = "project") -> tuple[dict[str, str], set[str], set[str]]:
-        """Current hashes plus the directories and files the walk could not read.
+    def _layer_current_state(
+        self, layer: str = "project",
+    ) -> tuple[dict[str, str], set[str], set[str], list[Path]]:
+        """Return current hashes, unreadable paths and the files behind those hashes.
 
         Wave 1zime (1zimk repair): the build keeps a denied file's or an
         unreadable directory's index rows, so health must not read those
@@ -1546,13 +1549,13 @@ class WaveIndex:
             (),
             project_include_prefixes=meta_project_includes,
         )
-        return idx._build_file_hashes(files, self.root), unreadable_dirs, unreadable_files
+        return idx._build_file_hashes(files, self.root), unreadable_dirs, unreadable_files, files
 
     def _layer_health(self, layer: str = "project") -> dict[str, Any]:
         """Compute health metadata for the project index layer.
 
         Walks the repo and hashes every indexed file, then compares the result
-        against the store's recorded build hashes (1sed6).  Paths where the digest
+        against the broad inventory and the hashes each layer embedded. Paths where the digest
         differs (or that are present in one set but not the other) are reported
         as ``stale_paths``.  This is an O(total-indexed-bytes) operation — call
         it only via the explicit ``index_health`` MCP tool, never on the
@@ -1560,10 +1563,12 @@ class WaveIndex:
         """
         layer = "project"
         index_dir = self.index_dir
+        signature = self._loaded_meta_signature.get(layer)
         meta = self._meta.get(layer) if self._loaded else {}
         if not isinstance(meta, dict):
             meta = {}
-        current_hashes, unreadable_dirs, unreadable_files = self._layer_current_state(layer)
+        current_hashes, unreadable_dirs, unreadable_files, files = self._layer_current_state(layer)
+        idx_module = self._indexer_module()
         # Indexer writes file_meta (hash + mtime + size + inode per file); health checker
         # extracts just the hash for comparison.  Fall back to legacy file_hashes key.
         raw_file_meta = meta.get("file_meta", {})
@@ -1575,32 +1580,61 @@ class WaveIndex:
             }
         else:
             raw_file_hashes = meta.get("file_hashes", {})
-            old_hashes = raw_file_hashes if isinstance(raw_file_hashes, dict) else {}
+            old_hashes = dict(raw_file_hashes) if isinstance(raw_file_hashes, dict) else {}
+        # Derived outputs such as the generated codebase map cannot drive a refresh.
+        for path in idx_module._PROJECT_STALE_IGNORE_PATHS:
+            current_hashes.pop(path, None)
+            old_hashes.pop(path, None)
         # Wave 1zime: a path the walk could not read keeps its recorded state;
         # it is neither removed nor stale.
-        if unreadable_dirs or unreadable_files:
-            idx_module = self._indexer_module()
-            unreadable_file_keys = {path.replace("\\", "/") for path in unreadable_files}
+        unreadable_file_keys = {path.replace("\\", "/") for path in unreadable_files}
+        if unreadable_dirs or unreadable_file_keys:
             old_hashes = {
                 path: digest for path, digest in old_hashes.items()
                 if path not in unreadable_file_keys
                 and not idx_module._shadowed_by_unreadable(path, unreadable_dirs)
             }
-        modified_paths = sorted(
+        modified_paths = {
             path for path, digest in current_hashes.items()
             if path in old_hashes and old_hashes[path] != digest
-        )
-        added_paths = sorted(
-            path for path in current_hashes
-            if path not in old_hashes
-        )
-        removed_paths = sorted(
-            path for path in old_hashes
-            if path not in current_hashes
-        )
-        stale_paths = sorted(set(modified_paths) | set(added_paths) | set(removed_paths))
+        }
+        added_paths = current_hashes.keys() - old_hashes.keys()
+        removed_paths = old_hashes.keys() - current_hashes.keys()
         docs_present = _vector_layer_available(index_dir, "docs")
         meta_present = _store_has_completed_build(index_dir)  # 1sed6: epoch, not a file
+        if meta_present:
+            # Partial builds publish a new broad snapshot even for files they
+            # did not embed. Check each published owner, including docstrings
+            # from code files. Legacy snapshots have no publication rows.
+            store = _load_script("index_state_store")
+            docs, code = idx_module._project_semantic_paths(self.root, index_dir, files)
+            for owner, eligible in (("docs", docs), ("code", code)):
+                embedded = store.layer_hashes(index_dir, owner)
+                if embedded is None:
+                    raise RuntimeError(f"Cannot verify published {owner} layer hashes")
+                evidence = store.semantic_layer_evidence(index_dir, owner)
+                if evidence is None:
+                    raise RuntimeError(f"Cannot verify published {owner} layer state")
+                published, retained = evidence
+                if not (published or retained or embedded):
+                    continue  # Inventory only or never published.
+                # Optional sources remain in scope even if a digest was lost.
+                retained.update(embedded)
+                removed_paths.update(
+                    path for path in retained
+                    if path not in current_hashes and path not in idx_module._PROJECT_STALE_IGNORE_PATHS
+                    and not idx_module._shadowed_by_unreadable(path, unreadable_dirs)
+                    and path not in unreadable_file_keys
+                )
+                eligible.update(retained)
+                modified_paths.update(
+                    path for path in eligible
+                    if path in old_hashes and path in current_hashes and embedded.get(path) != current_hashes[path]
+                )
+            # A concurrent publication invalidates the combination of snapshots.
+            if signature is not None and signature != self._index_meta_signature(index_dir):
+                raise IndexNotReadyError("Index changed during health check. Retry index_health().")
+        stale_paths = sorted(modified_paths | added_paths | removed_paths)
         raw_chunker_versions = meta.get("chunker_versions", {})
         indexed_chunker_versions: dict[str, str] = (
             raw_chunker_versions if isinstance(raw_chunker_versions, dict) else {}
@@ -5503,13 +5537,16 @@ def run_validate(root: Path, *, read_only: bool = False) -> dict:
     # ``errors`` via docs_lint_error, so one catch here surfaces an actionable diagnostic through all
     # of them. Wave 1p9pe: the ADVISORY post-write attachment no longer calls this full scan — it uses
     # the incremental sibling run_validate_changed below; these six gate callers stay full-corpus.
+    import install_audit
     timeout_s = docs_lint_full_scan_timeout_seconds(root)
     try:
         result = _mcp_subprocess_run(
             command,
             cwd=str(root),
             env=environment,
-            timeout=timeout_s,
+            # The audit supervisor enforces this limit and owns the entire
+            # child group. Do not detach lint into a second session there.
+            timeout=None if install_audit.in_worker else timeout_s,
         )
     except subprocess.TimeoutExpired as exc:
         elapsed = exc.timeout if getattr(exc, "timeout", None) else timeout_s
@@ -27796,7 +27833,8 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
         bad = _ensure_no_extra_args("wf_audit_install", kwargs)
         if bad is not None:
             return bad
-        return wf_audit_install_response(get_handler().root, phase=phase)
+        import install_audit
+        return install_audit.execute(get_handler().root, phase)
 
     @mcp.tool(annotations=_READONLY_TOOL)
     def wf_run_sensors(**kwargs: Any) -> dict[str, Any]:
@@ -29789,6 +29827,9 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
             _install_served_names(mcp, get_handler, stock_routes, served_names, alias_calls, holds)
         # Wave 1zoju (1zodw): last, over the whole served table, so an
         # exception from any inner wrapper or translator is rendered too.
+        if isinstance(table, dict) and "wf_audit_install" in table:
+            import install_audit
+            install_audit.register(mcp, table["wf_audit_install"], get_handler)
         _apply_render_pass(mcp, get_handler)
     except BaseException:
         _EXTENSION_PROVENANCE = None

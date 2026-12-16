@@ -1,6 +1,7 @@
 """Public rendering and install-audit regression tests for partial prompt setup."""
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 import sys
@@ -18,6 +19,122 @@ import wf_server.docs_handlers as docs_handlers  # noqa: E402
 import review_policy  # noqa: E402
 import server_impl  # noqa: E402
 from record_layout_support import localized_docs_lint_fixture  # noqa: E402
+
+
+# Exercise the production worker and lock, replacing only the lint subprocess.
+_LINT_WORKER = """
+import sys, time
+from pathlib import Path
+from wf_server import server_impl
+from install_audit import worker
+
+def validate(root, *args, **kwargs):
+    root = Path(root)
+    if (root / "hold").exists():
+        (root / "entered").touch(exist_ok=False)
+        deadline = time.monotonic() + 30
+        while not (root / "release").exists():
+            if time.monotonic() >= deadline:
+                raise TimeoutError("test never released lint")
+            time.sleep(0.02)
+    return {"passed": True, "errors": [], "warnings": [], "output": "ok"}
+
+server_impl.run_validate = validate
+worker()
+"""
+
+
+def _worker_command(root, phase):
+    return [sys.executable, "-B", "-c", _LINT_WORKER, str(root), str(phase)]
+
+
+async def _phase_one(server):
+    _, result = await server.call_tool("wf_audit_install", {"phase": 1})
+    return result["data"]
+
+
+async def _other_server(root):
+    import server
+    import install_audit
+
+    with patch.object(install_audit, "_worker_command", _worker_command):
+        print(json.dumps(await _phase_one(server.build_server(root))))
+
+
+class RegisteredInstallAuditTests(unittest.TestCase):
+    async def _compete(self, root):
+        process = await asyncio.create_subprocess_exec(
+            sys.executable, "-B", "-c",
+            "import asyncio, sys; from pathlib import Path; "
+            "sys.path.insert(0, 'tests'); "
+            "from test_install_resume_integration import _other_server; "
+            "asyncio.run(_other_server(Path(sys.argv[1])))",
+            str(root), cwd=SCRIPTS, stdout=asyncio.subprocess.PIPE,
+        )
+        try:
+            stdout, _ = await asyncio.wait_for(process.communicate(), timeout=10)
+        finally:
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
+        self.assertEqual(process.returncode, 0, stdout)
+        return json.loads(stdout)
+
+    def test_first_audit_contention_stale_log_and_retry(self):
+        asyncio.run(self._exercise_overlap())
+
+    async def _exercise_overlap(self):
+        import server
+        import install_audit
+
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        root, control = Path(temp) / "repo", Path(temp) / "control"
+        initial = (
+            "## Phase 1\n- [ ] 1.2 — Setup (instruction)\n"
+            "- [ ] 1.3 — Restart private-fixture-value (instruction)\n"
+        )
+        revised = initial.replace("[ ] 1.2", "[x] 1.2")
+        for target, contents in ((root, initial), (control, revised)):
+            (target / ".wavefoundry").mkdir(parents=True)
+            (target / ".wavefoundry/install-log.md").write_text(contents, encoding="utf-8")
+        log = root / ".wavefoundry/install-log.md"
+        (root / "hold").touch()
+        self.enterContext(patch.object(install_audit, "_worker_command", _worker_command))
+        first = server.build_server(root)
+        audit = asyncio.create_task(_phase_one(first))
+        try:
+            async with asyncio.timeout(10):
+                while not (root / "entered").exists():
+                    if audit.done():
+                        self.fail(f"Audit exited before lint: {audit.result()}")
+                    await asyncio.sleep(0.02)
+            _, ping = await asyncio.wait_for(first.call_tool("wf_gate_status", {}), 3)
+            self.assertEqual(ping["status"], "ok", ping)
+            busy = await self._compete(root)
+            self.assertEqual(busy["status"], "audit_busy", busy)
+            clean = await self._compete(control)
+            self.assertEqual(clean["status"], "next_step", clean)
+            self.assertEqual(clean["row"]["number"], "1.3")
+            self.assertFalse(audit.done())
+            self.assertEqual(log.read_text(encoding="utf-8"), initial)
+            # An installer advances a row while the first worker still holds its snapshot.
+            log.write_text(revised, encoding="utf-8")
+        finally:
+            (root / "release").touch()
+            stale = await asyncio.wait_for(audit, 5)
+        self.assertEqual(stale["status"], "audit_changed", stale)
+        (root / "hold").unlink()
+        retry = await asyncio.wait_for(_phase_one(first), 5)
+        for key in ("status", "row", "pending_lint"):
+            self.assertEqual(retry[key], clean[key])
+        self.assertEqual(log.read_text(encoding="utf-8"), revised)
+        for target in (root, control):
+            traces = list((target / ".wavefoundry/cache/install-audit").glob("*.json"))
+            self.assertTrue(traces)
+            for trace in traces:
+                record = trace.read_text(encoding="utf-8")
+                self.assertNotIn("private-fixture-value", record)
+                self.assertNotIn(target.parent.name, record)
 
 
 class PartialPromptInstallIntegrationTests(unittest.TestCase):

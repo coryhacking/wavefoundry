@@ -21,7 +21,7 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 # Shared subprocess isolation (wave 1p8gu). graph_indexer does not insert SCRIPTS_DIR at module top
 # (it does so lazily in spawn paths), so ensure the scripts dir is importable before importing it.
@@ -9456,11 +9456,14 @@ def sql_hot_data_layer_nodes(payload, *, threshold: int = _SQL_HOT_DATA_INDEGREE
     return hot
 
 
+# A native node access failure is not an empty subtree or identifier.
+# Let extraction report the fault before any incomplete graph can publish.
 def _sql_node_children(node) -> list:
-    try:
-        return list(getattr(node, "named_children", []) or [])
-    except Exception:
-        return []
+    return list(node.named_children)
+
+
+def _sql_node_text(node, source_bytes: bytes) -> str:
+    return source_bytes[node.start_byte:node.end_byte].decode("utf-8", errors="replace").strip()
 
 
 def _sql_subtree_has_error(node) -> bool:
@@ -9489,7 +9492,7 @@ def _sql_temp_sigil(node, source_bytes: bytes) -> bool:
     as a preceding ERROR token, so also check the byte immediately before
     the node (`#tmp`, `##global`).
     """
-    text = _ts_node_text(node, source_bytes).strip()
+    text = _sql_node_text(node, source_bytes).strip()
     if text.startswith("#") or text.startswith("@"):
         return True
     start = int(getattr(node, "start_byte", 0) or 0)
@@ -9498,14 +9501,11 @@ def _sql_temp_sigil(node, source_bytes: bytes) -> bool:
 
 def _sql_object_reference_parts(node, source_bytes: bytes) -> tuple[str, str | None]:
     """(full_name, schema) for an `object_reference` node."""
-    name = " ".join(_ts_node_text(node, source_bytes).split())
+    name = " ".join(_sql_node_text(node, source_bytes).split())
     schema: str | None = None
-    try:
-        schema_node = node.child_by_field_name("schema")
-    except Exception:
-        schema_node = None
+    schema_node = node.child_by_field_name("schema")
     if schema_node is not None:
-        schema = _ts_node_text(schema_node, source_bytes).strip() or None
+        schema = _sql_node_text(schema_node, source_bytes).strip() or None
     return name, schema
 
 
@@ -9518,12 +9518,16 @@ def _sql_collect_cte_names(stmt_node, source_bytes: bytes) -> set[str]:
         if str(getattr(current, "type", "") or "") == "cte":
             for child in _sql_node_children(current):
                 if str(getattr(child, "type", "") or "") == "identifier":
-                    text = _ts_node_text(child, source_bytes).strip()
+                    text = _sql_node_text(child, source_bytes).strip()
                     if text:
                         names.add(text.casefold())
                     break
         stack.extend(_sql_node_children(current))
     return names
+
+
+class _SqlExtractionError(RuntimeError):
+    """An unexpected SQL fault that must prevent graph publication."""
 
 
 def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True) -> dict[str, Any]:
@@ -9559,7 +9563,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
         if oref is None:
             return
         if _sql_temp_sigil(oref, source_bytes):
-            name = _ts_node_text(oref, source_bytes).strip().lstrip("#@")
+            name = _sql_node_text(oref, source_bytes).strip().lstrip("#@")
             if name:
                 temp_names.add(name.casefold())
             return
@@ -9577,7 +9581,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
             "owner": owner,
         })
 
-    def walk_reads(node, clause: str, statement: str, owner: str | None, cte_names: set[str]) -> None:
+    def walk_reads(node, clause: str, statement: str, owner: str | None, cte_names: set[str]) -> Iterator[Any]:
         node_type = str(getattr(node, "type", "") or "")
         if node_type in _SQL_REF_SKIP_NODE_TYPES:
             return
@@ -9604,7 +9608,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
             # unparseable `IF (...)` that lands in a nested ERROR region) still
             # fall through to the generic read descent below — genuine reads are
             # never dropped.
-            analyze_statement(node, owner, cte_names)
+            yield analyze_statement(node, owner, cte_names)
             return
         if node_type == "relation":
             for child in _sql_node_children(node):
@@ -9613,7 +9617,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                     make_ref(child, direction="read", clause=clause, statement=statement,
                              owner=owner, cte_names=cte_names)
                 elif ctype == "subquery":
-                    walk_reads(child, "from", statement, owner, cte_names)
+                    yield walk_reads(child, "from", statement, owner, cte_names)
                 # alias identifiers are deliberately never collected
             return
         if node_type == "invocation":
@@ -9633,7 +9637,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
             for child in _sql_node_children(node):
                 if str(getattr(child, "type", "") or "") == "object_reference":
                     continue
-                walk_reads(child, clause, statement, owner, cte_names)
+                yield walk_reads(child, clause, statement, owner, cte_names)
             return
         if node_type == "object_reference":
             make_ref(node, direction="read", clause=clause, statement=statement,
@@ -9642,7 +9646,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
         if node_type == "cte":
             for child in _sql_node_children(node):
                 if str(getattr(child, "type", "") or "") == "statement":
-                    analyze_statement(child, owner, cte_names)
+                    yield analyze_statement(child, owner, cte_names)
             return
         if node_type == "function_declaration":
             # R3 (wave 1rrx5): a PL/pgSQL `DECLARE <var> <type>` parses as a
@@ -9671,7 +9675,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
             anchors_table = False
             for _c in children:
                 if str(getattr(_c, "type", "") or "") == "ERROR":
-                    _errtxt = _ts_node_text(_c, source_bytes).casefold()
+                    _errtxt = _sql_node_text(_c, source_bytes).casefold()
                     if "%rowtype" in _errtxt or "%type" in _errtxt:
                         anchors_table = True
                         break
@@ -9679,7 +9683,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                 if (not anchors_table
                         and str(getattr(child, "type", "") or "") == "object_reference"):
                     continue
-                walk_reads(child, clause, statement, owner, cte_names)
+                yield walk_reads(child, clause, statement, owner, cte_names)
             return
         next_clause = clause
         if node_type == "from":
@@ -9687,9 +9691,9 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
         elif "join" in node_type:
             next_clause = "join"
         for child in _sql_node_children(node):
-            walk_reads(child, next_clause, statement, owner, cte_names)
+            yield walk_reads(child, next_clause, statement, owner, cte_names)
 
-    def handle_create_table(create_node, statement_node) -> None:
+    def handle_create_table(create_node, statement_node) -> Iterator[Any]:
         children = _sql_node_children(create_node)
         name_node = next(
             (c for c in children if str(getattr(c, "type", "") or "") == "object_reference"),
@@ -9707,7 +9711,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
         # treat the table as permanent so it mints a real definition node.
         if is_temp and any(
             c is not name_node
-            and _ts_node_text(c, source_bytes).strip().casefold() == "global"
+            and _sql_node_text(c, source_bytes).strip().casefold() == "global"
             for c in children
         ):
             # (excludes name_node so a temp table literally named `global` is not
@@ -9762,7 +9766,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                 )
                 is_like = (
                     first_ident is not None
-                    and _ts_node_text(first_ident, source_bytes).strip().upper() == "LIKE"
+                    and _sql_node_text(first_ident, source_bytes).strip().upper() == "LIKE"
                 )
             saw_references = False
             for k in kids:
@@ -9802,7 +9806,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                 continue
             ct = str(getattr(child, "type", "") or "")
             if ct == "create_query":
-                walk_reads(child, "from", "create_table", owner, set())
+                yield walk_reads(child, "from", "create_table", owner, set())
             elif ct == "column_definitions":
                 for sub in _sql_node_children(child):
                     st = str(getattr(sub, "type", "") or "")
@@ -9819,7 +9823,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
             elif ct == "constraint":
                 _emit_fk_and_like(child, allow_like=False)
 
-    def handle_create_view(create_node, statement_node, cte_names: set[str]) -> None:
+    def handle_create_view(create_node, statement_node, cte_names: set[str]) -> Iterator[Any]:
         view_name: str | None = None
         for child in _sql_node_children(create_node):
             ctype = str(getattr(child, "type", "") or "")
@@ -9835,9 +9839,9 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                         "node": statement_node,
                     })
             elif ctype in ("create_query", "statement", "select", "from"):
-                walk_reads(child, "from", "create_view", view_name, cte_names)
+                yield walk_reads(child, "from", "create_view", view_name, cte_names)
 
-    def handle_create_routine(create_node, statement_node, sql_kind: str, cte_names: set[str]) -> None:
+    def handle_create_routine(create_node, statement_node, sql_kind: str, cte_names: set[str]) -> Iterator[Any]:
         nonlocal partial_bodies, partial_bodies_recovered
         routine_name: str | None = None
         expect_return_type = False
@@ -9916,7 +9920,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                 expect_return_type = ctype == "keyword_returns"
                 if ctype == "keyword_execute":
                     expect_action_name = True
-                walk_reads(child, "from", f"create_{sql_kind}", routine_name, cte_names)
+                yield walk_reads(child, "from", f"create_{sql_kind}", routine_name, cte_names)
         del definitions[body_def_floor:]
         # Loop-body DML recovery (wave 1rs45) — AUGMENT the walk above, do not
         # replace it. The normal body walk already runs (its statement dispatch
@@ -9965,7 +9969,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                     if added_any:
                         partial_bodies_recovered += 1
 
-    def analyze_statement(stmt_node, owner: str | None, outer_cte_names: set[str] | None = None) -> None:
+    def analyze_statement(stmt_node, owner: str | None, outer_cte_names: set[str] | None = None) -> Iterator[Any]:
         cte_names = set(outer_cte_names or ()) | _sql_collect_cte_names(stmt_node, source_bytes)
         children = _sql_node_children(stmt_node)
         child_types = [str(getattr(c, "type", "") or "") for c in children]
@@ -10008,7 +10012,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                     # because tree-sitter splits the `#`/`@` off as its own token so
                     # the field text alone is just `tmp`. `_sql_recovery_clean_name`
                     # strips `[dbo].[x]` bracket quoting for the permanent case.
-                    field_text = _ts_node_text(target_field, source_bytes).strip()
+                    field_text = _sql_node_text(target_field, source_bytes).strip()
                     if _sql_temp_sigil(target_field, source_bytes):
                         temp_names.add(field_text.lstrip("#@").casefold())
                         into_clean = None
@@ -10020,7 +10024,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                         # (code-review lane 2026-07-06). `_sql_recovery_clean_name`
                         # strips `[]` quoting and validates the qualified shape.
                         into_clean, _ = _sql_recovery_clean_name(
-                            _ts_node_text(target_expr, source_bytes).strip())
+                            _sql_node_text(target_expr, source_bytes).strip())
                     if into_clean and into_clean.casefold() not in _SQL_RELATION_KEYWORD_STOPLIST:
                         into_schema = into_clean.rsplit(".", 1)[0] if "." in into_clean else None
                         definitions.append({
@@ -10048,9 +10052,9 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                     )
                     pending = None
                 elif ctype == "subquery":
-                    walk_reads(child, "from", "merge", owner, cte_names)
+                    yield walk_reads(child, "from", "merge", owner, cte_names)
                 elif ctype == "cte":
-                    walk_reads(child, "from", "merge", owner, cte_names)
+                    yield walk_reads(child, "from", "merge", owner, cte_names)
                 elif ctype == "when_clause":
                     # R2 (wave 1rrx5): a MERGE `WHEN … THEN` branch holds real
                     # table reads inside subqueries — a `SET x = (SELECT v FROM
@@ -10071,18 +10075,18 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                     while stack:
                         node = stack.pop(0)
                         if str(getattr(node, "type", "") or "") == "subquery":
-                            walk_reads(node, "from", "merge", owner, cte_names)
+                            yield walk_reads(node, "from", "merge", owner, cte_names)
                         else:
                             stack.extend(_sql_node_children(node))
             return
         for child in children:
             ctype = str(getattr(child, "type", "") or "")
             if ctype == "create_table":
-                handle_create_table(child, stmt_node)
+                yield handle_create_table(child, stmt_node)
             elif ctype in ("create_view", "create_materialized_view"):
-                handle_create_view(child, stmt_node, cte_names)
+                yield handle_create_view(child, stmt_node, cte_names)
             elif ctype in ("create_function", "create_procedure", "create_trigger"):
-                handle_create_routine(child, stmt_node, _SQL_CREATE_KIND_BY_NODE[ctype], cte_names)
+                yield handle_create_routine(child, stmt_node, _SQL_CREATE_KIND_BY_NODE[ctype], cte_names)
             elif ctype == "create_type":
                 # CREATE TYPE <name> AS (…) | AS ENUM (…) (wave 1rvdq) — the type
                 # NAME is a definition node (`sql_kind="type"`, node kind stays
@@ -10143,7 +10147,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                 for sub in insert_children:
                     if sub is target:
                         continue
-                    walk_reads(sub, "from", "insert", owner, cte_names)
+                    yield walk_reads(sub, "from", "insert", owner, cte_names)
             elif ctype == "update":
                 for sub in _sql_node_children(child):
                     stype = str(getattr(sub, "type", "") or "")
@@ -10156,7 +10160,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                         make_ref(sub, direction="write", clause="update",
                                  statement="update", owner=owner, cte_names=cte_names)
                     else:
-                        walk_reads(sub, "from", "update", owner, cte_names)
+                        yield walk_reads(sub, "from", "update", owner, cte_names)
             elif ctype == "from" and is_delete:
                 # DELETE FROM t: the from clause's DIRECT relation is the
                 # WRITE target; anything deeper (joins, where subqueries)
@@ -10172,14 +10176,14 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                                 make_ref(rel_child, direction="write", clause="delete_from",
                                          statement="delete", owner=owner, cte_names=cte_names)
                     else:
-                        walk_reads(sub, "from", "delete", owner, cte_names)
+                        yield walk_reads(sub, "from", "delete", owner, cte_names)
             elif ctype == "object_reference" and is_truncate:
                 make_ref(child, direction="write", clause="truncate",
                          statement="truncate", owner=owner, cte_names=cte_names)
             elif ctype in ("delete", "keyword_truncate"):
                 continue
             else:
-                walk_reads(child, "from", _sql_statement_kind(child_types), owner, cte_names)
+                yield walk_reads(child, "from", _sql_statement_kind(child_types), owner, cte_names)
 
     def _sql_statement_kind(child_types: list[str]) -> str:
         if "select" in child_types:
@@ -10252,7 +10256,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
     # the header and its block do not.
     pending_owner: str | None = None
 
-    def scan_top(node, inherited_owner: str | None) -> None:
+    def scan_top(node, inherited_owner: str | None) -> Iterator[Any]:
         nonlocal error_regions, unrecovered_regions, pending_owner
         for child in _sql_node_children(node):
             ctype = str(getattr(child, "type", "") or "")
@@ -10264,7 +10268,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                 else:
                     unrecovered_regions += 1
             elif ctype == "statement":
-                analyze_statement(child, inherited_owner)
+                yield analyze_statement(child, inherited_owner)
                 if inherited_owner is None:
                     pending_owner = None
             elif ctype in ("comment", "marginalia"):
@@ -10273,7 +10277,7 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                 owner = pending_owner if pending_owner is not None else inherited_owner
                 pending_owner = None
                 ref_start = len(references)
-                scan_top(child, owner)
+                yield scan_top(child, owner)
                 # 1p9qi review: a dangling-block re-attribution depends on the
                 # recovery tier exactly like the region-tail re-parse — mark
                 # BOTH `sql_recovery`. Any non-None owner reaching scan_top
@@ -10285,9 +10289,20 @@ def _sql_analyze_program(root_node, source_bytes: bytes, *, recover: bool = True
                         if _ref.get("owner") == owner and not _ref.get("extraction"):
                             _ref["extraction"] = _SQL_RECOVERY_MARKER
             else:
-                scan_top(child, inherited_owner)
+                yield scan_top(child, inherited_owner)
 
-    scan_top(root_node, None)
+    # Suspend each parent at its child visit. Resuming in depth-first order
+    # preserves clause scope and post-visit work (including routine attribution)
+    # without adding a Python call frame per expression or nested statement.
+    stack = [scan_top(root_node, None)]
+    while stack:
+        try:
+            child_visit = next(stack[-1])
+        except StopIteration:
+            stack.pop()
+        else:
+            stack.append(child_visit)
+
 
     return {
         "definitions": definitions,
@@ -14502,14 +14517,21 @@ class GraphIndexSession:
         # import/call node selection + regex candidate fallback for SQL mode.
         # All downstream drains (buffered calls/reads/supertypes) stay empty.
         if mode == "sql":
-            _sql_apply_file_extraction(
-                tree.root_node,
-                source_bytes,
-                module_id=module_id,
-                node_map=node_map,
-                register_symbol=register_symbol,
-                add_edge=add_edge,
-            )
+            try:
+                _sql_apply_file_extraction(
+                    tree.root_node,
+                    source_bytes,
+                    module_id=module_id,
+                    node_map=node_map,
+                    register_symbol=register_symbol,
+                    add_edge=add_edge,
+                )
+            except Exception as exc:
+                # Workers also surface this message during serial fallback.
+                # Parser exceptions may contain the statement itself.
+                raise _SqlExtractionError(
+                    f"SQL graph extraction failed for {rel_path!r} ({type(exc).__name__})"
+                ) from None
         else:
             walk_definitions(tree.root_node, [], [], [], [])
             # Wave 1p9q5: persist the Rust module-model facts on the file's
@@ -16668,12 +16690,22 @@ def _report_graph_progress(prefix: str, done: int, total: int, unit: str) -> Non
 def _record_files_with_progress(session, items, verbose: bool, layer: str, unit: str) -> None:
     """Serial ``record_file`` loop that logs extraction progress in verbose mode."""
     total = len(items)
+    first_sql_failure = None
     for done, (rel, text) in enumerate(items, start=1):
-        session.record_file(rel, text)
+        try:
+            session.record_file(rel, text)
+        except _SqlExtractionError as exc:
+            # Finish independent inputs, but never finalize this batch. Keep
+            # only the diagnostic so a deep tree isn't held by its traceback.
+            first_sql_failure = first_sql_failure or str(exc)
         if verbose:
             _report_graph_progress(
                 f"build_index: graph extraction progress ({layer} layer): ", done, total, unit,
             )
+    if first_sql_failure:
+        raise _SqlExtractionError(first_sql_failure)
+
+
 # Wave 1p2q3 (1p2wd / Bug 4): parallel extraction now uses `spawn` start
 # method (default) + a worker `initializer` that registers `graph_indexer`
 # in each fresh worker's `sys.modules` before task unpickling. The 1.3.14

@@ -647,6 +647,85 @@ class GraphIndexerTests(unittest.TestCase):
         if getattr(self.mod, "_ts_get_parser", lambda *_: None)("sql") is None:
             self.skipTest("tree-sitter sql grammar unavailable")
 
+    def test_sql_deep_expression_references_and_parallel_graph(self):
+        self._require_sql_parser()
+        limit = sys.getrecursionlimit()
+        files = {}
+        expected_edges = set()
+
+        def add_case(path, sql, expected):
+            files[path] = sql
+            unit = self.mod.sql_statement_references(sql)
+            self.assertEqual(unit["error_regions"], 0, path)
+            # Statement references preserve repeated occurrences in source order.
+            self.assertEqual([
+                (r["owner"], r["name"], r["direction"], r["clause"])
+                for r in unit["references"]
+            ], expected, path)
+            for owner, name, direction, clause in expected:
+                source = f"{path}::{owner}" if owner else path
+                expected_edges.add((source, f"external::{name}", direction + "s", clause))
+
+        for count in (8, 1200):
+            predicate = " AND ".join(["id=1"] * count)
+            add_case(f"terms{count}.sql", f"SELECT id FROM items WHERE {predicate};",
+                     [(None, "items", "read", "from")])
+
+        # Alternate IN and EXISTS. The innermost read must survive descent,
+        # and the graph must collapse repeated reads without losing the owner.
+        pair = "SELECT id FROM odd_rows WHERE EXISTS (SELECT id FROM even_rows WHERE id IN ("
+        add_case(
+            "nested.sql",
+            "CREATE VIEW summary_v AS SELECT id FROM roots WHERE id IN ("
+            + pair * 250 + "SELECT id FROM leaf" + "))" * 250 + ");",
+            [("summary_v", name, "read", "from")
+             for name in ["roots"] + ["odd_rows", "even_rows"] * 250 + ["leaf"]],
+        )
+        add_case(
+            "cte.sql",
+            "WITH recent AS (SELECT * FROM orders) SELECT * FROM recent "
+            "JOIN users u ON u.id = recent.uid;",
+            [(None, "orders", "read", "from"), (None, "users", "read", "join")],
+        )
+        add_case(
+            "routine.sql",
+            "CREATE FUNCTION refresh_stats() RETURNS void AS $$ BEGIN "
+            "INSERT INTO audit_log SELECT id FROM items; END; $$ LANGUAGE plpgsql;",
+            [("refresh_stats", "audit_log", "write", "insert_into"),
+             ("refresh_stats", "items", "read", "from")],
+        )
+        add_case("rows.sql", "INSERT INTO audit_log VALUES " + ",".join(["(1)"] * 1200) + ";",
+                 [(None, "audit_log", "write", "insert_into")])
+        tables = ["items", "others"] * 600
+        add_case("union.sql", " UNION ALL ".join(f"SELECT id FROM {t}" for t in tables) + ";",
+                 [(None, t, "read", "from") for t in tables])
+
+        with patch.object(self.mod, "_PARALLEL_EXTRACTION_WORKERS_OVERRIDE", 1):
+            serial = self._build_files(files)
+        self.assertEqual(sys.getrecursionlimit(), limit)
+        self.assertCountEqual([
+            (e["source"], e["target"], e["relation"], e.get("evidence"))
+            for e in serial["edges"] if e["relation"] != "defines"
+        ], expected_edges)
+
+        for backend in ("threads", "processes"):
+            with self.subTest(backend=backend):
+                if backend == "processes" and self.mod.subprocess_util.windowless_mp_context("spawn") is None:
+                    self.skipTest("windowless spawn unavailable")
+                with (
+                    patch.object(self.mod, "_PARALLEL_EXTRACTION_THRESHOLD", 2),
+                    patch.object(self.mod, "_PARALLEL_EXTRACTION_WORKERS_OVERRIDE", 2),
+                    patch.object(self.mod, "_PARALLEL_EXTRACTION_BACKEND", backend),
+                    patch.object(self.mod, "_record_files_with_progress",
+                                 wraps=self.mod._record_files_with_progress) as sequential,
+                ):
+                    parallel = self._build_files(files)
+                # A worker failure followed by successful serial retry is not parity.
+                self.assertFalse(any(c.args[1] for c in sequential.call_args_list))
+                for key in ("nodes", "edges", "counts"):
+                    self.assertEqual(parallel[key], serial[key], key)
+                self.assertEqual(sys.getrecursionlimit(), limit)
+
     def test_sql_keyword_and_column_noise_suppressed_exact_edge_set(self):
         """1p9qc AC-1 + AC-2 baseline, restated on 1p9qd's clause-aware model.
 

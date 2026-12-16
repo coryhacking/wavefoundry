@@ -1700,6 +1700,14 @@ semantics), and the build-state label reuses `index_build_status`'s lock probe.
 - `index_missing` and `index_stale` diagnostics are not emitted by `docs_search`; call
 `index_health` explicitly to check whether an index layer is stale or absent
 before deciding whether to run `wf update-indexes`.
+- After a partial build, `index_health` checks the hashes each published semantic
+layer processed. A missing or mismatched digest for an eligible path contributes
+once to `data.project.stale_paths`, even for a source with both code and docstrings.
+On an otherwise complete index, drift sets `readiness_overview` to `needs_update`
+and `semantic_ready` to false. Old results can still be searchable. After the
+active writer finishes, use `index_build(content='all', mode='update')` for
+ordinary drift and verify health again. If publication changes during the check,
+retry the check before acting on its results.
 - **Epoch seqlock (wave 1sed7, review-hardened):** `docs_search`, `code_search`,
 `code_ask`, `code_lexical`, and `seed_get` validate the store's complete build-epoch
 token before and after the indexed operation, and the post-compare is UNCONDITIONAL —
@@ -2745,6 +2753,9 @@ Creation prefers the project-local `plan-template.md` under the declared plans r
 `wf_audit_install(phase: int | None = None)`
 
 - Audits the live `.wavefoundry/install-log.md` without executing steps or mutating the log.
+- The registered MCP call has one monotonic deadline from dispatch. Work ends after the effective full docs-lint timeout plus 60 seconds. Cleanup has at most 10 more seconds. Once the worker result is accepted, flushing terminal progress and diagnostics uses the cleanup budget and cannot change the verdict. Cancellation revokes a pending launch or terminates the owned process tree. Lint keeps its own timeout starting at `lint`, subject to the overall deadline. Progress never extends either limit.
+- With or without a progress token, inspect `.wavefoundry/cache/install-audit/<slot>.json` for `call_id`, the total `bound_seconds` including cleanup, and ordered `stages` entries with `stage` and `elapsed_seconds`. Slots are reused. Match the call ID before comparing observations. With a token, MCP also reports increasing progress numbers with the stage name as the message. A final `response` means the tool returned an audit verdict. Only `complete` confirms the full installation.
+- If supervision ends the call without a verdict, the terminal stage matches `data.status`. For `audit_busy`, wait for the competing audit to finish. For `audit_changed`, reread the live log. For `audit_timeout` or `audit_failed`, inspect the preceding stage and timing. Before terminal publication, cancellation records `audit_cancelled` and propagates to the caller. Once the terminal stage is queued, cancellation only shortens the remaining notification or trace wait. The handler retains its verdict even if a disconnected client misses it. Retry the same audit against current state before advancing. Never check off a row based on progress or a client timeout.
 - Resolves and parses the log before running docs lint. `missing_log` and `unparseable_log` therefore take precedence over lint, and neither response carries `pending_lint`.
 - A refused log returns `unreadable_log` before lint. After lint the audit can report `lint_errors`, `checked_but_missing`, `install_prerequisite`, `next_step`, `phase_complete`, or `complete`.
 - After a valid parse, docs-lint findings expected from artifacts whose Phase 2 seed rows are still pending are separated into `pending_lint`; `lint_errors.errors` contains only blocking findings. Expected absences become blocking at the final gate, when no seed-driven row remains pending.

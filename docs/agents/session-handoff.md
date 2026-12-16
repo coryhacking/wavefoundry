@@ -1,16 +1,26 @@
 # Session Handoff
 
 Owner: Engineering
-Status: idle
+Status: active
 Last verified: 2026-12-15
 
 ## Current state
 
+No wave is open. Last closed on 2026-12-15, wave 265lg added automatic Investigator migration checks to ordinary upgrade preview and apply. The operator reported successful local project upgrades.
+
+The operator closed 261bt, 262e2, 262iw, 262iy, 265la, 265lc and finally 265le on 2026-12-15. All nine deliveries in [arc 2633g](../arcs/2633g%20fast-reliable-project-initialization/arc.md) are closed. Fresh projects default to background code indexing and support two independent provisional drafts. Plain setup stays synchronous. The framework receipt used at close covered 14,215 tests.
+
+## Open questions / Deferred decisions
+
+The [pilot](../reports/concurrent-initialization.md) showed earlier documentation access. Its endpoint gain fell within baseline variation. Keep the arc active for [field trials](../reports/concurrent-initialization-replay.md#field-checks) through the final audit, including Windows recovery and downstream SQL. Explicit health caught stale results and incremental retry restored current text on a local fixture. The original Windows stall remains unexplained. Machine-wide installation belongs in a separate successor arc.
+
+## Previous state
+
 Last closed wave [25ykh](../waves/25ykh%20single-stop-coordinator/wave.md) delivered one managed Stop per host for Claude Code and Codex. Both capture session progress, schedule projection and handle pending index work independently of the optional assessment.
 
-No wave is open. All five specialists, the delivery council and the operator approved. The operator reported a promising first downstream install of local build `1.60.0+qaag`. The checkout version is unchanged.
+All five specialists, the delivery council and the operator approved 25ykh. The operator reported a promising first downstream install of local build `1.60.0+qaag`. The checkout version is unchanged.
 
-The verified framework receipt covers 14,181 tests including 17 skips. Both compatibility profiles passed comparison. Live host behavior and native Windows still need field verification.
+The previous framework receipt covered 14,181 tests including 17 skips. Both compatibility profiles passed comparison. Live host behavior and native Windows still need field verification.
 
 Earlier wave [2608i](../waves/2608i%20rename-guru-to-investigator/wave.md) replaced Guru with Investigate, wf-investigate and investigator without aliases. [25y1c](../waves/25y1c%20instruction-surface-audit-fixes/wave.md) clarified delegation and preserved wf-explain for delivery walkthroughs. Both closed on 2026-12-14 using one verified framework receipt covering 14,157 tests with 17 skips.
 
@@ -236,7 +246,7 @@ Durable outcomes remain in the wave/change records and typed ledger; close remov
 
 ## Previous state
 
-No wave is OPEN. **Wave 22yox blank-line-before-headings closed on 2026-11-10** by explicit operator instruction. Its one change, 22y1k, keeps a blank line above every Markdown heading in a wave's own documents (prepare and close insert it), fixes the two producers of the defect, rewrites the close-time Wave Summary to list completed and deferred criteria, and adds the advisory lint warning `heading_without_blank_line_before`. Code, QA, architecture and docs-contract lanes approved and the delivery council passed with intent fit `establishes`; two red-team findings (RT-DEL-1, RT-DEL-2) were repaired and reverified. Canonical close accepted the green receipt: 12,741 tests across 239 files, 12 skips. Its own close was the first to use the new summary. Verified on macOS only. Both edit gates are closed. Accepted, not repaired: the heading repair is written before lint may refuse, as gardening is; a `#` line in YAML front matter or an HTML block gains a blank line; the Decision Log is still read by first match of its heading.
+The initialization waves are closed. **Wave 22yox blank-line-before-headings closed on 2026-11-10** by explicit operator instruction. Its one change, 22y1k, keeps a blank line above every Markdown heading in a wave's own documents (prepare and close insert it), fixes the two producers of the defect, rewrites the close-time Wave Summary to list completed and deferred criteria, and adds the advisory lint warning `heading_without_blank_line_before`. Code, QA, architecture and docs-contract lanes approved and the delivery council passed with intent fit `establishes`; two red-team findings (RT-DEL-1, RT-DEL-2) were repaired and reverified. Canonical close accepted the green receipt: 12,741 tests across 239 files, 12 skips. Its own close was the first to use the new summary. Verified on macOS only. Both edit gates are closed. Accepted, not repaired: the heading repair is written before lint may refuse, as gardening is; a `#` line in YAML front matter or an HTML block gains a blank line; the Decision Log is still read by first match of its heading.
 
 Earlier the same day: **wave 230k8 security-and-distribution-follow-ups closed on 2026-11-10** by explicit operator instruction. Its two changes (230k6 security factor and closure integrity, 230k7 startup installer and distribution compatibility) answer the Waveforge v1.41.0 merge findings. All five required lanes approved in fresh contexts; the one finding, CODE-DEL-1 (diagnostic wording), was repaired and reverified. Canonical close accepted the green receipt: 12,709 tests across 238 files, 12 skips. The ten changed test files pass under the `second` and `declared` profiles. Verified on macOS only. Both edit gates are closed. No package or release is part of this work; a reply to Waveforge is still owed.
 

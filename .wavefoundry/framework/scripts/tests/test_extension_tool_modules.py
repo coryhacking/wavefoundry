@@ -3675,7 +3675,7 @@ class UnhandledToolExceptionRenderTests(unittest.TestCase):
         """1zodw AC-3 and AC-8, amended by wave 1zqe4 (1zqe3) AC-4: every served
         tool ends in `render`, once, including the coroutine runner tool."""
         markers = self.out["markers"]
-        self.assertEqual(self.out["coroutines"], ["wf_reload_mcp"])
+        self.assertEqual(self.out["coroutines"], ["wf_audit_install", "wf_reload_mcp"])
         for name, labels in markers.items():
             with self.subTest(tool=name):
                 self.assertEqual(labels[-1:], ["render"], labels)

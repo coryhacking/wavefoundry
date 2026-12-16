@@ -8,7 +8,7 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [1.60.0] - Unreleased
+## [1.60.0] - 2026-12-15
 
 ### Added
 
@@ -26,6 +26,9 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Fresh installations start code indexing in the background. To wait for indexing during setup, pass `--foreground` to both `install-preview` and `install-apply`. The approved mode carries through recovery. Plain `wf setup` keeps its synchronous default. Waves 262iw and 265la.
+- **Restart the agent host after fresh setup.** Check index health before using code results. A successful installation audit alone cannot establish search readiness. Waves 262iw and 265lc.
+- Phase 2 reuses verified project evidence and can prepare two independent drafts while indexing runs. The coordinator preserves authored content and publishes in order with every required audit. Serial fallback remains available. Local trials showed earlier access to documentation. Full installation speed remains unproven. Waves 261bt, 262e2, 265lc and 265le.
 - Claude Code and Codex each run one managed `Stop` command with a 30-second timeout. Both capture session state, schedule Context Efficiency projection and handle pending index work even when honest assessments are off. Codex also checks an existing index in the background and schedules an incremental refresh when inputs are stale. Upgrades preserve project hooks. Wave 25ykh.
 - **Breaking change.** Replace the Guru shortcut with **Investigate**, `/wf-guru` with `/wf-investigate` and the Claude Code subagent `guru` with `investigator`. The old names have no aliases. Update scripts and prompts that invoke them. If upgrade stops on a customization or conflict, follow the [manual recovery steps](docs/prompts/upgrade-wavefoundry.prompt.md#retire-the-guru-investigation-names). Wave 2608i.
 - Claude Code delegates every code or documentation investigation to `investigator` when available. The main session follows the Investigator guide directly when the subagent is unavailable. Wave 25y1c.
@@ -33,6 +36,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The retrieval reminder now refers to roles available on the current host and points back to the pre-flight question. Wave 25y1c.
 
 ### Fixed
+
+- The ordinary upgrade preview checks for Investigator migration conflicts automatically, including on 1.59. Apply checks again before extraction. Recognizable Guru roles keep their project owner, links and notes. Wave 265lg.
+- Deep SQL expressions no longer exhaust the recursive read traversal. Parser failures preserve the previous graph for retry. Wave 262tz.
+- Installation audits now report stage progress, bound execution time and clean up workers on cancellation. A competing audit can report `audit_busy`. The original Windows stall remains unconfirmed. Wave 262u0.
+- Explicit `index_health` checks each published layer and retained paths after partial builds. If search still returns stale text, wait for active indexing to finish, update the affected layers and verify again. Wave 262iy.
 
 - The quiet Stop check can match a prior framework result to a proven close receipt on both supported hosts. A receipt alone cannot back an explicit test rerun. Wave 260d8.
 

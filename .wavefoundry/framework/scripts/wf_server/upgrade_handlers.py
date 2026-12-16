@@ -102,7 +102,7 @@ def _install_artifact_display(root: Path, artifact: Path) -> str:
     return relative.replace("\\", "/")
 
 
-def wf_audit_install_response(root: Path, phase: Optional[int] = None) -> dict[str, Any]:
+def wf_audit_install_response(root: Path, phase: Optional[int] = None, *, stage=None) -> dict[str, Any]:
     """Run the three-check install audit and return the first failure or the next step.
 
     Check sequence (stops on first failure):
@@ -126,6 +126,11 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None) -> dict[s
 
     import contained_files
 
+    def report(name):
+        if stage is not None:
+            stage(name)
+
+    report("log_read")
     try:
         log_text = install_log_lib.read_install_log(root)
     except contained_files.ContainedFileRefused as exc:
@@ -174,6 +179,7 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None) -> dict[s
             usage="wf_audit_install()",
         )
 
+    report("log_parse")
     rows = install_log_lib.parse_log(log_text)
 
     # Wave 1p9bh: a present log that parsed to ZERO rows is corrupted (typically a non-UTF-8 write
@@ -208,7 +214,9 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None) -> dict[s
 
     # CHECK 1 — docs-lint. Expected missing future artifacts are carried as
     # pending context; every other finding still blocks advancement.
+    report("lint")
     lint_result = server_impl.run_validate(root)
+    report("classification")
     lint_errors = list(lint_result.get("errors", []))
     # Wave 1wuju (QA-DEL-2): a synthesized verdict-gap entry bypasses the
     # expected-absence classifier below (RTD-1 again: its tail may quote an
@@ -297,6 +305,7 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None) -> dict[s
     scope_rows = install_log_lib.filter_phase(rows, phase)
 
     # CHECK 2 — checked-row artifact validation. Block on missing artifacts.
+    report("artifacts")
     missing = install_log_lib.checked_rows_missing_artifact(scope_rows, root)
     if missing:
         first_row, first_path = missing[0]
@@ -340,7 +349,15 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None) -> dict[s
 
     # CHECK 3 — first unchecked row, or complete.
     next_row = install_log_lib.first_unchecked_row(scope_rows)
+    report("baseline")
     baseline = install_log_lib.install_prerequisites(root, log_text, rows, next_row, phase)
+    if stage is not None and install_log_lib.read_install_log(root) != log_text:
+        return server_impl._response(
+            "error", {"status": "audit_changed"},
+            diagnostics=[_diagnostic("audit_changed", "The install log changed. Retry the audit.",
+                                     recovery_tools=["wf_audit_install"])],
+            next_tools=["wf_audit_install"], usage="wf_audit_install()",
+        )
     if baseline.get("status") == "install_prerequisite":
         return server_impl._response(
             "error", {**baseline, "phase": phase, "pending_lint": pending_lint},

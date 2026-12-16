@@ -105,7 +105,7 @@ def isolated_run(cmd: Any, **kwargs: Any):
     return subprocess.run(cmd, **kwargs)
 
 
-def isolated_popen(cmd: Any, **kwargs: Any):
+def isolated_popen(cmd: Any, *, launch_allowed=None, on_spawn=None, **kwargs: Any):
     """``subprocess.Popen`` with the cross-OS isolation guarantees applied.
 
     Same stdin / no-window contract as :func:`isolated_run`. Background launchers
@@ -136,7 +136,14 @@ def isolated_popen(cmd: Any, **kwargs: Any):
 
     _apply_utf8_capture(kwargs)
 
-    return subprocess.Popen(cmd, **kwargs)
+    # Permit a supervisor to revoke a delayed launch and take ownership
+    # before the process handle travels back through the launcher.
+    if launch_allowed is not None and not launch_allowed():
+        raise InterruptedError("launch cancelled")
+    process = subprocess.Popen(cmd, **kwargs)
+    if on_spawn is not None:
+        on_spawn(process)
+    return process
 
 
 _TREE_KILL_DRAIN_SECONDS = 2.0
@@ -235,7 +242,7 @@ def _communicate_sliced(process: Any, input: Any, timeout: float | None) -> tupl
                 raise subprocess.TimeoutExpired(process.args, timeout) from None
 
 
-def _kill_process_tree(process: Any) -> None:
+def _kill_process_tree(process: Any, *, timeout: float = 10) -> None:
     """Terminate ``process`` and its group; never signal any other group.
 
     Reap rule (wave 1z8ox): the group is signalled only while the child is
@@ -255,7 +262,7 @@ def _kill_process_tree(process: Any) -> None:
             try:
                 isolated_run(
                     ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                    capture_output=True, timeout=10,
+                    capture_output=True, timeout=timeout,
                 )
             except Exception:
                 pass

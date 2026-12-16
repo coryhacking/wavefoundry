@@ -280,6 +280,23 @@ scan is single-pass with a per-line length guard and a whole-file scan-byte ceil
 (`line_scan_defines`/`line_scan_imports`/`line_scan_skipped`) land on the module node with a verbose
 build-log line — mirroring the SQL ERROR-region recovery convention (wave 1p9qe).
 
+### SQL graph extraction and retry
+
+File extraction and `sql_statement_references` share an explicit work stack in
+`_sql_analyze_program`. The stack carries traversal through expressions and nested
+statement dispatch, so long chains of `AND` predicates and nested queries do not
+consume a Python call frame per level. The parser and file size limits above still
+apply. The analyzer can still recover references around syntax errors.
+
+If parallel extraction fails, the indexer retries serially. A persistent failure
+such as `SQL graph extraction failed for 'queries/report.sql' (RuntimeError)`
+identifies the stage, repository-relative path and exception type without exposing
+SQL text. Setup stays incomplete and the last published graph remains intact.
+
+After correcting the cause, rerun `wf setup` from the repository root. The indexer
+retries the failed file even if its contents are unchanged because it never caches
+the failure as an empty extraction. Leave the existing index in place.
+
 ---
 
 ## Stage 2: Change Detection
@@ -328,8 +345,24 @@ Why: content-scoped builds share one walk, so a docs-only build used to stamp a
 changed code file's fresh hash into the walk state without embedding it, and every
 later code build then saw "unchanged" — the code index froze at the last full build
 on any repo whose automatic reindex was docs-scoped (all hook-enabled repos were).
-With per-layer records, a scoped build can never erase another layer's change
-signal, so any `--content` scope is correct by construction.
+Per-layer records retain the skipped layer's change signal for the next update.
+
+Use explicit `index_health` to verify readiness. It shares the search diagnostic's
+default eligibility rules and also checks the paths of retained chunks. If an
+optional source such as an indexed test loses its digest, the lightweight search
+diagnostic can report current while explicit health still flags the source.
+Explicit health hashes files once and compares that walk with both the shared inventory
+and each published layer's processed hashes. A code-only build can record a new
+document digest in the inventory while the docs layer still serves the previous
+text. The document stays stale until that layer catches up. Different publication
+generations alone do not imply stale content. Legacy inventory-only stores keep
+their broad comparison. The check does not schedule a build.
+
+Run an incremental update covering the stale layers, then check health again.
+Repeat any original `--include-tests` or `--include-generated` options to keep
+the same scope. Partial builds retire hashes for deleted content alongside
+the last stored rows. An update also clears leftover hashes for confirmed
+deletions from older builds. Unreadable paths and retained rows stay protected.
 
 **Eligibility per layer** (one corpus definition under every scope): the code layer
 covers files under the code include-prefixes that pass the source filter

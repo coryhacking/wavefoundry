@@ -1879,6 +1879,29 @@ def project_index_inputs_stale(root: Path, meta: dict | None = None) -> bool | N
         return None
 
 
+def _project_semantic_paths(root: Path, index_dir: Path, files: list[Path]) -> tuple[set[str], set[str]]:
+    """Default docs and code eligibility for both freshness readers, reusing their walk."""
+    docs_includes = _effective_project_include_prefixes(root, index_dir, "docs", ())
+    docs_eligible: set[str] = {
+        str(f.relative_to(root)).replace("\\", "/")
+        for f in _filter_project_index_excludes(files, root, (), project_include_prefixes=docs_includes)
+    }
+    code_includes = _effective_project_include_prefixes(root, index_dir, "code", ())
+    code_eligible: set[str] = {
+        str(f.relative_to(root)).replace("\\", "/")
+        for f in _filter_code_files(
+            _filter_project_index_excludes(files, root, (), project_include_prefixes=code_includes),
+            root,
+            include_tests=False,
+            include_generated=False,
+        )
+    }
+    docs_eligible |= code_eligible  # 1sek8 dual-output union
+    docs_eligible -= _PROJECT_STALE_IGNORE_PATHS
+    code_eligible -= _PROJECT_STALE_IGNORE_PATHS
+    return docs_eligible, code_eligible
+
+
 def project_layer_freshness(root: Path) -> "dict[str, Any]":
     """Cheap per-layer freshness signal for the search hot path (wave 1seav / 1sbxq).
 
@@ -1941,30 +1964,7 @@ def project_layer_freshness(root: Path) -> "dict[str, Any]":
             current_meta = {}
             walk_stale = None
 
-        # --- Per-layer eligibility, mirroring the build ---
-        docs_includes = _effective_project_include_prefixes(root, index_dir, "docs", ())
-        docs_eligible: set[str] = {
-            str(f.relative_to(root)).replace("\\", "/")
-            for f in _filter_project_index_excludes(files, root, (), project_include_prefixes=docs_includes)
-        }
-        code_includes = _effective_project_include_prefixes(root, index_dir, "code", ())
-        code_eligible: set[str] = {
-            str(f.relative_to(root)).replace("\\", "/")
-            for f in _filter_code_files(
-                _filter_project_index_excludes(files, root, (), project_include_prefixes=code_includes),
-                root,
-                include_tests=False,
-                include_generated=False,
-            )
-        }
-        docs_eligible |= code_eligible  # 1sek8 dual-output union
-        # 1sq9h: keep the ignore discipline uniform across every comparison input.
-        # walk_files and filtered_file_meta already drop _PROJECT_STALE_IGNORE_PATHS
-        # above; drop them here too so an ignore-listed path cannot drive the symmetric
-        # "eligible path not in state" branch.
-        docs_eligible -= _PROJECT_STALE_IGNORE_PATHS
-        code_eligible -= _PROJECT_STALE_IGNORE_PATHS
-
+        docs_eligible, code_eligible = _project_semantic_paths(root, index_dir, files)
         layers: dict = {}
         required_layer_unreadable = False
         for layer, eligible in (("docs", docs_eligible), ("code", code_eligible)):
@@ -2527,18 +2527,27 @@ def _reap_stranded_vector_rows(
                 # epoch only when work exists, then executes).
                 stranded = set(precomputed_stranded.get(table_name) or set())
             else:
+                # Per-table eligibility also protects unselected paths in a targeted build.
+                _eligible = (eligible_by_table or {}).get(table_name, eligible_paths)
                 # Pull just the path column to keep the read cheap on large tables.
                 conn = _get_index_state_store().open_read_only(db_path)
                 try:
                     canonical_paths = {r[0] for r in conn.execute(f"SELECT DISTINCT path FROM chunks_{table_name}") if r[0]}
+                    # Older partial builds could reap a skipped layer's chunks
+                    # but leave the digest. Keep zero-chunk files still in scope.
+                    orphan_hashes = {
+                        path for (path,) in conn.execute(
+                            "SELECT path FROM layer_path_state WHERE layer=?", (table_name,)
+                        )
+                        if path not in eligible_paths and path not in _eligible and path not in canonical_paths
+                        and not _shadowed_by_unreadable(path, unreadable_dirs)
+                        and _classify_orphan_path(root, path) == "absent"
+                    }
                 finally:
                     conn.close()
                 # 1sek8: per-table eligibility when provided — one corpus
                 # definition per table (the migration reap of previously-included
                 # test chunks flows through here, loudly).
-                _eligible = eligible_paths
-                if eligible_by_table is not None and table_name in eligible_by_table:
-                    _eligible = eligible_by_table[table_name]
                 stranded = canonical_paths - _eligible
                 if stranded:
                     # 1u8o3 guard 1: classify before deleting; unreadable preserves.
@@ -2599,6 +2608,9 @@ def _reap_stranded_vector_rows(
                         print(msg, file=sys.stderr, flush=True)
                         _store_log_safe(db_path, msg)
                         stranded = stranded - absent_here
+                # Hash-only residue has no searchable rows and must not change
+                # the mass-removal decision for actual indexed content.
+                stranded.update(orphan_hashes)
             if not stranded:
                 continue
             if plan_only:
@@ -5224,6 +5236,10 @@ def _build_index_locked(
             _stale_set |= drifted & _eligible
             layer_stale[_layer] = _stale_set
     changed = (changed_broad & files_rel) if full else (layer_stale["docs"] | layer_stale["code"])
+    if content == "graph" and not full:
+        # Neither embedding layer participates. Its empty stale set must not
+        # short-circuit graph extraction, including a retry after a failed walk.
+        changed = changed_for_graph
     removed = removed_broad
     added = changed - set(old_file_meta.keys()) if not full else changed
     updated = changed & set(old_file_meta.keys()) if not full else set()
@@ -5696,7 +5712,7 @@ def _build_index_locked(
     # it chunks files and records chunks_emitted_by_file during the write, bounding memory. The
     # incremental path still materializes the changed files' chunks (it reuses vectors by content
     # hash and writes per-path).
-    if not full:
+    if not full and content != "graph":
         # Wave 1z8ty: chunk tags follow the record layout, resolved once per build.
         _waves_prefix, _archive_prefix = _tag_prefixes(root)
         for file_path in files_to_index:
@@ -6175,8 +6191,14 @@ def _build_index_locked(
                             conn.executemany("INSERT INTO layer_path_state(layer,path,hash) VALUES(?,?,?) "
                                 "ON CONFLICT(layer,path) DO UPDATE SET hash=excluded.hash",
                                 ((layer,r,current_file_meta[r]['hash']) for r in written if r in current_file_meta))
-                            conn.executemany("DELETE FROM layer_path_state WHERE layer=? AND path=?",
-                                ((layer,r) for r in set(removed_broad) | set(_reap_paths_by_table.get(layer,()))))
+                        # Reaping can touch either layer even on graph-only builds.
+                        # Preserve the digest if a deferred row is still served.
+                        for layer in ("docs", "code"):
+                            conn.executemany(
+                                "DELETE FROM layer_path_state WHERE layer=? AND path=? "
+                                f"AND NOT EXISTS (SELECT 1 FROM chunks_{layer} WHERE path=?)",
+                                ((layer, r, r) for r in removed_broad | set(_reap_paths_by_table.get(layer, ()))),
+                            )
                     for layer in ("docs", "code"):
                         integrity = vector_store.vector_integrity(conn, layer)
                         if integrity['missing_vectors'] or integrity['orphan_vectors']:

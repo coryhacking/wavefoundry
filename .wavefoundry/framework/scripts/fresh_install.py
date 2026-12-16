@@ -279,7 +279,8 @@ def _shared_path(root: Path, variable: str, default: Path) -> str:
     return str((root / path).resolve())
 
 
-def plan(root: Path, archive_path: Path, archive: zipfile.ZipFile, hosts: list[str]) -> dict:
+def plan(root: Path, archive_path: Path, archive: zipfile.ZipFile, hosts: list[str],
+         *, foreground: bool = False) -> dict:
     if not root.is_dir():
         raise ValueError("select an existing target directory with --root")
     info = root.stat()
@@ -324,7 +325,11 @@ def plan(root: Path, archive_path: Path, archive: zipfile.ZipFile, hosts: list[s
         "network": "Setup may fetch pinned uv and dependencies from configured package sources and models when local caches or a companion do not supply them.",
         "trust": "Downloads verify TLS with existing CA settings; setup may cache a merged PEM.",
         "scan": "Phase 1 runs a local full secrets scan of eligible repository files under the scanner’s inclusion and exclusion rules as part of the initial index build. Findings are recorded in docs/scan-findings.json. Phase 2 separately records the project scan policy and full baseline.",
-        "index": "Setup indexes this repository's eligible documentation and source code in the local project index.",
+        "index_mode": "foreground" if foreground else "background-code",
+        "index": ("Setup builds documentation and code indexes in the foreground." if foreground else
+                  "Setup builds documentation and graph first. Local code indexing continues in the "
+                  "background after setup returns. Verify readiness after restart. For synchronous setup "
+                  "use --foreground on both install-preview and install-apply."),
         "mechanical": "Stage verified framework files in a temporary directory in the target, then run canonical setup, including host hooks, agent workflow surfaces and MCP startup check.",
         "handoff": "Restart the host after successful setup. Phase 2 uses the install log for guided project authoring and the full secrets baseline.",
     }
@@ -378,14 +383,21 @@ def _stage(root: Path, archive: zipfile.ZipFile, report: dict) -> None:
                 path.chmod(path.stat().st_mode | 0o111)
         template = (staging / TEMPLATE).read_bytes().replace(b"{{generated_at}}", date.today().isoformat().encode("ascii"))
         flags = " ".join(f"--install-host {h}" for h in _renderer_hosts(report["hosts"]))
-        recovery = f"From this project, resume interrupted Phase 1 with python3 {SETUP} --root . {flags}."
+        mode = report["index_mode"]
+        background = mode == "background-code"
+        recovery = f"Index mode: {mode}."
+        if background:
+            recovery += " Row 1.3: code indexing unverified. Check status after restart before using code."
+            flags = "--background-code " + flags
+        recovery += (" Never start a second setup while the previous worker is active or unknown."
+                     f" After confirming it stopped, resume interrupted Phase 1 with python3 {SETUP} --root . {flags}.")
         if report["models_in_archive"]:
             recovery += " Include --model-bundle with the path to the same externally verified combined archive."
         recovery += " After setup exits successfully, follow the Phase 1 verification and restart rows above."
         newline = b"\r\n" if b"\r\n" in template else b"\n"
         (staging / LOG).write_bytes(template + newline + recovery.encode() + newline)
         # Re-evaluate the complete decision after staging and before publishing any member.
-        actual = plan(root, Path(archive.filename), archive, report["hosts"])
+        actual = plan(root, Path(archive.filename), archive, report["hosts"], foreground=not background)
         if actual["fingerprint"] != report["fingerprint"]:
             raise ValueError("install inputs changed while staging; run install-preview again")
         if not (root / BOOTSTRAP).exists():
@@ -445,6 +457,9 @@ def _verify_host_outputs(root: Path, hosts: list[str]) -> None:
 
 def _setup(root: Path, archive_path: Path, report: dict) -> int:
     args = [sys.executable, "-I", str(root / SETUP), "--root", str(root)]
+    background = report["index_mode"] == "background-code"
+    if background:
+        args.append("--background-code")
     for host in _renderer_hosts(report["hosts"]):
         args.extend(("--install-host", host))
     if report["models_in_archive"]:
@@ -454,7 +469,8 @@ def _setup(root: Path, archive_path: Path, report: dict) -> int:
     result = subprocess_util.isolated_run(args, cwd=root, env=env, check=False)
     if result.returncode:
         # json.dumps keeps each OS-native path and argv boundary unambiguous.
-        print("Phase 1 setup paused. After resolving the reported cause, rerun this setup argv in the target:",
+        print("Phase 1 setup paused. Confirm the previous worker stopped and resolve the cause "
+              "before you rerun this setup argv in the target:",
               json.dumps(args), file=sys.stderr)
         return result.returncode
     _verify_host_outputs(root, report["hosts"])
@@ -469,9 +485,14 @@ def _setup(root: Path, archive_path: Path, report: dict) -> int:
     data, info = contained_files.read_contained(root, path, max_bytes=1024 * 1024, follow_links=False)
     for row in ("1.1", "1.2", "1.3"):
         data = data.replace(f"- [ ] {row} —".encode(), f"- [x] {row} —".encode(), 1)
-    print("Phase 1 complete. Restart the agent host in this project, then resume Install Wavefoundry.")
+    if background:
+        print("Harness installed, code indexing unverified. Wait for the existing worker before any retry.")
+    # Row 1.3 records delivery of this instruction, even if the process exits just after writing.
+    print("After Phase 1 succeeds: Restart the agent host in this project, then resume Install Wavefoundry.",
+          flush=True)
     contained_files.write_contained_bytes(root, path, data, no_links=True,
                                           expected_identity=(info.st_dev, info.st_ino))
+    print("Phase 1 complete.")
     return 0
 
 
@@ -482,6 +503,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--host", required=True, choices=tuple(HOST_CONFIGS), action="append")
     parser.add_argument("--json", action="store_true", help="print machine-readable preview")
     parser.add_argument("--fingerprint", help="approved install-preview decision")
+    parser.add_argument("--foreground", action="store_true",
+                        help="wait for code indexing during fresh setup (use on both preview and apply)")
     args = parser.parse_args(argv)
     if args.mode == "install-apply" and (not args.fingerprint or args.json):
         parser.error("install-apply requires --fingerprint from the approved preview and prints setup progress")
@@ -489,7 +512,7 @@ def main(argv: list[str]) -> int:
     archive_path = Path(sys.argv[0]).resolve()
     try:
         with zipfile.ZipFile(archive_path) as archive:
-            report = plan(root, archive_path, archive, args.host)
+            report = plan(root, archive_path, archive, args.host, foreground=args.foreground)
             if args.mode == "install-preview":
                 if args.json:
                     print(json.dumps(report, indent=2))

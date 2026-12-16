@@ -2,7 +2,9 @@
 
 import hashlib
 from pathlib import Path
+import subprocess
 import sys
+import zipfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -10,6 +12,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import investigator_migration as migration
 import render_agent_surfaces as renderer
+import upgrade_extensions as extension
+import upgrade_wavefoundry as upgrade
 
 ROLE = "docs/agents/guru.md"
 TARGET = "docs/agents/investigator.md"
@@ -50,6 +54,118 @@ class InvestigatorMigrationTests(unittest.TestCase):
         self.assertIn(rel, str(error.exception))
         self.assertIn("rerun", str(error.exception))
         self.assertEqual(before, self.snapshot())
+
+    def custom_role(self):
+        return (
+            b"# Guru\n\nOwner: GuruTeam\nStatus: active\nRole: guru\nCategory: specialist\n"
+            b"Last verified: 2026-12-15\n\nShortcut: **`Guru`** | MCP tool: **`code_ask`**\n"
+            b"\n## Purpose\n\nWhen asked a question, Guru:\n"
+            b"Contract index: docs/contracts/GuruService.md and docs/contracts/guru-service.md\n"
+            b"~~~md\nWhen asked a question, Guru:\n~~~\n"
+            b"```\nShortcut: **`Guru`**\n```\n"
+            b"## Project notes\nWhen asked a question, Guru:\n"
+        ).replace(b"\n", b"\r\n")
+
+    def test_edited_role_preview_publication_and_repeat(self):
+        role = self.custom_role()
+        (self.root / ROLE).write_bytes(role)
+        before = self.snapshot()
+        self.assertTrue(upgrade._check_investigator_upgrade(self.root))
+        self.assertEqual(before, self.snapshot())
+        renderer.render_agent_surfaces(self.root, upgrade_baselines=True)
+        self.assertFalse((self.root / ROLE).exists())
+        expected = (role.replace(b"# Guru", b"# Investigator", 1)
+                    .replace(b"Role: guru", b"Role: investigator", 1)
+                    .replace(b"**`Guru`**", b"**`Investigate`**", 1)
+                    .replace(b"question, Guru:", b"question, Investigator:", 1))
+        actual = (self.root / TARGET).read_bytes()
+        self.assertEqual(actual.partition(b"\r\n<!-- wave:executable-review-evidence begin")[0], expected)
+        stable = self.snapshot()
+        renderer.render_agent_surfaces(self.root, upgrade_baselines=True)
+        self.assertEqual(stable, self.snapshot())
+
+    def test_upgrade_refuses_before_mutation(self):
+        role = self.custom_role()
+        (self.root / ROLE).write_bytes(role)
+        for rel, data in (
+            (ROLE, role + b"## Purpose\n"),
+            (ROLE, role.replace(b"2026-12-15", b"2026-02-31")),
+            (ROLE, role.replace(b"Role: guru", b"Role: other")),
+            (ROLE, role.replace(b"## Purpose", b"## Other")),
+            (ROLE, role.replace(b"## Purpose", b"## Purpose\nWhen asked a question, Guru:")),
+            (ROLE, role + b"\x00"),
+            (ROLE, role + b"\xff"),
+            (SKILLS[0], b"custom skill"),
+            (TARGET, b"custom role"),
+        ):
+            with self.subTest(path=rel, data=data[:80]):
+                path = self.root / rel
+                original = path.read_bytes() if path.exists() else None
+                path.write_bytes(data)
+                before = self.snapshot()
+                with patch.object(upgrade, "_err") as report:
+                    self.assertEqual(upgrade.phase_dry_run(self.root), 3)
+                    with self.assertRaises(SystemExit) as refusal:
+                        upgrade.phase_preflight(self.root, yes=True)
+                    self.assertEqual(refusal.exception.code, 3)
+                    self.assertEqual(report.call_count, 2)
+                    for call in report.call_args_list:
+                        self.assertIn(rel, call.args[0])
+                        self.assertIn("rerun", call.args[0])
+                self.assertEqual(before, self.snapshot())
+                self.assert_blocked(rel)
+                if original is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(original)
+
+    def test_selected_pack_checks_project_again_before_extraction(self):
+        # Use the incoming hook alone, as a runner predating Investigator does.
+        for rel in FILES:
+            if rel != ROLE:
+                (self.root / rel).unlink()
+        (self.root / ROLE).write_bytes(self.custom_role())
+        scripts = Path(__file__).resolve().parents[1]
+        pack = self.root / "incoming pack.zip"
+        with zipfile.ZipFile(pack, "w", zipfile.ZIP_DEFLATED) as archive:
+            for path in scripts.rglob("*.py"):
+                relative = path.relative_to(scripts)
+                if not {"tests", "benchmarks"}.intersection(relative.parts):
+                    archive.write(path, ".wavefoundry/framework/scripts/" + relative.as_posix())
+        ctx = upgrade.UpgradeContext(self.root, "1.59.0", "1.60.0", pack, True, dry_run=True)
+        self.assertIsNone(extension._investigator_preflight(self.root, pack))
+        (self.root / TARGET).write_bytes(b"project role")
+        before = self.snapshot()
+        ctx.dry_run = False
+        with patch.object(extension, "_check_protocol"), self.assertRaisesRegex(RuntimeError, TARGET):
+            extension.post_preflight(ctx)
+        ctx.dry_run = True
+        extension._docs_preflight(ctx)
+        self.assertEqual(ctx.docs_preflight["verdict"], "would_be_refused")
+        self.assertIn(TARGET, ctx.docs_preflight["findings"][0])
+        self.assertEqual(before, self.snapshot())
+
+    def test_legacy_preview_reports_checker_failure_and_keeps_lint_findings(self):
+        scripts = self.root / ".wavefoundry/framework/scripts"
+        scripts.mkdir(parents=True)
+        (scripts / "docs_lint.py").touch()
+        ctx = upgrade.UpgradeContext(self.root, "1.59.0", "1.60.0", self.root / "pack.zip", True, dry_run=True)
+        for failure in (subprocess.TimeoutExpired("check", 2),
+                        subprocess.CompletedProcess([], 0, stdout="not JSON"),
+                        subprocess.CompletedProcess([], 0, stdout='{"checked":false}'),
+                        subprocess.CompletedProcess([], 1, stdout="")):
+            layout = subprocess.CompletedProcess([], 0, stdout='{"roots":[]}')
+            lint = subprocess.CompletedProcess([], 1, stdout="ERROR: docs/example.md: broken", stderr="")
+            with self.subTest(failure=failure), patch.object(
+                extension, "_preflight_child", side_effect=[failure, layout, lint]
+            ), patch.object(extension, "_preflight_error_path", return_value="docs/example.md"), patch.object(
+                extension, "_preflight_member_status", return_value="live"
+            ):
+                extension._docs_preflight(ctx)
+                self.assertEqual(ctx.docs_preflight["verdict"], "would_be_refused")
+                self.assertEqual(ctx.docs_preflight["blocking"], 2)
+                self.assertIn("Investigator check failed", ctx.docs_preflight["findings"][0])
+                self.assertIn("broken", ctx.docs_preflight["findings"][1])
 
     def test_full_render_retires_and_recreates_once(self):
         role = FILES[ROLE].replace(b"2026-11-30", b"2024-02-29").replace(b"\n", b"\r\n")

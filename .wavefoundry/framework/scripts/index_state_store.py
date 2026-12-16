@@ -1900,6 +1900,26 @@ def registry_chunk_ids(index_dir: Path, table_name: str) -> Optional[set[str]]:
             pass
 
 
+def semantic_layer_evidence(index_dir: Path, layer: str) -> Optional[tuple[bool, set[str]]]:
+    """Return publication and retained paths for explicit health, or None on read failure."""
+    if layer not in ("docs", "code"):
+        raise ValueError(layer)
+    conn = open_read_only(index_dir)
+    if conn is None:
+        return None
+    try:
+        published = conn.execute(
+            "SELECT 1 FROM build_layer_state WHERE layer=?", (layer,)
+        ).fetchone()
+        # Read the path index only. Optional sources can outlive their digest.
+        paths = {row[0] for row in conn.execute(f"SELECT DISTINCT path FROM chunks_{layer}")}
+        return published is not None, paths
+    except _SQL_ERRORS:
+        return None
+    finally:
+        conn.close()
+
+
 def layer_hashes(index_dir: Path, layer: str) -> Optional[dict[str, str]]:
     """The last-embedded walk hash per path for one semantic layer (1sek8).
 

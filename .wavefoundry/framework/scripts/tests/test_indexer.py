@@ -5450,15 +5450,227 @@ class _EpochBuildCase(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _run_build(self, full: bool = False, content: str = "all") -> dict:
+    def _run_build(self, full: bool = False, content: str = "all", *, include_tests=False) -> dict:
         docs_mock = _make_embedder_mock(dim=4)
         code_mock = _make_embedder_mock(dim=4)
         with patch.object(self.bi, "_get_embedder", side_effect=[docs_mock, code_mock]):
-            return self.bi.build_index(self.root, full=full, content=content, verbose=False)
+            return self.bi.build_index(self.root, full=full, content=content, verbose=False,
+                                       include_tests=include_tests)
 
     def _generation(self) -> int:
         state = self.iss.read_build_state(self.index_dir)
         return state["generation"] if state else -1
+
+
+class PartialPublicationHealthTests(_EpochBuildCase):
+    """Exercise the public health response with real SQLite builds and deterministic vectors."""
+
+    def setUp(self):
+        super().setUp()
+        from wf_server import server_impl
+        self.server = server_impl
+        _make_repo(self.root, {
+            "docs/guide.md": "## Terms\n\nInvoices settle in seventeen days.\n",
+            "src/foo.py": 'def settle():\n    """Allow seventeen days for settlement."""\n    return 17\n',
+        })
+        self.reader = self.server.WaveIndex(self.root)
+
+    def _text(self, layer, path):
+        rows = _read_index_chunks(self.index_dir, layer)
+        return "\n".join(row["text"] for row in rows if row["path"] == path)
+
+    def _check(self, *expected):
+        for reader in (self.reader, self.server.WaveIndex(self.root)):
+            response = self.server.index_health_response(reader)
+            self.assertEqual(response["status"], "ok", response.get("diagnostics"))
+            health = response["data"]
+            project = health["project"]
+            self.assertEqual(project["stale_paths"], sorted(expected))
+            self.assertEqual(project["stale_paths_count"], len(expected))
+            self.assertEqual(sum(project[k + "_paths_count"] for k in ("modified", "added", "removed")),
+                             len(expected))
+            self.assertEqual(project["readiness"], "stale" if expected else "current")
+            self.assertEqual(health["readiness_overview"], "needs_update" if expected else "ready")
+            self.assertIs(health["semantic_ready"], not expected)
+        self.assertIs(self.bi.project_layer_freshness(self.root)["stale"], bool(expected))
+
+    def test_docs_edit_between_setup_publications(self):
+        self._run_build(content="docs")
+        self.reader._ensure_loaded()
+        (self.root / "docs/guide.md").write_text("## Terms\n\nInvoices settle in twenty days.\n", encoding="utf-8")
+        self._run_build(content="code")
+        self.assertIn("seventeen", self._text("docs", "docs/guide.md"))
+        self._check("docs/guide.md")
+        self._run_build()
+        self.assertIn("twenty", self._text("docs", "docs/guide.md"))
+        self.assertNotIn("seventeen", self._text("docs", "docs/guide.md"))
+        self._check()
+
+    def test_code_publication_cannot_hide_new_docs_or_old_docstrings(self):
+        self._run_build()
+        (self.root / "docs/new.md").write_text("## Rates\n\nUpdated fees.\n", encoding="utf-8")
+        (self.root / "src/foo.py").write_text(
+            'def settle():\n    """Allow twenty days for settlement."""\n    return 20\n', encoding="utf-8")
+        self._run_build(content="code")
+        self.assertIn("return 20", self._text("code", "src/foo.py"))
+        self.assertIn("seventeen", self._text("docs", "src/foo.py"))
+        self.assertEqual(self._text("docs", "docs/new.md"), "")
+        self._check("docs/new.md", "src/foo.py")
+        self._run_build()
+        self.assertIn("Updated fees", self._text("docs", "docs/new.md"))
+        self.assertIn("twenty", self._text("docs", "src/foo.py"))
+        self.assertIn("return 20", self._text("code", "src/foo.py"))
+        self._check()
+
+    def test_docs_publication_cannot_hide_code_edit(self):
+        self._run_build(content="code")
+        (self.root / "src/foo.py").write_text("def settle(): return 20\n", encoding="utf-8")
+        self._run_build(content="docs")
+        self.assertIn("return 17", self._text("code", "src/foo.py"))
+        self._check("src/foo.py")
+        self._run_build()
+        self.assertIn("return 20", self._text("code", "src/foo.py"))
+        self._check()
+
+    def test_unchanged_split_and_single_walk(self):
+        self._run_build(content="docs")
+        self.reader._ensure_loaded()
+        self.assertEqual(self.reader._layer_health()["stale_paths"], [])
+        self._run_build(content="code")
+        self._check()
+        idx = self.reader._indexer_module()
+        with patch.object(idx, "walk_repo", wraps=idx.walk_repo) as walk:
+            self.reader.docs_health()
+        walk.assert_called_once()
+
+    def test_docs_edit_and_new_code_after_full_build(self):
+        self._run_build()
+        (self.root / "docs/guide.md").write_text("## Terms\n\nNew rate.\n", encoding="utf-8")
+        (self.root / "src/bar.py").write_text("def tax(): return 3\n", encoding="utf-8")
+        self._check("docs/guide.md", "src/bar.py")
+        self._run_build(content="docs")
+        self.assertEqual(self._text("code", "src/bar.py"), "")
+        self._check("src/bar.py")
+        self._run_build()
+        self.assertIn("return 3", self._text("code", "src/bar.py"))
+        self._check()
+
+    def test_generated_map_and_missing_published_hashes(self):
+        path = self.root / "docs/references/codebase-map.md"
+        path.parent.mkdir()
+        path.write_text("# Map\n", encoding="utf-8")
+        self._run_build()
+        path.write_text("# Regenerated map\n", encoding="utf-8")
+        self._check()
+        self.iss.replace_layer_hashes(self.index_dir, "docs", {})
+        self._check("docs/guide.md", "docs/workflow-config.json", "src/foo.py")
+
+    def test_missing_publication_and_hashes_cannot_hide_installed_content(self):
+        self._run_build(content="docs")
+        (self.root / "docs/guide.md").write_text("## Terms\n\nTwenty days.\n", encoding="utf-8")
+        self._run_build(content="code")
+        self.assertIn("seventeen", self._text("docs", "docs/guide.md"))
+        for owner, expected in (("docs", ("docs/guide.md", "docs/workflow-config.json", "src/foo.py")),
+                                ("code", ("docs/workflow-config.json", "src/foo.py"))):
+            with self.subTest(owner=owner):
+                self.iss.replace_layer_hashes(self.index_dir, owner, {})
+                with contextlib.closing(sqlite3.connect(self.index_dir / "index.sqlite")) as conn, conn:
+                    conn.execute("DELETE FROM build_layer_state WHERE layer=?", (owner,))
+                self._check(*expected)
+                self._run_build()
+                self.assertIn("Twenty", self._text("docs", "docs/guide.md"))
+                self._check()
+
+    def test_optional_path_remains_visible_after_digest_loss(self):
+        rel = "tests/test_demo.py"
+        path = self.root / rel
+        path.parent.mkdir()
+        path.write_text("def fee(): return 17\n", encoding="utf-8")
+        self._run_build(include_tests=True)
+        path.write_text("def fee(): return 20\n", encoding="utf-8")
+        self._run_build(content="docs", include_tests=True)
+        self.assertIn("return 17", self._text("code", rel))
+        hashes = self.iss.layer_hashes(self.index_dir, "code")
+        del hashes[rel]
+        self.iss.replace_layer_hashes(self.index_dir, "code", hashes)
+        with contextlib.closing(sqlite3.connect(self.index_dir / "index.sqlite")) as conn:
+            for drop_publication in (False, True):
+                if drop_publication:
+                    with conn:
+                        conn.execute("DELETE FROM build_layer_state WHERE layer='code'")
+                health = self.server.index_health_response(self.server.WaveIndex(self.root))["data"]
+                self.assertEqual(health["project"]["stale_paths"], [rel])
+                self.assertFalse(health["semantic_ready"])
+        self._run_build(include_tests=True)
+        self.assertIn("return 20", self._text("code", rel))
+        self._check()
+
+    def test_denied_publication_read_with_empty_hashes_fails_closed(self):
+        self._run_build()
+        self.iss.replace_layer_hashes(self.index_dir, "docs", {})
+        store = self.server._load_script("index_state_store")
+        original = store.open_read_only
+
+        def deny_publication_read(index_dir):
+            conn = original(index_dir)
+            conn.set_authorizer(lambda op, table, *_: sqlite3.SQLITE_DENY
+                                if op == sqlite3.SQLITE_READ and table == "build_layer_state"
+                                else sqlite3.SQLITE_OK)
+            return conn
+
+        with patch.object(store, "open_read_only", side_effect=deny_publication_read):
+            response = self.server.index_health_response(self.reader)
+        self.assertEqual(response["status"], "error")
+        self.assertIn("Cannot verify published", str(response["diagnostics"]))
+
+    def test_partial_deletion_retires_hashes_for_both_owners(self):
+        self._run_build()
+        (self.root / "docs/guide.md").unlink()
+        self._run_build(content="code")
+        self.assertEqual(self._text("docs", "docs/guide.md"), "")
+        self._check()
+        (self.root / "src/foo.py").unlink()
+        self._run_build(content="graph")
+        self._check()
+        # A previous release could leave just the digest after deleting chunks.
+        self.iss.replace_layer_hashes(self.index_dir, "docs", {
+            **self.iss.layer_hashes(self.index_dir, "docs"), "docs/guide.md": "old",
+        })
+        self._check("docs/guide.md")
+        self._run_build()
+        self._check()
+
+    def test_shared_reader_reload_cannot_mask_publication_during_walk(self):
+        self._run_build()
+        self.reader._ensure_loaded()
+        walk = self.reader._layer_current_state
+
+        def reload_after_walk(layer):
+            snapshot = walk(layer)
+            (self.root / "docs/guide.md").write_text("## Updated\n", encoding="utf-8")
+            self._run_build(content="graph")
+            self.reader._ensure_loaded()
+            return snapshot
+
+        with patch.object(self.reader, "_layer_current_state", side_effect=reload_after_walk):
+            response = self.server.index_health_response(self.reader)
+        self.assertEqual(response["status"], "error")
+        self.assertIn("changed during health check", str(response["diagnostics"]))
+        self._check("docs/guide.md")
+
+    def test_unreadable_layer_state_or_changed_epoch_cannot_certify_health(self):
+        self._run_build()
+        self.reader._ensure_loaded()
+        store = self.server._load_script("index_state_store")
+        with patch.object(store, "layer_hashes", return_value=None):
+            response = self.server.index_health_response(self.reader)
+        self.assertEqual(response["status"], "error")
+        self.assertIn("Cannot verify published", str(response["diagnostics"]))
+        token = self.reader._loaded_meta_signature["project"]
+        with patch.object(self.reader, "_index_meta_signature", side_effect=[token, ("next", 999)]):
+            response = self.server.index_health_response(self.reader)
+        self.assertEqual(response["status"], "error")
+        self.assertIn("changed during health check", str(response["diagnostics"]))
 
 
 class ProjectLayerFreshnessTests(_EpochBuildCase):
@@ -6294,6 +6506,106 @@ class UnifiedPublicationParticipantTests(_EpochBuildCase):
         self.assertIn("COMMIT", boundaries)
         self.assertAlmostEqual(result["publication_held_ms"], 100.0, places=2)
         self.assertGreater(self._census()["graph_nodes"], 0)
+
+    def test_sql_setup_fault_preserves_graph_and_unchanged_retry_matches_clean(self):
+        import model_bundle
+        import setup_index
+
+        files = {
+            "db/a.sql": "SELECT * FROM original_table;\n",
+            "db/z.sql": "SELECT * FROM independent_table;\n",
+            "src/control.py": "def control(): return 1\n",
+        }
+        _make_repo(self.root, files)
+
+        def snapshot(index_dir):
+            with contextlib.closing(self.iss.open_read_only(index_dir)) as conn:
+                # Exclude only the physical row ids, which depend on insertion order.
+                return tuple(sorted(row[1:] for row in conn.execute(f"SELECT * FROM {table}"))
+                             for table in ("graph_nodes", "graph_edges"))
+
+        gi = self.bi._get_graph_indexer()
+        if gi._ts_get_parser("sql") is None:
+            self.skipTest("tree-sitter sql grammar unavailable")
+        with patch.object(gi, "_PARALLEL_EXTRACTION_WORKERS_OVERRIDE", 1):
+            self.assertNotIn("failed", self._run_build(full=True))
+        before, generation = snapshot(self.index_dir), self._generation()
+        self.assertTrue(any("original_table" in edge[2] for edge in before[1]))
+        files["db/a.sql"] = "SELECT * FROM private_statement_marker;\n"
+        files["db/z.sql"] = "SELECT * FROM updated_independent;\n"
+        for path in ("db/a.sql", "db/z.sql"):
+            (self.root / path).write_text(files[path], encoding="utf-8")
+
+        # Setup launches a fresh interpreter. Inject the fault there, keeping
+        # the real CLI, worker pool, serial fallback and publication path.
+        with tempfile.TemporaryDirectory() as scripts:
+            (Path(scripts) / "indexer.py").write_text(textwrap.dedent(f"""
+                import sys, threading
+                sys.path.insert(0, {str(SCRIPTS_ROOT)!r})
+                import indexer
+                gi = indexer._get_graph_indexer()
+                gi._PARALLEL_EXTRACTION_WORKERS_OVERRIDE = 2
+                gi._PARALLEL_EXTRACTION_THRESHOLD = 1
+                gi._PARALLEL_EXTRACTION_BACKEND = "threads"
+                analyze = gi._sql_analyze_program
+                def faulty(node, source, **kwargs):
+                    lane = "serial" if threading.current_thread() is threading.main_thread() else "worker"
+                    if b"private_statement_marker" in source:
+                        print(lane, "fault", flush=True)
+                        class BrokenRoot:
+                            @property
+                            def named_children(self):
+                                raise RecursionError(source.decode())
+                        node = BrokenRoot()
+                    if b"updated_independent" in source:
+                        print(lane, "independent", flush=True)
+                    return analyze(node, source, **kwargs)
+                gi._sql_analyze_program = faulty
+                sys.exit(indexer.main())
+            """), encoding="utf-8")
+            output = io.StringIO()
+            with (
+                patch.object(setup_index, "SCRIPTS_DIR", Path(scripts)),
+                patch.object(setup_index, "ensure_deps"),
+                patch.object(setup_index, "_reexec_with_venv_if_needed"),
+                patch.object(setup_index, "_ACTIVE_MODEL_WARM_DEADLINE_SECONDS"),
+                patch.object(setup_index, "_ACTIVE_HF_HUB_SOCKET_TIMEOUTS"),
+                patch.object(setup_index, "_tool_venv_python", return_value=sys.executable),
+                patch.object(setup_index.subprocess_util, "windowless_pythonw", return_value=None),
+                patch.dict(os.environ, WAVEFOUNDRY_MODEL_BUNDLE="", PYTHONDONTWRITEBYTECODE="1",
+                           **{setup_index.TIMESTAMP_LOGS_ENV: "0"}),
+                patch.object(model_bundle, "find_local_bundle", return_value=None),
+                patch.object(model_bundle, "unused_bundle_hint", return_value=None),
+                patch.object(model_bundle, "local_model_set_status", return_value="current"),
+                redirect_stdout(output), redirect_stderr(output),
+            ):
+                status = setup_index.main(["--root", str(self.root), "--graph-only", "--verbose"])
+        log = output.getvalue()
+        self.assertEqual(status, 2, log)
+        self.assertIn("SQL graph extraction failed for 'db/a.sql' (RecursionError)", log)
+        self.assertNotIn("private_statement_marker", log)
+        self.assertNotIn("Graph index rebuild complete", log)
+        self.assertRegex(log, r"(?s)worker fault.*serial fault.*serial independent")
+        self.assertIs(self.bi._index_build_lock_held(self.index_dir)[0], False)
+        self.assertEqual(self._generation(), generation)
+        self.assertNotEqual(self.iss.read_build_state(self.index_dir)["status"], "complete")
+        self.assertEqual(snapshot(self.index_dir), before)
+
+        with patch.object(gi, "_PARALLEL_EXTRACTION_WORKERS_OVERRIDE", 2), patch.object(
+                gi, "_PARALLEL_EXTRACTION_THRESHOLD", 1), patch.object(
+                gi, "_PARALLEL_EXTRACTION_BACKEND", "threads"):
+            self.assertNotIn("failed", self._run_build(content="graph"))
+        self.assertIs(self.bi._index_build_lock_held(self.index_dir)[0], False)
+        self.assertEqual(self.iss.read_build_state(self.index_dir)["status"], "complete")
+        retried = snapshot(self.index_dir)
+        for target in ("private_statement_marker", "updated_independent"):
+            self.assertTrue(any(target in edge[2] and edge[3] == "reads" for edge in retried[1]))
+        with tempfile.TemporaryDirectory() as clean:
+            _make_repo(Path(clean), files)
+            with patch.object(gi, "_PARALLEL_EXTRACTION_WORKERS_OVERRIDE", 1):
+                result = self.bi.build_index(Path(clean), full=True, content="graph", verbose=False)
+            self.assertNotIn("failed", result)
+            self.assertEqual(retried, snapshot(Path(clean) / ".wavefoundry" / "index"))
 
     def test_source_read_failure_preserves_published_graph_and_retry_recovers(self):
         self._seed()

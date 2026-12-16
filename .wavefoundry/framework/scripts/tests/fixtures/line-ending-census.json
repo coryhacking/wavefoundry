@@ -334,6 +334,21 @@
       "primitive_calls": 1,
       "wrapper_calls": 0
     },
+    "install_audit:_Call._write": {
+      "callers": [
+        "install_audit:_Call.record"
+      ],
+      "class": "generated",
+      "primitive_calls": 1,
+      "wrapper_calls": 0
+    },
+    "install_audit:_Call.supervise": {
+      "callers": [],
+      "class": "exempt",
+      "primitive_calls": 1,
+      "reason": "Opens a private binary pipe to grant a single byte of launch permission. No text file is written.",
+      "wrapper_calls": 0
+    },
     "install_log_lib:write_install_log": {
       "class": "wrapper",
       "primitive_calls": 1,

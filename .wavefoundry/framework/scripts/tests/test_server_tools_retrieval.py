@@ -87,6 +87,329 @@ import index_paths  # noqa: E402 — one definition of the shared database name
 
 
 
+@unittest.skipUnless(importlib.util.find_spec("mcp"), "requires FastMCP")
+class RegisteredInstallAuditTests(unittest.IsolatedAsyncioTestCase):
+    """Exercise the public dispatch boundary with real, disposable process trees."""
+
+    stages = ("dispatch", "handler", "log_read", "log_parse", "lint",
+              "classification", "artifacts", "baseline", "response")
+    secret = "private-fixture-content"
+    worker = """
+import json, subprocess, sys, time
+
+root = sys.argv[1]
+stages = json.loads(sys.argv[2])
+stall = sys.argv[3]
+for stage in stages:
+    if stage == "lint":
+        time.sleep(float(sys.argv[4]))
+    print(json.dumps({"stage": stage}), flush=True)
+    if stage == stall:
+        child = subprocess.Popen([sys.executable, "-B", "-c", sys.argv[5], root])
+        child.wait()
+        break
+print(json.dumps({"result": json.loads(sys.argv[6])}), flush=True)
+"""
+    child = """
+import os, sys, time
+from pathlib import Path
+
+root = Path(sys.argv[1])
+(root / "pids").write_text(f"{os.getppid()} {os.getpid()}", encoding="ascii")
+(root / "child-ready").touch()
+time.sleep(8)
+(root / ".wavefoundry/install-log.md").write_text("[x] advanced", encoding="utf-8")
+"""
+
+    def setUp(self):
+        self.impl = load_server()
+        import install_audit
+        runner = load_thin_runner()
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.root = _make_repo(Path(tmp), {".wavefoundry/install-log.md": self.secret})
+        self.directory = self.root / ".wavefoundry/cache/install-audit"
+        self.mcp = runner.build_server(self.root)
+        self.handler = runner._get_handler()
+        self.addCleanup(self.handler.close)
+        self.result = self.impl._response("ok", {"status": "complete", "detail": self.secret})
+        self.command = self.enterContext(patch.object(install_audit, "_worker_command"))
+        self.enterContext(patch.object(install_audit, "_WORK_MARGIN", 1.0))
+        self.enterContext(patch.object(install_audit, "_CLEANUP", 0.5))
+        self.enterContext(patch.object(self.impl, "docs_lint_full_scan_timeout_seconds",
+                                       return_value=0.75))
+
+    async def _call(self, stall="", before_lint=0):
+        self.command.return_value = [
+            sys.executable, "-B", "-c", self.worker, str(self.root),
+            json.dumps(self.stages[2:-1]), stall, str(before_lint), self.child,
+            json.dumps(self.result),
+        ]
+        response = await self.mcp.call_tool("wf_audit_install", {"phase": 1})
+        self.command.assert_called_once_with(self.root.resolve(), 1)
+        return response[1] if isinstance(response, tuple) else json.loads(response[0].text)
+
+    def _trace(self):
+        path, = self.directory.glob("*.json")
+        raw = path.read_text(encoding="utf-8")
+        self.assertNotIn(self.secret, raw)
+        self.assertNotIn(self.root.name, raw)
+        trace = json.loads(raw)
+        self.assertTrue(trace["call_id"])
+        self.assertEqual(trace["bound_seconds"], 2.25)
+        elapsed = [item["elapsed_seconds"] for item in trace["stages"]]
+        self.assertEqual(elapsed, sorted(elapsed))
+        self.assertGreaterEqual(elapsed[0], 0)
+        return trace
+
+    async def test_progress_result_and_middleware(self):
+        from unittest.mock import AsyncMock
+
+        context = MagicMock()
+        context.request_context.meta.progressToken = self.secret
+        context.report_progress = AsyncMock()
+        assessment = {"status": "blocked", "actions": [{"argv": ["wf", "setup"]}]}
+        self.handler._setup_assessment_result = assessment
+        with patch.object(self.mcp, "get_context", return_value=context), \
+                patch.object(self.handler.telemetry, "record_tool_cost") as cost:
+            result = await self._call()
+        self.assertEqual(result["status"], self.result["status"])
+        self.assertEqual(result["data"], self.result["data"])
+        self.assertIn(self.impl.setup_not_ready_diagnostic(assessment), result["diagnostics"])
+        self.assertIn("wf_audit_install", [call.args[0] for call in cost.call_args_list])
+        updates = context.report_progress.await_args_list
+        self.assertEqual([call.kwargs["message"] for call in updates], list(self.stages))
+        numbers = [call.kwargs["progress"] for call in updates]
+        self.assertEqual(numbers, sorted(set(numbers)))
+        self.assertNotIn(self.secret, str(updates))
+        self.assertEqual([s["stage"] for s in self._trace()["stages"]], list(self.stages))
+
+    async def _stall(self, stage, *, cancel=False):
+        import process_info
+
+        start = time.monotonic()
+        task = asyncio.create_task(self._call(stage, before_lint=0.35))
+        prefix = list(self.stages[:self.stages.index(stage) + 1])
+        async with asyncio.timeout(4):
+            while not task.done():
+                if (self.root / "child-ready").exists():
+                    if list(self.directory.glob("*.json")):
+                        trace = self._trace()
+                        if [s["stage"] for s in trace["stages"]] == prefix:
+                            break
+                await asyncio.sleep(0.01)
+            else:
+                self.fail(f"Call ended before durable {stage} evidence: {await task!r}")
+            if cancel:
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                terminal = "audit_cancelled"
+            else:
+                result = await task
+                terminal = "audit_timeout"
+                self.assertEqual(result["data"]["status"], terminal)
+                self.assertEqual(result["data"]["call_id"], trace["call_id"])
+                self.assertEqual(result["data"]["last_stage"], stage)
+                self.assertEqual(result["data"]["bound_seconds"], trace["bound_seconds"])
+        duration = time.monotonic() - start
+        self.assertLess(duration, 2.25)
+        final = self._trace()
+        self.assertEqual(final["call_id"], trace["call_id"])
+        self.assertEqual([s["stage"] for s in final["stages"]], prefix + [terminal])
+        elapsed = final["stages"][-1]["elapsed_seconds"]
+        if not cancel:
+            if stage == "lint":
+                lint_time = elapsed - trace["stages"][-1]["elapsed_seconds"]
+                self.assertGreaterEqual(lint_time, 0.70)
+                self.assertLess(lint_time, 1.25)
+            else:
+                self.assertGreaterEqual(elapsed, 1.70)
+        for pid in map(int, (self.root / "pids").read_text(encoding="ascii").split()):
+            self.assertTrue(process_info.pid_state(pid) == "dead" or process_info.is_zombie(pid),
+                            f"owned process {pid} survived {terminal}")
+        self.assertEqual((self.root / ".wavefoundry/install-log.md").read_text(encoding="utf-8"),
+                         self.secret)
+
+    async def test_tokenless_pre_lint_timeout(self):
+        await self._stall("log_parse")
+
+    async def test_lint_timeout_starts_at_lint(self):
+        await self._stall("lint")
+
+    async def test_post_lint_timeout(self):
+        await self._stall("artifacts")
+
+    async def test_cancellation_stops_worker_and_child(self):
+        await self._stall("lint", cancel=True)
+
+    async def test_terminal_flush_uses_cleanup_budget_without_reclassifying_response(self):
+        import install_audit
+
+        original = install_audit._Call._write
+
+        def slow(call, root, path, data):
+            if data["stages"][-1]["stage"] == "response":
+                call.deadline = time.monotonic() + 0.02
+                time.sleep(0.05)
+            original(call, root, path, data)
+
+        with patch.object(install_audit._Call, "_write", slow):
+            result = await self._call()
+        self.assertEqual(result["data"]["status"], "complete")
+        self.assertEqual(self._trace()["stages"][-1]["stage"], "response")
+
+    async def test_cancellation_after_terminal_progress_cannot_publish_twice(self):
+        started = asyncio.Event()
+
+        async def report(progress, message):
+            if message == "response":
+                started.set()
+                await asyncio.sleep(1)
+
+        context = MagicMock()
+        context.request_context.meta.progressToken = self.secret
+        context.report_progress = report
+        with patch.object(self.mcp, "get_context", return_value=context):
+            audit = asyncio.create_task(self._call())
+            await asyncio.wait_for(started.wait(), 3)
+            audit.cancel()
+            self.assertEqual((await audit)["data"]["status"], "complete")
+        self.assertEqual([item["stage"] for item in self._trace()["stages"]], list(self.stages))
+
+    async def test_cancellation_during_trace_flush_keeps_published_result(self):
+        import install_audit
+        import threading
+
+        release = threading.Event()
+        started, finished = asyncio.Event(), asyncio.Event()
+        loop = asyncio.get_running_loop()
+        original = install_audit._Call._write
+
+        def slow(call, root, path, data):
+            terminal = data["stages"][-1]["stage"] == "response"
+            if terminal:
+                loop.call_soon_threadsafe(started.set)
+                release.wait(3)
+            original(call, root, path, data)
+            if terminal:
+                loop.call_soon_threadsafe(finished.set)
+
+        with patch.object(install_audit._Call, "_write", slow):
+            audit = asyncio.create_task(self._call())
+            try:
+                await asyncio.wait_for(started.wait(), 3)
+                await asyncio.sleep(0.04)
+                audit.cancel()
+                self.assertEqual((await audit)["data"]["status"], "complete")
+            finally:
+                release.set()
+            await asyncio.wait_for(finished.wait(), 3)
+        self.assertEqual([item["stage"] for item in self._trace()["stages"]], list(self.stages))
+
+    async def _cancel_in_launcher(self, after_spawn):
+        import install_audit
+        import threading
+
+        start, resume, finished = threading.Event(), threading.Event(), threading.Event()
+        launched = []
+        original = install_audit.subprocess_util.isolated_popen
+
+        def held(*args, **kwargs):
+            try:
+                if not after_spawn:
+                    start.set()
+                    resume.wait(5)
+                child = original(*args, **kwargs)
+                launched.append(child)
+                start.set()
+                resume.wait(5)
+                return child
+            finally:
+                finished.set()
+
+        with patch.object(install_audit.subprocess_util, "isolated_popen", held):
+            task = asyncio.create_task(self._call("lint"))
+            try:
+                async with asyncio.timeout(3):
+                    while not start.is_set() or (after_spawn and not (self.root / "child-ready").exists()):
+                        await asyncio.sleep(0.01)
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                if after_spawn:
+                    self.assertIsNotNone(launched[0].poll())
+            finally:
+                resume.set()
+                self.assertTrue(await asyncio.to_thread(finished.wait, 2))
+            self.assertEqual(len(launched), int(after_spawn))
+
+    async def test_cancel_revokes_pending_launch(self):
+        await self._cancel_in_launcher(False)
+
+    async def test_cancel_reaps_before_launcher_returns(self):
+        await self._cancel_in_launcher(True)
+
+    async def test_cancel_inside_os_spawn_denies_worker_permission(self):
+        import threading
+
+        started, resume, finished = threading.Event(), threading.Event(), threading.Event()
+        children = []
+        original = subprocess.Popen._execute_child
+
+        def delayed(process, *args, **kwargs):
+            original(process, *args, **kwargs)
+            children.append(process)
+            started.set()
+            resume.wait(5)
+            finished.set()
+
+        with patch.object(subprocess.Popen, "_execute_child", delayed):
+            task = asyncio.create_task(self._call("lint"))
+            try:
+                self.assertTrue(await asyncio.to_thread(started.wait, 3))
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                self.assertIsNotNone(children[0].poll(), "revoked child still running")
+                self.assertFalse((self.root / "child-ready").exists())
+                self.assertEqual([s["stage"] for s in self._trace()["stages"]],
+                                 ["dispatch", "handler", "audit_cancelled"])
+            finally:
+                resume.set()
+                self.assertTrue(await asyncio.to_thread(finished.wait, 2))
+
+    async def test_blocked_diagnostics_cannot_delay_cancellation(self):
+        import threading
+        import process_info
+        import install_audit
+
+        entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+        def blocked_write(call, root, path, data):
+            if data["stages"][-1]["stage"] == "lint":
+                entered.set()
+                release.wait(5)
+            if data["stages"][-1]["stage"] == "audit_cancelled":
+                finished.set()
+
+        with patch.object(install_audit._Call, "_write", blocked_write):
+            audit = asyncio.create_task(self._call("lint"))
+            try:
+                async with asyncio.timeout(3):
+                    while not (entered.is_set() and (self.root / "child-ready").exists()):
+                        if audit.done():
+                            self.fail(f"Worker exited early: {audit.result()!r}")
+                        await asyncio.sleep(0.01)
+                audit.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await audit
+                for pid in map(int, (self.root / "pids").read_text(encoding="ascii").split()):
+                    self.assertTrue(process_info.pid_state(pid) == "dead" or process_info.is_zombie(pid))
+            finally:
+                release.set()
+            self.assertTrue(await asyncio.to_thread(finished.wait, 2))
+
+
 class LayeredIndexTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

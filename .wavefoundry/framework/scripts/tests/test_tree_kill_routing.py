@@ -159,6 +159,9 @@ ROUTED = {
 
 # Timed calls that stay as they are, each with the reason. Only these (wave 1z8ox).
 EXCLUDED = {
+    ("install_audit.py", "register.dispatch", "wait"): (
+        4, "asyncio.wait observes supervisor and progress tasks. The supervisor owns process tree termination."
+    ),
     ("wave_lint_lib/betterleaks_worker.py", "_dispose", "wait"): (
         1, "bounded reap after killing the exact owned offline worker; its audit hook "
            "denies descendant creation and provider actions; real timeout/reap and "
