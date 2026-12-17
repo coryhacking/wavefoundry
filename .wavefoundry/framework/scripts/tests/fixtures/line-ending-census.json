@@ -16,6 +16,14 @@
       "primitive_calls": 1,
       "wrapper_calls": 0
     },
+    "action_record:_record_assessment": {
+      "callers": [
+        "action_record:main"
+      ],
+      "class": "generated",
+      "primitive_calls": 1,
+      "wrapper_calls": 0
+    },
     "action_record:write_sample": {
       "callers": [
         "action_record:main"
@@ -122,12 +130,13 @@
     "contained_files:open_contained_append": {
       "callers": [
         "child_tee:_open_child_log",
+        "honest_account_hook:_diagnostic",
         "upgrade_wavefoundry:_open_log"
       ],
       "class": "exempt",
       "primitive_calls": 1,
       "process_log": true,
-      "reason": "Implements the contained append primitive for child-process and upgrade logs; returns the open text handle.",
+      "reason": "Implements the contained append primitive for child-process, assessment health and upgrade logs; returns the open text handle.",
       "wrapper_calls": 0
     },
     "context_efficiency:_spool_event": {

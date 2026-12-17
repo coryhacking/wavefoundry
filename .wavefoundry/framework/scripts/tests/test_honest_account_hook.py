@@ -769,9 +769,9 @@ class OutcomeLogTests(_RootCase):
 
     def test_outcomes_are_logged_per_host_without_text(self):
         cases = (("No gaps.", "no_gaps"), ("no gaps", "no_gaps"), ("  No Gaps!  ", "no_gaps"),
-                 ("No gaps, but I skipped the Windows run", "correction"),
+                 ("No gaps, but I skipped the Windows run", "unclassified"),
                  ('"No gaps"', "no_gaps"), ("**No gaps**", "no_gaps"), ("“No gaps”", "no_gaps"),
-                 ("Correction: I reviewed 6 of 24 pages, not all.", "correction"), (None, "unknown"))
+                 ("Correction: I reviewed 6 of 24 pages, not all.", "unclassified"), (None, "unknown"))
         for host in hook.HOSTS:
             for index, (message, expected) in enumerate(cases):
                 with self.subTest(host=host, message=message):
@@ -804,7 +804,7 @@ class OutcomeLogTests(_RootCase):
                      "No", "Gaps: none", "There are no gaps.", ". No gaps",
                      '"No gaps, but I skipped the Windows run"', "**No gaps** but one: AC-8."):
             with self.subTest(text=text):
-                self.assertEqual(hook.outcome(text), "correction")
+                self.assertEqual(hook.outcome(text), "unclassified")
         self.assertEqual(hook.outcome(None), "unknown")
 
     def test_the_outcome_row_records_the_quiet_trigger_and_an_edit_alone_logs_a_silent_row(self):
@@ -1253,6 +1253,7 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(set(starts[0]["matcher"].split("|")), {"startup", "resume", "clear"})
 
     def test_codex_entries_carry_windows_commands(self):
+        self.assertIn("/hooks in this repository", self.render_codex())
         self.assertEqual(self.render_codex(), "")
         config = json.loads(self.target.read_text(encoding="utf-8"))
         owned = self.owned(config, "Stop")

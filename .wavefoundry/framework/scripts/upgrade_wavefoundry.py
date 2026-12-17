@@ -1877,6 +1877,10 @@ def phase_dry_run(root: Path, *, explicit_pack: Path | None = None,
                 _log("  no planned actions (dry-run produced no preview log)")
             _log("── End migration preview ──")
 
+    from render_platform_surfaces import codex_stop_guidance
+    stop_review = codex_stop_guidance(root, preview=True)
+    if stop_review:
+        _log(stop_review["codex_stop_review"])
     retired_model_cleanup = _preview_retired_model_cleanup(to_version)
     _log("\n── End Dry Run ──────────────────────────────────────────────────────────")
     if seed_preview_log:
@@ -1903,6 +1907,7 @@ def phase_dry_run(root: Path, *, explicit_pack: Path | None = None,
         lifecycle_baseline_drift=_LIFECYCLE_BASELINE_PLAN_FINDINGS.get((str(root), str(zip_path))),
         retired_model_cleanup=retired_model_cleanup,
     )
+    dry_summary.update(stop_review)
     dry_summary[SUMMARY_SCHEMA_KEY] = SUMMARY_SCHEMA_VERSION
     # Wave 200ey (200ev): additive, dry-run only; the schema version stays 1.
     dry_summary["preview_logs"] = list(preview_logs)
@@ -2394,6 +2399,9 @@ def phase_surface_rendering(root: Path) -> None:
     if result.returncode != 0:
         _err(_child_failure("Surface rendering failed.", result))
         sys.exit(2)
+    for line in (result.stderr or "").splitlines():
+        if line.startswith("Codex Stop registration updated. "):
+            _log(line)
     _persist_skill_delivery(root, skill_delivery)
     if skill_delivery["partial_skill_delivery"] is True:
         _log("  Surfaces rendered with partial skill delivery; conflicting names were preserved.")
@@ -5017,8 +5025,10 @@ def _build_upgrade_summary(
     delta = permissions_delta if permissions_delta is not None else _PERMISSIONS_DELTA
     permissions_added = [str(rule) for rule in (delta or {}).get("added") or []]
     permissions_removed = [str(rule) for rule in (delta or {}).get("removed") or []]
+    from render_platform_surfaces import codex_stop_guidance
     cleanup = _retired_model_cleanup_from_mapping(retired_model_cleanup)
     return {
+        **codex_stop_guidance(root),
         **(_skill_delivery_fields(skill_delivery) if skill_delivery is not None else _read_skill_delivery(root)),
         **_contract_migration_summary(root),
         **_spec_tool_permission_summary(root),
@@ -5525,6 +5535,8 @@ def _print_operator_summary(
         cleanup_complete=failed_phase is None,
     )
 
+    if summary.get("codex_stop_review"):
+        _log(summary["codex_stop_review"])
     summary.update(_report_fields(report))
     if report["reconciliation_state"] != "complete":
         _log("  Reconciliation reporting " + report["reconciliation_state"] + ": " + report["reconciliation_reason"])

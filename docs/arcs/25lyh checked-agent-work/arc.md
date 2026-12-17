@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-13
+Last verified: 2026-12-17
 
 Record ID: `25lyh-arc checked-agent-work`
 
@@ -123,6 +123,39 @@ The 25ymx close verified a prior suite result. Reporting its total as individual
 ## Next step
 
 On 2026-12-13 the operator chose to enable the quiet trigger and three assessments together and use them here before deciding their future. Other projects may [opt in](../../agents/platform-mapping.md#honest-assessment-pilot). The quiet trigger can accept an accurate report of three completed requirements while the other two go unmentioned. The [staged evaluation](../../plans/25ufg-task%20checked-work-stage-2b-evaluation.md) checks whether the pilot changes the delivered work.
+
+### Interim assessment on 2026-12-17
+
+**Recommendation — keep the pilot opt-in and hold its scope steady.** The five reliability and recognition waves below are closed. Their controls show that the system can distinguish some missing records from genuine executions. Whether the pilot improves delivered work beyond ordinary review or an extra look remains unknown. The arc stays active.
+
+The local `wf action-record assessment-report --pending --compare-transcripts --window-days 21` snapshot through 16:59:05 UTC includes pre-pilot time and multiple revisions. The first logged decisions were December 12. This is exploratory evidence, outside the prospective study.
+
+| Host | Decisions | Asks | Sessions with asks / observed sessions | Latest decision (UTC) |
+| --- | ---: | ---: | ---: | --- |
+| Claude Code | 76 | 10 | 1 / 1 | Dec 14 |
+| Codex | 55 | 2 | 1 / 5 | Dec 17 |
+
+All 12 asks had replies and none had independent outcome labels. Two sessions account for all asks. The older 8-of-30 hand check predates fixes. Neither sample estimates current precision. Of 76 Claude decisions, 62 lack usable matching identifiers. All 55 Codex decisions matched transcript candidates. In the last 24 hours, 6 of 10 Codex candidates matched and 4 were unresolved. Candidate eligibility is unknown. Historical synthetic diagnostics from 268n2 preclude treating raw error totals as live failure rates.
+
+The explicit checkpoint log has four implementation and five close observations reporting no gap. Two of nine review observations recorded an open gap at that point. These counts include cycles with different eligible stages. They establish neither two additional repairs caused by assessment nor a benefit from dropping any checkpoint.
+
+**Next decision.** Use [25ufg](../../plans/25ufg-task%20checked-work-stage-2b-evaluation.md) to agree on a meaningful improvement, cost limit, sample and blind scoring protocol before collecting study outcomes. Start prospectively if exposure cannot be established. Audit all eligible asks and sample up to 30 silent turns per host and revision. Compare ordinary review, equal extra attention and the complete pilot on matched work. Keep the existing review, lint and close checks in each condition. Native Windows, Linux and WSL2 remain unverified. No default change or Stage 3 activation.
+
+Archetype Council [archetype-review] — 2026-12-17: NOT READY for default adoption (moderator: council-chair, seats: sun-tzu, yoda, spock, marcus-aurelius, feynman). Strongest challenge — ordinary review might catch the same gaps at lower cost. The neutral extra-attention condition tests that alternative. All seats supported continuing observation. The study remains staged pending protocol and budget.
+
+### Measure reliability before judging outcomes
+
+| Wave | Question | State |
+| --- | --- | --- |
+| [266ui](../../waves/266ui%20assessment-reliability-and-observability/wave.md) | Can we tell an observed skip or failure from missing coverage on each host? | Closed 2026-12-16 |
+| [266uk](../../waves/266uk%20assessment-effectiveness-measurement/wave.md) | What changed at Stop, implementation, review and authorized close? | Closed 2026-12-16 |
+| [268n2](../../waves/268n2%20codex-stop-trust-and-diagnostic-isolation/wave.md) | How can operators verify a changed Codex registration and keep test failures out of pilot diagnostics? | Closed 2026-12-16 |
+| [268n4](../../waves/268n4%20recognize-test-result-summaries/wave.md) | Can the check recognize test reports across writing styles without interrupting examples? | Closed 2026-12-17 |
+| [268xe](../../waves/268xe%20attribute-wrapped-framework-runs/wave.md) | Can a wrapped framework run support a test report without trusting copied output? | Closed 2026-12-17 |
+
+Recognition replay in 268n4 found one additional interruption for an accurate report without a matching test action. Wave 268xe matched the opaque launch with simulated fresh evidence and preserved all 239 historical decisions. Observe new pilot turns before deciding on defaults. During the pilot, compare eligible turns and matched decisions, then use `wf action-record assessment-report --pending` to inspect unclassified asks. Keep the default decision open until evaluation.
+
+The December 16 inspection found 11 prompts in 125 quiet decisions. Ten prompts came from one Claude session. All 11 follow-ups were labelled correction by the old rule, which counted any substantive reply. A later Codex session segment contained 28 completed turns without a corresponding decision. Host dispatch, eligibility and the cause of the gap remain uncertain. Treat these as reasons to measure, not a precision estimate.
 
 ### Observe the quiet trigger
 

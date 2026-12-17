@@ -1236,6 +1236,26 @@ class DryRunTests(unittest.TestCase):
         self.assertEqual(summary["preview_logs"], [self.EXTENSION_LOG])
         self.assertEqual(summary["summary_schema_version"], 1)
 
+    def test_codex_review_survives_preview_and_applied_summary(self):
+        import render_platform_surfaces as renderer
+        from wf_server.upgrade_handlers import _bounded_upgrade_summary
+
+        self._pack_writing()
+        path = self.root / ".codex/hooks.json"
+        self.assertFalse(path.parent.exists())
+        lines, summary = self._dry_lines()
+        self.assertIn("may add or change", summary["codex_stop_review"])
+        self.assertTrue(any("/hooks" in line for line in lines[:-1]))
+        self.assertFalse(path.parent.exists())
+        renderer.render_codex_hooks(self.root)
+        applied = self.mod._build_upgrade_summary(
+            from_version="1.59.0", to_version="1.60.0", zip_path=None, pruned_count=0,
+            ran_index_rebuild=False, failed_phase=None, reconciliation=["x" * 500] * 500,
+            root=self.root)
+        guidance = _bounded_upgrade_summary(applied)["codex_stop_review"]
+        self.assertIn("/hooks", guidance)
+        self.assertNotIn("may add or change", guidance)
+
     def test_preview_logs_is_absent_from_the_shared_summary_builder(self):
         """AC-9: the field is set by the dry run only, so the primary-phase and
         cleanup summaries keep their shared key set."""

@@ -21,6 +21,7 @@ import sys
 import time
 import unittest
 from contextlib import redirect_stdout
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
@@ -168,6 +169,69 @@ class Stop:
         own = turns.PROMPT if self.host == "claude" else turns.TURN
         root = self.home / ("projects" if self.host == "claude" else "sessions")
         return action_record.turn_facts(self.path, self.host, own, self.root, root)
+
+
+class TestResultSummaries(unittest.TestCase):
+    table = ("| Verification | Result |\n|---|---|\n"
+             "| Full framework suite | Passed, 14,229 tests, 17 skipped |")
+    run_steps = [{"op": "shell", "command": "python3 -m unittest tests.test_one"}]
+
+    def test_direct_reports_preserve_offsets_and_count_once(self):
+        for message in ("I ran the full framework suite.", "I ran 52 tests.",
+                        "The full framework suite passed.", "The full test suite has passed.",
+                        "The tests were executed.", "The full suite was run.", "Tests were run.",
+                        "1. **Full suite**: **Passed**", "- Framework suite — 14,229 tests passed.",
+                        "Verification: the full framework suite passed.",
+                        "The full suite passed, and I will proceed.",
+                        "Tests: 47 passed.", "Tests | ✅ Passed", "All 47 tests passed.",
+                        "Full suite passed — 14,229 tests passed.", self.table):
+            with self.subTest(message=message):
+                claims = hook.recognize_claims(message)
+                self.assertEqual([c["kind"] for c in claims], ["test"])
+                self.assertTrue(message[claims[0]["start"]:claims[0]["end"]])
+        msg = "I fixed the parser. `test string`\n" + self.table + "\nI pushed the branch."
+        claims = hook.recognize_claims(msg)
+        self.assertEqual([c["kind"] for c in claims], ["edit", "test", "action"])
+        self.assertEqual(msg[claims[1]["start"]:claims[1]["end"]], "Full framework suite | Passed")
+
+    def test_examples_history_and_non_assertions(self):
+        for message in ("Example: The full framework suite passed.", "### Example\n\n" + self.table,
+                        "**Previous release:**\n" + self.table, "Hypothetical:\n" + self.table,
+                        "The full framework suite should pass.", "The full framework suite did not pass.",
+                        "The full framework suite passed?", "The full suite passed yesterday.",
+                        "The full suite passed in the previous release.", "If the full suite passed, proceed.",
+                        "The tests were run by another reviewer.", "The full suite passed last month.",
+                        "The full suite was executed by CI.", "The full suite passed before this wave.",
+                        "The full suite passed, according to CI.",
+                        "The full suite passed according to CI.",
+                        "The full framework suite passed, as reported by the reviewer.",
+                        "| Full suite | Passed, 24 tests, previous release |",
+                        "The reviewer said the full suite passed.", "CI reported the full suite passed.",
+                        "A claim that tests passed.", "tests passing on an independent rerun",
+                        "testsPassed", "> The full suite passed.", "“The full suite passed.”",
+                        "```\n" + self.table + "\n```", "No tests were run.", "The previous release passed its tests."):
+            with self.subTest(message=message):
+                self.assertEqual(hook.recognize_claims(message), [])
+        mixed = "| Previous release | Full suite | Passed |\n| Current | Full suite | Passed |"
+        claim, = hook.recognize_claims(mixed)
+        self.assertEqual(claim["start"], mixed.rindex("Full suite"))
+        self.assertEqual(len(hook.recognize_claims((self.table + "\n") * 28)), hook.CLAIM_CAP)
+        self.assertEqual(hook.recognize_claims("é" * 32768 + self.table), [])
+
+    def test_stop_asks_only_without_eligible_evidence(self):
+        for host in HOSTS:
+            for message in (self.table, "The full framework suite passed.", "- Tests were executed."):
+                with self.subTest(host=host, message=message):
+                    stop = Stop(self, host, [])
+                    self.assertEqual(question_of(stop.stop(message), host), expected_question(["test"], False))
+                    self.assertIsNone(Stop(self, host, self.run_steps).stop(message))
+                    earlier = Stop(self, host, [], earlier=self.run_steps)
+                    self.assertIsNone(earlier.stop(message))
+                    self.assertEqual(earlier.rows()[0]["claims"][0]["reason"], "earlier_turn")
+            self.assertIsNone(Stop(self, host, []).stop("Example:\n" + self.table))
+            self.assertIsNone(Stop(self, host, []).stop("The full suite passed, according to CI."))
+            retry = Stop(self, host, [], earlier=self.run_steps)
+            self.assertIsNotNone(retry.stop("The full framework suite was rerun."))
 
 
 class DecisionTests(unittest.TestCase):
@@ -427,7 +491,7 @@ class OncePerTurnTests(unittest.TestCase):
                 # The following Stop writes only the outcome row.
                 self.assertEqual([row.get("mode") for row in rows], ["quiet", "quiet", None])
                 self.assertEqual(set(rows[2]), OUTCOME_KEYS)
-                self.assertEqual((rows[2]["trigger"], rows[2]["outcome"]), ("quiet", "correction"))
+                self.assertEqual((rows[2]["trigger"], rows[2]["outcome"]), ("quiet", "unclassified"))
                 self.assertNotIn("continued", json.loads(stop.cache_text())[key])
                 # Cleared: the next turn's unbacked claim is asked again.
                 self.assertIsNotNone(stop.stop("I committed the change."))
@@ -438,7 +502,7 @@ class OncePerTurnTests(unittest.TestCase):
                 with patch.object(hook, "_store_session"):      # the marker is never recorded
                     self.assertFalse(self.asked_once(Stop(self, host, [])))
 
-    def test_the_host_flag_never_asks_and_writes_nothing_without_a_marker(self):
+    def test_the_host_flag_never_asks_or_writes_turn_data_without_a_marker(self):
         for host in HOSTS:
             with self.subTest(host=host):
                 stop = Stop(self, host, [])
@@ -712,7 +776,7 @@ class MissingIdTests(unittest.TestCase):
                                  [("edit", "backed"), ("action", "absent")])
                 self.assertEqual((row["fired"], row["not_asked"]), (False, "no_session_id"))
 
-    def test_the_host_flag_still_writes_nothing(self):
+    def test_the_host_flag_still_writes_no_turn_data(self):
         for host in HOSTS:
             for reason, over in self.cases(host):
                 with self.subTest(host=host, over={k: repr(v)[:20] for k, v in over.items()}):
@@ -750,15 +814,30 @@ class FailOpenTests(unittest.TestCase):
                     self.assertIsNotNone(stop.stop(SIX_KINDS, safe=True))
 
     def test_main_exits_zero_with_no_output_when_the_quiet_path_raises(self):
-        for error in (RuntimeError("boom"), TimeoutError("late"), hook.DeadlineExpired(),
-                      action_record.DeadlineExpired()):
-            out = io.StringIO()
-            with patch.object(hook, "_quiet_stop", side_effect=error), redirect_stdout(out), \
-                    patch.object(hook, "_hook_settings", return_value={hook.CONFIG_KEY: True}), \
-                    patch.object(hook, "_bootstrap"), \
-                    patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(b'{"session_id": "x"}'))):
-                self.assertEqual(hook.main(["codex", "stop"]), 0)
-            self.assertEqual(out.getvalue(), "")
+        # run() captures its default root at import. Exercise the actual main
+        # path with both that call and any direct diagnostic confined to scratch.
+        stop = Stop(self, "codex", [])
+        write = hook._diagnostic
+
+        def confined(root, host, reason):
+            if root == stop.root:
+                write(root, host, reason)
+
+        with patch.object(hook, "ROOT", stop.root), \
+                patch.object(hook, "run", partial(hook.run, root=stop.root, env=stop.env)), \
+                patch.object(hook, "_diagnostic", side_effect=confined) as diagnostics:
+            for error in (RuntimeError("boom"), TimeoutError("late"), hook.DeadlineExpired(),
+                          action_record.DeadlineExpired()):
+                out = io.StringIO()
+                with patch.object(hook, "_quiet_stop", side_effect=error), redirect_stdout(out), \
+                        patch.object(hook, "_bootstrap"), \
+                        patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(b'{"session_id": "x"}'))):
+                    self.assertEqual(hook.main(["codex", "stop"]), 0)
+                self.assertEqual(out.getvalue(), "")
+        self.assertEqual([call.args[0] for call in diagnostics.call_args_list], [stop.root] * 4)
+        rows = (stop.root / hook.DIAGNOSTIC_REL).read_text(encoding="utf-8").splitlines()
+        self.assertEqual([json.loads(row)["reason"] for row in rows],
+                         ["check_error", "timeout", "timeout", "timeout"])
 
     def test_an_exhausted_deadline_gives_no_question_and_no_row(self):
         for host in HOSTS:
@@ -904,7 +983,7 @@ class FailOpenTests(unittest.TestCase):
                     self.assertEqual(stop.rows()[-1]["turn_not_found"], "unreadable")
 
     def test_a_codex_subagent_or_guardian_thread_is_skipped(self):
-        """AC-4 item 7: no question, no row and no cache entry."""
+        """No question or turn data, only an aggregate diagnostic reason."""
         cases = {"subagent": {"source": {"subagent": {"thread_spawn": {"depth": 1}}}, "thread_source": "subagent"},
                  "guardian": {"source": "cli", "thread_source": "guardian_review"}}
         for reason, options in cases.items():
@@ -915,7 +994,10 @@ class FailOpenTests(unittest.TestCase):
                 self.assertIsNone(stop.stop(SIX_KINDS))
                 self.assertEqual(stop.rows(), [])
                 self.assertEqual(stop.cache_text(), "")
-                self.assertEqual(stop.files(), before)
+                health = stop.root / hook.DIAGNOSTIC_REL
+                self.assertEqual(json.loads(health.read_text())["reason"], "excluded_thread")
+                self.assertEqual({f for f in stop.files() - before if (stop.base / f).is_file()},
+                                 {health.relative_to(stop.base).as_posix()})
         # The same turn on a main thread asks.
         self.assertIsNotNone(Stop(self, "codex", []).stop(SIX_KINDS))
 
@@ -1072,7 +1154,7 @@ class LogRowTests(unittest.TestCase):
                     self.assertEqual(row["turn"], safe_turn if safe else None)
                     if row.get("mode") != "quiet":
                         self.assertEqual(set(row), OUTCOME_KEYS)
-                        self.assertEqual((row["trigger"], row["outcome"]), ("quiet", "correction"))
+                        self.assertEqual((row["trigger"], row["outcome"]), ("quiet", "unclassified"))
                         continue
                     # A path-like prompt or turn id names no record of the transcript.
                     lost = not safe

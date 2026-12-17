@@ -8,6 +8,23 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.61.0] - 2026-12-17
+
+### Added
+
+- `wf action-record assessment-report` summarizes observed Stop checks, replies, skips and failures by host. Use `--compare-transcripts` to find missing observations. An unmatched turn has unknown status. Wave 266ui.
+- `wf action-record assessment-outcome` records explicit judgments at Stop, implementation, review and close. Use `assessment-report --pending` to find unclassified prompts. The pilot remains opt-in through `honest_account_check`. Wave 266uk.
+
+### Changed
+
+- **Codex users** — If an upgrade changes the Stop command, open `/hooks` at the project root and review the command and its target before trusting it. Upgrade previews, rendering and install audits now surface this guidance. Wave 268n2.
+
+### Fixed
+
+- Forced failures in framework tests no longer appear in the project's live assessment diagnostics. Wave 268n2.
+- The quiet check recognizes test results in tables, lists and passive sentences while excluding clearly introduced examples. Wave 268n4.
+- A fresh successful default framework run can support an execution claim even when a Codex helper hides the command. Keep the printed `wf-run:` line in the helper output. The pilot matches it against the local receipt in the same uncompacted turn. Cache hits and reconciliation issue no new identifier. Wave 268xe.
+
 ## [1.60.0] - 2026-12-15
 
 ### Added

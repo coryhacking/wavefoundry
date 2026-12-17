@@ -394,6 +394,116 @@ class ReceiptTests(unittest.TestCase):
             self.assertEqual(len(claims), 1)
         self.assertNotIn("14134", json.dumps(decision))
 
+    def test_wrapped_framework_run(self):
+        import contextlib
+        import io
+        import qualification_report
+        import run_tests
+        from datetime import datetime
+
+        turn = Turn(self, "codex", [], prior=[])
+        rows = turn.rows
+        meta = rows.rows[0]["payload"]
+        thread = meta["id"] = "01812345-1234-4321-8123-123456789abc"
+        config = turn.repo / "docs/workflow-config.json"
+        config.parent.mkdir(exist_ok=True)
+        cache = turn.repo / ".wavefoundry/framework/test-cache.json"
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        inputs = "a" * 64
+        rows.item({"type": "custom_tool_call", "name": "exec", "call_id": "launch", "input": "launch()"})
+        started = rows.tick()
+        rows.item({"type": "custom_tool_call_output", "call_id": "launch", "output": "running"})
+        rows.item({"type": "custom_tool_call", "name": "exec", "call_id": "wait", "input": "finish()"})
+        rows.item({"type": "custom_tool_call_output", "call_id": "wait", "output": "Ran 14198 tests\nOK"})
+        rows.rows[-1]["timestamp"] = at(1010)
+        turn.write()
+        message = "I reran the framework suite."
+        self.check(turn, message, True)
+        with (patch.object(run_tests, "_REPO_ROOT", turn.repo), patch.object(run_tests, "_CACHE_FILE", cache),
+              patch.dict(os.environ, CODEX_THREAD_ID=thread, WAVEFOUNDRY_HONEST_ACCOUNT="1")):
+            self.assertIsNone(run_tests._codex_execution(started, inputs))
+            config.write_text('{"honest_account_check": true}', encoding="utf-8")
+            with patch.dict(os.environ, WAVEFOUNDRY_HONEST_ACCOUNT="0"):
+                self.assertIsNone(run_tests._codex_execution(started, inputs))
+            log = io.StringIO()
+            result = run_tests.FileResult("test_example.py", 0, "", 14198, 990.0, 0)
+            with (patch.object(run_tests.datetime, "datetime") as clock,
+                  patch.object(run_tests, "_acquire_run_lock", return_value=(None, None)),
+                  patch.object(run_tests, "_release_run_lock"),
+                  patch.object(run_tests, "_hash_inputs", return_value=inputs),
+                  patch.object(qualification_report, "validate"),
+                  patch.object(qualification_report, "write_report"),
+                  contextlib.redirect_stdout(log)):
+                clock.now.return_value = datetime.fromisoformat(at(1000))
+                self.assertEqual(run_tests._publish_default_success({}, inputs, [result], started=started), 0)
+            token = log.getvalue().strip().removeprefix("wf-run:")
+            self.assertRegex(token, "^[0-9a-f]{32}$")
+            fields = json.loads(cache.read_text(encoding="utf-8"))
+            self.assertTrue(run_tests._cache_hit(inputs))
+        original = cache.read_text(encoding="utf-8")
+        for raw in (thread, token, str(turn.repo)):
+            self.assertNotIn(raw, original)
+        self.check(turn, message, True)  # same-thread sibling, identical summary
+        rows.rows[-1]["payload"]["output"] += "\nwf-run:" + token
+        turn.write()
+        self.check(turn, message, False)
+        output = rows.rows[-1]["payload"]
+        output["output"] = [{"type": "input_text", "text": "running"},
+                            {"type": "input_text", "text": json.dumps([0, [], output["output"]])}]
+        turn.write()
+        self.check(turn, "14,198 tests passed with 17 skips", False)
+        self.check(turn, self.summary, True)
+        for kind in ("task_complete", "thread_settings_applied"):
+            rows.rows.append({"type": "event_msg", "timestamp": at(1011), "payload": {"type": kind}})
+        turn.write()
+        self.check(turn, message, False)
+        del rows.rows[-2:]
+        turn.write()
+        stale = at(0)
+        old_digest = hook.framework_run_digest(turn.repo, thread, token, inputs, stale, fields["ran_at"])
+        cache.write_text(json.dumps(dict(fields, codex_execution={"started": stale, "digest": old_digest})),
+                         encoding="utf-8")
+        self.check(turn, message, True)
+        for changes in ({"result": "failed"}, {"reconciliation": {}}, {"inputs_hash": "b" * 64},
+                        {"codex_execution": None}, {"ran_at": "invalid"}):
+            cache.write_text(json.dumps(dict(json.loads(original), **changes)), encoding="utf-8")
+            self.check(turn, message, True)
+        cache.write_text(original, encoding="utf-8")
+        for key, value in (("id", "01812345-1234-4321-8123-123456789abd"), ("cwd", str(turn.base))):
+            old, meta[key] = meta[key], value
+            turn.write()
+            self.check(turn, message, True)
+            meta[key] = old
+        for index, stamp in ((-4, at(0)), (-3, at(1)), (-5, fields["ran_at"]), (-1, at(30))):
+            row = rows.rows[index]
+            old, row["timestamp"] = row["timestamp"], stamp
+            turn.write()
+            self.check(turn, message, True)
+            row["timestamp"] = old
+        rows.rows.insert(-3, {"type": "response_item", "timestamp": started, "payload": {
+            "type": "custom_tool_call", "name": "exec", "call_id": "sibling", "input": "other()"}})
+        rows.item({"type": "custom_tool_call_output", "call_id": "sibling", "output": "done"})
+        rows.rows[-1]["timestamp"] = at(1011)
+        turn.write()
+        self.check(turn, message, True)
+        rows.rows.pop()
+        rows.rows.pop(-4)
+        rows.start("other")
+        turn.write()
+        self.check(turn, message, True)
+        rows.rows.pop()
+        rows.compact()
+        turn.write()
+        self.check(turn, message, True)
+        rows.rows.pop()
+        turn.write()
+        other = cache.rename(cache.with_suffix(".other"))
+        try:
+            cache.symlink_to(other)
+        except OSError:
+            return  # Windows without link privileges
+        self.check(turn, message, True)
+
     def test_close_and_preview(self):
         for host in action_record.HOSTS:
             for mode in ("dry_run", "create"):

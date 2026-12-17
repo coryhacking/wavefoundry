@@ -2,11 +2,11 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-15
+Last verified: 2026-12-17
 
 ## Current state
 
-No wave is open. Last closed on 2026-12-15, wave 265lg added automatic Investigator migration checks to ordinary upgrade preview and apply. The operator reported successful local project upgrades.
+Waves 268n4 and 268xe closed on 2026-12-17. [Checked Agent Work](../arcs/25lyh%20checked-agent-work/arc.md) remains in evaluation. The next staged study is 25ufg. Wave 268n2 added Codex Stop trust guidance and isolated forced diagnostic failures. Live dispatch was verified for one Codex turn.
 
 The operator closed 261bt, 262e2, 262iw, 262iy, 265la, 265lc and finally 265le on 2026-12-15. All nine deliveries in [arc 2633g](../arcs/2633g%20fast-reliable-project-initialization/arc.md) are closed. Fresh projects default to background code indexing and support two independent provisional drafts. Plain setup stays synchronous. The framework receipt used at close covered 14,215 tests.
 
@@ -702,6 +702,9 @@ Operator selected version **1.44.0** for the next local test package. Operator s
 
 **Active wave:** *(none)*
 
+Wave 268xe closed against the current 14,233-test receipt. All 239 historical replay decisions stayed unchanged. The wrapped run matched in isolation. Compaction prevented whole-turn attribution through the new matcher.
+
+The December 17 interim assessment found 12 unclassified asks across 131 logged decisions, concentrated in two sessions. Keep the pilot opt-in. Agree on the 25ufg study protocol and cost limits before scoring new outcomes. The exploratory snapshot does not establish 21 days of verified use.
 
 ### Paused wave 266ug — uv bootstrap refresh
 

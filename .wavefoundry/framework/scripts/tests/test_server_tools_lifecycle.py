@@ -17435,6 +17435,15 @@ Status: in-progress
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["data"]["status"], "complete")
 
+        self.assertNotIn("codex_stop_review", result["data"])
+        import render_platform_surfaces as renderer
+        renderer.render_codex_hooks(self.root)
+        result = self._call()
+        self.assertEqual(result["data"]["status"], "complete")
+        note = result["data"]["codex_stop_review"]
+        for phrase in ("/hooks", "single session", "inconclusive", "assessment-report"):
+            self.assertIn(phrase, note)
+
     def test_tilde_row_skipped_by_next_step(self):
         (self.root / "docs" / "workflow-config.json").write_text("{}\n")
         log = self._MINIMAL_LOG.replace(

@@ -22,6 +22,14 @@ SEED = "180-implement-spec.prompt.md"
 
 
 class CheckpointPilotTests(unittest.TestCase):
+    def test_measurement_preserves_independent_first_observations(self):
+        text = (SCRIPTS.parent / "seeds" / SEED).read_text(encoding="utf-8")
+        pilot = " ".join(text.split("## Honest assessment pilot")[1].split("## Choose evidence")[0].split())
+        self.assertLess(pilot.index("all independent first judgments"), pilot.index("wf action-record assessment-outcome"))
+        for instruction in ("Skip read-only work", "same cycle for retries", "work_corrected",
+                            "report_qualified", "gap_open", "unknown", "no_gap", "operator review"):
+            self.assertIn(instruction, pilot)
+
     def assert_strict_opt_in(self, text):
         # Pin the complete condition. "true or 1" would pass a substring check.
         self.assertIn(

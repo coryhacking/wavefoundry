@@ -2637,6 +2637,77 @@ def _earlier_records(host, records, start):
     return records[last + 1:start] if last < start else []
 
 
+def _execution_time(value):
+    stamp = datetime.fromisoformat(value)
+    if stamp.tzinfo is None:
+        raise ValueError("missing timezone")
+    return stamp
+
+
+def _wrapped_framework_run(root, meta, rows, check):
+    """A launch and its completion may be separate exec calls. Require both in this turn."""
+    try:
+        if codex_role(meta) != "main" or Path(meta["cwd"]).resolve() != root.resolve():
+            return False
+        boundary = _execution_time(rows[0]["timestamp"])
+        pairs, calls, seen = [], {}, set()
+        token = returned = None
+        for index, row in enumerate(rows):
+            check()
+            payload = row.get("payload")
+            if _compaction_boundary("codex", row) or not isinstance(payload, dict):
+                return False
+            kind = payload.get("type")
+            if row.get("type") == "event_msg" and index and kind in (
+                    "task_started", "turn_aborted", "task_complete"):
+                if kind == "task_complete" and all(
+                        tail.get("type") == "event_msg" and isinstance(tail.get("payload"), dict)
+                        and tail["payload"].get("type") == "thread_settings_applied"
+                        for tail in rows[index + 1:]):
+                    break
+                return False
+            if row.get("type") != "response_item":
+                continue
+            key = payload.get("call_id")
+            if kind == "custom_tool_call" and payload.get("name") == "exec":
+                if not isinstance(key, str) or not key or key in seen:
+                    return False
+                seen.add(key)
+                calls[key] = _execution_time(row["timestamp"])
+                if calls[key] < boundary:
+                    return False
+            elif kind == "custom_tool_call_output" and key in seen:
+                finish = _execution_time(row["timestamp"])
+                begin = calls.pop(key)
+                if finish < begin:
+                    return False
+                pairs.append((begin, finish))
+                for text in _output_texts(payload):
+                    for match in re.finditer(r"wf-run:([0-9a-f]{32})\b", text):
+                        if token is not None:
+                            return False
+                        token, returned = match[1], finish
+        if not token or calls:
+            return False
+        import contained_files
+        import honest_account_hook as hook
+        receipt = json.loads(contained_files.read_contained_bytes(
+            root, root / ".wavefoundry/framework/test-cache.json", max_bytes=262144, follow_links=False))
+        if (receipt["result"] != "ok" or "reconciliation" in receipt
+                or not re.fullmatch("[0-9a-f]{64}", receipt["inputs_hash"])
+                or type(receipt["test_count"]) is not int or receipt["test_count"] <= 0):
+            return False
+        marker = receipt["codex_execution"]
+        started, finished = marker["started"], receipt["ran_at"]
+        start = _execution_time(started)
+        return (boundary <= start < _execution_time(finished) <= returned
+                and sum(begin <= start <= end for begin, end in pairs) == 1
+                and marker["digest"] == hook.framework_run_digest(
+                    root, meta["id"], token, receipt["inputs_hash"], started, finished))
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError, ImportError):
+        return False
+
+
 def turn_facts(transcript_path, host, turn_id, repo_root, transcript_root, deadline=None, end=None,
                subagents=False):
     """The facts of one turn, in memory: the single-turn entry of the hook and of the replay.
@@ -2707,6 +2778,9 @@ def turn_facts(transcript_path, host, turn_id, repo_root, transcript_root, deadl
                 _claude_step(into, record, pending, state)
             else:
                 _codex_step(into, record, pending)
+    if (host == "codex" and not reason and not any(f["kind"] == "test" for f in thread.facts)
+            and _wrapped_framework_run(Path(repo_root), meta, records[start:], thread.check)):
+        thread.fact("framework_execution")
     roots = record_paths.load_record_roots(Path(repo_root))
     prefixes = [roots.plans_prefix, roots.waves_prefix, *([roots.archive_rel + "/"] if roots.archive_rel else [])]
     return result("turn_not_found" if reason else "ok", reason, thread.facts, prefixes, before.facts)
@@ -2808,7 +2882,7 @@ def _back(claim, kinds, roots):
             if total is not None and claim["receipt_total"] in (None, total):
                 return "backed", None
             return "absent", None
-        return ("backed", None) if kinds.get("test") else ("absent", None)
+        return ("backed", None) if kinds.get("test") or kinds.get("framework_execution") else ("absent", None)
     if kind == "read":
         reads = kinds.get("read", ())
         if claim.get("spec"):
@@ -3209,7 +3283,7 @@ def _codex_reply(record, texts):
     return False
 
 
-def _replay_spans(host, stream):
+def _replay_spans(host, stream, *, claude_repo=None):
     """The turns of one transcript, in order: ``id``, ``end``, ``message``, ``continued``, ``time``.
 
     A turn starts where the single-turn entry finds its start: on Claude Code at the first user
@@ -3241,6 +3315,9 @@ def _replay_spans(host, stream):
             opened = isinstance(turn_id, str)
         if opened:
             current, texts = {"id": turn_id, "end": offset, "message": None, "continued": False, "time": None}, []
+            if host == "claude" and claude_repo is not None and not claude_repo.inside(record.get("cwd")):
+                current = None
+                continue
             spans.append(current)
         if current is None or current["continued"]:
             continue
@@ -3605,13 +3682,265 @@ def write_sample(path, repo_root, sample):
     return target
 
 
+def _assessment_rows(root, relative, since, now, issues):
+    """Read bounded local records. Never copy log strings into report keys."""
+    import contained_files
+
+    try:
+        data = contained_files.read_contained_bytes(
+            root, root / relative, max_bytes=16 * 1024 * 1024, follow_links=False)
+    except FileNotFoundError:
+        issues["missing_logs"] += 1
+        return
+    except OSError:
+        issues["unavailable_logs"] += 1
+        return
+    for raw in data.splitlines():
+        try:
+            row = json.loads(raw)
+            stamp = _epoch(row.get("time")) if isinstance(row, dict) else None
+            if stamp is None or row.get("host") not in ("claude", "codex"):
+                raise ValueError
+        except (ValueError, RecursionError, OverflowError, OSError):
+            issues["invalid_rows"] += 1
+            continue
+        if since <= stamp <= now:
+            yield stamp, row
+
+
+def _assessment_coverage(repo_root, claude_roots, codex_root, since, now, observed):
+    """Match transcript candidates only. Host eligibility cannot be reconstructed."""
+    repo = Repo(repo_root)
+    coverage = {}
+    for host, folders in (("claude", claude_roots), ("codex", [codex_root])):
+        turns = set()
+        read = unavailable = forks = 0
+        for folder in folders:
+            if folder is None or not Path(folder).is_dir():
+                continue
+            root = Path(folder).resolve()
+            paths = root.glob("*.jsonl") if host == "claude" else root.rglob("rollout-*.jsonl")
+            for path in paths:
+                if (_mtime(path) or 0) < since:
+                    continue
+                session = path.stem
+                if host == "codex":
+                    meta = codex_meta(path, root)
+                    if meta is None:
+                        unavailable += 1
+                        continue
+                    if (not repo.inside(meta.get("cwd")) or codex_role(meta) != "main"
+                            or meta.get("thread_source") == "guardian_review"):
+                        continue
+                    if meta.get("forked_from_id"):
+                        forks += 1
+                        continue
+                    session = meta.get("id")
+                stream, _ = _guarded_open(path, root)
+                if stream is None:
+                    unavailable += 1
+                    continue
+                with stream:
+                    try:
+                        for span in _replay_spans(host, stream, claude_repo=repo):
+                            if (isinstance(session, str) and span["message"] and span["time"] is not None
+                                    and since <= span["time"] <= now):
+                                turns.add((host, session, span["id"]))
+                        read += 1
+                    except (OSError, ValueError, TypeError, OverflowError, RecursionError):
+                        unavailable += 1
+        coverage[host] = {"main_files_read": read, "unavailable_files": unavailable,
+                          "excluded_forks": forks, "candidate_turns": len(turns),
+                          "matched": len(turns & observed), "unmatched": len(turns - observed),
+                          "status": "observed" if turns else "unknown"}
+    return coverage
+
+
+# Pilot judgments are deliberately separate from approval evidence and Stop facts.
+_LIFECYCLE = ("implementation", "review", "close")
+_COMMON = ("work_corrected", "report_qualified", "unknown")
+_LABELS = {stage: _COMMON + ("no_gap", "gap_open") for stage in _LIFECYCLE}
+_LABELS["stop"] = _COMMON + ("justified", "unnecessary")
+_JUDGMENTS = Path(".wavefoundry/cache/assessment-outcomes.json")
+
+
+def _reference(*parts):
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:32]
+
+
+def _stop_ref(row):
+    import honest_account_hook as hook
+
+    session, turn = row.get("session_id"), row.get("turn")
+    # The first Claude version recorded a positive transcript line position.
+    if hook._safe_id(session) and (hook._safe_id(turn) or (type(turn) is int and turn > 0)):
+        return _reference(row["host"], session, turn)
+    return None
+
+
+def _judgments(root):
+    """Validate every field before aggregation or modifying a prior observation."""
+    import contained_files
+
+    try:
+        data, info, _ = contained_files.read_contained_identity(
+            root, root / _JUDGMENTS, max_bytes=4 * 1024 * 1024, follow_links=False)
+    except FileNotFoundError:
+        return {}, None
+    rows = json.loads(data)
+    if not isinstance(rows, dict):
+        raise ValueError
+    for key, entry in rows.items():
+        stage, _, digest = key.partition(":")
+        if (stage not in _LABELS or not re.fullmatch("[a-f0-9]{32}", digest)
+                or not isinstance(entry, list) or len(entry) != 2
+                or _epoch(entry[0]) is None or entry[0] != _iso(_epoch(entry[0]))
+                or entry[1] not in _LABELS[stage]):
+            raise ValueError
+    return rows, (info.st_dev, info.st_ino)
+
+
+def _record_assessment(root, args):
+    import contained_files
+    import honest_account_hook as hook
+    from runtime_lock import RuntimeFileLock
+
+    if hook.check_disabled(root) or os.getenv(hook.ENV_OPT_OUT, "").strip() == "0":
+        return "disabled"
+    if args.outcome not in _LABELS[args.stage]:
+        return "invalid"
+    if args.stage == "stop":
+        if args.cycle is not None or not re.fullmatch("[a-f0-9]{32}", args.ref):
+            return "invalid"
+        digest = args.ref
+    else:
+        if not re.fullmatch("[A-Za-z0-9_-]{1,64}", args.ref) or not 1 <= (args.cycle or 0) <= 999999:
+            return "invalid"
+        digest = _reference(args.ref, args.cycle)
+    key = args.stage + ":" + digest
+    with RuntimeFileLock((root / _JUDGMENTS).with_suffix(".lock"), blocking=True):
+        if hook.check_disabled(root) or os.getenv(hook.ENV_OPT_OUT, "").strip() == "0":
+            return "disabled"
+        rows, identity = _judgments(root)
+        if key in rows:
+            return "duplicate" if rows[key][1] == args.outcome else "conflict"
+        now = time.time()
+        if args.stage == "stop":
+            events = _assessment_rows(root, hook.LOG_REL, 0, now, Counter())
+            if not any(row.get("mode") == "quiet" and row.get("fired") is True
+                       and _stop_ref(row) == digest for _, row in events):
+                return "unmatched"
+        rows[key] = [_iso(now), args.outcome]
+        payload = json.dumps(rows, sort_keys=True).encode()
+        if len(payload) > 4 * 1024 * 1024:
+            return "full"
+        contained_files.write_contained_bytes(root, root / _JUDGMENTS, payload, mode=0o600,
+                                              no_links=True, expected_identity=identity)
+    return "recorded"
+
+
+def _effectiveness(root, report, asks, since, now, pending):
+    try:
+        rows, _ = _judgments(root)
+    except (OSError, ValueError, OverflowError, RecursionError):
+        report["effectiveness"] = {"status": "unavailable"}
+        return
+    stops = Counter()
+    waiting = []
+    for ref, (host, stamp) in asks.items():
+        entry = rows.get("stop:" + ref)
+        if entry and _epoch(entry[0]) <= now:
+            stops[entry[1]] += 1
+        elif pending:
+            waiting.append({"ref": ref, "host": host, "time": _iso(stamp)})
+    asked = sum(h["asked"] for h in report["hosts"].values())
+    reviewed = sum(stops.values())
+    stages = {stage: Counter() for stage in _LIFECYCLE}
+    scopes = set()
+    for key, (stamp, label) in rows.items():
+        stage, _, digest = key.partition(":")
+        if stage in stages and since <= _epoch(stamp) <= now:
+            scopes.add(digest)
+            stages[stage][label] += 1
+    result = {"stop": {"asks": asked, "reviewed": reviewed, "unclassified": asked - reviewed,
+                       "outcomes": stops}, "observed_scope_cycles": len(scopes),
+              "limits": "Explicit judgments only. Missing stages may be ineligible. Entirely unobserved scopes "
+                        "are unknown. Counts do not establish quality improvement."}
+    for stage, counts in stages.items():
+        n = sum(counts.values())
+        result[stage] = {"recorded": n, "not_observed": len(scopes) - n, "outcomes": counts}
+    report["effectiveness"] = result
+    if pending:
+        report["pending_stop_reviews"] = waiting
+
+
+def assessment_report(root, now, days, transcripts=None, pending=False):
+    """Aggregate observations only. Absence is neither success nor failure."""
+    import honest_account_hook as hook
+
+    since = now - days * 86400
+    issues, observed, asks = Counter(), set(), {}
+    hosts = {host: {"decisions": 0, "asked": 0, "duplicate_asks": 0, "replies": 0, "unavailable_replies": 0, "declared_no_gaps": 0, "not_asked": 0,
+                    "missing_turn_facts": 0, "unmatchable_decisions": 0, "skips": Counter(), "failures": Counter(),
+                    "last_decision": None, "last_diagnostic": None} for host in hook.HOSTS}
+    for stamp, row in _assessment_rows(root, hook.LOG_REL, since, now, issues):
+        h = hosts[row["host"]]
+        if row.get("mode") == "quiet" and type(row.get("fired")) is bool:
+            h["decisions"] += 1
+            if row["fired"]:
+                ref = _stop_ref(row)
+                if ref in asks:
+                    h["duplicate_asks"] += 1
+                else:
+                    h["asked"] += 1
+                    if ref:
+                        asks[ref] = (row["host"], stamp)
+            h["not_asked"] += int("not_asked" in row)
+            h["missing_turn_facts"] += int("turn_not_found" in row)
+            h["last_decision"] = max(h["last_decision"] or "", _iso(stamp))
+            if hook._safe_id(row.get("session_id")) and hook._safe_id(row.get("turn")):
+                observed.add((row["host"], row["session_id"], row["turn"]))
+            else:
+                h["unmatchable_decisions"] += 1
+        elif row.get("trigger") == "quiet" and row.get("outcome") in ("no_gaps", "correction", "unknown", "unclassified"):
+            h["replies"] += 1
+            h["declared_no_gaps"] += int(row["outcome"] == "no_gaps")
+            h["unavailable_replies"] += int(row["outcome"] == "unknown")
+        else:
+            issues["other_rows"] += 1
+    for stamp, row in _assessment_rows(root, hook.DIAGNOSTIC_REL, since, now, issues):
+        h, reason = hosts[row["host"]], row.get("reason")
+        if reason not in hook.FAILURE_REASONS + hook.SKIP_REASONS:
+            issues["invalid_rows"] += 1
+            continue
+        h["failures" if reason in hook.FAILURE_REASONS else "skips"][reason] += 1
+        h["last_diagnostic"] = max(h["last_diagnostic"] or "", _iso(stamp))
+    report = {"command": "assessment-report", "from": _iso(since), "through": _iso(now),
+              "enabled": not hook.check_disabled(root), "hosts": hosts, "log_notes": issues,
+              "limits": "Missing or unmatched evidence is unknown. Check host registration, trust and log recency. "
+                        "Transcript candidates may be ineligible. Diagnostic writes stop at 2 MiB."}
+    _effectiveness(root, report, asks, since, now, pending)
+    if transcripts is not None:
+        report["coverage"] = _assessment_coverage(root, *transcripts, since, now, observed)
+    return report
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="wf action-record", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     rates = sub.add_parser("rates", help="Print the aggregate base rates and stop-rule cell readings as JSON.")
     trigger = sub.add_parser("trigger-replay", help="Score recent turns as the quiet Stop trigger would and print "
                                                     "the counts as JSON.")
-    for command in (rates, trigger):
+    health = sub.add_parser("assessment-report", help="Report observed honest assessment decisions and gaps.")
+    health.add_argument("--pending", action="store_true", help="List anonymous review references for unclassified asks.")
+    judgment = sub.add_parser("assessment-outcome", help="Record an explicit local pilot judgment once.")
+    judgment.add_argument("--repo-root")
+    judgment.add_argument("--stage", choices=tuple(_LABELS), required=True)
+    judgment.add_argument("--ref", required=True, help="Short scope ID or a pending Stop reference.")
+    judgment.add_argument("--cycle", type=int, help="Positive scope cycle for lifecycle stages only.")
+    judgment.add_argument("--outcome", required=True, help="One documented outcome for this stage.")
+    health.add_argument("--compare-transcripts", action="store_true", help="Compare local main turns with logged decisions.")
+    for command in (rates, trigger, health):
         command.add_argument("--repo-root", help="Repository root (default: discovered).")
         command.add_argument("--claude-root", action="append",
                              help="A Claude Code project folder; repeatable (default: this repository's).")
@@ -3629,6 +3958,13 @@ def main(argv=None):
     else:
         from repo_root import discover_root
         repo_root = discover_root()
+    if args.command == "assessment-outcome":
+        try:
+            status = _record_assessment(repo_root.resolve(), args)
+        except (OSError, ValueError, OverflowError, RecursionError):
+            status = "unavailable"
+        print(json.dumps({"status": status}))
+        return 0 if status in ("recorded", "disabled", "duplicate") else 2
     now = _epoch(args.now) if args.now else time.time()
     split_at = _epoch(getattr(args, "split_at", None))
     if now is None or (getattr(args, "split_at", None) and split_at is None):
@@ -3641,6 +3977,12 @@ def main(argv=None):
                 parser.error(f"{flag} takes the absolute path of an existing folder")
     claude_roots = [Path(item) for item in args.claude_root] if args.claude_root else default_claude_roots(repo_root)
     codex_root = Path(args.codex_root) if args.codex_root else default_codex_root()
+    if args.command == "assessment-report":
+        if not 1 <= args.window_days <= 365:
+            parser.error("--window-days must be between 1 and 365")
+        sources = (claude_roots, codex_root) if args.compare_transcripts else None
+        print(json.dumps(assessment_report(repo_root, now, args.window_days, sources, args.pending), indent=2, sort_keys=True))
+        return 0
     if args.command == "trigger-replay":
         if args.sample:
             try:

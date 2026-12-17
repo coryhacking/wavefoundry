@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-15
+Last verified: 2026-12-16
 
 Shortcut: **`Upgrade Wavefoundry`** | Legacy: **`Upgrade wave framework`** / **`Upgrade wave context`**
 
@@ -664,6 +664,25 @@ Inventory/drift-detection subagents run read-only. Broad edits to `docs/prompts/
    - Repair every other reconcile finding for the renamed names in live docs.
 - **Distribution prompt names.** The lifecycle prompt names in the seeds (file names, headings, `Shortcut:` lines and skills) are framework defaults. A distribution may rename the tier-named lifecycle prompts through its vocabulary profile. The renderer moves default-named prompts and their agent bodies byte-for-byte to the profile's names and records the applied names under `prompt_names` in `docs/prompts/prompt-surface-manifest.json`. When that key is present, author or reconcile each listed prompt at its listed name: the file, its heading, its `Shortcut:` line (the shortcut its `public_prompt_surface` entry records), its `docs/prompts/index.md` row and its `AGENTS.md` shortcut row; otherwise use the defaults. Repair each reconcile finding that names a default prompt path, skill or shortcut.
 - **Spec-named lifecycle prompts.** The five change-named lifecycle prompts now default to spec names: **Plan spec**, **Add spec to wave**, **Remove spec from wave**, **Implement spec** and **Close spec**, at `docs/prompts/plan-spec.prompt.md`, `add-spec-to-wave.prompt.md`, `remove-spec-from-wave.prompt.md`, `implement-spec.prompt.md` and `close-spec.prompt.md`, with their agent bodies under `docs/prompts/agents/` and the skills `wf-plan-spec` and `wf-close-spec`. After `wf render-surfaces` moves the prompts byte-for-byte to these names, edit each moved prompt's authored title and `Shortcut:` line (the new phrase first, the earlier phrase as its alias), its `docs/prompts/index.md` row, its `AGENTS.md` shortcut row, and every other mention that the render's link report or a search finds for an earlier phrase (**Plan change**, **Add change to wave**, **Remove change from wave**, **Implement change**, **Close change**), an earlier `-change` prompt path, an earlier skill name (`wf-plan-change`, `wf-close-change`) or an earlier seed file name (`170-plan-change.prompt.md` and `180-implement-change.prompt.md`, now `170-plan-spec.prompt.md` and `180-implement-spec.prompt.md`). A seed file name written as inline code is not a link, so the docs gate and the link report do not flag it: search for both names and repoint each mention. The renderer never rewrites content, and the earlier phrases stay valid aliases meanwhile and afterwards. A distribution that renames these prompts keeps its own names: follow its recorded `prompt_names` as above.
+
+## Check the Codex Stop hook
+
+Relay `codex_stop_review` from upgrade or install audit results to Codex users.
+An older preview may omit it. If the upgrade added or changed the project
+Stop command, or a prior upgrade left it inactive, open Codex at the repository
+root and use `/hooks`. Review the Wavefoundry command and its target before
+trusting it. Leave trust to the operator. A successful install or upgrade
+cannot confirm trust or execution. Keep this check advisory.
+
+If `honest_account_check` is enabled, run `wf action-record assessment-report`
+in a terminal and note the Codex decision count and time. With no other
+sessions or automation active in the project, complete one fresh interactive
+turn from the root. Repeat the report in the terminal. Look for one new
+decision at the expected time and match the session and turn when available.
+A question is unnecessary. Concurrent activity, unmatched evidence or a
+timestamp alone is inconclusive. If no decision appears, check the project
+root, the command in `/hooks` and the environment opt-out before retrying.
+Never enable the pilot solely for this check.
 
 ## Lifecycle baseline drift report
 

@@ -180,6 +180,50 @@ class TrackedRuntimeDiagnosticsTests(unittest.TestCase):
 class CodexPlatformOwnershipTests(unittest.TestCase):
     """1tjjj: the platform renderer owns Codex MCP config unconditionally."""
 
+    def test_codex_trust_advice_is_scoped_to_managed_stop_changes(self):
+        mod = _load_render_module()
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        path = root / ".codex/hooks.json"
+
+        def render():
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                mod.render_codex_hooks(root)
+            return err.getvalue()
+
+        self.assertEqual(mod.codex_stop_guidance(root), {})
+        with contextlib.redirect_stderr(io.StringIO()) as inactive:
+            mod.render_codex_hooks(root, notify=False)
+        self.assertEqual(inactive.getvalue(), "")
+        path.unlink()
+        self.assertIn("/hooks", render())
+        original = json.loads(path.read_text())
+        original["hooks"]["PreToolUse"] = [{"hooks": [{"type": "command", "command": "custom"}]}]
+        path.write_text(json.dumps(original))
+        self.assertEqual(render(), "")
+        self.assertIn("inconclusive", mod.codex_stop_guidance(root)["codex_stop_review"])
+        foreign = {"hooks": [{"type": "command", "command": "foreign Stop"}]}
+        original["hooks"]["Stop"].append(foreign)
+        path.write_text(json.dumps(original))
+        before = path.read_bytes()
+        preview = mod.codex_stop_guidance(root, preview=True)
+        self.assertNotIn("may add or change", preview["codex_stop_review"])
+        self.assertEqual(render(), "")
+        self.assertEqual(path.read_bytes(), before)
+        managed = original["hooks"]["Stop"][0]["hooks"][0]
+        for key in ("command", "commandWindows"):
+            managed[key] = managed[key].replace("stop_coordinator.py", "honest_account_hook.py")
+        path.write_text(json.dumps(original))
+        self.assertIn("may add or change", mod.codex_stop_guidance(root, preview=True)["codex_stop_review"])
+        self.assertIn("/hooks", render())
+        self.assertEqual(render(), "")
+        self.assertIn("custom", path.read_text())
+        self.assertIn(foreign, json.loads(path.read_text())["hooks"]["Stop"])
+        for invalid in ("{", '{"hooks":{"Stop":{}}}'):
+            path.write_text(invalid)
+            self.assertNotIn("/hooks in this repository", render())
+            self.assertEqual(path.read_text(), invalid)
+            self.assertEqual(mod.codex_stop_guidance(root, preview=True), {})
+
     def test_empty_foreign_hook_entries_survive_render_and_rerender(self):
         mod = _load_render_module()
         with tempfile.TemporaryDirectory() as temp_dir:

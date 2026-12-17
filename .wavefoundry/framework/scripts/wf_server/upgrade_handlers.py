@@ -46,6 +46,7 @@ UPGRADE_SUMMARY_METADATA_CAP_CHARS = 4_000
 
 
 UPGRADE_SUMMARY_TERMINAL_KEYS = {
+    "codex_stop_review",
     "historical_memory",
     "review_sidecar_cleanup",
     "from_version",
@@ -350,7 +351,9 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None, *, stage=
     # CHECK 3 — first unchecked row, or complete.
     next_row = install_log_lib.first_unchecked_row(scope_rows)
     report("baseline")
+    from render_platform_surfaces import codex_stop_guidance
     baseline = install_log_lib.install_prerequisites(root, log_text, rows, next_row, phase)
+    baseline.update(codex_stop_guidance(root))
     if stage is not None and install_log_lib.read_install_log(root) != log_text:
         return server_impl._response(
             "error", {"status": "audit_changed"},

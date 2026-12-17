@@ -1796,8 +1796,8 @@ def merge_codex_hooks(existing: object) -> dict:
     """Return ``existing`` (parsed ``.codex/hooks.json``) with only the owned entries replaced.
 
     Owned commands launch the current or retired Stop body; every other entry,
-    event and top-level key is preserved as parsed. The owned Stop entry is appended
-    after the preserved ones. An event list is dropped only when removing owned
+    event and top-level key is preserved as parsed. Keep a single current Stop
+    registration in its original slot. Append new or replacement entries. An event list is dropped only when removing owned
     commands emptied it, so an owned entry of an event that is no longer rendered
     leaves no empty list behind; a list that held no owned command is kept as it
     was, empty or not."""
@@ -1835,7 +1835,14 @@ def merge_codex_hooks(existing: object) -> dict:
     existing_entries = hooks.get("Stop")
     if not isinstance(existing_entries, list):
         existing_entries = []
-    hooks["Stop"] = [*existing_entries, entry]
+    # Codex keys approval by group and command position. Do not invalidate
+    # that approval merely because someone appended a separate Stop hook.
+    previous = prior.get("Stop") if isinstance(prior, dict) else None
+    if (isinstance(previous, list) and previous.count(entry) == 1
+            and [group for group in previous if group != entry] == existing_entries):
+        hooks["Stop"] = previous
+    else:
+        hooks["Stop"] = [*existing_entries, entry]
     for event in emptied:
         if not hooks[event]:
             del hooks[event]
@@ -1843,7 +1850,46 @@ def merge_codex_hooks(existing: object) -> dict:
     return merged
 
 
-def render_codex_hooks(repo_root: Path) -> None:
+CODEX_STOP_REVIEW = (
+    f'If you use Codex, open /hooks in this repository and review the Wavefoundry Stop command '
+    f'("{STOP_STATUS}"). Trust it only if you recognize it. Registration alone cannot confirm trust or execution. '
+    'With honest_account_check enabled, compare Codex decisions in wf action-record assessment-report '
+    'before and after one fresh interactive turn from the repository root. Use a single session. '
+    'Check the session and turn when available. Concurrent activity or ambiguous evidence is inconclusive.'
+)
+
+
+def codex_stop_guidance(root: Path | None, *, preview: bool = False) -> dict[str, str]:
+    """Read local registration only. Codex owns the actual trust decision."""
+    if root is None:
+        return {}
+    try:
+        path = root / ".codex" / "hooks.json"
+        try:
+            data = json.loads(read_repo_text(root, path))
+        except FileNotFoundError:
+            if not preview:
+                return {}
+            data = {}
+        if not isinstance(data, dict) or not isinstance(data.get("hooks", {}), dict):
+            return {}
+        entries = data.get("hooks", {}).get("Stop", [])
+        if not isinstance(entries, list):
+            return {}
+        if preview and merge_codex_hooks(data)["hooks"]["Stop"] != entries:
+            return {"codex_stop_review": "Rendering may add or change the Codex Stop registration. "
+                    + CODEX_STOP_REVIEW}
+        for entry in entries:
+            commands = entry.get("hooks") if isinstance(entry, dict) else None
+            if isinstance(commands, list) and any(_codex_owned_command(c) for c in commands):
+                return {"codex_stop_review": CODEX_STOP_REVIEW}
+    except (OSError, ValueError, RecursionError):
+        # Advisory only. The renderer owns malformed and refused file diagnostics.
+        pass
+    return {}
+
+
+def render_codex_hooks(repo_root: Path, *, notify: bool = True) -> None:
     """Merge the managed Stop entry into ``.codex/hooks.json``.
 
     Entry-owned merge target (spec 259kb Requirement 6.4): only commands naming the
@@ -1862,7 +1908,7 @@ def render_codex_hooks(repo_root: Path) -> None:
             existing = None
         if not isinstance(existing, dict) or (
             "hooks" in existing and not isinstance(existing["hooks"], dict)
-        ):
+        ) or not isinstance(existing.get("hooks", {}).get("Stop", []), list):
             print(
                 f"render_platform_surfaces: WARNING — left {_rel_label(repo_root, target)} unchanged "
                 "(not a JSON object with a hooks object); fix it so the Stop hook "
@@ -1879,6 +1925,8 @@ def render_codex_hooks(repo_root: Path) -> None:
         return
     new_lf = json.dumps(merged, indent=2) + "\n"
     write_text(target, line_endings.merge(disk, new_lf), root=repo_root)
+    if notify and existing.get("hooks", {}).get("Stop") != merged["hooks"]["Stop"]:
+        print("Codex Stop registration updated. " + CODEX_STOP_REVIEW, file=sys.stderr)
 
 
 def render_claude_settings(repo_root: Path) -> None:
@@ -3282,7 +3330,7 @@ def main(argv: list[str] | None = None) -> int:
             # platform: a Codex-only project migrates as well.
             migrate_spec_tool_permissions(repo_root)
         render_codex_mcp_config(repo_root)
-        render_codex_hooks(repo_root)  # spec 259kb: baseline like the Codex MCP region
+        render_codex_hooks(repo_root, notify="codex" in platforms)  # baseline even for other hosts
         for platform in sorted(platforms - {"codex"}):
             render_platform_entrypoints(repo_root, platform)
         # Wave 1u2b0 (1u2az): permissions rendering is upgrade/install-only:

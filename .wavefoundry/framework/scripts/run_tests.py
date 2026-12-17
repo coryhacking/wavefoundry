@@ -2212,7 +2212,29 @@ def _tolerated_receipt_field() -> "dict | None":
     }}
 
 
-def _publish_default_success(report, inputs_hash, results):
+def _codex_execution(started, inputs_hash):
+    """Optional correlation for a wrapped launch. Never used for cache eligibility."""
+    thread = os.environ.get("CODEX_THREAD_ID")
+    if not started or not thread:
+        return None
+    try:
+        import contained_files
+        import honest_account_hook as hook
+        if os.environ.get(hook.ENV_OPT_OUT, "").strip() == "0":
+            return None
+        config = json.loads(contained_files.read_contained_bytes(
+            _REPO_ROOT, _REPO_ROOT / "docs/workflow-config.json", max_bytes=262144, follow_links=False))
+        if not isinstance(config, dict) or config.get(hook.CONFIG_KEY) is not True:
+            return None
+        token = uuid.uuid4().hex
+        finished = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        digest = hook.framework_run_digest(_REPO_ROOT, thread, token, inputs_hash, started, finished)
+        return token, {"ran_at": finished, "codex_execution": {"started": started, "digest": digest}}
+    except (OSError, ValueError, ImportError, RecursionError):
+        return None
+
+
+def _publish_default_success(report, inputs_hash, results, *, started=None):
     """Share receipt publication ownership with reconciliation, after workers."""
     import qualification_report
     lock, error = _acquire_run_lock()
@@ -2223,8 +2245,14 @@ def _publish_default_success(report, inputs_hash, results):
         if _hash_inputs() != inputs_hash:
             print("FRAMEWORK INPUTS CHANGED BEFORE RECEIPT PUBLICATION: no new green receipt.", file=sys.stderr)
             return 1
+        execution = _tolerated_receipt_field() or {}
+        correlation = _codex_execution(started, inputs_hash)
+        if correlation:
+            execution.update(correlation[1])
         _write_cache(inputs_hash, sum(r.test_count for r in results), {r.name: r.elapsed_s for r in results},
-                     execution=_tolerated_receipt_field())
+                     execution=execution or None)
+        if correlation:
+            print(f"wf-run:{correlation[0]}")
         try:
             qualification_report.validate(report)
             qualification_report.write_report(_REPO_ROOT, qualification_report.LAST_DEFAULT, report)
@@ -2466,6 +2494,7 @@ def main() -> int:
         return 0
     if opts["reconcile"] is not None:
         return _reconcile(opts)
+    started = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     # Change 1zyv1: configure here, never at import (the close gate borrows this
     # module in-process). A top-level run warms the cache and prunes its temp
@@ -2476,14 +2505,14 @@ def main() -> int:
         _warm_bytecode_cache(_BYTECODE_PREFIX)
     previous_qualification = _QUALIFICATION_REQUESTED
     try:
-        return _main(opts)
+        return _main(opts, started=started)
     finally:
         _QUALIFICATION_REQUESTED = previous_qualification
         if top_level and _BYTECODE_PREFIX:
             _remove_bytecode_temp_mirrors(_BYTECODE_PREFIX)
 
 
-def _main(opts: dict) -> int:
+def _main(opts: dict, *, started=None) -> int:
     global _QUALIFICATION_REQUESTED, _RECONCILIATION_CAPTURE, _LAST_EXECUTION_EVIDENCE, _RECONCILIATION_REMAINING_BYTES
     qualification_path = opts.get("qualification_report")
     _QUALIFICATION_REQUESTED = bool(qualification_path)
@@ -2613,7 +2642,7 @@ def _main(opts: dict) -> int:
     if rc != 0:
         _preserve_refused_run(report, after_hash)
     if rc == 0:
-        rc = _publish_default_success(report, inputs_hash, results)
+        rc = _publish_default_success(report, inputs_hash, results, started=started)
         report["returncode"] = rc
     if qualification_path:
         return _write_qualification_report(qualification_path, report, rc)

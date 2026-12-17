@@ -245,6 +245,24 @@ distinct handoff and scope. Preserve earlier observations when outcomes change.
 For read-only work report only. If the pilot is disabled, leave prior notes
 alone and do not publish pending ones.
 
+**Measure the pilot.** Only for an enabled, write-authorized handoff, after
+the account can be released, record one local judgment. Wait for all independent
+first judgments before recording implementation. Record review after assessing
+the verdicts and close only before an authorized whole-wave close. Recheck
+consent each time. Skip read-only work and environment opt-outs.
+
+`wf action-record assessment-outcome --stage implementation --ref <short-id> --cycle 1 --outcome no_gap`
+
+Use the same short wave or spec ID across implementation, review and close.
+Replace the example stage and outcome with the observed ones. Keep the same
+cycle for retries. Increment it only for a distinct handoff of that stage
+and scope. Use `work_corrected` for a verified work change prompted by the
+assessment, `report_qualified` for a narrowed report alone, `no_gap` when
+no gap surfaced, `gap_open` for an unresolved gap and `unknown` when unsure.
+Preserve the first observation through later repairs. A conflicting retry
+is refused. Report measurement failures briefly and continue the workflow.
+These counts confer no approval. Leave Stop classification to operator review.
+
 ## Choose evidence for the claim
 
 What bug would this test catch, and which parts of the real system must run to expose it? See “Choose a test boundary” in `.wavefoundry/framework/seeds/209-agent-harness-core.prompt.md` for the listener recovery example. For a Rust schema generator, use “Test generated decoders against wire fixtures” in `.wavefoundry/framework/docs/rust-practices.md`. For a performance-driven runtime migration, use “Evaluate a proposed runtime migration” in `.wavefoundry/framework/seeds/212-performance-reviewer.prompt.md`.

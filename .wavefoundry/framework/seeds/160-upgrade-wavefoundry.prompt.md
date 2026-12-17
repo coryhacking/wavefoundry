@@ -1128,6 +1128,25 @@ when combined with `--dry-run`. Public MCP remains apply-only; its internal
 preview handler has the same pending/refusal meaning. Ordinary previews still
 disclose any migration preview logs they write.
 
+## Check the Codex Stop hook
+
+Relay `codex_stop_review` from upgrade or install audit results to Codex users.
+An older preview may omit it. If the upgrade added or changed the project
+Stop command, or a prior upgrade left it inactive, open Codex at the repository
+root and use `/hooks`. Review the Wavefoundry command and its target before
+trusting it. Leave trust to the operator. A successful install or upgrade
+cannot confirm trust or execution. Keep this check advisory.
+
+If `honest_account_check` is enabled, run `wf action-record assessment-report`
+in a terminal and note the Codex decision count and time. With no other
+sessions or automation active in the project, complete one fresh interactive
+turn from the root. Repeat the report in the terminal. Look for one new
+decision at the expected time and match the session and turn when available.
+A question is unnecessary. Concurrent activity, unmatched evidence or a
+timestamp alone is inconclusive. If no decision appears, check the project
+root, the command in `/hooks` and the environment opt-out before retrying.
+Never enable the pilot solely for this check.
+
 ## Lifecycle baseline drift report
 
 Before extraction, the incoming extension compares each registered local lifecycle prompt and plan template with the installed and incoming templates. It ignores generated dates, line endings and complete renderer-owned regions.

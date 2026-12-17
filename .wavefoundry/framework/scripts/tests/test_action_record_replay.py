@@ -12,6 +12,7 @@ never from the replay's own output. macOS is the only platform these were run on
 """
 from __future__ import annotations
 
+import ast
 import contextlib
 import importlib.util
 import io
@@ -319,7 +320,19 @@ class HookEqualityTests(unittest.TestCase):
         start = source.index("\ndef replay(")
         body = source[start:source.index("\ndef ", start + 1)]
         self.assertIn("    import honest_account_hook as hook\n", body)
-        self.assertEqual(source.count("import honest_account_hook"), 1)
+        # Each command imports lazily. Importing action_record from the hook
+        # must never pull the hook back in during module initialization.
+        tree = ast.parse(source)
+        owners = [
+            getattr(owner, "name", "<module>")
+            for owner in tree.body
+            for node in ast.walk(owner)
+            if isinstance(node, ast.Import)
+            for alias in node.names if alias.name == "honest_account_hook"
+        ]
+        # The wrapped-run matcher uses the shared digest only after finding a returned token.
+        self.assertCountEqual(owners, ["replay", "_stop_ref", "_record_assessment", "assessment_report",
+                                       "_wrapped_framework_run"])
         start = source.index("\ndef _replay_rows(")
         body = source[start:source.index("\ndef _share(", start)]
         for call in ("turn_facts(", "hook.recognize_claims(", "back_claims(claims, record)", "hook.decide("):

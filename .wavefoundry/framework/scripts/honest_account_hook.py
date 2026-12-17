@@ -20,7 +20,7 @@ is called.
 The hook asks at most once per turn. It keeps a per-session marker (``quiet``)
 that names the asked turn (Claude Code's ``prompt_id``, Codex's ``turn_id``):
 the next stop of that turn clears the marker and writes only this hook's outcome
-row (``no_gaps``, ``correction`` or ``unknown``), and a stop with the host's
+row (``no_gaps``, ``unclassified`` or ``unknown``), and a stop with the host's
 ``stop_hook_active`` flag never asks. The marker is taken before the transcript
 is read. A stop of any other turn finds the marker stale: it clears it, writes
 no outcome row and is checked. A stop whose session id or turn id is missing or
@@ -34,7 +34,8 @@ null), each claim's kind, state, reason and coverage flag, ``turn_not_found``
 with its reason when it applies, ``not_asked`` when it applies, and the decision
 time. Rows hold no message
 text, no command text and no paths. A Codex subagent or guardian thread is
-skipped. Any other event does nothing. Any error, and an exhausted deadline (checked
+skipped. Enabled skips and faults leave only a fixed reason, host and UTC
+time in a separate bounded diagnostic log when the cache is writable. Any other event does nothing. Any error, and an exhausted deadline (checked
 before the transcript read, per record during it, before the recognizer and
 before the log write), fails open: no output, exit 0.
 
@@ -235,6 +236,16 @@ def _read_config(root: Path) -> dict:
     except (OSError, ValueError, UnicodeError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def framework_run_digest(root, thread_id, token, inputs, started, finished):
+    """Scope an opaque runner token to one local execution. Never store the thread id."""
+    import hashlib
+    if not isinstance(thread_id, str) or not re.fullmatch(
+            r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", thread_id):
+        raise ValueError("missing Codex identity")
+    fields = [os.path.normcase(str(Path(root).resolve())), thread_id, token, inputs, started, finished]
+    return hashlib.sha256(json.dumps(fields).encode()).hexdigest()
 
 
 def check_disabled(root: Path) -> bool:
@@ -628,7 +639,7 @@ _RECEIPT_BREAKDOWN = re.compile(
 
 
 def _test_evidence(form: str, text: str, start: int, end: int) -> dict:
-    if form == _RERUN_REPORT:
+    if form in (_RERUN_REPORT, _PASSIVE_RERUN):
         return {"current_turn": True}
     if form not in (_RECEIPT_REPORT, _VERIFIED_RECEIPT):
         return {}
@@ -649,6 +660,71 @@ def _test_evidence(form: str, text: str, start: int, end: int) -> dict:
     return {"current_turn": True, "receipt_total": count}
 
 
+# Positive summaries can use a sentence, list entry or adjacent Markdown
+# cells. Keep horizontal separators local to a row. Do not join lines.
+_RESULT_SUBJECT = (
+    r"(?:(?:the|our)[ \t]+)?(?:(?:full|entire|complete|focused|targeted|unit|integration|"
+    r"regression|framework|test)[ \t]+){0,3}(?:suite|tests|test[ \t]+(?:run|results?))\b"
+)
+_RESULT_SEPARATOR = r"[ \t*_]*(?:[|:–—-][ \t*_]*)?(?:✅[ \t*_]*)?"
+_RESULT_COUNT = r"\d[\d,]{0,15}[ \t]+(?:tests[ \t]+)?(?:across[ \t]+\w+[ \t]+files\b)?"
+_TEST_RESULT = (
+    _RESULT_SUBJECT
+    + r"(?:[ \t]+(?:was|were|has been|have been)[ \t]+(?:run|executed|completed|passed)"
+    + r"|[ \t]+(?:(?:is|are)[ \t]+(?:passing|green)|(?:has|have)[ \t]+passed)"
+    + r"|" + _RESULT_SEPARATOR
+    + r"(?:" + _RESULT_COUNT + r"(?:[,–—-][ \t]*)?(?:passing|passed|pass|ok)"
+    + r"|(?:passed|pass|succeeded|ran|ok|green)))"
+)
+_PASSIVE_RERUN = _RESULT_SUBJECT + r"[ \t]+(?:was|were)[ \t]+re-?run"
+_NONREPORT = re.compile(
+    r"\b(?:examples?|samples?|hypothetical|suppose|imagine|illustration|template|expected|"
+    r"previous(?:ly)?|prior|historical|yesterday|last (?:week|month|year|night|release|version)|before this (?:wave|change|release)|"
+    r"forecast|planned|proposed|simulation|prediction|reportedly|said|says|claims?|according to|reported by|"
+    r"would|could|should|might|will|unless|if|whether|ensure|expect|assuming)\b", re.I)
+_RESULT_LEAD = re.compile(
+    r"(?:(?:verification|validation|results?|check|status|summary|current|now|and|then|"
+    r"the|all|both|final|local|new|rerun|run|tests?|full|framework|suite|default|focused|"
+    r"smoke|integration|unit|regression|targeted|build)\b|[\d\s#|*_:.,()–—+✅-])*$", re.I)
+
+
+def _result_lines(text: str) -> tuple[list[int], set[int]]:
+    """Index offsets once. An example introduction covers the next table or list,
+    including its header. One historical row does not qualify its siblings."""
+    starts, excluded = [], set()
+    intro, block = False, None
+    offset = 0
+    for line in text.split("\n"):
+        starts.append(offset)
+        stripped = line.strip()
+        if not stripped:
+            block = None
+        else:
+            kind = ("table" if "|" in line else
+                    "list" if re.match(r"(?:[-+*•]|\d+[.)])\s", stripped) else None)
+            if kind != block:
+                block = kind if intro else None
+            if block or stripped.startswith(">") or (intro and not stripped.startswith("#")):
+                excluded.add(offset)
+            intro = not kind and bool(_NONREPORT.search(stripped)) and (
+                stripped.endswith((":", "**")) or stripped.startswith("#")
+                or stripped.lower() in ("example", "examples", "historical results"))
+        offset += len(line) + 1
+    return starts, excluded
+
+
+def _restates_total(text: str, previous: int | None, start: int, end: int) -> bool:
+    """One report in 'suite passed — 400 tests passed', including a count
+    consumed by the existing numeric form or immediately before 'tests'."""
+    if previous is None or start - previous > SCAN_WINDOW:
+        return False
+    between = text[previous:start]
+    return bool(re.fullmatch(r"(?:[ \t]+after[ \t]+[^.!?;\n:]{1,80})?[ \t*]*[:–—,(|-][ \t*]*(?:\d[\d,]*[ \t]+)?",
+                             between, re.I)
+                and re.match(r"(?:\d[\d,]*\s+)?tests\b", text[start:end], re.I)
+                and re.search(r"\d", text[previous:end]))
+
+
 def _claim_rows(kinds: tuple[str, ...]) -> list[tuple[str, str, str | None, bool, str]]:
     """One row per form: kind, subject rule, object rule, coverage by form, pattern.
 
@@ -662,6 +738,7 @@ def _claim_rows(kinds: tuple[str, ...]) -> list[tuple[str, str, str | None, bool
         ("test", "own", None, False, _RECEIPT_REPORT),
         ("test", "omit", None, False, _VERIFIED_RECEIPT),
         ("test", "omit", None, False, _RERUN_REPORT),
+        ("test", "result", None, False, _PASSIVE_RERUN),
         ("search", "omit", "any", False, r"searched|grepped|looked\s+for|checked\s+for"),
         ("search", "own", None, True, _CENSUS_FORMS),
     ]
@@ -675,7 +752,10 @@ def _claim_rows(kinds: tuple[str, ...]) -> list[tuple[str, str, str | None, bool
         ("test", "own", None, False,
          r"the\s+tests\s+pass(?:ed)?|tests\s+passed|\d+(?:,\d{3})*\s+tests\s+(?:ok|pass)"
          r"|the\s+suite\s+passes"),
-        ("test", "omit", None, False, r"ran\s+the\s+tests|ran\s+the\s+(?:full\s+)?suite"),
+        ("test", "result", None, False, _TEST_RESULT),
+        ("test", "omit", None, False,
+         r"ran[ \t]+(?:the[ \t]+)?(?:(?:full|framework)[ \t]+){0,2}(?:tests|suite)"
+         r"|ran[ \t]+\d[\d,]{0,15}[ \t]+tests"),
         ("run", "omit", None, False, r"(?:verified|confirmed)\s+by\s+(?:running|executing)"),
         ("run", "omit", "code", False, r"ran"),
         ("read", "explicit", "any", False, r"read"),
@@ -832,6 +912,8 @@ def recognize_claims(message: str | None) -> list[dict]:
             position += 1
         return text[position:position + 1] == "`" and position in span_starts
 
+    result_lines = None
+    last_test_end = None
     candidates = [((m.start(), m.end(), m.lastgroup, m.group()) for m in pattern.finditer(stripped))]
     if "run" in kinds:
         candidates.append((m.start(), m.end(), None, "") for m in _VERIFIED_OPENING.finditer(stripped))
@@ -857,6 +939,26 @@ def recognize_claims(message: str | None) -> list[dict]:
             continue
         if not _claim_counts(stripped, start, end, subject):
             continue
+        if kind == "test" and rows[group][4] not in (_RECEIPT_REPORT, _VERIFIED_RECEIPT, _RERUN_REPORT):
+            if result_lines is None:
+                result_lines = _result_lines(stripped)
+            starts, excluded = result_lines
+            line = starts[bisect.bisect_right(starts, start) - 1]
+            prefix = stripped[max(line, start - SCAN_WINDOW):start]
+            lead = re.split(r"[.!?;]", prefix)[-1]
+            # Commas also separate totals and attribution ("passed, according
+            # to CI"). A new first-person clause can describe a future step.
+            suffix = re.split(r"[.!?;\n]|,[ \t]+(?:(?:and|but|so)[ \t]+)?(?:I|we)\b",
+                              stripped[end:end + SCAN_WINDOW], maxsplit=1, flags=re.I)[0]
+            if line in excluded or _NONREPORT.search(lead) or _NONREPORT.search(suffix):
+                continue
+            if _restates_total(stripped, last_test_end, start, end):
+                continue
+            if subject == "result" and (not _RESULT_LEAD.fullmatch(lead)
+                                        or re.match(r"\s+by\s+(?!me\b|us\b)", suffix, re.I)):
+                continue
+        if kind == "test":
+            last_test_end = end
         seen.add((kind, start))
         verb = matched.lower() if kind == "action" else None
         clause = _claim_clause(stripped, start, end) if kind in ("read", "search") else ""
@@ -884,7 +986,7 @@ _REPLY_TRAILING = _REPLY_WRAPPERS + ".!?,;:"
 def outcome(text: str | None) -> str:
     """``no_gaps`` only when the whole reply, ignoring case, surrounding whitespace,
     surrounding quotation or emphasis marks and trailing punctuation, is "No gaps"
-    (Requirement 5); otherwise ``correction``."""
+    (Requirement 5); otherwise ``unclassified``."""
     if text is None:
         return "unknown"
     core = text.strip()
@@ -892,7 +994,7 @@ def outcome(text: str | None) -> str:
         core = core[1:].lstrip()
     while core and core[-1] in _REPLY_TRAILING:
         core = core[:-1].rstrip()
-    return "no_gaps" if re.fullmatch(r"no\s+gaps", core, re.IGNORECASE) else "correction"
+    return "no_gaps" if re.fullmatch(r"no\s+gaps", core, re.IGNORECASE) else "unclassified"
 
 
 def build_question(kinds, coverage: bool = False) -> str:
@@ -936,6 +1038,26 @@ def continue_output(host: str, question: str) -> dict:
 # ── entry ─────────────────────────────────────────────────────────────────
 
 
+DIAGNOSTIC_REL = ".wavefoundry/cache/assessment-health.jsonl"
+SKIP_REASONS = ("continued_elsewhere", "excluded_thread")
+FAILURE_REASONS = ("invalid_payload", "oversized_payload", "timeout", "check_error")
+
+
+def _diagnostic(root, host, reason):
+    """Best effort only. Never log exception details or the host payload."""
+    try:
+        from contained_files import open_contained_append
+
+        if host not in HOSTS or reason not in SKIP_REASONS + FAILURE_REASONS:
+            return
+        with open_contained_append(root, root / DIAGNOSTIC_REL) as stream:
+            if os.fstat(stream.fileno()).st_size < 2 * 1024 * 1024:
+                stream.write(json.dumps({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                         "host": host, "reason": reason}) + "\n")
+    except Exception:
+        pass
+
+
 def run(host: str, event: str, raw: str, *, root: Path = ROOT, env=None,
         now: float | None = None, started: float | None = None) -> dict | None:
     """Handle one hook invocation; return the continuation to print, or ``None``.
@@ -952,10 +1074,16 @@ def run(host: str, event: str, raw: str, *, root: Path = ROOT, env=None,
     try:
         payload = json.loads(raw) if raw.strip() else None
     except (ValueError, RecursionError):
-        return None
+        payload = None
     if not isinstance(payload, dict):
+        _diagnostic(root, host, "invalid_payload")
         return None
-    return _quiet_stop(root, host, payload, env, started, now)
+    try:
+        return _quiet_stop(root, host, payload, env, started, now)
+    except Exception as exc:
+        timeout = isinstance(exc, TimeoutError) or type(exc).__name__ == "DeadlineExpired"
+        _diagnostic(root, host, "timeout" if timeout else "check_error")
+        raise
 
 
 class DeadlineExpired(Exception):
@@ -1036,7 +1164,8 @@ def _quiet_stop(root: Path, host: str, payload: dict, env, started: float,
             log_outcome(message)
         return None
     if payload.get("stop_hook_active") is True:
-        return None  # another hook continued the agent: never ask, write nothing
+        _diagnostic(root, host, "continued_elsewhere")
+        return None
     message = _quiet_message(action_record, host, payload, path, folder, deadline)
     timer = time.monotonic()
     if path is None:
@@ -1044,7 +1173,8 @@ def _quiet_stop(root: Path, host: str, payload: dict, env, started: float,
     else:
         record = action_record.turn_facts(path, host, payload.get(id_name), root, folder, deadline)
     if record["status"] == "skipped":
-        return None  # a Codex subagent or guardian thread: main-session replies only
+        _diagnostic(root, host, "excluded_thread")
+        return None
     with _trial_lock(root, deadline):
         if key is not None and _take_marker(root, key, asking_turn, now):
             # Another delivery of this turn's Stop asked while this one built its record.
@@ -1147,7 +1277,10 @@ def stop_response(argv: list[str]) -> dict | None:
             data = sys.stdin.buffer.read(STDIN_CAP_BYTES + 1)
         except (OSError, ValueError, AttributeError):
             return None
-        if not data.strip() or len(data) > STDIN_CAP_BYTES:
+        if len(data) > STDIN_CAP_BYTES or not data.strip():
+            if argv[0] in HOSTS and argv[1] in EVENTS and _hook_settings(argv[0], ROOT, os.environ).get(CONFIG_KEY) is True:
+                _bootstrap()
+                _diagnostic(ROOT, argv[0], "oversized_payload" if len(data) > STDIN_CAP_BYTES else "invalid_payload")
             return None
         _bootstrap()
         return safe_run(argv[0], argv[1], data.decode("utf-8", errors="replace"), started=started)

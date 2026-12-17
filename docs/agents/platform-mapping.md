@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-14
+Last verified: 2026-12-17
 
 Maps Wave Framework agent docs, personas, specialists, and factor agents to native agent platform files.
 
@@ -136,13 +136,48 @@ for claims in six kinds: `test` ("all tests pass", "ran the suite"), `read`
 files: "I committed", "pushed", "recorded", "closed") and `search` ("searched
 for", "no other callers"). A claim is not matched inside quotes or code, when
 negated within three words, inside a conditional clause, in a question, in an
-imperative or purpose form, or with a subject other than "I", "we" or omitted;
-an `action` verb and a bare "read" need an explicit "I" or "we". At most 20
+imperative or purpose form. Agent-led verbs generally take "I", "we" or an omitted subject.
+An `action` verb and a bare "read" need an explicit "I" or "we". At most 20
 claims are taken from the first 64 KB of a message. The hook then reads the
 current turn from the transcript (the last 8 MiB, through the host's transcript
 root) and checks each claim against the facts of that turn: edits, test and
 other commands, reads with their coverage, searches and delegated or MCP calls.
+Test reports can also name the result directly. “The full framework suite
+passed”, “Tests were executed” and a Markdown row pairing “Full suite” with
+“Passed” all describe test execution. The check recognizes ordinary prose,
+lists and adjacent table cells. An explicit example or historical introduction
+can exclude a whole table. A row labelled “Previous release” does not exclude
+a separate current result. The recognizer uses bounded English patterns and
+can miss unusual phrasing or attribution.
+
+A matching test run can keep the check quiet even when the report includes
+exact counts or a success claim. This establishes execution only. Check the
+exit status and output before reporting success or totals. A wrapper the
+action record cannot identify may prompt a check despite a real run. Explain
+the existing evidence or qualify the report. Never rerun work to satisfy Stop.
+
 A `test` claim is backed by common non-Python test runners and launch wrappers as well as `pytest`, `unittest` and `run_tests.py`. The runner may follow options before its subcommand (`make -j4 test`, `mvn -q test`, `uv run --frozen pytest`). Maven and Gradle goals count (`clean test`, `:app:test`), as do `npm`, `yarn`, `pnpm` and `bun` with `run test` or `run test:<name>`, `npm t` and `make tests`. A `ledger` "recorded" claim is backed only by a record tool call that returned and did not fail, or by an edit when no record call in the turn failed.
+
+### Wrapped framework runs in Codex
+
+When the pilot is enabled and Codex supplies a thread ID, a successful
+default framework run prints a random `wf-run:` identifier. Keep that line
+in the tool output when a helper collects the result. The last green
+receipt holds a start time and a digest binding the identifier to the
+project, thread, input hash and execution times. It stores neither the
+thread ID nor the identifier itself.
+
+The check looks for a unique launch call spanning runner entry and a
+paired output returning the identifier after completion. A separate
+helper can return that output in the same primary turn. This supports a
+claim that tests ran. Counts, individual results and close verification
+still need their own evidence. A cache hit or reconciliation issues no
+new identifier.
+
+Missing output, an overwritten receipt, compaction or an ambiguous launch
+can leave the question in place. Historical turns without this evidence
+stay unconfirmed. This assumes cooperative local tools. Someone deliberately
+forwarding a fresh identifier in the same thread could misattribute a run.
 
 ### Framework receipt claims
 
@@ -230,9 +265,9 @@ null), each claim's kind, state, reason (`earlier_turn` when an earlier turn bac
 its reason when it applies, `not_asked` when it applies, and the decision time in milliseconds. The Stop that
 consumes this turn's marker writes only the outcome row (`no_gaps` only when
 the whole reply, ignoring case, surrounding quotation or emphasis marks and
-trailing punctuation, is "No gaps"; otherwise `correction`). Rows hold no message
+trailing punctuation, is "No gaps"; other replies are `unclassified` and missing text is `unknown`). Rows hold no message
 text, no command text and no paths. Codex subagent and guardian threads are
-skipped and write nothing, as does a Stop with `stop_hook_active` true and no marker of this turn. Any error or an exhausted deadline (26 s) gives exit 0 and no question. Both hosts set a 30-second Stop timeout.
+skipped and may leave a fixed diagnostic, as may a Stop with `stop_hook_active` true and no marker of this turn. Any error or an exhausted deadline (26 s) gives exit 0 and no question. Both hosts set a 30-second Stop timeout.
 
 `wf action-record trigger-replay` scores recent Claude Code and Codex turns with
 the same recognizer, turn record and decision function, and reports fire rates
@@ -253,7 +288,72 @@ not search upward from an arbitrary cwd, because a descendant containing another
 silently change project identity. Missing host authority is surfaced as a support limitation, not
 papered over with a generic locator.
 
+## Check the Codex Stop hook
+
+Relay `codex_stop_review` from upgrade or install audit results to Codex users.
+An older preview may omit it. If the upgrade added or changed the project
+Stop command, or a prior upgrade left it inactive, open Codex at the repository
+root and use `/hooks`. Review the Wavefoundry command and its target before
+trusting it. Leave trust to the operator. A successful install or upgrade
+cannot confirm trust or execution. Keep this check advisory.
+
+If `honest_account_check` is enabled, run `wf action-record assessment-report`
+in a terminal and note the Codex decision count and time. With no other
+sessions or automation active in the project, complete one fresh interactive
+turn from the root. Repeat the report in the terminal. Look for one new
+decision at the expected time and match the session and turn when available.
+A question is unnecessary. Concurrent activity, unmatched evidence or a
+timestamp alone is inconclusive. If no decision appears, check the project
+root, the command in `/hooks` and the environment opt-out before retrying.
+Never enable the pilot solely for this check.
+
 ## Honest assessment pilot
+
+The report separates observed activity from explicit judgments. For an operator
+review run `wf action-record assessment-report --pending`. Match the host and
+time to the original exchange locally. If ambiguous leave it unclassified.
+For a verified ask use the opaque reference returned by that command, for example
+`wf action-record assessment-outcome --stage stop --ref <ref> --outcome justified`.
+Choose `justified` when the original claim held up to a reasonable challenge,
+`unnecessary` for avoidable interruptions, `report_qualified` for a narrowed
+claim alone, `work_corrected` for a verified work change attributable to the
+check or `unknown` for an inconclusive review. Older `correction` labels and
+“No gaps” declarations alone earn no credit. The Stop denominator counts asks
+in the selected window, even when judged later. Repeated asks with the same host, session and turn
+count once. The host totals retain all decision rows and show duplicate asks
+separately. Missing IDs prevent deduplication and can prevent review.
+
+Seed 180 describes the coordinator command for implementation, review and close.
+Use a short scope ID without paths. The local 4 MiB file
+`.wavefoundry/cache/assessment-outcomes.json` holds stage, hashed reference,
+time and label. Identical retries are harmless and conflicting updates are
+refused. Losing the cache loses the judgments. Lifecycle counts use judgment
+time. Missing stages count only among observed scope cycles and may be
+ineligible or outside the window. Entirely unseen scopes remain unknown.
+Keep the pilot opt-in while evaluating the results.
+
+Run `wf action-record assessment-report` for the last 14 days or set
+`--window-days 5`. Read the last decision time for each host. Use
+`--compare-transcripts` to compare local main-session replies with decision
+IDs. `main_files_read` counts files scanned, including files with no eligible
+turns. Use `candidate_turns` and `matched` for project coverage. The command
+reads transcripts only on request and prints aggregate counts.
+Only Claude prompts with a project working directory are counted.
+Forked Codex sessions are excluded. Older numeric Claude turn positions and
+missing IDs cannot match prompt IDs. Unmatched candidates may include turns
+before opt-in, excluded sessions, missing logs or a host that never dispatched
+the hook. They cannot establish failure or success.
+
+If decisions stop, check the project setting, the host's Stop registration,
+Codex trust in `/hooks`, interactive mode and the environment opt-out. After
+a normal interactive reply check the report again. For scripted Codex
+runs set `WAVEFOUNDRY_HONEST_ACCOUNT=0`. Codex supplies no reliable
+headless signal. Claude SDK sessions are skipped automatically. Do not change trust
+automatically. Only the host can establish whether a missing callback ran.
+Enabled skips and errors can leave a timestamp, host and fixed reason in
+`.wavefoundry/cache/assessment-health.jsonl`. The file stops accepting new
+entries at 2 MiB. The report refuses log files over 16 MiB. Cache loss,
+storage failures and crashes can leave no observation.
 
 Set one top-level field in the project's `docs/workflow-config.json`:
 
