@@ -1,10 +1,10 @@
-# Wavefoundry
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/design-system/logos/crest-dark.svg"><img src="docs/design-system/logos/crest.svg" width="42" height="42" align="absmiddle" alt=""></picture> Wavefoundry
 
-[![Version](https://img.shields.io/badge/version-1.61.0-purple)](https://github.com/coryhacking/wavefoundry/releases)
-[![MCP](https://img.shields.io/badge/MCP-local_server-0a7ea4)](https://modelcontextprotocol.io)
-[![Hosts](https://img.shields.io/badge/hosts-Claude_Code_%C2%B7_Codex_%C2%B7_Antigravity_%C2%B7_Cursor-blue)](https://github.com/coryhacking/wavefoundry)
-[![Python](https://img.shields.io/badge/python-%E2%89%A53.11-blue)](https://www.python.org/downloads/)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-1.61.0-064766)](https://github.com/coryhacking/wavefoundry/releases)
+[![MCP](https://img.shields.io/badge/MCP-local_server-006D91)](https://modelcontextprotocol.io)
+[![Hosts](https://img.shields.io/badge/hosts-Claude_Code_%C2%B7_Codex_%C2%B7_Antigravity_%C2%B7_Cursor-064766)](https://github.com/coryhacking/wavefoundry)
+[![Python](https://img.shields.io/badge/python-%E2%89%A53.11-006A59)](https://www.python.org/downloads/)
+[![License](https://img.shields.io/badge/License-Apache_2.0-151515.svg)](LICENSE)
 
 **Wavefoundry enables a single engineer or small team to take on the work of an exceptional engineering department.**
 

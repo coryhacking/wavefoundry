@@ -1,41 +1,82 @@
 {
   "color": {
+    "chart": {
+      "waves": {
+        "$value": "#3975B9",
+        "$type": "color"
+      },
+      "changes": {
+        "$value": "#7855B6",
+        "$type": "color"
+      },
+      "acs": {
+        "$value": "#087D67",
+        "$type": "color"
+      },
+      "tasks": {
+        "$value": "#A25B04",
+        "$type": "color"
+      },
+      "files": {
+        "$value": "#B04773",
+        "$type": "color"
+      },
+      "index": {
+        "$value": "#00758B",
+        "$type": "color"
+      }
+    },
     "page": {
-      "bg": { "$value": "#F8F9FA", "$type": "color", "$description": "Page background (cool neutral gray)." }
+      "bg": { "$value": "#F7F7F2", "$type": "color" }
     },
     "panel": {
-      "bg": { "$value": "#FFFFFF", "$type": "color", "$description": "Panel / card surface." },
-      "border": { "$value": "#DEE2E6", "$type": "color", "$description": "Card borders, dividers." }
+      "bg": { "$value": "#FFFFFF", "$type": "color" },
+      "border": { "$value": "#CDD9DC", "$type": "color" }
     },
     "rail": {
-      "surface": { "$value": "#FFFFFF", "$type": "color", "$description": "Sidebar rail surface (matches panel in light; elevated in dark for separation)." },
-      "border": { "$value": "#DEE2E6", "$type": "color", "$description": "Sidebar rail right border." }
+      "surface": { "$value": "#FFFFFF", "$type": "color" },
+      "border": { "$value": "#CDD9DC", "$type": "color" }
     },
-    "ink": { "$value": "#212529", "$type": "color", "$description": "Primary text." },
-    "muted": { "$value": "#6C757D", "$type": "color", "$description": "Secondary text, labels, footnotes." },
+    "ink": { "$value": "#151515", "$type": "color" },
+    "muted": { "$value": "#50616A", "$type": "color" },
     "accent": {
-      "base": { "$value": "#1976d2", "$type": "color", "$description": "Primary action color, healthy / active state." },
-      "soft": { "$value": "#E3F0FC", "$type": "color", "$description": "Accent fill for badges, progress track." },
-      "mid": { "$value": "#91C2F2", "$type": "color", "$description": "Hover border accent." }
+      "base": { "$value": "#006D91", "$type": "color" },
+      "soft": { "$value": "#E9F1F3", "$type": "color" },
+      "mid": { "$value": "#75868B", "$type": "color" }
+    },
+    "crest": {
+      "tip": { "$value": "#008383", "$type": "color" },
+      "base": { "$value": "#064766", "$type": "color" }
     },
     "footer": {
-      "accent": { "$value": "#2B6CB0", "$type": "color", "$description": "Footer / branding accent." }
+      "accent": { "$value": "#064766", "$type": "color" }
     },
     "warn": {
-      "base": { "$value": "#C25800", "$type": "color", "$description": "Warning text." },
-      "soft": { "$value": "#FEF3E8", "$type": "color", "$description": "Warning fill." }
+      "base": { "$value": "#884900", "$type": "color" },
+      "soft": { "$value": "#F7F2ED", "$type": "color" }
     },
     "danger": {
-      "base": { "$value": "#C62828", "$type": "color", "$description": "Danger / blocked text." },
-      "soft": { "$value": "#FFEBEE", "$type": "color", "$description": "Danger fill." }
+      "base": { "$value": "#AA362D", "$type": "color" },
+      "soft": { "$value": "#F9F1F0", "$type": "color" }
     },
     "neutral": {
-      "base": { "$value": "#495057", "$type": "color", "$description": "Neutral text (informational). Not re-themed in dark mode." },
-      "soft": { "$value": "#F1F3F5", "$type": "color", "$description": "Neutral fill." }
+      "base": { "$value": "#50616A", "$type": "color" },
+      "soft": { "$value": "#F3F4F5", "$type": "color" }
     },
     "draft": {
-      "base": { "$value": "#1565C0", "$type": "color", "$description": "Draft / planned state text." },
-      "soft": { "$value": "#E3F2FD", "$type": "color", "$description": "Draft state fill." }
+      "base": { "$value": "#5744A1", "$type": "color" },
+      "soft": { "$value": "#F3F2F8", "$type": "color" }
+    },
+    "success": {
+      "base": { "$value": "#006A59", "$type": "color" },
+      "soft": { "$value": "#EDF5F3", "$type": "color" }
+    },
+    "action": {
+      "hover": { "$value": "#064766", "$type": "color" },
+      "onprimary": { "$value": "#FFFFFF", "$type": "color" }
+    },
+    "focus": {
+      "ring": { "$value": "#5744A1", "$type": "color" }
     }
   },
   "shadow": {
@@ -44,8 +85,8 @@
     "lg": { "$value": "0 4px 16px rgba(33, 37, 41, 0.14), 0 1px 4px rgba(33, 37, 41, 0.08)", "$type": "shadow", "$description": "Modal / dialog overlay." }
   },
   "radius": {
-    "lg": { "$value": "8px", "$type": "dimension", "$description": "Hero card, full panels, agent dialog." },
-    "md": { "$value": "6px", "$type": "dimension", "$description": "Metric tiles, timeline items, wave cards." },
+    "lg": { "$value": "16px", "$type": "dimension", "$description": "Hero card, full panels, agent dialog." },
+    "md": { "$value": "8px", "$type": "dimension", "$description": "Metric tiles, timeline items, wave cards." },
     "sm": { "$value": "4px", "$type": "dimension", "$description": "Chips, code badges, table cells, focus ring." }
   },
   "space": {
@@ -58,9 +99,9 @@
     "7": { "$value": "3rem", "$type": "dimension", "$description": "Page bottom margin." }
   },
   "font": {
-    "body": { "$value": "-apple-system, BlinkMacSystemFont, \"Inter\", \"Segoe UI\", \"Helvetica Neue\", Arial, sans-serif", "$type": "fontFamily", "$description": "Body text, meta labels." },
-    "heading": { "$value": "-apple-system, BlinkMacSystemFont, \"Inter\", \"Segoe UI\", \"Helvetica Neue\", Arial, sans-serif", "$type": "fontFamily", "$description": "Headings (same system-sans stack as body)." },
-    "mono": { "$value": "ui-monospace, \"SF Mono\", \"Cascadia Code\", \"Fira Code\", \"Consolas\", monospace", "$type": "fontFamily", "$description": "IDs, version strings, progress fractions, framework label." }
+    "body": { "$value": "system-ui,-apple-system,\"Segoe UI\",sans-serif", "$type": "fontFamily", "$description": "Body text, meta labels." },
+    "heading": { "$value": "system-ui,-apple-system,\"Segoe UI\",sans-serif", "$type": "fontFamily", "$description": "Headings (same system-sans stack as body)." },
+    "mono": { "$value": "ui-monospace,Consolas,monospace", "$type": "fontFamily", "$description": "IDs, version strings, progress fractions, framework label." }
   },
   "layout": {
     "rail": {

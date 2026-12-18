@@ -40,12 +40,13 @@
   ],
   "slots": [],
   "tokens": {
-    "colorOk": "color.accent.base",
+    "colorOk": "color.feedback.success",
     "colorWarn": "color.feedback.warn",
     "colorDanger": "color.feedback.danger",
     "colorDraft": "color.feedback.draft",
     "colorNeutral": "color.feedback.neutral",
-    "radius": "radius.sm"
+    "radius": "radius.sm",
+    "colorReview": "color.feedback.review"
   },
   "doNotUse": [],
   "preferOver": [

@@ -1,7 +1,7 @@
 # Keyboard
 
 Owner: Engineering
-Status: stub
-Last verified: 2026-05-01
+Status: active
+Last verified: 2026-12-17
 
-Stub — populate during extraction.
+Tab and Shift+Tab should reach controls in reading order. Use native links, buttons and disclosure controls so Enter activates links and Enter or Space operates buttons and disclosures. Verify that changing the theme keeps focus on the theme control.

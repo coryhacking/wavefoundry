@@ -1,0 +1,386 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>26916 · Install once, initialize anywhere</title>
+<script>
+(()=>{
+ const root=document.documentElement
+ const system=matchMedia('(prefers-color-scheme: dark)')
+ const key='wf-documents-theme'
+ const valid=value=>['light','dark','system'].includes(value)
+ const url=new URL(location.href)
+ const incoming=url.searchParams.get('wf-theme')
+ let mode='system'
+ function save(){
+   try{
+     if(mode==='system')localStorage.removeItem(key)
+     else localStorage.setItem(key,mode)
+   }catch{}
+ }
+ if(valid(incoming)){
+   mode=incoming
+   save()
+   url.searchParams.delete('wf-theme')
+   try{history.replaceState(history.state,'',url)}catch{}
+ }else{
+   try{const value=localStorage.getItem(key);if(valid(value))mode=value}catch{}
+ }
+ function apply(){
+   root.dataset.theme=mode==='system'?(system.matches?'dark':'light'):mode
+   for(const button of document.querySelectorAll('#appearance button')){
+     button.setAttribute('aria-pressed',String(button.dataset.mode===mode))
+   }
+   // Browsers can isolate storage for each local file.
+   if(location.protocol!=='file:')return
+   for(const link of document.querySelectorAll('a[href]')){
+     const href=link.getAttribute('href')
+     if(!/^(?:[.\w% -]+\/)*[.\w% -]+\.html?(?:[?#]|$)/i.test(href))continue
+     const target=new URL(href,location.href)
+     target.searchParams.set('wf-theme',mode)
+     link.setAttribute('href',href.split(/[?#]/)[0]+target.search+target.hash)
+   }
+ }
+ addEventListener('storage',e=>{
+   if(e.key===key||e.key===null){mode=valid(e.newValue)?e.newValue:'system';apply()}
+ })
+ document.addEventListener('DOMContentLoaded',()=>{
+   const panel=document.getElementById('appearance')
+   apply()
+   const modifier=/Mac|iPhone|iPad/.test(navigator.platform)?'Meta':'Control'
+   const hide=()=>{panel.hidden=true}
+   addEventListener('keydown',e=>{if(e.key===modifier)panel.hidden=false})
+   addEventListener('keyup',e=>{if(e.key===modifier)hide()})
+   addEventListener('blur',hide)
+   document.addEventListener('visibilitychange',hide)
+   for(const button of panel.querySelectorAll('button')){
+     button.onclick=()=>{
+       mode=button.dataset.mode
+       save()
+       apply()
+     }
+   }
+ })
+ apply()
+ system.addEventListener('change',apply)
+})()
+</script><style>/* Offline subset of design-system/exports/css/tokens.css */
+:root {
+  --ds-color-accent-brand: #064766;
+  --ds-color-accent-crestbase: #064766;
+  --ds-color-accent-cresttip: #008383;
+  --ds-color-accent-mid: #75868B;
+  --ds-color-accent-soft: #E9F1F3;
+  --ds-color-action-onprimary: #FFFFFF;
+  --ds-color-action-primary: #006D91;
+  --ds-color-feedback-success: #006A59;
+  --ds-color-feedback-successsoft: #EDF5F3;
+  --ds-color-feedback-warn: #884900;
+  --ds-color-feedback-warnsoft: #F7F2ED;
+  --ds-color-focus-ring: #5744A1;
+  --ds-color-ink-muted: #50616A;
+  --ds-color-ink-primary: #151515;
+  --ds-color-series-acs: #087D67;
+  --ds-color-series-changes: #7855B6;
+  --ds-color-series-files: #B04773;
+  --ds-color-series-index: #00758B;
+  --ds-color-series-tasks: #A25B04;
+  --ds-color-series-waves: #3975B9;
+  --ds-color-surface-border: #CDD9DC;
+  --ds-color-surface-page: #F7F7F2;
+  --ds-color-surface-panel: #FFFFFF;
+  --ds-font-body: system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ds-font-heading: system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ds-font-mono: ui-monospace,Consolas,monospace;
+  --ds-radius-lg: 16px;
+  --ds-radius-md: 8px;
+  --ds-space-1: 0.25rem;
+  --ds-space-2: 0.5rem;
+  --ds-space-3: 0.75rem;
+  --ds-space-4: 1rem;
+  --ds-space-5: 1.5rem;
+  --ds-space-6: 2rem;
+}
+:root[data-theme="dark"] {
+  --ds-color-accent-brand: #91CBE7;
+  --ds-color-accent-crestbase: #50AEFA;
+  --ds-color-accent-cresttip: #80F4DB;
+  --ds-color-accent-mid: #8FA9BF;
+  --ds-color-accent-soft: #233F59;
+  --ds-color-action-onprimary: #101010;
+  --ds-color-action-primary: #66D3ED;
+  --ds-color-feedback-success: #70DFC0;
+  --ds-color-feedback-successsoft: #232C29;
+  --ds-color-feedback-warn: #FFC36B;
+  --ds-color-feedback-warnsoft: #2E2922;
+  --ds-color-focus-ring: #C6B9FF;
+  --ds-color-ink-muted: #B7CADA;
+  --ds-color-ink-primary: #F5F5F5;
+  --ds-color-series-acs: #56DBB6;
+  --ds-color-series-changes: #BAA0FF;
+  --ds-color-series-files: #FF91BB;
+  --ds-color-series-index: #63DDEA;
+  --ds-color-series-tasks: #FFBE60;
+  --ds-color-series-waves: #65B6FF;
+  --ds-color-surface-border: #36526C;
+  --ds-color-surface-page: #101010;
+  --ds-color-surface-panel: #102337;
+}
+:root{--wf-brand:var(--ds-color-accent-brand);--wf-line:var(--ds-color-surface-border);--wf-muted:var(--ds-color-ink-muted);--wf-alt:var(--ds-color-accent-soft);--wf-action:var(--ds-color-action-primary);--wf-panel-radius:16px;--wf-paper:#F7F7F2;--wf-ink:#151515;--wf-foam:#80F4DB;--wf-space-4:16px;--wf-space-6:24px;--wf-space-8:32px}
+body{font-size:16px;line-height:1.55}
+main{max-width:1440px;margin:auto;padding:0 5vw} .row,.brand,.buttons{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.row{justify-content:space-between}
+.brand{gap:.22em;font-weight:720;font-size:23px;letter-spacing:-.055em;flex-wrap:nowrap}.mark{width:1.4em;height:1.4em;color:var(--wf-brand);flex:none}
+main{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(32px,3.5vw,52px)}
+aside{position:sticky;top:0;align-self:start;padding:40px 0;max-height:100vh;overflow:auto}
+nav{margin:12px 0 20px}nav a{display:block;padding:7px 14px;color:var(--wf-muted);text-decoration:none;font-size:15px}
+nav a:hover{color:var(--wf-action);text-decoration:underline}
+nav a[aria-current]{background:var(--wf-alt);color:var(--wf-brand)}
+.mast .brand{color:inherit;text-decoration:none}
+.article{min-width:0}
+nav{display:block}
+nav a{font-weight:400}
+aside small,.tag{font:700 11px/1.5 var(--ds-font-mono);color:var(--wf-muted);letter-spacing:.1em;text-transform:uppercase}
+h1,h2{font:normal clamp(38px,5vw,78px)/1.05 Georgia,"Times New Roman",serif;letter-spacing:-.05em}
+h2{font-size:clamp(34px,3.6vw,52px);margin:10px 0 20px}
+h3{font-size:20px;letter-spacing:-.03em}
+#overview{padding-top:48px;padding-bottom:0;border:0}
+.tag{margin:32px 0 0}
+.hero .btn,#menu{display:inline-flex;align-items:center;padding:10px 15px;min-height:42px;font:650 14px/1.4 var(--ds-font-body);border:1px solid var(--ds-color-accent-mid);background:var(--ds-color-surface-panel);color:inherit;border-radius:8px;text-decoration:none;cursor:pointer}
+.buttons{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.hero{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--wf-panel-radius);background:radial-gradient(ellipse at 98% 78%,#096474,transparent 60%),linear-gradient(122deg,#071822,#092e46);color:white;padding:clamp(32px,3.5vw,52px);container-type:inline-size}
+[data-theme="dark"] .hero{background:radial-gradient(ellipse at 95% 82%,#102d38,transparent 60%),linear-gradient(120deg,#121313,#151819);box-shadow:inset 0 0 0 1px var(--wf-line)}
+.hero h1{font-size:clamp(48px,8.8cqw,90px);margin:clamp(48px,8cqw,88px) 0 var(--wf-space-4)}
+.hero em{color:var(--wf-foam)}
+.hero p{margin:0;max-width:34ch;color:#DFEFF2;font-size:clamp(16px,2.1cqw,19px)}
+.hero .buttons{margin-top:var(--wf-space-8);gap:var(--wf-space-6)}
+.hero .btn{background:var(--wf-paper);color:var(--wf-ink);border:none;gap:var(--wf-space-4)}
+.hero .btn:hover{background:var(--wf-foam)}
+.hero .buttons a:not(.btn){color:white;font-weight:600;font-size:.92rem}
+.hero a:focus-visible{outline-color:var(--wf-foam)}
+.sea{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+[data-theme="dark"] .mast .mark use{fill:url(#surf)}
+[data-theme="light"] .mast .mark use{fill:url(#coast)}
+@container(max-width:630px){.hero .sea{width:125%;left:-25%;mask-image:linear-gradient(to right,transparent 57%,black 92%)}.hero p{max-width:29ch}}
+@container(max-width:420px){.hero h1{font-size:clamp(40px,14cqw,58px);max-width:6ch}.hero .buttons{gap:var(--wf-space-4)}.hero .sea{width:170%;left:-70%;mask-image:linear-gradient(to right,transparent 78%,#0006)}}
+
+.hero h1{font-size:clamp(40px,8cqw,84px);margin-top:clamp(18px,2.6cqw,28px)}
+.hero .buttons{margin-top:24px}
+#menu{display:none}
+@media(max-width:1040px){
+ main{display:block}
+ aside{background:var(--ds-color-surface-page);padding:10px 0;z-index:50;max-height:65vh;border-bottom:1px solid var(--rule)}
+ #menu{display:inline-flex;margin-left:12px}
+ #menu[aria-expanded=false]+nav{display:none}
+ main [id]{scroll-margin-top:78px!important}
+ #overview{padding-top:24px}
+}
+@media(max-width:630px){.brand{font-size:19px}.hero{padding:24px}.hero h1{max-width:none;font-size:clamp(32px,12cqw,52px)}}
+@media print{aside,header,.buttons{display:none}main{display:block}.hero{print-color-adjust:exact}}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--ds-color-surface-page);color:var(--ds-color-ink-primary);font:16px/1.55 var(--ds-font-body);--g:var(--ds-color-action-primary);--rule:var(--wf-line)}
+:root[data-theme=dark]{color-scheme:dark}
+a{color:var(--g);text-underline-offset:4px}
+:focus-visible{outline:3px solid var(--ds-color-focus-ring);outline-offset:3px}
+section{padding:40px 0;border-bottom:1px solid var(--rule)}
+small{font:700 11px/1.6 var(--ds-font-mono);letter-spacing:.09em;text-transform:uppercase;color:var(--g)}
+.hero h1{font-size:clamp(32px,6.8cqw,76px);max-width:none}
+.hero em{display:block}
+h3{margin:32px 0 10px}p{max-width:72ch}
+#meta{display:block;margin-top:24px}
+#intent{font-size:18px}
+main [id]{scroll-margin-top:22px}
+button{background:var(--ds-color-surface-panel);border:1px solid var(--ds-color-accent-mid);color:inherit;border-radius:8px;font:600 14px/1.4 var(--ds-font-body);padding:10px 14px;cursor:pointer}
+button:hover{border-color:var(--g);color:var(--g)}
+button[aria-pressed=true]{background:var(--g);color:var(--ds-color-action-onprimary);border-color:var(--g)}
+article,.pair>div{padding:24px;background:var(--ds-color-surface-panel);border:1px solid var(--rule);border-radius:16px}
+article{margin:24px 0;background-image:radial-gradient(color-mix(in srgb,var(--rule) 55%,transparent) 1px,transparent 1px);background-size:17px 17px}
+article .row{justify-content:center}
+.nodes,.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.nodes{text-align:center;row-gap:36px;max-width:720px;margin:28px auto}
+.node,.pair>div{--tone:var(--ds-color-series-waves)}
+.node:nth-child(2),.node:last-child,.pair>div:last-child{--tone:var(--ds-color-series-changes)}
+.pair>div{border-top:3px solid var(--tone)}
+.pair h3{margin:8px 0}
+.node{position:relative;border:1px solid var(--tone);border-radius:10px;background:color-mix(in srgb,var(--tone) 10%,var(--ds-color-surface-panel));padding:16px 8px}
+.node b{display:block;font-size:18px}
+.node span{font-size:14px}
+.node svg,.pair svg{width:24px;height:24px;display:block;color:var(--tone);margin:0 auto 6px}
+.pair svg{margin:0 0 12px}
+.hub{grid-column:1/-1;--tone:var(--ds-color-series-acs)}
+.node:not(.hub):after{content:'↓';position:absolute;left:49%;top:100%;height:34px;color:var(--tone);animation:travel 1.5s infinite;font-size:21px}
+.node.target:after{top:auto;bottom:100%}
+.nodes[data-case="1"] .target,.nodes[data-case="2"] .hub{outline:2px solid var(--tone);outline-offset:2px}
+.nodes[data-case="3"] .target:last-child:after{content:'×';animation:none}
+.nodes[data-case="3"] .target:last-child{--tone:var(--ds-color-feedback-warn)}
+#caption,.note{padding:14px 18px;border-left:3px solid var(--g);background:var(--wf-alt);margin:0;max-width:none}
+.note{margin-bottom:20px}
+details,.wave{padding:16px 0;border-top:1px solid var(--rule)}
+summary{cursor:pointer;font-weight:650}
+summary span{font:14px var(--ds-font-mono);margin-right:16px;color:var(--g)}
+@keyframes travel{50%{transform:translateY(4px)}}
+@media(max-width:680px){.pair{grid-template-columns:1fr}.nodes{column-gap:8px}.node b{font-size:15px}.node span{font-size:12px}article{padding:14px}.hero h1{font-size:clamp(30px,10cqw,48px)}article .row{gap:6px}.tools>*{min-height:36px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+@media print{button,nav{display:none}article{print-color-adjust:exact;break-inside:avoid}}
+.mast{display:flex;align-items:center;justify-content:space-between;margin:0 0 22px}
+.mast .brand{font-size:20px;gap:.32em;letter-spacing:-.045em}
+
+.eyebrow{color:#80F4DB;letter-spacing:.14em}
+#appearance:not([hidden]){display:flex;gap:4px;margin:8px 0;grid-column:1/-1}
+#appearance button{display:grid;place-items:center;background:transparent;border:0;border-radius:8px;color:var(--wf-muted);width:36px;height:36px;padding:0;cursor:pointer}
+#appearance button:hover,#appearance button[aria-pressed=true]{color:var(--wf-action);background:var(--wf-alt)}
+#appearance svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.rail-tools{display:flex;align-items:center;justify-content:flex-end;padding-top:4px}
+@media(max-width:1040px){
+ aside{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px}
+ .mast{margin:0}
+ #menu{margin:0;padding:8px 10px;font-size:13px}
+ aside small{display:none}
+ nav,.rail-tools{grid-column:1/-1}
+ aside .rail-tools{display:none}
+ #contents.open~.rail-tools{display:flex;padding:8px 12px}
+}
+@media print{aside{display:none}}
+</style></head><body id="page-top">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="coast" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="86"><stop stop-color="#008383"/><stop offset="1" stop-color="#064766"/></linearGradient><linearGradient id="surf" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="86"><stop stop-color="#80F4DB"/><stop offset="1" stop-color="#50AEFA"/></linearGradient><path id="crest" d="M4.14 86h16l17.68 -52h-16ZM36.22 74h16l20.40 -60h-16ZM62.18 80h16l17.68 -52h-16Z"/></defs></svg>
+<main><aside><div class="mast"><a href="#page-top" class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 100 100"><use href="#crest"/></svg>Wavefoundry</a>
+</div>
+<small>Arc · 26916</small><button id="menu" aria-expanded="false" aria-controls="contents">Contents</button>
+<nav id="contents" aria-label="Contents">
+<a href="#overview">Overview</a>
+<a href="#design">Shared architecture</a>
+<a href="#install">Install and initialize</a>
+<a href="#runtime">Native service</a>
+<a href="#securityNotes">Project isolation</a>
+<a href="#plugins">Plugin decision</a>
+<a href="#work">Delivery map</a>
+<a href="#delivery">Delivery waves</a>
+<a href="#evidence">Earlier evidence</a>
+<a href="#next">Next experiment</a>
+</nav><div id="appearance" role="group" aria-label="Page theme" hidden><button type="button" data-mode="system" aria-label="System" title="System"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M8 21h8"/></svg></button><button type="button" data-mode="light" aria-label="Light" title="Light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button type="button" data-mode="dark" aria-label="Dark" title="Dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg></button></div></aside><div class="article"><section id="overview"><div class="hero">
+<svg class="sea" viewBox="0 0 1000 480" preserveAspectRatio="none" aria-hidden="true">
+<defs><linearGradient id="swell" x1="0" x2="1" y1="1" y2="0"><stop stop-color="#50AEFA" stop-opacity="0"/><stop offset=".48" stop-color="#50AEFA"/><stop offset=".82" stop-color="#80F4DB"/><stop offset="1" stop-color="#C8FFF4"/></linearGradient></defs>
+<g id="lines" fill="none" stroke="url(#swell)"/></svg>
+<small class="eyebrow">Architecture proposal</small>
+<h1>Install once, <em>initialize anywhere.</em></h1>
+<p>How one local service could support multiple projects while keeping their data separate.</p>
+<div class="buttons"><a href="#design" class="btn">Try the simulation ↓</a><a href="#work">Delivery map</a></div></div><small id="meta"></small><p id="intent"></p>
+<div class="row"><b id="counts"></b><a href="#work">Explore the work ↓</a></div></section>
+<section id="design"><small>01 / Selected architecture · simulation</small><h2>Two projects, one local service</h2>
+<p id="decision"></p>
+<article><div class="row" id="modes"><button>Connect</button><button>Search</button><button>Disconnect</button><button>Wrong project</button></div>
+<div class="nodes" id="graph">
+<div class="node"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4h16v13H4zM8 21h8m-4-4v4"/></svg><b>Claude Code</b><span>Grant for A</span></div><div class="node"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4h16v16H4zM8 9l3 3-3 3m5 0h4"/></svg><b>Codex</b><span>Grant for B</span></div>
+<div class="node hub"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 3h18v7H3zM3 14h18v7H3zM6 6.5h2M6 17.5h2"/></svg><b>Wavefoundry daemon</b><span>Streamable HTTP · Loopback only<br>Authenticate → Select pinned engine → Route request</span></div>
+<div class="node target"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h7l2 2h9v12H3z"/></svg><b>Checkout A</b><span>Index A · Settings A</span></div><div class="node target"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h7l2 2h9v12H3z"/></svg><b>Checkout B</b><span>Index B · Settings B</span></div>
+</div><p id="caption" aria-live="polite"></p></article>
+<div class="pair" id="install"><div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4h16v13H4zM8 21h8m-4-4v4"/></svg><small>Machine · once</small><h3>Install Wavefoundry</h3><p id="machine"></p></div><div><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h7l2 2h9v12H3z"/></svg><small>Project · repeat</small><h3>Run <code>wf init</code></h3><p id="project"></p></div></div>
+<h3 id="runtime">Why keep a daemon running?</h3><p>With a separate server per session, each client manages its own process. A shared service can keep models warm and finish indexing after the editor exits. It also has to prevent one client from reading another project. The first experiment measures memory and startup costs against stdio.</p>
+<p id="native"></p><div id="platforms"></div>
+<details id="securityNotes"><summary>What prevents a request from crossing projects?</summary><p id="security"></p></details>
+<details id="plugins"><summary>Do we need plugins?</summary><p id="plugin"></p><p id="test"></p></details></section>
+<section id="work"><small>02 / Delivery map</small><h2>How we get there</h2><p>Expand a proposed increment to see what it covers. Only entries in the source’s Delivery waves table count as waves.</p><div id="path"></div>
+<h3 id="delivery">Delivery waves</h3><div id="waves"></div>
+<h3 id="evidence">What earlier work established</h3><p id="history"></p><p id="base"></p></section>
+<section id="next"><small>03 / Next experiment</small><h2>Can the two clients stay isolated?</h2><p id="experiment" class="note"></p></section>
+</div></main>
+<script type="application/json" id="source">"# Install once, initialize anywhere\n\nOwner: Engineering\nStatus: active\nLast verified: 2026-12-17\n\nRecord ID: `26916-arc install-once-initialize-anywhere`\n\n[Open the interactive walkthrough](arc.html)\n\n## Outcome\n\nAn engineer installs Wavefoundry once on a machine, opens a repository and runs `wf init`. A second repository using the same version and model set needs only project initialization. The CLI, dashboard, search, agent workflows and supported hooks work without a marketplace account or plugin. These are proposed capabilities.\n\n| Phase | What happens | How we know it worked |\n| --- | --- | --- |\n| 1. Install on the machine | Put `wf` on PATH. Install the native service, versioned engines, seeds, dependencies and models outside repositories. Register the service with the OS. | From outside any project, verify service health and available versions. No project is selected or modified. |\n| 2. Initialize a project | Confirm the target, pin its version and register it locally. Connect selected hosts to the service, configure hooks, start indexing, prepare guidance and audit the result. Show any host trust steps the operator must complete. | With external networking disabled, initialize a second project without installing Python, resolving dependencies, downloading models or copying framework scripts. Verify search, a lifecycle preview and actual hook dispatch in each project. |\n\nTeams keep their guidance, editable prompts, contracts, settings and review history in Git. Each checkout owns its indexes, caches, locks, diagnostics and recovery state. A teammate cloning the project should be able to restore local state from the pin without rewriting team decisions. Installing a newer runtime must leave existing pins and active sessions intact.\n\n## Architecture decision · 2026-12-17\n\nThe operator selected a persistent native daemon serving [MCP over Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) on Windows, macOS and Linux. This supersedes the initial proposal to launch a separate stdio server for each session. Agent hosts are clients. Closing the last client leaves the service available to finish approved background work.\n\n```text\nClaude Code, Codex and other MCP clients\n    +-- send authenticated requests over loopback HTTP --> Wavefoundry service\nwf init\n    +-- registers the approved checkout -----------------> Wavefoundry service\nWavefoundry service\n    +-- routes each request to --> project context and pinned engine\n    +-- schedules -------------> project-specific indexing and recovery\n    +-- reuses ----------------> compatible model resources\n```\n\n**Proposed implementation.** Build the native launcher and service in Rust. Allow managed Python workers behind the service during migration. Keep one service per developer account across projects and hosts. Version-specific workers can coexist behind one endpoint. Measure startup, memory and resource reuse before prioritizing further ports. Removing Python entirely is a separate decision.\n\n| Platform | Native supervision to qualify |\n| --- | --- |\n| Windows | [Windows Service Control Manager](https://learn.microsoft.com/en-us/windows/win32/services/service-control-manager). Prove the service identity can access only the intended user's projects without running the engine as LocalSystem. Test registration and recovery on a managed workstation. |\n| macOS | [launchd LaunchAgent](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) in the developer's login session. |\n| Linux | [systemd user service](https://man7.org/linux/man-pages/man5/user@.service.5.html). Document service-manager prerequisites and test WSL2 separately. |\n\nExpose the same status, start, stop, restart and diagnostics through `wf`. Verify automatic startup, crash recovery, clean shutdown, upgrade and uninstall on each OS. Uninstall must preserve project records. If registration fails, report the missing permission or platform requirement and a recovery path. Keep service health, project readiness and hook trust separate.\n\n**Isolation rules.** Bind only to loopback, validate Host and Origin, and authenticate requests even on localhost. Keep credentials out of Git, URLs and logs. Bind each client grant to a canonical registered checkout. A path, working directory or session ID alone grants no access. Reject unauthorized, ambiguous or revoked requests before reading or writing. Preserve existing approval gates. Test port collisions, credential rotation and reconnects without replaying mutations. Keep remote access and cross-project search outside this arc.\n\n## Progress and evidence\n\nThe [initialization arc](../2633g%20fast-reliable-project-initialization/arc.md#target-lifecycle) established the split. [265la](../../waves/265la%20background-first-initialization/wave.md) starts background indexing on fresh installs. [265lc](../../waves/265lc%20dependency-driven-initialization/wave.md) overlaps independent drafting with indexing. [265le](../../waves/265le%20concurrent-initialization-validation/wave.md) demonstrated earlier draft availability on fixtures. The prior arc retains field validation through final audit. No shared installation or overall speedup has been demonstrated.\n\nAt 1.61.0 (`d471d680`), the [MCP server](../../../.wavefoundry/framework/scripts/server.py) accepts an explicit root, while [root discovery](../../../.wavefoundry/framework/scripts/repo_root.py), the [CLI launcher](../../../.wavefoundry/bin/wf) and [host registrations](../../../.wavefoundry/framework/scripts/render_platform_surfaces.py) still assume project-local scripts. Moving files alone would break those entry points. Wavefoundry’s own source checkout must remain usable for framework development.\n\n## Path\n\nThese are proposed increments. Link delivery waves here as they are admitted.\n\n1. **Prove the shared HTTP boundary.** Separate installed assets from project state. Demonstrate one native service, two clients and two registered roots. Resolve endpoint discovery, per-project authorization and host compatibility before committing to an installer format.\n2. **Install and supervise the daemon.** Qualify native service management on all three platforms. Verify release artifacts, isolate incompatible dependencies and reuse compatible models. A missing pin must explain how to obtain it. A checkout cannot name an arbitrary executable. Support offline installation from trusted local assets.\n3. **Make project initialization sufficient.** Connect hosts to the shared endpoint without duplicating registrations. Retain stdio only as a thin bridge where a client needs it. Reuse background indexing and guided drafting. Make reruns safe after interruption, preserve edits and distinguish pending indexing from a completed audit.\n4. **Migrate and recover.** Preview changes to an existing embedded install. Preserve customizations and rollback data. Test two projects on different versions, upgrade one, interrupt it and recover without touching the other. Remove redundant managed files only after verification and authorization.\n5. **Qualify the complete journey.** Measure machine setup separately from first and second project initialization. Capture time to first correct search, time to full audit, disk duplication, manual actions and recovery. Exercise Windows, macOS, Linux and WSL2, including paths with spaces, a fresh clone, concurrent sessions and offline reuse.\n\n## Delivery waves\n\n| Wave | Status | Evidence |\n| --- | --- | --- |\n\nOnly waves admitted to this arc belong here. The initialization waves above are prior evidence.\n\n## Do plugins earn their place?\n\n**Start with the local install and `wf init` alone.** A host plugin could help someone discover Wavefoundry before opening a project, distribute shared skills or simplify registration across many repositories. It also brings another update channel, host-specific names and possible duplicate MCP tools or hooks. The first question is which manual step remains after initialization.\n\nApply [Horizon 4](../../../VISION.md#horizon-4--competing-solutions-and-coordinated-engineering) if repeated friction remains. Compare the same machine installation with and without a thin adapter on each affected host. Follow a new user through discovery, first project, second project, upgrade and removal. Count manual actions, failed launches, repeated trust prompts, duplicate registrations and maintenance effort. Verify exactly one active integration per host and project, and no activation in unrelated projects.\n\nPropose an optional adapter only if it removes a demonstrated recurring cost while preserving project pins, offline use, operator trust and a working plugin-free path. Keep one owner for each registration. The adapter connects to the installed service. If initialization covers the need, finish without a plugin. A marketplace release is outside this arc.\n\n## Next step\n\nPropose a **one daemon, two clients, two repositories** wave. Connect Claude Code and Codex concurrently to one loopback endpoint. Give each access to a different disposable checkout with distinct search markers, settings and review records. Verify each sees only its own marker. Attempt to switch roots with the wrong grant and reject it. Run a preview in B and verify A stays unchanged. Disconnect both clients during indexing, reconnect and verify the completed index. Restart the service and verify safe recovery. Compare cold startup, warm requests and total resident memory with the existing stdio control. Record unresolved host or platform constraints before expanding deployment.\n"</script>
+<script>
+const $=id=>document.getElementById(id)
+for(let i=0;i<64;i++){
+ const t=i/63
+ const path=`M${210+360*t} 510 C ${830-100*t} ${410+80*t}, ${620+220*t} ${-38+650*t}, 1060 ${55+415*t}`
+ $('lines').insertAdjacentHTML('beforeend',`<path d="${path}" stroke-width="1.35" opacity="${.9-.65*t}"/>`)
+}
+
+const captions=[
+'Each host connects to the same endpoint. The local registration binds each grant to a checkout. No shared working directory is needed.',
+'Search for the same symbol in both clients. Each should see only its own index, even when the engine reuses model resources.',
+'Close both clients while indexing. The service should finish the approved work. Reconnect and verify the index before relying on it.',
+'Try to open B using A’s grant. The service must refuse before reading or changing B. Knowing a project path grants no access.']
+const buttons=[...$('modes').children]
+buttons.forEach((b,i)=>b.onclick=()=>{
+ buttons.forEach(x=>x.setAttribute('aria-pressed',String(x===b)))
+ $('graph').dataset.case=i
+ $('caption').textContent=captions[i]
+ document.querySelectorAll('.nodes .node:not(.hub)').forEach((x,j)=>x.style.opacity=i===2&&j<2?.45:1)
+})
+buttons[0].click()
+function rich(node,s){
+ node.replaceChildren()
+ for(const item of s.replaceAll('**','').replaceAll('`','').split(/(\[[^\]]+\]\([^)]+\))/)){
+  const match=item.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
+  if(!match){node.append(item);continue}
+  const a=document.createElement('a');a.textContent=match[1]
+  if(/^(?:\.\.\/){1,3}[a-zA-Z0-9_./%#-]+$/.test(match[2])&&!/%(?!20)|\.\.\/.*\/\.\.\//.test(match[2].replace(/^(\.\.\/)+/,'')))a.href=match[2]
+  node.append(a)
+ }
+}
+function render(raw){
+ const src=raw.replaceAll('\r','')
+ if(!src.includes('Record ID: `26916-arc install-once-initialize-anywhere`'))throw Error()
+ const section=name=>src.split('\n## '+name)[1].split('\n## ')[0].trim()
+ const table=t=>t.split('\n').filter(l=>l.startsWith('|')).slice(2).map(l=>l.slice(1,-1).split('|').map(x=>x.trim()))
+ const outcome=section('Outcome'),design=section('Architecture decision').split('\n\n'),prior=section('Progress and evidence').split('\n\n'),plugins=section('Do plugins earn their place?').split('\n\n')
+ const plan=[...section('Path').matchAll(/^\d+\. \*\*(.+?)\*\* (.+)$/gm)]
+ const waves=table(section('Delivery waves')),phases=table(outcome),platforms=table(design.find(x=>x.startsWith('| Platform')))
+ const fields={intent:outcome.split('\n')[0],decision:design[1],native:design.find(x=>x.startsWith('**Proposed')),security:design.find(x=>x.startsWith('**Isolation')),machine:phases[0][1],project:phases[1][1],plugin:plugins[0],test:plugins[1],history:prior[0],base:prior[1],experiment:section('Next step')}
+ if(!plan.length||!platforms.length||Object.values(fields).some(x=>!x)||waves.some(r=>r.length!==3))throw Error()
+ $('meta').textContent='Arc 26916 · '+src.match(/^Status: (.+)$/m)[1]+' · Verified '+src.match(/^Last verified: (.+)$/m)[1]
+ Object.entries(fields).forEach(([k,v])=>rich($(k),v))
+ $('counts').textContent=plan.length+' proposed increments · '+waves.length+' delivery waves · '+waves.filter(r=>r[1].toLowerCase()==='closed').length+' closed'
+ $('path').replaceChildren(...plan.map(([,title,body],i)=>{
+  const d=document.createElement('details'),h=document.createElement('summary'),n=document.createElement('span'),p=document.createElement('p')
+  n.textContent=String(i+1).padStart(2,'0');h.append(n,title);rich(p,body);d.append(h,p);d.open=i===0;return d
+ }))
+ for(const [id,rows] of [['platforms',platforms],['waves',waves]]){
+  $(id).replaceChildren(...rows.map(row=>{const d=document.createElement('div');d.className='wave';rich(d,row.join(' · '));return d}))
+ }
+ if(!waves.length)$('waves').textContent='No delivery waves are listed yet. The first experiment is proposed.'
+}
+render(JSON.parse($('source').textContent))
+const links=Array.from($('contents').querySelectorAll('a'))
+const targets=links.map(link=>$(link.hash.slice(1)))
+function menu(open){
+ $('menu').setAttribute('aria-expanded',String(open))
+ $('contents').classList.toggle('open',open)
+}
+$('menu').onclick=()=>menu(!$('contents').classList.contains('open'))
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape' && $('contents').classList.contains('open')){menu(false);$('menu').focus()}
+})
+let active
+function track(){
+ const bottom=scrollY+innerHeight>=document.documentElement.scrollHeight-2
+ const threshold=Math.max(80,Math.min(140,innerHeight*.18))
+ let i=0
+ targets.forEach((target,j)=>{if(target.getBoundingClientRect().top<=threshold)i=j})
+ if(bottom)i=targets.length-1
+ if(active===links[i])return
+ active?.removeAttribute('aria-current')
+ active=links[i]
+ active.setAttribute('aria-current','location')
+ $('menu').setAttribute('aria-label','Contents · '+active.textContent)
+ const rail=$('contents').parentElement
+ if(getComputedStyle($('menu')).display==='none'){
+  if(active.offsetTop<rail.scrollTop)rail.scrollTop=active.offsetTop
+  if(active.offsetTop+active.offsetHeight>rail.scrollTop+rail.clientHeight)
+   rail.scrollTop=active.offsetTop+active.offsetHeight-rail.clientHeight
+ }
+}
+function reveal(){
+ const target=targets.find(node=>'#'+node.id===location.hash)
+ if(target?.matches('details'))target.open=true
+}
+links.forEach((link,i)=>link.addEventListener('click',()=>{
+ menu(false)
+ const target=targets[i]
+ if(target.matches('details'))target.open=true
+ target.tabIndex=-1
+ target.focus({preventScroll:true})
+}))
+addEventListener('hashchange',reveal)
+addEventListener('scroll',track,{passive:true})
+addEventListener('resize',track)
+new ResizeObserver(track).observe(document.querySelector('main'))
+reveal()
+track()
+</script></html>

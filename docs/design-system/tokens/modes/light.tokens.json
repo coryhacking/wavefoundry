@@ -1,41 +1,82 @@
 {
   "color": {
+    "chart": {
+      "waves": {
+        "$value": "#3975B9",
+        "$type": "color"
+      },
+      "changes": {
+        "$value": "#7855B6",
+        "$type": "color"
+      },
+      "acs": {
+        "$value": "#087D67",
+        "$type": "color"
+      },
+      "tasks": {
+        "$value": "#A25B04",
+        "$type": "color"
+      },
+      "files": {
+        "$value": "#B04773",
+        "$type": "color"
+      },
+      "index": {
+        "$value": "#00758B",
+        "$type": "color"
+      }
+    },
     "page": {
-      "bg": { "$value": "#F8F9FA", "$type": "color" }
+      "bg": { "$value": "#F7F7F2", "$type": "color" }
     },
     "panel": {
       "bg": { "$value": "#FFFFFF", "$type": "color" },
-      "border": { "$value": "#DEE2E6", "$type": "color" }
+      "border": { "$value": "#CDD9DC", "$type": "color" }
     },
     "rail": {
       "surface": { "$value": "#FFFFFF", "$type": "color" },
-      "border": { "$value": "#DEE2E6", "$type": "color" }
+      "border": { "$value": "#CDD9DC", "$type": "color" }
     },
-    "ink": { "$value": "#212529", "$type": "color" },
-    "muted": { "$value": "#6C757D", "$type": "color" },
+    "ink": { "$value": "#151515", "$type": "color" },
+    "muted": { "$value": "#50616A", "$type": "color" },
     "accent": {
-      "base": { "$value": "#1976d2", "$type": "color" },
-      "soft": { "$value": "#E3F0FC", "$type": "color" },
-      "mid": { "$value": "#91C2F2", "$type": "color" }
+      "base": { "$value": "#006D91", "$type": "color" },
+      "soft": { "$value": "#E9F1F3", "$type": "color" },
+      "mid": { "$value": "#75868B", "$type": "color" }
+    },
+    "crest": {
+      "tip": { "$value": "#008383", "$type": "color" },
+      "base": { "$value": "#064766", "$type": "color" }
     },
     "footer": {
-      "accent": { "$value": "#2B6CB0", "$type": "color" }
+      "accent": { "$value": "#064766", "$type": "color" }
     },
     "warn": {
-      "base": { "$value": "#C25800", "$type": "color" },
-      "soft": { "$value": "#FEF3E8", "$type": "color" }
+      "base": { "$value": "#884900", "$type": "color" },
+      "soft": { "$value": "#F7F2ED", "$type": "color" }
     },
     "danger": {
-      "base": { "$value": "#C62828", "$type": "color" },
-      "soft": { "$value": "#FFEBEE", "$type": "color" }
+      "base": { "$value": "#AA362D", "$type": "color" },
+      "soft": { "$value": "#F9F1F0", "$type": "color" }
     },
     "neutral": {
-      "base": { "$value": "#495057", "$type": "color", "$description": "Not re-themed in dark; dark carries this light value forward." },
-      "soft": { "$value": "#F1F3F5", "$type": "color" }
+      "base": { "$value": "#50616A", "$type": "color" },
+      "soft": { "$value": "#F3F4F5", "$type": "color" }
     },
     "draft": {
-      "base": { "$value": "#1565C0", "$type": "color" },
-      "soft": { "$value": "#E3F2FD", "$type": "color" }
+      "base": { "$value": "#5744A1", "$type": "color" },
+      "soft": { "$value": "#F3F2F8", "$type": "color" }
+    },
+    "success": {
+      "base": { "$value": "#006A59", "$type": "color" },
+      "soft": { "$value": "#EDF5F3", "$type": "color" }
+    },
+    "action": {
+      "hover": { "$value": "#064766", "$type": "color" },
+      "onprimary": { "$value": "#FFFFFF", "$type": "color" }
+    },
+    "focus": {
+      "ring": { "$value": "#5744A1", "$type": "color" }
     }
   },
   "shadow": {

@@ -78,23 +78,23 @@
       return h("svg", {
         className: "nav-icon", viewBox: "0 0 24 24", width: 20, height: 20,
         "aria-hidden": "true", fill: "none", stroke: "currentColor",
-        strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round",
+        strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round",
       }, ...kids);
     }
 
-    function WaveMark() {
-      // Wavefoundry mark: a sine wave between code brackets `< >` with an AI node on
-      // the crest — wave + software-engineering + AI. Rendered white on the accent tile.
+    function WaveMark({ dark = false }) {
+      const id = React.useId();
       return h("svg", {
-        className: "wave-mark", viewBox: "0 0 24 24", width: "100%", height: "100%",
-        fill: "none", stroke: "currentColor", strokeWidth: 2,
-        strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true",
+        className: "wave-mark", viewBox: "0 0 100 100", width: "100%", height: "100%",
+        fill: `url(#${id})`, "aria-hidden": "true",
       },
-        h("polyline", { points: "7 5 3.5 12 7 19" }),                // <  software
-        h("polyline", { points: "17 5 20.5 12 17 19" }),             // >
-        h("path", { d: "M8.2 13.9 Q10.1 8.4 12 13.9 T15.8 13.9" }),  // wave
-        h("circle", { cx: 10.05, cy: 9.4, r: 1.5, fill: "currentColor", stroke: "none" }), // AI node
-      );
+      h("defs", null,
+        h("linearGradient", { id, gradientUnits: "userSpaceOnUse", x1: 0, y1: 14, x2: 0, y2: 86 },
+          h("stop", { stopColor: dark ? "#80F4DB" : "#008383" }),
+          h("stop", { offset: 1, stopColor: dark ? "#50AEFA" : "#064766" }),
+        ),
+      ),
+      h("path", { d: "M4.14 86h16l17.68 -52h-16ZM36.22 74h16l20.40 -60h-16ZM62.18 80h16l17.68 -52h-16Z" }));
     }
 
     // `Icon` namespace — the named SVG glyphs the dashboard uses.
@@ -707,7 +707,7 @@
             "aria-expanded": collapsed ? "false" : "true",
             "data-tooltip": collapsed ? repoName : undefined,
           },
-            h("span", { className: "sidebar-brand-logo", "aria-hidden": "true" }, h(WaveMark)),
+            h("span", { className: "sidebar-brand-logo", "aria-hidden": "true" }, h(WaveMark, { dark })),
             h("span", { className: "sidebar-brand-name" }, repoName),
           ),
           collapsed ? null : h(ThemeToggle, { dark, onToggle: onToggleDark }),
@@ -733,7 +733,7 @@
         h("div", { className: "sidebar-footer" },
           collapsed
             ? h(ThemeToggle, { dark, onToggle: onToggleDark })
-            : h("div", { className: "sidebar-footer-meta" },
+            : h("div", { className: "sidebar-footer-meta", role: "status" },
                 h("span", { className: "site-footer-brand", title: `Wavefoundry ${fullVersion}` }, `Wavefoundry v${shortVersion}`),
                 sseConnected
                   ? h("span", { className: "sse-live", title: generatedAt ? `Updated ${fmtTime(generatedAt)}` : "Server-sent events connected — updates are pushed in real time" }, "Live")

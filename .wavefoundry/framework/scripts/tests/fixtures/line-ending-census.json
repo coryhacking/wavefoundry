@@ -10,6 +10,12 @@
       "reason": "Writes the pinned Hugging Face revision id to the model cache's refs/main, as bytes with no line ending.",
       "wrapper_calls": 0
     },
+    "arc_walkthrough:Snapshot.publish": {
+      "class": "in_place_raw",
+      "primitive_calls": 1,
+      "reason": "Preserves Markdown bytes and inserts a backlink with the source line ending. Owned HTML is deterministic UTF-8 with LF.",
+      "wrapper_calls": 0
+    },
     "action_record:Store.add": {
       "callers": [],
       "class": "generated",

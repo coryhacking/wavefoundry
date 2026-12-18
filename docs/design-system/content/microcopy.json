@@ -1,4 +1,20 @@
 {
-  "entries": [],
-  "_note": "Repeated labels and messages. Inferred entries must be flagged in gaps.md."
+  "entries": [
+    {
+      "id": "theme-light",
+      "text": "Switch to light mode"
+    },
+    {
+      "id": "theme-dark",
+      "text": "Switch to dark mode"
+    },
+    {
+      "id": "dialog-close",
+      "text": "Close"
+    },
+    {
+      "id": "navigation",
+      "text": "Primary navigation"
+    }
+  ]
 }

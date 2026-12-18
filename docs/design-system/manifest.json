@@ -1,27 +1,29 @@
 {
   "schemaVersion": "1.0.0",
-  "extractionVersion": "1.0.0",
-  "extractedAt": "2026-06-21",
+  "extractionVersion": "1.1.0",
+  "extractedAt": "2026-12-17",
   "canonicalRoot": "docs/design-system",
   "sourceStrategy": "repo-evidence-only",
   "evidenceTypes": [
     "css-custom-properties"
   ],
   "evidenceSources": [
+    "docs/design-system/wavefoundry-design-system.html",
     ".wavefoundry/framework/dashboard/dashboard.css"
   ],
   "artifactCounts": {
-    "primitives": 36,
-    "semantic": 29,
+    "primitives": 45,
+    "semantic": 46,
     "modeTokens": {
-      "light": 19,
-      "dark": 19
+      "light": 29,
+      "dark": 29
     },
-    "sourceMapEntries": 36,
-    "foundations": 7,
+    "sourceMapEntries": 45,
+    "foundations": 15,
     "gaps": 4
   },
   "targetSurfaces": [
+    "dashboard",
     "cli",
     "agent"
   ],
@@ -30,10 +32,11 @@
     "dark"
   ],
   "validationSummary": {
-    "passed": 36,
+    "passed": 104,
     "failed": 0,
     "exportsGenerated": true,
-    "exportsAt": "2026-06-22T15:21:29+00:00",
-    "exportsStale": false
+    "exportsAt": "2026-12-18T04:48:17+00:00",
+    "exportsStale": false,
+    "report": "accessibility/contrast-report.json"
   }
 }

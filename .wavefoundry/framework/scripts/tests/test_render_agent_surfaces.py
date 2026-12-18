@@ -3309,6 +3309,13 @@ class SkillRegistryTests(unittest.TestCase):
                 self.assertIn("Ordinary work can start with a Spec", text)
                 self.assertIn("Plan initiative", text)
                 self.assertNotIn("Arc → Wave → Change", text)
+                for heading in ("Outcome", "Boundaries", "Decision", "Alternatives", "Workflow",
+                                "Example", "Path", "Delivery waves", "Evidence limits", "Next step"):
+                    self.assertIn(f"`## {heading}`", text)
+                for fragment in ("| Wave | Status | Evidence |", "first-column local Markdown link",
+                                 "wf arc-html --arc SHORT_ID --write", "previews by default",
+                                 "--check", "--arc SHORT_ID --rebuild", "Never replace a custom page"):
+                    self.assertIn(fragment, text)
 
     def test_stock_plan_spec_can_start_before_wave_admission(self) -> None:
         root = PROJECT_ROOT.parent
@@ -3355,6 +3362,8 @@ class SkillRegistryTests(unittest.TestCase):
                     self.assertNotIn("disable-model-invocation", header)
                     self.assertIn("docs/prompts/plan-arc.prompt.md", body)
                     self.assertIn("create or revise one concise record", body)
+                    self.assertIn("offline HTML walkthrough", body)
+                    self.assertIn("previews write-free", body)
                     self.assertIn("no lifecycle gate or implementation authority", body)
                     self.assertEqual(sum(line.startswith("- ") for line in body.splitlines()), 2)
                 for host in set((".codex", ".claude", ".agents")) - set(hosts):

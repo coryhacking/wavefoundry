@@ -24,7 +24,9 @@
   "tokens": {
     "text": "color.ink.primary",
     "code": "color.feedback.neutralsoft",
-    "link": "color.accent.base"
+    "link": "color.accent.base",
+    "font": "font.body",
+    "codeFont": "font.mono"
   },
   "doNotUse": [],
   "preferOver": [],

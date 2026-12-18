@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-15
+Last verified: 2026-12-18
 
 ## Runtime advisory boundary
 
@@ -204,9 +204,13 @@ Completion evidence reuses `scanner_skips.py` and its atomic guard-history recor
 
 **Plan arc** maintains one concise outcome and continuation record from operator intent, relevant waves/changes, decisions and handoff. Stable seed `171-plan-initiative.prompt.md` owns the workflow under its new public name. Seed100 authors missing local guidance; seed160 reconciles existing/customized prose. The renderer emits the profile-resolved thin skill only when its backing prompt exists. A manifest-registered legacy Plan initiative prompt can move byte-for-byte through the existing prompt-name migration; conflicting copies stop the move. Unregistered legacy prose is handled by the agent reconciliation instructions. Migration of a prompt does not merge its contents or migrate arc records.
 
-Default layout is `docs/arcs/<id> <slug>/<id>-arc <slug>.md`. The record contains the outcome and success evidence, useful path and dependencies, progress with wave links, and next step. It summarizes authoritative evidence; wave closure alone does not establish benefit. Waves retain their existing folders, changes and review authority. The shared lifecycle ID producer recognizes the arc kind separately from change kinds and includes arc records in collision discovery. There is no new endpoint, status database or approval gate.
+Default layout is `docs/arcs/<id> <slug>/arc.md`. The record contains the outcome and success evidence, useful path and dependencies, progress with wave links, and next step. It summarizes authoritative evidence; wave closure alone does not establish benefit. Waves retain their existing folders, changes and review authority. The shared lifecycle ID producer recognizes the arc kind separately from change kinds and includes arc records in collision discovery. There is no new endpoint, status database or approval gate.
 
-`vocabulary_profile.ARC_NAME` and `ARC_KIND`, the `plan-arc` prompt-name override, and `record_paths.ARCS_ROOT` supply downstream naming. An Epic distribution can use `docs/epics/<id> <slug>/<id>-epic <slug>.md` and Plan epic / wf-plan-epic. Naming changes never silently rename arc documents; an explicit migration retains IDs/content and repairs references. Read-only invocations write nothing; installation/rendering creates no arc records. Envision can suggest optional subsequent Plan arc work; Plan spec uses supplied context without redirecting requests or making arcs mandatory. Subsequent lifecycle work rechecks mutable facts and leaves vision ownership intact.
+Plan arc calls `wf arc-html --arc SHORT_ID --write` after creating or revising a record. The ordered Workflow list supplies the diagram. Only local record links in the first column of the Delivery waves table (using the configured plural) select delivery records. Their statuses take precedence over summaries. Conflicts remain visible and missing records stay unknown.
+
+Preview and `--check` leave files untouched. The generator maintains a relative backlink and a sibling `<source-stem>.html`. Normal writes protect edited pages. A targeted `--rebuild` requires `--arc` and can replace an edited marked page. Custom pages remain protected.
+
+`vocabulary_profile.ARC_NAME` and `ARC_KIND`, the `plan-arc` prompt-name override, and `record_paths.ARCS_ROOT` supply downstream naming. An Epic distribution can use `docs/epics/<id> <slug>/epic.md` and Plan epic / wf-plan-epic. Naming changes never silently rename arc documents; an explicit migration retains IDs/content and repairs references. Read-only invocations write nothing; installation/rendering creates no arc records. Envision can suggest optional subsequent Plan arc work; Plan spec uses supplied context without redirecting requests or making arcs mandatory. Subsequent lifecycle work rechecks mutable facts and leaves vision ownership intact.
 
 ### Envision roadmap authoring and planning handoff (waves 21u1e, 21y6d, 21xq1, 220a9, 224us, 224uu)
 

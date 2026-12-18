@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-15
+Last verified: 2026-12-18
 
 Record ID: `2633g-arc fast-reliable-project-initialization`
 
@@ -52,7 +52,6 @@ The following three waves passed independent delivery review and are closed. The
 3. [265le — Concurrent initialization validation](../../waves/265le%20concurrent-initialization-validation/wave.md). The [pilot](../../reports/concurrent-initialization.md) compared three schedules using real agents for two short drafts on disposable local fixtures. All nine runs finished. A separate mid-build edit control recovered after one incremental update. The trial clock stopped at verified indexes and both drafts, before publication and final audit.
 
 ## Success evidence
-
 Measure machine installation separately from each project initialization. Record completion and recovery rates with attempt counts, time to first correct search, time blocked on indexing, time to final audit, time to all required indexes ready, and agent calls and tokens where available. Separate cold and warm runs. Count operator waits and retries explicitly. Once machine installation is available, initialize a second repository on the same machine and verify that the first project's state stays isolated.
 
 Prefer a workflow that shortens median time beyond baseline variation without delaying the point when both the audit and indexes are complete. Reject any variant that loses expected SQL edges, introduces unsupported project claims, overwrites custom content, misses blocking findings or resumes at the wrong step. Report extra agent cost and inconclusive comparisons. At arc close, compare delivered behavior with these measures and document remaining field gaps.

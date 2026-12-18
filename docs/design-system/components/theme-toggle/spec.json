@@ -25,7 +25,8 @@
   ],
   "slots": [],
   "tokens": {
-    "className": "theme-toggle"
+    "focus": "color.focus.ring",
+    "radius": "radius.md"
   },
   "doNotUse": [],
   "preferOver": [],

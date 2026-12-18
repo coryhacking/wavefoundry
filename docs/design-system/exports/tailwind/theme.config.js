@@ -7,8 +7,8 @@ module.exports = {
   "theme": {
     "extend": {
       "borderRadius": {
-        "lg": "8px",
-        "md": "6px",
+        "lg": "16px",
+        "md": "8px",
         "sm": "4px"
       },
       "boxShadow": {
@@ -18,37 +18,60 @@ module.exports = {
       },
       "colors": {
         "accent": {
-          "base": "#1976d2",
-          "footer": "#2B6CB0",
-          "mid": "#91C2F2",
-          "soft": "#E3F0FC"
+          "base": "#006D91",
+          "brand": "#064766",
+          "crestbase": "#064766",
+          "cresttip": "#008383",
+          "footer": "#064766",
+          "mid": "#75868B",
+          "soft": "#E9F1F3"
+        },
+        "action": {
+          "hover": "#064766",
+          "onprimary": "#FFFFFF",
+          "primary": "#006D91"
         },
         "feedback": {
-          "danger": "#C62828",
-          "dangersoft": "#FFEBEE",
-          "draft": "#1565C0",
-          "draftsoft": "#E3F2FD",
-          "neutral": "#495057",
-          "neutralsoft": "#F1F3F5",
-          "warn": "#C25800",
-          "warnsoft": "#FEF3E8"
+          "danger": "#AA362D",
+          "dangersoft": "#F9F1F0",
+          "draft": "#5744A1",
+          "draftsoft": "#F3F2F8",
+          "neutral": "#50616A",
+          "neutralsoft": "#F3F4F5",
+          "review": "#5744A1",
+          "reviewsoft": "#F3F2F8",
+          "success": "#006A59",
+          "successsoft": "#EDF5F3",
+          "warn": "#884900",
+          "warnsoft": "#F7F2ED"
+        },
+        "focus": {
+          "ring": "#5744A1"
         },
         "ink": {
-          "muted": "#6C757D",
-          "primary": "#212529"
+          "muted": "#50616A",
+          "primary": "#151515"
+        },
+        "series": {
+          "acs": "#087D67",
+          "changes": "#7855B6",
+          "files": "#B04773",
+          "index": "#00758B",
+          "tasks": "#A25B04",
+          "waves": "#3975B9"
         },
         "surface": {
-          "border": "#DEE2E6",
-          "page": "#F8F9FA",
+          "border": "#CDD9DC",
+          "page": "#F7F7F2",
           "panel": "#FFFFFF",
           "rail": "#FFFFFF",
-          "railborder": "#DEE2E6"
+          "railborder": "#CDD9DC"
         }
       },
       "fontFamily": {
-        "body": "-apple-system, BlinkMacSystemFont, \"Inter\", \"Segoe UI\", \"Helvetica Neue\", Arial, sans-serif",
-        "heading": "-apple-system, BlinkMacSystemFont, \"Inter\", \"Segoe UI\", \"Helvetica Neue\", Arial, sans-serif",
-        "mono": "ui-monospace, \"SF Mono\", \"Cascadia Code\", \"Fira Code\", \"Consolas\", monospace"
+        "body": "system-ui,-apple-system,\"Segoe UI\",sans-serif",
+        "heading": "system-ui,-apple-system,\"Segoe UI\",sans-serif",
+        "mono": "ui-monospace,Consolas,monospace"
       },
       "spacing": {
         "1": "0.25rem",
@@ -68,30 +91,54 @@ module.exports = {
       },
       "colors": {
         "accent": {
-          "base": "#40A3E9",
-          "footer": "#7FB2F0",
-          "mid": "#142a48",
-          "soft": "#0a1a2e"
+          "base": "#66D3ED",
+          "brand": "#91CBE7",
+          "crestbase": "#50AEFA",
+          "cresttip": "#80F4DB",
+          "footer": "#91CBE7",
+          "mid": "#8FA9BF",
+          "soft": "#233F59"
+        },
+        "action": {
+          "hover": "#A6EBF8",
+          "onprimary": "#101010",
+          "primary": "#66D3ED"
         },
         "feedback": {
-          "danger": "#d86b62",
-          "dangersoft": "#2a0f0e",
-          "draft": "#7ab0d8",
-          "draftsoft": "#0f1e30",
-          "neutralsoft": "#22262c",
-          "warn": "#e09040",
-          "warnsoft": "#2a1a06"
+          "danger": "#FF998F",
+          "dangersoft": "#2E2625",
+          "draft": "#C6B9FF",
+          "draftsoft": "#2A292E",
+          "neutral": "#B7CADA",
+          "neutralsoft": "#19324B",
+          "review": "#C6B9FF",
+          "reviewsoft": "#2A292E",
+          "success": "#70DFC0",
+          "successsoft": "#232C29",
+          "warn": "#FFC36B",
+          "warnsoft": "#2E2922"
+        },
+        "focus": {
+          "ring": "#C6B9FF"
         },
         "ink": {
-          "muted": "#8a929e",
-          "primary": "#e4e2de"
+          "muted": "#B7CADA",
+          "primary": "#F5F5F5"
+        },
+        "series": {
+          "acs": "#56DBB6",
+          "changes": "#BAA0FF",
+          "files": "#FF91BB",
+          "index": "#63DDEA",
+          "tasks": "#FFBE60",
+          "waves": "#65B6FF"
         },
         "surface": {
-          "border": "#3a4150",
-          "page": "#111214",
-          "panel": "#151719",
-          "rail": "#1b1e23",
-          "railborder": "#2f3744"
+          "border": "#36526C",
+          "page": "#101010",
+          "panel": "#102337",
+          "rail": "#102337",
+          "railborder": "#36526C"
         }
       }
     }

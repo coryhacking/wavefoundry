@@ -2,7 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-06-22
+Last verified: 2026-12-17
+
+## Crest inventory (26cj5)
+
+The proposed Crest treatment uses the existing WaveMark API. The [icon registry](icons/_index.json), [control labels](content/microcopy.json) and navigation, feedback and data patterns now document existing controls. No additional primitive is needed.
+
+## Historical extraction notes
 
 Net-new abstractions proposed during the `1p72v-ref` dashboard primitive
 abstraction. These are **codified from existing usage conventions**, not

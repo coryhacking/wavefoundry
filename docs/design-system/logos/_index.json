@@ -1,3 +1,34 @@
 {
-  "logos": []
+  "logos": [
+    {
+      "id": "crest",
+      "path": "crest.svg",
+      "gradient": ["#008383", "#064766"]
+    },
+    {
+      "id": "crest-dark",
+      "path": "crest-dark.svg",
+      "gradient": ["#80F4DB", "#50AEFA"]
+    },
+    {
+      "id": "crest-deep",
+      "path": "crest-deep.svg",
+      "color": "#064766"
+    },
+    {
+      "id": "crest-ice",
+      "path": "crest-ice.svg",
+      "color": "#91CBE7"
+    },
+    {
+      "id": "crest-ink",
+      "path": "crest-ink.svg",
+      "color": "#151515"
+    },
+    {
+      "id": "crest-white",
+      "path": "crest-white.svg",
+      "color": "#FFFFFF"
+    }
+  ]
 }

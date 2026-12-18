@@ -1,18 +1,15 @@
-# Design System
+# Wavefoundry design system
 
 Owner: Engineering
 Status: active
-Last verified: 2026-05-08
+Last verified: 2026-12-17
 
-Machine-readable extraction and governance contract for Wavefoundry UI surfaces.
+Open the [visual guide](wavefoundry-design-system.html) locally to switch themes, try controls and export the Crest. Jump to the [component explorer](wavefoundry-design-system.html#library), [icons](wavefoundry-design-system.html#glyphs), [layout recipes](wavefoundry-design-system.html#patterns) or [token reference](wavefoundry-design-system.html#reference). The guide loads dashboard files directly from the checkout. A standalone copy includes the same CSS, WFDS and vendored libraries for offline previews. Links to other files still require the checkout.
 
-The current design-system scope includes the local dashboard feature under `.wavefoundry/framework/dashboard/`. That dashboard uses a deliberately small shared contract:
+Run `docs/design-system/bin/build-guide` after changing the dashboard, icon registry, component specs or token exports. It refreshes the offline bundle and embedded reference data. Verify with `docs/design-system/bin/build-guide --check`. Add a live example when registering a new component.
 
-- shell layout
-- typography hierarchy
-- spacing scale
-- status-color semantics
-- card and table primitives
-- loading / empty / error state treatments
+The [icon studies](wavefoundry-icon-studies.html) preserve the alternatives for comparison.
 
-See [docs/architecture/design-system.md](/Users/coryhacking/Developer/wavefoundry/docs/architecture/design-system.md) for the architecture-level relationship between the dashboard assets and the design-system surface.
+Use the 6 / 6 Crest with the Coastal Blue to Deep Water gradient for the mark, Ink for reading and Open Ocean for primary actions. On Graphite pages and Charcoal panels, use the Foam to Surf gradient for the mark and Sea Spray for actions. Pair each status color with a label.
+
+Start with the [component audit](components/README.md) and [design index](index.md). After changing tokens, run `docs/design-system/bin/build-tokens` from the repository root and verify with `docs/design-system/bin/build-tokens --check`. The packaged dashboard carries its own CSS. Check both themes there whenever the palette changes.

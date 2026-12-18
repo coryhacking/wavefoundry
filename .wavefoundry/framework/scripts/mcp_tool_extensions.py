@@ -259,7 +259,8 @@ RESERVED_MODULE_NAMES = frozenset({
 # census test pins this set to the directory, less the names the declaration
 # lists.
 FRAMEWORK_SCRIPT_MODULE_NAMES = frozenset({
-    '_tag_utils', 'accel_embedder', 'action_record', 'advisory_lint_identity', 'agent_surface_integrity', 'ann_reference_eval', 'build_pack',
+    '_tag_utils', 'accel_embedder', 'action_record', 'advisory_lint_identity', 'agent_surface_integrity', 'ann_reference_eval',
+    'arc_markdown', 'arc_page', 'arc_walkthrough', 'build_pack',
     'build_scan_allowlist', 'bytecode_cache', 'change_doc_checklist', 'check_version', 'child_tee', 'chunker', 'cli_stdio',
     'commit_provenance', 'contained_files', 'contract_migration',
     'context_efficiency', 'dashboard_handlers', 'dashboard_lib',

@@ -77,9 +77,10 @@
   ],
   "slots": [],
   "tokens": {
-    "surface": "color.surface.panel",
-    "border": "color.surface.border",
-    "railWidth": "layout.rail.w"
+    "surface": "color.surface.rail",
+    "border": "color.surface.railborder",
+    "brand": "color.accent.brand",
+    "active": "color.accent.soft"
   },
   "doNotUse": [],
   "preferOver": [

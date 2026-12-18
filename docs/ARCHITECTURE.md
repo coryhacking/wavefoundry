@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-12-18
 
 Hub index for Wavefoundry architecture documentation. Child docs provide detail; this file provides scope, update triggers, and cross-links.
 
@@ -24,6 +24,8 @@ remote runtime dependency: local inference remains available. Tensorwell owns na
 models and its daemon lifetime; Wavefoundry owns compatibility selection, bounded client
 operations and its one background MCP startup attempt. Model pins and project index
 publication remain Wavefoundry-owned.
+
+Plan arc uses `wf arc-html` to derive an offline walkthrough from the Markdown record and linked delivery evidence. [Data and control flow](architecture/data-and-control-flow.md) describes membership and file ownership.
 
 ## Scope
 

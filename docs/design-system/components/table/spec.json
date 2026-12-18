@@ -11,6 +11,7 @@
     "table > (thead > tr > th, tbody > tr > td)"
   ],
   "variants": [
+    "table--compact",
     "table--nowrap-first"
   ],
   "props": [
@@ -30,7 +31,9 @@
   "slots": [],
   "tokens": {
     "border": "color.surface.border",
-    "headBackground": "color.feedback.neutralsoft"
+    "headBackground": "color.feedback.neutralsoft",
+    "hover": "color.accent.soft",
+    "heading": "color.ink.muted"
   },
   "doNotUse": [],
   "preferOver": [],

@@ -1,6 +1,6 @@
 {
   "components": [
-    { "id": "icon", "name": "Icon", "category": "media", "status": "stable", "extractedFrom": ".wavefoundry/framework/dashboard/ds/wfds.js (SunIcon/MoonIcon/NavIcon/WaveMark)", "description": "Named SVG glyph set (Sun, Moon, Nav work/graph, WaveMark brand mark)." },
+    { "id": "icon", "name": "Icon", "category": "media", "status": "stable", "extractedFrom": ".wavefoundry/framework/dashboard/ds/wfds.js (SunIcon/MoonIcon/NavIcon/WaveMark)", "description": "Named SVG glyph set (Sun, Moon, Nav work/graph, WaveMark Crest symbol)." },
     { "id": "theme-toggle", "name": "ThemeToggle", "category": "action", "status": "stable", "extractedFrom": ".wavefoundry/framework/dashboard/ds/wfds.js (ThemeToggle)", "description": "Light/dark theme switch button." },
     { "id": "badge", "name": "Badge", "category": "data-display", "status": "stable", "extractedFrom": ".wavefoundry/framework/dashboard/ds/wfds.js (Badge); unifies the inline StateBadge / .status-badge convention", "description": "Lifecycle-status pill mapping a status string to a .status-badge variant." },
     { "id": "pill", "name": "Pill", "category": "data-display", "status": "stable", "extractedFrom": ".wavefoundry/framework/dashboard/ds/wfds.js (Pill); unifies meta / git / index / handoff pills", "description": "Compact rounded meta label (meta-pill convention)." },

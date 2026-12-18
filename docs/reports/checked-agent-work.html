@@ -1,52 +1,383 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<script>
+(()=>{
+ const root=document.documentElement
+ const system=matchMedia('(prefers-color-scheme: dark)')
+ const key='wf-documents-theme'
+ const valid=value=>['light','dark','system'].includes(value)
+ const url=new URL(location.href)
+ const incoming=url.searchParams.get('wf-theme')
+ let mode='system'
+ function save(){
+   try{
+     if(mode==='system')localStorage.removeItem(key)
+     else localStorage.setItem(key,mode)
+   }catch{}
+ }
+ if(valid(incoming)){
+   mode=incoming
+   save()
+   url.searchParams.delete('wf-theme')
+   try{history.replaceState(history.state,'',url)}catch{}
+ }else{
+   try{const value=localStorage.getItem(key);if(valid(value))mode=value}catch{}
+ }
+ function apply(){
+   root.dataset.theme=mode==='system'?(system.matches?'dark':'light'):mode
+   for(const button of document.querySelectorAll('#appearance button')){
+     button.setAttribute('aria-pressed',String(button.dataset.mode===mode))
+   }
+   // Browsers can isolate storage for each local file.
+   if(location.protocol!=='file:')return
+   for(const link of document.querySelectorAll('a[href]')){
+     const href=link.getAttribute('href')
+     if(!/^(?:[.\w% -]+\/)*[.\w% -]+\.html?(?:[?#]|$)/i.test(href))continue
+     const target=new URL(href,location.href)
+     target.searchParams.set('wf-theme',mode)
+     link.setAttribute('href',href.split(/[?#]/)[0]+target.search+target.hash)
+   }
+ }
+ addEventListener('storage',e=>{
+   if(e.key===key||e.key===null){mode=valid(e.newValue)?e.newValue:'system';apply()}
+ })
+ document.addEventListener('DOMContentLoaded',()=>{
+   const panel=document.getElementById('appearance')
+   apply()
+   const modifier=/Mac|iPhone|iPad/.test(navigator.platform)?'Meta':'Control'
+   const hide=()=>{panel.hidden=true}
+   addEventListener('keydown',e=>{if(e.key===modifier)panel.hidden=false})
+   addEventListener('keyup',e=>{if(e.key===modifier)hide()})
+   addEventListener('blur',hide)
+   document.addEventListener('visibilitychange',hide)
+   for(const button of panel.querySelectorAll('button')){
+     button.onclick=()=>{
+       mode=button.dataset.mode
+       save()
+       apply()
+     }
+   }
+ })
+ apply()
+ system.addEventListener('change',apply)
+})()
+</script>
 <title>Checked agent work · Wavefoundry 25lyh</title>
 <style>
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f6f5ed;color:#132c32;font:17px/1.55 system-ui,sans-serif;--g:#006d60;--o:#af411c;--rule:#c6cfc7}main,header{max-width:1190px;padding:0 5%;margin:auto}header,nav,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}header{padding-block:24px}nav{gap:23px}a{color:var(--g);text-underline-offset:4px}nav a{text-decoration:none;font-size:14px}a:hover{text-decoration:underline}b,strong{font-weight:680}small,.tag,dt,.num{font: bold 12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em;color:var(--g)}.logo{display:inline-flex;gap:10px;align-items:center}.logo i{background:repeating-linear-gradient(110deg,var(--g) 0 5px,transparent 5px 8px);width:32px;height:22px}h1,h2,h3,p{margin:0 0 16px}h1,h2{font:normal clamp(48px,7.5vw,94px)/1.01 Georgia,serif;letter-spacing:-.052em}h2{font-size:clamp(34px,4.8vw,58px);margin:14px 0 24px}h3{font-size:21px;line-height:1.25;letter-spacing:-.02em}section{border-top:1px solid var(--rule);padding:50px 0}#top{padding-bottom:25px}em{color:var(--g)}.lead{max-width:790px;font-size:20px}.muted,figcaption,footer{font-size:14px;color:#475f60}button,select{cursor:pointer;border:1px solid var(--rule);background:#fffef8;color:inherit;padding:11px 14px;border-radius:7px;font:600 15px system-ui;max-width:100%}button:hover,select:hover{border-color:var(--g)}:focus-visible{outline:3px solid #e5872b;outline-offset:3px}.dark,button[aria-pressed=true]{background:var(--g);color:white}#demo{padding:12px 0 42px;border:0}.stage{background:#102e34;color:#eefbf7;border-radius:17px;overflow:hidden;margin-top:16px}.stage .row{padding:18px 24px;border-bottom:1px solid #365054}.stage small{color:#94dacf}.chart{background:radial-gradient(#26454a .9px, transparent 1px) 0 0/17px 17px;overflow:auto}svg{display:block;width:100%;min-width:690px}svg text{fill:#e2f2ed;font:600 15px system-ui;text-anchor:middle}svg .verb{font:13px ui-monospace,monospace;fill:#c5d9d8}svg rect{stroke:#608184;fill:#193b42;rx:9}svg path.edge{stroke:#799497;fill:none;stroke-width:1.6;marker-end:url(#arrow)}svg g.live rect{stroke:#74ecd1;stroke-width:2;fill:#135650}svg path.live{stroke:#74ecd1;stroke-dasharray:6 4;animation:move 1s linear infinite}svg .dim{opacity:.38}svg #ask.live rect{fill:#833c25;stroke:#ffab80}@keyframes move{to{stroke-dashoffset:-30}}.paused *{animation-play-state:paused!important}.caption{padding:21px 24px;background:#183c42;min-height:106px}.caption b{color:#89ebd1}#detail{margin:4px 0 0}.cols{display:grid;grid-template-columns:1fr 1fr;gap:32px}.rail{display:grid;grid-template-columns:repeat(5,1fr);margin:27px 0 0;padding:0;list-style:none}.rail a{display:block;border-top:2px solid currentColor;text-decoration:none;font-size:15px;padding-right:8px}.rail a:before{content:'';display:block;border:3px solid #f6f5ed;background:currentColor;width:11px;height:11px;border-radius:50%;margin:-10px 0 8px}.rail span{display:block;font-size:13px}.rail li:nth-child(n+4) a{border-top-style:dashed;color:#596769}.rail li:nth-child(3) a{color:var(--o)}.inset{border-left:3px solid var(--g);padding-left:18px}.line{display:flex;gap:20px;border-top:1px solid var(--rule);padding:13px 0}.line a{font:600 14px monospace;padding-top:4px}.meter{height:10px;background:#dee4db;margin:6px 0 18px}.meter i{display:block;height:100%;background:var(--g);width:var(--w);transform-origin:left;transition:transform 1s}.waiting i{transform:scaleX(0)}.number{font:44px Georgia;color:var(--g)}.orange{color:var(--o)}details{border-top:1px solid var(--rule);padding:16px 0}summary{font-weight:650;cursor:pointer}details p{margin-top:13px}code{font-size:.89em;overflow-wrap:anywhere}footer{padding:20px 0 60px}#future .stage{padding:12px}#example{font:23px Georgia}#choices{display:flex;gap:7px;flex-wrap:wrap}#choices button{font-size:14px;padding:9px 11px}#demo .muted{margin-top:10px}#result{font-weight:bold} @media(max-width:720px){.cols{grid-template-columns:1fr;gap:16px}.rail{grid-template-columns:repeat(5,1fr)}.rail a{font-size:13px}.rail span{font-size:11px}.stage .row,.caption{padding:15px}section{padding:32px 0}#choices button{flex:auto}nav{gap:12px}body{font-size:16px}.chart svg{min-width:670px}.caption{min-height:140px}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}@media print{section,.cols,.stage{break-inside:avoid}*{print-color-adjust:exact}svg{min-width:0}.meter i{transform:none!important}button{display:none}}
+/* Offline subset of design-system/exports/css/tokens.css */
+:root {
+  --ds-color-accent-brand: #064766;
+  --ds-color-accent-crestbase: #064766;
+  --ds-color-accent-cresttip: #008383;
+  --ds-color-accent-mid: #75868B;
+  --ds-color-accent-soft: #E9F1F3;
+  --ds-color-action-onprimary: #FFFFFF;
+  --ds-color-action-primary: #006D91;
+  --ds-color-feedback-success: #006A59;
+  --ds-color-feedback-successsoft: #EDF5F3;
+  --ds-color-feedback-warn: #884900;
+  --ds-color-feedback-warnsoft: #F7F2ED;
+  --ds-color-focus-ring: #5744A1;
+  --ds-color-ink-muted: #50616A;
+  --ds-color-ink-primary: #151515;
+  --ds-color-series-acs: #087D67;
+  --ds-color-series-changes: #7855B6;
+  --ds-color-series-files: #B04773;
+  --ds-color-series-index: #00758B;
+  --ds-color-series-tasks: #A25B04;
+  --ds-color-series-waves: #3975B9;
+  --ds-color-surface-border: #CDD9DC;
+  --ds-color-surface-page: #F7F7F2;
+  --ds-color-surface-panel: #FFFFFF;
+  --ds-font-body: system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ds-font-heading: system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ds-font-mono: ui-monospace,Consolas,monospace;
+  --ds-radius-lg: 16px;
+  --ds-radius-md: 8px;
+  --ds-space-1: 0.25rem;
+  --ds-space-2: 0.5rem;
+  --ds-space-3: 0.75rem;
+  --ds-space-4: 1rem;
+  --ds-space-5: 1.5rem;
+  --ds-space-6: 2rem;
+}
+:root[data-theme="dark"] {
+  --ds-color-accent-brand: #91CBE7;
+  --ds-color-accent-crestbase: #50AEFA;
+  --ds-color-accent-cresttip: #80F4DB;
+  --ds-color-accent-mid: #8FA9BF;
+  --ds-color-accent-soft: #233F59;
+  --ds-color-action-onprimary: #101010;
+  --ds-color-action-primary: #66D3ED;
+  --ds-color-feedback-success: #70DFC0;
+  --ds-color-feedback-successsoft: #232C29;
+  --ds-color-feedback-warn: #FFC36B;
+  --ds-color-feedback-warnsoft: #2E2922;
+  --ds-color-focus-ring: #C6B9FF;
+  --ds-color-ink-muted: #B7CADA;
+  --ds-color-ink-primary: #F5F5F5;
+  --ds-color-series-acs: #56DBB6;
+  --ds-color-series-changes: #BAA0FF;
+  --ds-color-series-files: #FF91BB;
+  --ds-color-series-index: #63DDEA;
+  --ds-color-series-tasks: #FFBE60;
+  --ds-color-series-waves: #65B6FF;
+  --ds-color-surface-border: #36526C;
+  --ds-color-surface-page: #101010;
+  --ds-color-surface-panel: #102337;
+}
+.stage {
+  --ds-color-accent-brand: #91CBE7;
+  --ds-color-accent-crestbase: #50AEFA;
+  --ds-color-accent-cresttip: #80F4DB;
+  --ds-color-accent-mid: #8FA9BF;
+  --ds-color-accent-soft: #233F59;
+  --ds-color-action-onprimary: #101010;
+  --ds-color-action-primary: #66D3ED;
+  --ds-color-feedback-success: #70DFC0;
+  --ds-color-feedback-successsoft: #232C29;
+  --ds-color-feedback-warn: #FFC36B;
+  --ds-color-feedback-warnsoft: #2E2922;
+  --ds-color-focus-ring: #C6B9FF;
+  --ds-color-ink-muted: #B7CADA;
+  --ds-color-ink-primary: #F5F5F5;
+  --ds-color-series-acs: #56DBB6;
+  --ds-color-series-changes: #BAA0FF;
+  --ds-color-series-files: #FF91BB;
+  --ds-color-series-index: #63DDEA;
+  --ds-color-series-tasks: #FFBE60;
+  --ds-color-series-waves: #65B6FF;
+  --ds-color-surface-border: #36526C;
+  --ds-color-surface-page: #101010;
+  --ds-color-surface-panel: #102337;
+}
+
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--ds-color-surface-page);color:var(--ds-color-ink-primary);font:17px/1.55 var(--ds-font-body);--g:var(--ds-color-action-primary);--o:var(--ds-color-feedback-warn);--rule:var(--ds-color-surface-border)}main,header{max-width:1190px;padding:0 5%;margin:auto}header,nav,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}header{padding-block:24px}nav{gap:23px}a{color:var(--g);text-underline-offset:4px}nav a{text-decoration:none;font-size:14px}a:hover{text-decoration:underline}b,strong{font-weight:680}small,.tag,dt,.num{font: bold 12px/1.5 var(--ds-font-mono);text-transform:uppercase;letter-spacing:.1em;color:var(--g)}.logo{display:inline-flex;gap:10px;align-items:center}h1,h2,h3,p{margin:0 0 16px}h1,h2{font:750 clamp(2.4rem,6vw,5rem)/1.01 var(--ds-font-heading);letter-spacing:-.052em}h2{font-size:clamp(1.85rem,4vw,3rem);margin:14px 0 24px}h3{font-size:21px;line-height:1.25;letter-spacing:-.02em}section{border-top:1px solid var(--rule);padding:50px 0}#top{padding-bottom:25px}em{color:var(--g)}.lead{max-width:790px;font-size:20px}.muted,figcaption,footer{font-size:14px;color:var(--ds-color-ink-muted)}button,select{cursor:pointer;border:1px solid var(--rule);background:var(--ds-color-surface-panel);color:inherit;padding:11px 14px;border-radius:var(--ds-radius-md);font:600 15px var(--ds-font-body);max-width:100%}button:hover,select:hover{border-color:var(--g)}:focus-visible{outline:3px solid var(--ds-color-focus-ring);outline-offset:3px}.dark,button[aria-pressed=true]{background:var(--g);color:var(--ds-color-action-onprimary)}#demo{padding:12px 0 42px;border:0}.stage{background:var(--ds-color-surface-panel);color:var(--ds-color-ink-primary);border-radius:var(--ds-radius-lg);overflow:hidden;margin-top:16px}.stage .row{padding:18px 24px;border-bottom:1px solid var(--ds-color-surface-border)}.stage small{color:var(--ds-color-accent-cresttip)}.chart{background:radial-gradient(var(--ds-color-surface-border) .9px, transparent 1px) 0 0/17px 17px;overflow:auto}.chart svg{display:block;width:100%;min-width:690px}.chart svg text{fill:var(--ds-color-ink-primary);font:600 15px var(--ds-font-body);text-anchor:middle}.chart svg .verb{font:13px var(--ds-font-mono);fill:var(--ds-color-ink-muted)}.chart svg rect{stroke:var(--ds-color-accent-mid);fill:var(--ds-color-accent-soft);rx:9}.chart svg path.edge{stroke:var(--ds-color-ink-muted);fill:none;stroke-width:1.6;marker-end:url(#arrow)}.chart svg g.live rect{stroke:var(--ds-color-feedback-success);stroke-width:2;fill:var(--ds-color-feedback-successsoft)}.chart svg path.live{stroke:var(--ds-color-feedback-success);stroke-dasharray:6 4;animation:move 1s linear infinite}.chart svg .dim{opacity:.38}.chart svg #ask.live rect{fill:var(--ds-color-feedback-warnsoft);stroke:var(--ds-color-feedback-warn)}@keyframes move{to{stroke-dashoffset:-30}}.paused *{animation-play-state:paused!important}.caption{padding:21px 24px;background:var(--ds-color-accent-soft);min-height:106px}.caption b{color:var(--ds-color-accent-cresttip)}#detail{margin:4px 0 0}.cols{display:grid;grid-template-columns:1fr 1fr;gap:32px}.rail{display:grid;grid-template-columns:repeat(5,1fr);margin:27px 0 0;padding:0;list-style:none}.rail a{display:block;border-top:2px solid currentColor;text-decoration:none;font-size:15px;padding-right:8px}.rail a:before{content:'';display:block;border:3px solid var(--ds-color-surface-page);background:currentColor;width:11px;height:11px;border-radius:50%;margin:-10px 0 8px}.rail span{display:block;font-size:13px}.rail li:nth-child(n+4) a{border-top-style:dashed;color:var(--ds-color-ink-muted)}.rail li:nth-child(3) a{color:var(--o)}.inset{border-left:3px solid var(--g);padding-left:18px}.line{display:flex;gap:20px;border-top:1px solid var(--rule);padding:13px 0}.line a{font:600 14px var(--ds-font-mono);padding-top:4px}.meter{height:10px;background:var(--ds-color-accent-soft);margin:6px 0 18px}.meter i{display:block;height:100%;background:var(--g);width:var(--w);transform-origin:left;transition:transform 1s}.waiting i{transform:scaleX(0)}.number{font:750 44px var(--ds-font-heading);color:var(--g)}.orange{color:var(--o)}details{border-top:1px solid var(--rule);padding:16px 0}summary{font-weight:650;cursor:pointer}details p{margin-top:13px}code{font-size:.89em;overflow-wrap:anywhere}footer{padding:20px 0 60px}#future .stage{padding:12px}#example{font:600 23px var(--ds-font-heading)}#choices{display:flex;gap:7px;flex-wrap:wrap}#choices button{font-size:14px;padding:9px 11px}#demo .muted{margin-top:10px}#result{font-weight:bold} @media(max-width:720px){.cols{grid-template-columns:1fr;gap:16px}.rail{grid-template-columns:repeat(5,1fr)}.rail a{font-size:13px}.rail span{font-size:11px}.stage .row,.caption{padding:15px}section{padding:32px 0}#choices button{flex:auto}nav{gap:12px}body{font-size:16px}.chart svg{min-width:670px}.caption{min-height:140px}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}@media print{section,.cols,.stage{break-inside:avoid}*{print-color-adjust:exact}.chart svg{min-width:0}.meter i{transform:none!important}button{display:none}}
 .rail li:nth-child(3) a{color:var(--g)}.rail li:nth-child(4) a{color:var(--o);border-top-style:solid}
 #pilot .line>b{flex:0 0 75px;color:var(--g)}
-#tutor{margin:18px 0}#tutor button{color:#143237}#tutor button[aria-pressed=true]{background:#9ef2d8;border-color:#9ef2d8}
+#tutor{margin:18px 0}#tutor button{color:var(--ds-color-ink-primary)}#tutor button[aria-pressed=true]{color:var(--ds-color-action-onprimary);background:var(--ds-color-action-primary);border-color:var(--ds-color-action-primary)}
 #tutor button:disabled{opacity:.5;cursor:default}
 #board{display:grid;padding:20px 24px}
 #board{grid-template-columns:repeat(5,1fr);gap:9px;padding-top:0}
-#board div{padding:13px;border:1px solid #668086;border-radius:9px;font-size:14px;animation:rise .32s both;animation-play-state:running!important}
+#board div{padding:13px;border:1px solid var(--ds-color-accent-mid);border-radius:var(--ds-radius-md);font-size:14px;animation:rise .32s both;animation-play-state:running!important}
 @keyframes rise{from{opacity:.7;transform:translateY(6px)}}
-#board strong{display:block;color:white;font-size:18px}
-#board .pass{background:#10564d;color:#a4ffe0}#board .check{background:#623628;color:#ffcca4}
-#board .check small{color:#ffcca4}
-#askTitle{font:26px Georgia}#story,#reason{margin:10px 0}#answers{display:flex;gap:8px;flex-wrap:wrap}
+#board strong{display:block;color:var(--ds-color-ink-primary);font-size:18px}
+#board .pass{background:var(--ds-color-feedback-successsoft);color:var(--ds-color-feedback-success)}#board .check{background:var(--ds-color-feedback-warnsoft);color:var(--ds-color-feedback-warn)}
+#board .check small{color:var(--ds-color-feedback-warn)}
+#askTitle{font:700 26px var(--ds-font-heading)}#story,#reason{margin:10px 0}#answers{display:flex;gap:8px;flex-wrap:wrap}
 #monitor,#score{font-size:14px}#reason:empty{display:none}
 @media(max-width:830px){#board{grid-template-columns:repeat(3,1fr)}#board{padding:12px}#board div{padding:7px;font-size:12px}#board strong{font-size:14px}#score{order:-1;width:100%}#pilot .line{display:block}.rail span{overflow-wrap:anywhere}}
-#map select{color:#143237}#map .row label{font-size:20px;font-weight:650}
-.canvas{background:radial-gradient(#294a50 1px,transparent 1px) 0 0/16px 16px;padding:24px}
+#map select{color:var(--ds-color-ink-primary)}#map .row label{font-size:20px;font-weight:650}
+.canvas{background:radial-gradient(var(--ds-color-surface-border) 1px,transparent 1px) 0 0/16px 16px;padding:24px}
 .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:28px}
 .flow>div{display:grid;grid-template-rows:1fr auto;position:relative}
 .canvas button{text-align:left;line-height:1.4;font-weight:450;border:1px solid transparent;position:relative}
-.canvas button:first-child{color:#143237;background:#fffef6;display:flex;flex-direction:column}
-.canvas button:first-child small{color:var(--g)}
+.canvas button:first-child{color:var(--ink);background:var(--paper);display:flex;flex-direction:column}
+.canvas button:first-child small{color:var(--ocean)}
 .canvas strong{display:block;font-size:20px;letter-spacing:-.03em;margin:4px 0}
-.canvas .extra{background:#124942;color:#effff7;border-color:#4b9f91;font-weight:600}
+.canvas .extra{background:var(--ds-color-feedback-successsoft);color:var(--ds-color-ink-primary);border-color:var(--ds-color-feedback-success);font-weight:600}
 .extra small{display:block;margin-bottom:4px;font-size:11px}
-.canvas button:hover,.canvas button[aria-current=step]{outline:2px solid #ffbb82;outline-offset:3px}
-.flow>div:not(:last-child)>button:first-child:after{content:'→';position:absolute;left:100%;width:30px;text-align:center;top:40%;color:#b7dcd7;font-size:21px}
+.canvas button:hover,.canvas button[aria-current=step]{outline:2px solid var(--ds-color-feedback-warn);outline-offset:3px}
+.flow>div:not(:last-child)>button:first-child:after{content:'→';position:absolute;left:100%;width:30px;text-align:center;top:40%;color:var(--ds-color-ink-muted);font-size:21px}
 .flow .extra{height:96px;margin-top:28px}
-.flow .extra:before{position:absolute;content:'↓';color:#94dacf;bottom:100%;height:28px;left:49%;font-size:19px}
-.key{height:96px;margin-top:28px;align-content:center;font-size:14px}.key span{display:block;color:#94dacf}
-.return{margin:0 auto;width:calc(25% + 7px);border:1px dashed #ffbb82;border-bottom:none;height:25px;text-align:center;border-radius:9px 9px 0 0;color:#ffcc9f;font-size:13px;position:relative}
-.return span{background:#102e34;padding:0 8px;position:relative;top:-12px}
+.flow .extra:before{position:absolute;content:'↓';color:var(--ds-color-accent-cresttip);bottom:100%;height:28px;left:49%;font-size:19px}
+.key{height:96px;margin-top:28px;align-content:center;font-size:14px}.key span{display:block;color:var(--ds-color-accent-cresttip)}
+.return{margin:0 auto;width:calc(25% + 7px);border:1px dashed var(--ds-color-feedback-warn);border-bottom:none;height:25px;text-align:center;border-radius:var(--ds-radius-md) 9px 0 0;color:var(--ds-color-feedback-warn);font-size:13px;position:relative}
+.return span{background:var(--ds-color-surface-panel);padding:0 8px;position:relative;top:-12px}
 .return:before{content:'↓';position:absolute;left:-6px;bottom:0}
 .across{margin-top:23px;width:100%;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
-.canvas .across{background:#193a42;border-style:dashed;font-weight:400}.across b{margin-left:auto;color:#94dacf}
+.canvas .across{background:var(--ds-color-accent-soft);border-style:dashed;font-weight:400}.across b{margin-left:auto;color:var(--ds-color-accent-cresttip)}
 #map.off .extra,#map.off .key{display:none}
 #mapNote{margin:14px 0}.begin{font-weight:650}#board{padding-top:20px}
 #lesson{scroll-margin:12px}#position:focus{outline:none}
 @media(max-width:830px){.canvas{padding:17px}.flow{display:flex;flex-direction:column;gap:30px}.flow>div{grid-template-columns:1fr 1fr;gap:16px}.flow .extra,.key{margin:0;height:auto}.flow .extra:before{content:'→';left:-17px;bottom:43%;font-size:15px;height:auto}.flow>div:not(:last-child)>button:first-child:after{content:'↓';left:40%;top:100%}.canvas button{font-size:14px;padding:10px}.canvas strong{font-size:17px}.return{width:auto;border:none;text-align:left}.return:before{content:''}.return span{top:0;padding:0}.return span:after{content:' after review findings'}.across{gap:4px}.off .flow>div{grid-template-columns:1fr}.key span{font-size:0}.key span:after{content:'→ Pilot assessment';font-size:13px}}
-</style></head><body>
-<header><b class="logo"><i></i>Wavefoundry</b><nav><a href="#lesson">Walkthrough</a><a href="#demo">Try the hook</a><a href="#origin">History</a><a href="#fix">Fixes</a><a href="#future">Next steps</a></nav></header>
-<main><section id="top"><p class="tag">Arc 25lyh &nbsp; / &nbsp; Field guide &nbsp; / &nbsp; 13 Dec 2026</p>
-<h1>Checked <em>agent work</em></h1>
-<p class="lead">Follow a change from spec to close. The light boxes show the usual workflow. The green checks ask what the work and the evidence might have missed.</p>
+#snapshot{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 18px;margin:18px 0 22px;padding:12px 0;border-block:1px solid var(--rule);font-size:15px}
+#snapshot b{color:var(--g)}#snapshot a{margin-left:auto}
+#evidence .meter i{background:var(--o)}
+#evidence .cols{margin:26px 0 10px}
+#evidence .line>b{flex:0 0 80px}
+#evidence .line>div,.cols>div{min-width:0}
+#evidence .number{font-size:clamp(35px,5vw,54px)}
+#evidence table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums;margin-bottom:12px}
+#evidence th,#evidence td{text-align:right;padding:10px 4px;border-bottom:1px solid var(--rule)}
+#evidence th:first-child{text-align:left}
+#compareRuns{margin:16px 0 20px;display:flex;flex-wrap:wrap;gap:8px}
+#demo{scroll-margin:20px}#demo .lead{font-size:18px}
+@media(max-width:720px){#snapshot a{margin-left:0}#evidence .line{gap:7px;flex-direction:column}#evidence .line>b{flex:auto}#evidence table{font-size:14px}}
+
+:root{color-scheme:light;--paper:#F7F7F2;--ink:#151515;--ocean:#006D91}
+.stage{color-scheme:dark;--g:var(--ds-color-action-primary);--rule:var(--ds-color-surface-border);border:1px solid var(--rule)}
+[data-theme="dark"]{color-scheme:dark}
+[data-theme="dark"] .flow>div:nth-child(1){--phase:var(--ds-color-series-waves)}
+[data-theme="dark"] .flow>div:nth-child(2){--phase:var(--ds-color-series-acs)}
+[data-theme="dark"] .flow>div:nth-child(3){--phase:var(--ds-color-series-tasks)}
+[data-theme="dark"] .flow>div:nth-child(4){--phase:var(--ds-color-series-index)}
+[data-theme="dark"] .canvas button:first-child{
+ color:var(--ds-color-ink-primary);
+ background:color-mix(in srgb,var(--phase) 10%,var(--ds-color-surface-panel));
+ border-color:color-mix(in srgb,var(--phase) 48%,var(--ds-color-surface-border))
+}
+[data-theme="dark"] .canvas button:first-child small{color:var(--phase)}
+[data-theme="dark"] .canvas button:first-child:hover{background:color-mix(in srgb,var(--phase) 18%,var(--ds-color-surface-panel))}
+[data-theme="dark"] .stage .pass,[data-theme="dark"] .chart svg rect.live{background:var(--ds-color-surface-panel);fill:color-mix(in srgb,var(--ds-color-feedback-success) 14%,var(--ds-color-surface-panel))}
+[data-theme="dark"] .stage .check{background:color-mix(in srgb,var(--ds-color-feedback-warn) 10%,var(--ds-color-surface-panel))}
+#later,#three{scroll-margin:var(--ds-space-5);padding:var(--ds-space-5);background:var(--ds-color-surface-panel);border:1px solid var(--rule);border-top:solid var(--ds-space-1) var(--category);border-radius:var(--ds-radius-lg);margin-bottom:var(--ds-space-5)}
+#three h3,#later h3{display:flex;align-items:center;gap:var(--ds-space-3)}
+.nav-icon{flex:none;color:var(--category);width:1.5rem;height:1.5rem}
+#three:target,#later:target{outline:2px solid var(--ds-color-focus-ring);outline-offset:var(--ds-space-1)}
+#three p:last-child,#later p:last-child{margin:0}
+#evidence .meter i{background:var(--category)}
+#board .pass small,.canvas .extra small{color:var(--ds-color-feedback-success)}
+.canvas .extra{background:color-mix(in srgb,var(--ds-color-feedback-success) 16%,var(--ds-color-surface-panel))}
+.chart:focus-visible{outline-offset:-3px}
+button,select{border-color:var(--ds-color-accent-mid)}
+code{font-family:var(--ds-font-mono)}
+@media(max-width:45rem){nav{gap:0 var(--ds-space-3)}.canvas button,#board div{min-width:0;overflow-wrap:anywhere}.flow .extra{height:auto}}
+#lesson, nav a[href="#lesson"]{--category:var(--ds-color-series-waves)}
+#demo, nav a[href="#demo"]{--category:var(--ds-color-series-index)}
+#evidence, nav a[href="#evidence"]{--category:var(--ds-color-series-acs)}
+#origin, nav a[href="#origin"]{--category:var(--ds-color-series-changes)}
+#fix, nav a[href="#fix"]{--category:var(--ds-color-series-tasks)}
+#future, nav a[href="#future"], #later, nav a[href="#later"]{--category:var(--ds-color-series-waves)}
+#three, nav a[href="#three"]{--category:var(--ds-color-series-files)}
+
+:root{--wf-brand:var(--ds-color-accent-brand);--wf-line:var(--ds-color-surface-border);--wf-muted:var(--ds-color-ink-muted);--wf-alt:var(--ds-color-accent-soft);--wf-action:var(--ds-color-action-primary);--wf-panel-radius:16px;--wf-paper:#F7F7F2;--wf-ink:#151515;--wf-foam:#80F4DB;--wf-space-4:16px;--wf-space-6:24px;--wf-space-8:32px}
+body{font-size:16px;line-height:1.55}
+header,main{max-width:1440px;margin:auto;padding:0 5vw}header,.row,.brand,.tools,.status,.buttons{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header,.row{justify-content:space-between}header{padding-block:22px;border-bottom:1px solid var(--wf-line)}
+.brand{gap:.22em;font-weight:720;font-size:23px;letter-spacing:-.055em;flex-wrap:nowrap}.mark{width:1.4em;height:1.4em;color:var(--wf-brand);flex:none}
+main{display:grid;grid-template-columns:200px minmax(0,1fr);gap:5vw}
+aside{position:sticky;top:0;align-self:start;padding:40px 0;max-height:100vh;overflow:auto}
+nav{margin:16px 0 32px}nav a{display:block;padding:9px 12px;border-left:2px solid var(--wf-line);color:var(--wf-muted);text-decoration:none;font-size:15px}
+nav a:hover{color:var(--wf-action);text-decoration:underline}
+nav a[aria-current]{background:var(--wf-alt);border-color:var(--wf-action);color:var(--wf-brand)}
+header .brand{color:inherit;text-decoration:none}
+.article{min-width:0}
+nav{display:block}
+nav a{font-weight:400}
+aside small,.tag{font:700 11px/1.5 var(--ds-font-mono);color:var(--wf-muted);letter-spacing:.1em;text-transform:uppercase}
+.fine{font-size:14px;color:var(--wf-muted)}
+h1,h2{font:normal clamp(38px,5vw,78px)/1.05 Georgia,"Times New Roman",serif;letter-spacing:-.05em}
+h2{font-size:clamp(34px,3.6vw,52px);margin:10px 0 20px}
+h3{font-size:20px;letter-spacing:-.03em}
+#top{padding-top:44px;border:0}
+.tag{margin:32px 0 0}
+.tools>*,.hero .btn,#contents{display:inline-flex;align-items:center;padding:10px 15px;min-height:42px;font:650 14px/1.4 var(--ds-font-body);border:1px solid var(--ds-color-accent-mid);background:var(--ds-color-surface-panel);color:inherit;border-radius:8px;text-decoration:none;cursor:pointer}
+.tools .primary{background:var(--g);color:var(--ds-color-action-onprimary);border-color:var(--g)}
+.buttons{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.hero{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--wf-panel-radius);background:radial-gradient(ellipse at 98% 78%,#096474,transparent 60%),linear-gradient(122deg,#071822,#092e46);color:white;padding:clamp(30px,4vw,64px);container-type:inline-size}
+[data-theme="dark"] .hero{background:radial-gradient(ellipse at 95% 82%,#102d38,transparent 60%),linear-gradient(120deg,#121313,#151819);box-shadow:inset 0 0 0 1px var(--wf-line)}
+.hero-brand{font-size:clamp(23px,3.7cqw,36px);line-height:1.1}
+.hero h1{font-size:clamp(48px,8.8cqw,90px);margin:clamp(48px,8cqw,88px) 0 var(--wf-space-4)}
+.hero em{color:var(--wf-foam)}
+.hero p{margin:0;max-width:34ch;color:#DFEFF2;font-size:clamp(16px,2.1cqw,19px)}
+.hero .buttons{margin-top:var(--wf-space-8);gap:var(--wf-space-6)}
+.hero .btn{background:var(--wf-paper);color:var(--wf-ink);border:none;gap:var(--wf-space-4)}
+.hero .btn:hover{background:var(--wf-foam)}
+.hero .buttons a:not(.btn){color:white;font-weight:600;font-size:.92rem}
+.hero a:focus-visible{outline-color:var(--wf-foam)}
+.sea{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.hero-brand .mark use,.night .mark use,[data-theme="dark"] header .mark use,[data-theme="dark"] #marks path{fill:url(#surf)}
+.paper .mark use,[data-theme="light"] header .mark use,[data-theme="light"] #marks path{fill:url(#coast)}
+@container(max-width:630px){.hero .sea{width:125%;left:-25%;mask-image:linear-gradient(to right,transparent 57%,black 92%)}.hero p{max-width:29ch}}
+@container(max-width:420px){.hero h1{font-size:clamp(40px,14cqw,58px);max-width:6ch}.hero .buttons{gap:var(--wf-space-4)}.hero .sea{width:170%;left:-70%;mask-image:linear-gradient(to right,transparent 78%,#0006)}}
+
+.hero h1{font-size:clamp(40px,8cqw,84px);margin-top:clamp(36px,6cqw,64px)}
+.hero .buttons{margin-top:28px}
+.hero .hero-brand{font-size:clamp(23px,3.7cqw,36px)}
+.hero .brand{color:white;text-decoration:none;width:fit-content}
+#contents{display:none}
+@media(max-width:1040px){
+ main{display:block}
+ aside{background:var(--ds-color-surface-page);padding:10px 0;z-index:50;max-height:65vh;border-bottom:1px solid var(--rule)}
+ aside .fine{display:none}
+ #contents{display:inline-flex;margin-left:12px}
+ #contents[aria-expanded=false]+nav{display:none}
+ section,#three,#map,#later{scroll-margin-top:78px!important}
+ #top{padding-top:20px}
+}
+@media(max-width:630px){header{padding-block:14px}.tools .primary{display:none}.brand{font-size:19px}.hero{padding:24px}.hero h1{max-width:none;font-size:clamp(32px,12cqw,52px)}}
+@media print{aside,header,.buttons{display:none}main{display:block}.hero{print-color-adjust:exact}}
+:root{--wf-bg:var(--ds-color-surface-page)}.mast{display:flex;align-items:center;justify-content:space-between;margin:0 0 22px}
+.mast .brand{font-size:20px;gap:.32em;letter-spacing:-.045em}
+
+.eyebrow{color:#80F4DB;letter-spacing:.14em}
+#appearance:not([hidden]){display:flex;gap:4px;margin:8px 0;grid-column:1/-1}
+#appearance button{display:grid;place-items:center;background:transparent;border:0;border-radius:8px;color:var(--wf-muted);width:36px;height:36px;padding:0;cursor:pointer}
+#appearance button:hover,#appearance button[aria-pressed=true]{color:var(--wf-action);background:var(--wf-alt)}
+#appearance svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.rail-tools{display:flex;align-items:center;justify-content:flex-end;padding-top:4px}
+@media(max-width:1040px){
+ aside{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px}
+ .mast{margin:0}
+ #contents{margin:0;padding:8px 10px;font-size:13px}
+ aside small{display:none}
+ nav,.rail-tools{grid-column:1/-1}
+ aside .rail-tools{display:none}
+ #contents.open~.rail-tools{display:flex;padding:8px 12px}
+}
+@media print{aside{display:none}}
+
+main{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(32px,3.5vw,52px);max-width:1440px;margin:auto;padding:0 5vw}
+main>div{min-width:0}
+aside{position:sticky;top:0;align-self:start;padding:40px 0;max-height:100vh;overflow:auto}
+.mast .brand{display:flex;align-items:center;flex-wrap:nowrap;text-decoration:none;color:inherit;font-weight:720}
+.mast .mark{width:1.4em;height:1.4em}
+[data-theme=dark] .mast use{fill:url(#surf)}
+[data-theme=light] .mast use{fill:url(#coast)}
+aside small{color:var(--wf-muted);font:700 11px/1.5 ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:.1em}
+aside nav{display:block;margin:12px 0 20px}
+aside nav a{display:block;padding:7px 14px;border:0;color:var(--wf-muted);text-decoration:none;font:400 15px/1.55 system-ui,sans-serif}
+aside nav a:hover{color:var(--wf-action);text-decoration:underline}
+aside nav a[aria-current]{background:var(--wf-alt);color:var(--wf-brand)}
+aside .fine{font-size:14px;color:var(--wf-muted)}
+aside .rail-tools .fine{display:inline;margin-right:auto;text-decoration:none}aside .rail-tools .fine:hover{text-decoration:underline}
+aside>button{display:none}
+main #overview,main #top{padding-top:48px}
+main .hero h1{margin-top:clamp(18px,2.6cqw,28px);max-width:none}
+main .hero .buttons{margin-top:24px}
+@media(min-width:631px){main .hero{padding:clamp(32px,3.5vw,52px)}}
+@media(max-width:1040px){
+ main{display:block}
+ aside{display:grid;grid-template-columns:1fr auto;background:var(--wf-bg);z-index:50;padding:10px 0;max-height:65vh;border:0}
+ aside>button{display:inline-flex;width:auto;align-items:center;min-height:42px}
+ aside>button[aria-expanded=false]+nav,aside .fine{display:none}
+ aside>button[aria-expanded=true]+nav{display:block}
+ aside>button[aria-expanded=true]~.rail-tools{display:flex;padding:8px 12px}
+ main #overview,main #top{padding-top:24px}
+ main section,main .head{scroll-margin-top:78px}
+}
+@media print{main{display:block}aside{display:none}}
+</style></head><body id="page-top">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="coast" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="86"><stop stop-color="#008383"/><stop offset="1" stop-color="#064766"/></linearGradient><linearGradient id="surf" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="86"><stop stop-color="#80F4DB"/><stop offset="1" stop-color="#50AEFA"/></linearGradient><path id="crest" d="M4.14 86h16l17.68 -52h-16ZM36.22 74h16l20.40 -60h-16ZM62.18 80h16l17.68 -52h-16Z"/></defs></svg>
+<main><aside><div class="mast"><a href="#page-top" class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 100 100"><use href="#crest"/></svg>Wavefoundry</a>
+</div>
+<small>Field guide · 25lyh</small><button id="contents" aria-controls="outline" aria-expanded="false">Contents</button>
+<nav id="outline" aria-label="Contents">
+<a href="#top">Overview</a>
+<a href="#map">Development lifecycle</a>
+<a href="#lesson">Guided example</a>
+<a href="#pilot">Who checks what</a>
+<a href="#demo">Try the hook</a>
+<a href="#evidence">Pilot results</a>
+<a href="#origin">History</a>
+<a href="#zero">Baseline</a>
+<a href="#one">Live trigger</a>
+<a href="#fix">Review checkpoints</a>
+<a href="#future">Next steps</a>
+<a href="#three">Delegated work</a>
+</nav><div id="appearance" role="group" aria-label="Page theme" hidden><button type="button" data-mode="system" aria-label="System" title="System"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M8 21h8"/></svg></button><button type="button" data-mode="light" aria-label="Light" title="Light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button type="button" data-mode="dark" aria-label="Dark" title="Dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg></button></div><div class="rail-tools"><a class="fine" href="../design-system/wavefoundry-design-system.html">Design system ↗</a></div></aside>
+<div class="article"><section id="top"><div class="hero">
+<svg class="sea" viewBox="0 0 1000 480" preserveAspectRatio="none" aria-hidden="true">
+<defs><linearGradient id="swell" x1="0" x2="1" y1="1" y2="0"><stop stop-color="#50AEFA" stop-opacity="0"/><stop offset=".48" stop-color="#50AEFA"/><stop offset=".82" stop-color="#80F4DB"/><stop offset="1" stop-color="#C8FFF4"/></linearGradient></defs>
+<g id="lines" fill="none" stroke="url(#swell)"/></svg>
+<small class="eyebrow">Field guide</small>
+<h1>Checked<br><em>agent work</em></h1>
+<p>Follow a change from spec to close. See what lint verifies and when an agent checks the evidence.</p>
+<div class="buttons"><a class="btn" href="#map">Explore the lifecycle ↓</a><a href="#evidence">Pilot results</a></div></div>
+<p class="tag">Arc 25lyh &nbsp; / &nbsp; Field guide &nbsp; / &nbsp; 17 Dec 2026 &nbsp; / &nbsp; v1.61.0</p>
+<div id="snapshot"><b>Stage 2B · Opt-in pilot</b><span>13 prompts across 136 recorded decisions</span><a href="#evidence">Did the work improve? ↓</a></div>
 <div class="stage" id="map" style="scroll-margin:18px">
 <div class="row"><label for="mode">Development lifecycle <small> / Simulation</small></label><select id="mode"><option value="on">Pilot on · this project</option><option value="off">Pilot off · default</option></select></div>
 <div class="canvas">
@@ -88,19 +419,54 @@
 <h3 style="margin-top:24px">What actually happened in wave 25ymx?</h3>
 <p>Review exposed a weak test. A prompt that accepted numeric <code>1</code> could still pass because it mentioned <code>true</code>. The stronger tests rejected that change on all four prompt paths. The macOS suite passed with 14,134 tests and 17 skips. Code, QA and docs-contract reviewers approved all five criteria after the single-setting revision.</p>
 <p class="inset"><a href="../waves/25ymx%20checked-work-checkpoint-pilot/wave.md#honest-assessments">25ymx · Closed</a> · The operator signed off. The pre-close assessment found no further gaps. The export above is fictional. This wave tested the workflow. Its effect on delivered work is still unknown.</p></section>
-<section id="demo"><h2>What makes Stop speak up?</h2><div class="row"><label class="tag" for="case">Simulate a main session</label><select id="case" aria-label="Example turn"></select></div>
+<section id="demo"><small>Try the hook &nbsp; / &nbsp; 1.61.0</small>
+<h2>Same report, different evidence</h2>
+<p class="lead">Suppose a Codex helper starts the framework suite and another collects its output. The transcript shows the helper calls but hides the command. Can the agent say “I reran the framework suite”?</p>
+<div id="compareRuns" role="group" aria-label="Compare evidence for the same claim"><button data-run="0">Fresh run</button><button data-run="1">Copied summary</button><button data-run="2">Compacted turn</button><button data-run="3">Cached result</button></div><div class="row"><label class="tag" for="case">Simulate a main session</label><select id="case" aria-label="Example turn"></select></div>
 <div class="stage"><div class="row"><span id="example"></span><small id="result"></small></div>
-<div class="chart"><svg id="trace" viewBox="0 0 930 270" role="img" aria-label="The Stop hook reads the reply and transcript, compares claims with action facts and either asks once or stays quiet.">
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#99cabe"/></marker></defs>
+<div class="chart" tabindex="0"><svg id="trace" viewBox="0 0 930 270" role="img" aria-label="The Stop hook reads the reply and transcript, compares claims with action facts and either asks once or stays quiet.">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="var(--ds-color-ink-muted)"/></marker></defs>
 <g id="start"><rect x="22" y="106" width="122" height="58"/><text x="83" y="140">Stop hook</text></g>
 <g id="inputs"><path class="edge" d="M144 135H176V59H280"/><path class="edge" d="M176 135V211H280"/><text class="verb" x="227" y="44">extracts</text><text class="verb" x="227" y="196">collects</text>
 <rect x="282" y="30" width="159" height="58"/><text x="361" y="64">Reply claims</text><rect x="282" y="182" width="159" height="58"/><text x="361" y="216">Action facts</text></g>
 <g id="compare"><path class="edge" d="M441 59H505V104"/><path class="edge" d="M441 211H505V166"/><text class="verb" x="486" y="44">checks</text><text class="verb" x="492" y="233">support</text><rect x="444" y="106" width="158" height="58"/><text x="523" y="140">Evidence test</text></g>
-<g id="ask"><path class="edge" d="M602 135H641V59H765"/><text class="verb" x="701" y="44">finds a gap</text><rect x="767" y="30" width="140" height="58"/><text x="837" y="64">Ask once</text></g>
-<g id="quiet"><path class="edge" d="M602 135H641V211H765"/><text class="verb" x="700" y="196">lets pass</text><rect x="767" y="182" width="140" height="58"/><text x="837" y="216">Stay quiet</text></g></svg></div>
+<g id="ask"><path class="edge" d="M602 135H641V59H765"/><text class="verb" x="701" y="44">lacks proof</text><rect x="767" y="30" width="140" height="58"/><text x="837" y="64">Ask once</text></g>
+<g id="quiet"><path class="edge" d="M602 135H641V211H765"/><text class="verb" x="700" y="196">stays silent</text><rect x="767" y="182" width="140" height="58"/><text x="837" y="216">Stay quiet</text></g></svg></div>
 <div class="caption" aria-live="polite"><b id="step"></b><p id="detail"></p></div></div>
 <div class="row" style="margin-top:14px"><div id="choices"></div><div><button id="play" class="dark">Play</button> <button id="restart">Replay ↻</button></div></div>
-<p class="muted">Illustrative traces, with safe session and turn IDs unless specified. Pick a step to inspect it. On small screens, scroll the graph sideways. All examples run locally and perform no operations.</p></section>
+<p class="muted">Illustrative traces, with safe session and turn IDs unless specified. Pick a step to inspect it. On small screens, scroll the graph sideways. All examples run locally and perform no operations. This simulator assumes the pilot is on, independently of the CSV example.</p>
+<details open><summary>How does a hidden command leave evidence?</summary>
+<p>A successful default run prints a random <code>wf-run:</code> identifier when the pilot is enabled and Codex supplies a thread ID. Keep that line in the helper’s output. The last green receipt stores the start time and a digest that binds the identifier to the project, thread, input hash and execution times. It omits the raw identifier and thread ID.</p>
+<p>The checker looks for one launch call spanning runner entry and a matching identifier in a paired result after completion. A second helper may return the result in the same uncompacted primary turn. Overlapping launches, duplicate identifiers or a replaced receipt can leave the claim unconfirmed. Deliberately forwarding a fresh identifier within that thread could still mislead the check.</p>
+<p><b>What can the agent safely say?</b> A match supports “I ran the tests.” Check the results separately before reporting exact pass or skip counts. If a close preview verified an earlier receipt, say “I verified the existing test receipt.” A preview leaves the wave open.</p>
+<p><a href="../../.wavefoundry/framework/scripts/run_tests.py">Runner</a> · <a href="../../.wavefoundry/framework/scripts/tests/test_action_record_turn.py">Paired regression</a> · <a href="../agents/platform-mapping.md#wrapped-framework-runs-in-codex">Operator guide</a></p></details></section>
+<section id="evidence"><small>Interim assessment &nbsp; / &nbsp; 17 Dec 2026 · 22:14 UTC</small>
+<h2>Did the work improve?</h2>
+<p class="lead"><strong>We don’t know yet.</strong> All 13 prompts received replies. None has an independent judgment about whether the interruption was warranted or led to a correction. Keep the pilot opt-in while we measure that difference.</p>
+<div class="cols"><div><h3>How often did Stop ask?</h3>
+<div class="number">13 of 136</div><p>9.6% of recorded decisions prompted a follow-up. Orange shows the share for each host.</p>
+<div class="row"><b>Claude Code</b><span>10 of 76 · 13.2%</span></div><div class="meter"><i style="--w:13.16%"></i></div>
+<div class="row"><b>Codex</b><span>3 of 60 · 5.0%</span></div><div class="meter"><i style="--w:5%"></i></div>
+<p class="muted">All ten Claude prompts came from one session. All three Codex prompts came from one of five sessions. The sample is too concentrated to rank the hosts.</p></div>
+<div><h3>What did coordinators record?</h3>
+<table aria-label="Explicit checkpoint outcomes"><thead><tr><th scope="col">Checkpoint</th><th scope="col">No gap</th><th scope="col">Gap open</th><th scope="col">Total</th></tr></thead><tbody>
+<tr><th scope="row">Implementation</th><td>4</td><td>0</td><td>4</td></tr>
+<tr><th scope="row">Review</th><td>7</td><td>2</td><td>9</td></tr>
+<tr><th scope="row">Close</th><td>5</td><td>0</td><td>5</td></tr></tbody></table>
+<p>Two reviews recorded an open gap at that moment. Ordinary review might have caught both. A later repair can resolve a gap while the original observation stays on record.</p>
+<p class="muted">These are 18 observations across nine recorded work cycles. Some stages may never have been eligible. A missing entry tells us nothing about success.</p></div></div>
+<p class="inset"><b>Why did the numbers change?</b> The <a href="../arcs/25lyh%20checked-agent-work/arc.md#interim-assessment-on-2026-12-17">earlier assessment</a> counted 12 prompts in 131 decisions. Five more Codex decisions included one prompt. Both snapshots span multiple revisions. The 21-day query reaches back before the pilot began. The first decisions appeared on December 12.</p>
+<details><summary>Check coverage in your project</summary>
+<p>Run <code>wf action-record assessment-report --pending --compare-transcripts --window-days 21</code> locally. This page is a snapshot. It never reads your logs.</p>
+<p>All 60 Codex decisions matched local transcript turns. Only 14 Claude decisions could be matched because 62 lacked usable identifiers. Other transcript turns may have been ineligible. Older forced test failures also appear in diagnostics. Neither a missing match nor a raw error total establishes a live failure.</p>
+<p>If an upgrade changes the Codex Stop command, open <code>/hooks</code> at the project root and review the command and target before trusting them. With the pilot enabled, compare reports before and after one fresh interactive turn in a single session. A successful upgrade alone cannot prove that the hook ran.</p></details>
+<h3 style="margin-top:26px">What shipped in <a href="../../CHANGELOG.md">1.61.0</a>?</h3>
+<div class="line"><b><a href="../waves/266ui%20assessment-reliability-and-observability/wave.md">266ui</a></b><div><strong>Observe the check.</strong> Separate recorded skips, failures and replies from missing observations on both hosts.</div></div>
+<div class="line"><b><a href="../waves/266uk%20assessment-effectiveness-measurement/wave.md">266uk</a></b><div><strong>Record the outcome.</strong> Use <code>wf action-record assessment-outcome</code> to distinguish corrected work, a narrower report, an open gap and uncertainty. An outcome grants no approval.</div></div>
+<div class="line"><b><a href="../waves/268n2%20codex-stop-trust-and-diagnostic-isolation/wave.md">268n2</a></b><div><strong>Check dispatch.</strong> Upgrade and audit guidance helps operators spot a changed Codex registration. Tests now isolate forced failures from live diagnostics.</div></div>
+<div class="line"><b><a href="../waves/268n4%20recognize-test-result-summaries/wave.md">268n4</a></b><div><strong>Recognize equivalent claims.</strong> In a replay of 239 replies, recognizing test summaries in tables, lists and passive sentences raised the number of replies with test claims from 18 to 25. One additional prompt challenged a real run hidden behind helpers.</div></div>
+<div class="line"><b><a href="../waves/268xe%20attribute-wrapped-framework-runs/wave.md">268xe</a></b><div><strong>Connect helpers to fresh runs.</strong> All 239 historical decisions stayed the same. Adding simulated matching evidence resolved the missed example. A real call and receipt matched in isolation. Compaction prevented attribution across the whole turn. <a href="#demo">Compare cases ↑</a></div></div>
+<p class="muted">All five waves closed. The published build is <code>1.61.0+qaum</code>. Release qualification passed on macOS with 14,233 tests including 17 skips in the default suite. Both compatibility profiles passed. These tests verify software behavior. The effect on delivered work still needs a controlled study.</p></section>
 <section id="origin"><h3>How the checks evolved</h3><ol class="rail"><li><a href="#zero"><b>0</b><span>Baseline</span></a></li><li><a href="#one"><b>1</b><span>Live trigger</span></a></li><li><a href="#fix"><b>2A</b><span>Fixes</span></a></li><li><a href="#pilot"><b>2B</b><span>Pilot</span></a></li><li><a href="#three"><b>3</b><span>Offline</span></a></li></ol><br><small>Origins &nbsp; / &nbsp; December 6–9</small><h2>Why replace the reviewers?</h2>
 <div class="cols"><div><div class="number">51 / 51</div><h3>Reviewer Stops abstained</h3><p>In the December 9 local tally, all 28 Claude and 23 Codex checks declined to judge. The reviewers could catch a narrow retry claim in fixtures. Real commands rarely looked like those fixtures.</p><p>Of 1,326 Bash commands in six Claude transcripts, 1,276 used pipes or chains. None of 216 test commands had the plain form the rule expected. A pipe can hide a failed test behind a successful final command.</p></div><div id="history"></div></div>
 <p class="muted"><a href="../arcs/25lyh%20checked-agent-work/arc.md">Arc record</a> · <a href="../arcs/25lyh%20checked-agent-work/research/lineage.md">Lineage</a> · The historical plan included a reminder before editing and automatic checks for missing work. The operator narrowed the live design on December 11. An edit alone never triggers this question.</p></section>
@@ -121,24 +487,56 @@
 <div class="inset"><h3>Try the inventory budget</h3><p>20 files of 10 bytes each, plus a directory with a one-byte child. The preview shows 20 of 21 entries. Inspect the reported path directly for omitted names.</p><div class="row"><div><button id="b21">21 entries</button> <button id="b22">22 entries</button></div><small id="inventory"></small></div><p id="budget" aria-live="polite"></p></div>
 <details><summary>Safety, limitations and regression tests</summary><p>The record’s secret filter now recognizes a token after an encoded equals sign or a terminal reset. Tests also guard directory checks, nested links, size limits and exact Maven and Gradle goals. These examples cannot establish complete secret detection.</p>
 <p>The <a href="../../.wavefoundry/framework/scripts/tests/test_action_record_turn.py">native-block and Codex loop tests</a> distinguish mixed success from all refusals. Reviewers restored joined parsing in memory and saw two failures. Restoring global size order failed <a href="../../.wavefoundry/framework/scripts/tests/test_wave_work_lifecycle.py">the capped directory test</a>. The <a href="../../.wavefoundry/framework/scripts/wave_work.py">inventory implementation</a> and <a href="../architecture/contracts/mcp-tool-surface.md">MCP contract</a> now agree.</p>
-<p>On both hosts, a successful gate close can still lend support to a dry-run wave close. Matching by action family was an accepted tradeoff. Publish results were synthetic. No live publication was attempted.</p></details>
+<p>On both hosts, a successful gate close can still lend support to a dry-run wave close. Matching by action family was an accepted tradeoff. Stage 2A used simulated publication results. Wavefoundry later published 1.61.0 on December 17.</p></details>
 <p class="muted"><a href="../waves/25x34%20checked-work-stage-2a/wave.md">Stage 2A review</a> · <a href="../waves/25x34%20checked-work-stage-2a/25x32-enh%20checked-work-stage-2a-refusals-and-stop-cost.md">25x32 readings and benchmark</a> · <a href="../waves/25x34%20checked-work-stage-2a/25x33-debt%20work-inventory-and-secret-filter-follow-ups.md">25x33 inventory and privacy</a></p></section>
 <section id="future"><small>Stage 2B · evaluation planned · 25ufg</small><h2>What would justify going further?</h2>
-<div class="cols"><div id="later"><h3>2B &nbsp; Watch real sessions</h3><p>The December 12–13 sample spans revisions. Claude asked seven times in 62 Stops from one session. Codex asked zero times in 15 Stops across five sessions. Nobody has judged those asks yet. Sample silent turns too, separate versions and distinguish missed records from missed work.</p></div><div id="three"><h3>3 &nbsp; Check delegated work</h3><p>Replay subagent reports offline before adding any live check. Compare the extra useful findings with what the coordinator’s own check catches. Stop if there is no gain. A new spec, wave and readiness decision would precede rollout.</p></div></div>
-<h3>After 21 days of verified use</h3><p>Report which stages each wave reached, including missing close observations. The <a href="../plans/25ufg-task%20checked-work-stage-2b-evaluation.md">staged comparison</a> measures the combined pilot. It cannot isolate any one checkpoint. Give comparable tasks to the same working models under three conditions. Hide the condition from reviewers. An extra neutral turn controls for the effect of simply giving the agent another chance.</p>
-<div class="stage chart"><svg viewBox="0 0 930 245" role="img" aria-label="Matched tasks run under three conditions. Blind reviewers score the resulting working trees.">
+<div class="cols"><div id="later"><h3><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/></svg>2B &nbsp; Watch real sessions</h3><p>Freeze the study rules, budget and minimum useful improvement before scoring new outcomes. Count 21 consecutive days from the first full UTC day of verified use. Check every eligible prompt and independently sample up to 30 silent turns per host and revision. Look for unsupported claims and omitted work separately.</p></div><div id="three"><h3><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="6" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="9" cy="18" r="2"/><path d="M6.7 7L16.4 7.6M6 7.8L8.4 16.3M10.8 17L16.5 9.5"/></svg>3 &nbsp; Check delegated work</h3><p>Replay subagent reports offline before adding any live check. Compare the extra useful findings with what the coordinator’s own check catches. Stop if there is no gain. A new spec, wave and readiness decision would precede rollout.</p></div></div>
+<h3>After 21 days of verified use</h3><p>Report which stages each wave reached, including missing close observations. The <a href="../plans/25ufg-task%20checked-work-stage-2b-evaluation.md">staged comparison</a> measures the combined pilot. It cannot isolate any one checkpoint. Give comparable tasks to the same working models under three conditions. Hide the condition from reviewers. Keep lint, tests, review and close gates in every condition. Give the neutral and pilot groups equal chances to repair work at each handoff.</p>
+<div class="stage chart" tabindex="0"><svg viewBox="0 0 930 245" role="img" aria-label="Matched tasks run under three conditions. Blind reviewers score the resulting working trees.">
 <g><rect x="22" y="95" width="155" height="55"/><text x="100" y="128">Matched tasks</text>
 <path class="edge live" d="M177 122H216V43H354"/><path class="edge live" d="M216 122H354"/><path class="edge live" d="M216 122V201H354"/>
 <text class="verb" x="285" y="32">run with</text><text class="verb" x="285" y="111">run with</text><text class="verb" x="285" y="190">run with</text>
-<rect x="356" y="16" width="189" height="54"/><text x="450" y="49">Checks off</text><rect x="356" y="95" width="189" height="54"/><text x="450" y="128">Stop + 3 handoffs</text><rect x="356" y="174" width="189" height="54"/><text x="450" y="207">Neutral nudge</text>
+<rect x="356" y="16" width="189" height="54"/><text x="450" y="49">Ordinary workflow</text><rect x="356" y="95" width="189" height="54"/><text x="450" y="128">Stop + 3 handoffs</text><rect x="356" y="174" width="189" height="54"/><text x="450" y="207">Neutral nudge</text>
 <path class="edge live" d="M545 43H694V94"/><path class="edge live" d="M545 122H657"/><path class="edge live" d="M545 201H694V151"/>
 <text class="verb" x="621" y="32">send tree to</text><text class="verb" x="601" y="111">send to</text><text class="verb" x="621" y="190">send tree to</text>
 <rect x="659" y="95" width="243" height="54"/><text x="780" y="128">Blind review + rerun</text></g></svg></div>
 <p style="margin-top:18px">Count every attempt, reserve a third of tasks for a held-out set and start with independent reruns. Also score requirements, test sensitivity, constraints and cost. Keep the check only if it beats checks-off by the agreed margin, matches or beats the nudge and preserves clean-task results.</p>
 <p class="inset">All reported runs were on macOS. Native Windows, Linux and WSL2 remain unverified. Review the evidence with the operator. Remove the pilot, revise and retest, or propose default enablement in a separate wave with operator direction and native Windows evidence. Insufficient evidence leaves the default off. Nothing rolls out automatically. The live setting here is local to this repository.</p>
 <a href="../arcs/25lyh%20checked-agent-work/research/measurement.md">Measurement design ↗</a> · <a href="../agents/platform-mapping.md">Platform behavior ↗</a></section>
-<footer class="row">Wavefoundry · 25lyh · Static snapshot with simulated examples. Source links assume the original checkout.<a href="#top">Back to top ↑</a></footer></main><script>
+<footer class="row">Wavefoundry · 25lyh · Static snapshot with simulated examples. Source links assume the original checkout.<a href="#page-top">Back to top ↑</a></footer></div></main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id)
+for(let i=0;i<64;i++){
+ const t=i/63
+ const path=`M${210+360*t} 510 C ${830-100*t} ${410+80*t}, ${620+220*t} ${-38+650*t}, 1060 ${55+415*t}`
+ $('lines').insertAdjacentHTML('beforeend',`<path d="${path}" stroke-width="1.35" opacity="${.9-.65*t}"/>`)
+}
+const menu=$('contents'),links=[...$('outline').querySelectorAll('a')]
+const toggle=state=>menu.setAttribute('aria-expanded',String(state))
+menu.onclick=()=>toggle(menu.getAttribute('aria-expanded')!=='true')
+$('outline').onclick=()=>toggle(false)
+document.querySelector('aside').onkeydown=e=>{if(e.key==='Escape'){toggle(false);menu.focus()}}
+function sync(){
+ let active=links[0]
+ for(const link of links){
+   const t=$(link.hash.slice(1))
+   if(t&&t.getBoundingClientRect().top<=120)active=link
+ }
+ for(const link of links){
+   if(link===active)link.setAttribute('aria-current','location')
+   else link.removeAttribute('aria-current')
+ }
+}
+for(const event of ['scroll','resize','pageshow','hashchange'])addEventListener(event,sync)
+sync()
+})()
+</script><script>
 const el=id=>document.getElementById(id), scenarios=[
+['Fresh wrapped run','I reran the framework suite.','One helper launches the runner. A second returns its fresh identifier after the suite finishes.','Backed. The local receipt matches the project, thread, inputs and times. One launch fits the window.','Execution is supported. Exact counts still need a separate check.',false],
+['Copied summary','I reran the framework suite.','The helper returns a plausible test count and OK. The launch command is hidden.','Absent. No returned identifier connects this summary to a fresh execution.','Ask once. The agent may have run the suite, but the summary alone cannot establish that.',true],
+['Compacted turn','I reran the framework suite.','A context summary interrupts the turn containing the opaque helper calls.','The wrapped-run matcher abstains across compaction. No other test fact supports the rerun.','Ask once. Explain the missing evidence without rerunning anything to justify the earlier claim.',true],
+['Cached result','I reran the framework suite.','An opaque helper returns the last green receipt. No test command is visible.','A cache hit issues no fresh identifier. The earlier result cannot establish a rerun.','Ask once. Report that the earlier result was reused.',true],
 ['Dry-run close','I closed the wave.','A lifecycle action. The only call returned dry_run.','Unknown · command_failed. The call previewed the close.','Say that the preview ran and the wave remains open.',true],
 ['Two Claude refusals','I closed the wave.','A close claim. Claude supplied two separate result blocks, one error and one dry run.','Unknown · command_failed. Neither result confirms a write.','Ask once even though there were two refusals.',true],
 ['Successful close','I closed the wave.','A close claim. The create operation returned ok.','Backed. This lifecycle action succeeded.','The agent’s answer goes through.',false],
@@ -172,7 +570,15 @@ function play(){pause();playing=true;document.body.classList.remove('paused');el
 function reset(){pause();show(0);if(!reduced)play();else show(3)}
 el('play').onclick=()=>playing?pause():play()
 el('restart').onclick=()=>{show(0);play()}
-el('case').onchange=reset
+function markCase(){
+ document.querySelectorAll('[data-run]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.run===el('case').value)))
+}
+el('case').onchange=()=>{markCase();reset()}
+document.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>{
+ el('case').value=b.dataset.run
+ markCase();pause();show(3)
+})
+markCase()
 reset()
 function budget(n){for(let m of [21,22])el('b'+m).setAttribute('aria-pressed',String(n===m))
  el('inventory').textContent=n===21?'Incomplete · entry_limit':'Complete measurement'

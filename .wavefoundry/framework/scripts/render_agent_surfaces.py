@@ -1117,7 +1117,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                 (
                     # Change 230k7: the container noun follows the vocabulary profile.
                     f"Recover the outcome, evidence, remaining obligations and next useful {_vp_wave()} from relevant records; preserve operator edits and link to authoritative {_vp_wave()} evidence.",
-                    "Follow the backing prompt to create or revise one concise record, or honor a read-only request. This optional planning step adds no lifecycle gate or implementation authority.",
+                    "Follow the backing prompt to create or revise one concise record, or honor a read-only request. Refresh its offline HTML walkthrough on authorized writes and keep previews write-free. This optional planning step adds no lifecycle gate or implementation authority.",
                 ),
             ),
             requires_doc=_vp_doc("plan-arc"),

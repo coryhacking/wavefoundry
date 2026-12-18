@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="Wavefoundry — Spec-driven development for AI coding agents">
+  <rect width="1280" height="640" fill="#064766"/>
+  <g stroke="#66D3ED" stroke-width="1.6" fill="none">
+    <path opacity="0.160" d="M1330 -70 C1390 240 866 15 1030 310 S1240 530 850 720"/>
+    <path opacity="0.172" d="M1317 -70 C1375 240 863 15 1024 310 S1229 530 838 720"/>
+    <path opacity="0.184" d="M1304 -70 C1360 240 860 15 1018 310 S1218 530 826 720"/>
+    <path opacity="0.196" d="M1291 -70 C1345 240 857 15 1012 310 S1207 530 814 720"/>
+    <path opacity="0.208" d="M1278 -70 C1330 240 854 15 1006 310 S1196 530 802 720"/>
+    <path opacity="0.220" d="M1265 -70 C1315 240 851 15 1000 310 S1185 530 790 720"/>
+    <path opacity="0.232" d="M1252 -70 C1300 240 848 15 994 310 S1174 530 778 720"/>
+    <path opacity="0.244" d="M1239 -70 C1285 240 845 15 988 310 S1163 530 766 720"/>
+    <path opacity="0.256" d="M1226 -70 C1270 240 842 15 982 310 S1152 530 754 720"/>
+    <path opacity="0.268" d="M1213 -70 C1255 240 839 15 976 310 S1141 530 742 720"/>
+    <path opacity="0.280" d="M1200 -70 C1240 240 836 15 970 310 S1130 530 730 720"/>
+    <path opacity="0.292" d="M1187 -70 C1225 240 833 15 964 310 S1119 530 718 720"/>
+    <path opacity="0.304" d="M1174 -70 C1210 240 830 15 958 310 S1108 530 706 720"/>
+    <path opacity="0.316" d="M1161 -70 C1195 240 827 15 952 310 S1097 530 694 720"/>
+    <path opacity="0.328" d="M1148 -70 C1180 240 824 15 946 310 S1086 530 682 720"/>
+    <path opacity="0.340" d="M1135 -70 C1165 240 821 15 940 310 S1075 530 670 720"/>
+    <path opacity="0.352" d="M1122 -70 C1150 240 818 15 934 310 S1064 530 658 720"/>
+    <path opacity="0.364" d="M1109 -70 C1135 240 815 15 928 310 S1053 530 646 720"/>
+    <path opacity="0.376" d="M1096 -70 C1120 240 812 15 922 310 S1042 530 634 720"/>
+    <path opacity="0.388" d="M1083 -70 C1105 240 809 15 916 310 S1031 530 622 720"/>
+    <path opacity="0.400" d="M1070 -70 C1090 240 806 15 910 310 S1020 530 610 720"/>
+    <path opacity="0.412" d="M1057 -70 C1075 240 803 15 904 310 S1009 530 598 720"/>
+    <path opacity="0.424" d="M1044 -70 C1060 240 800 15 898 310 S998 530 586 720"/>
+    <path opacity="0.436" d="M1031 -70 C1045 240 797 15 892 310 S987 530 574 720"/>
+    <path opacity="0.448" d="M1018 -70 C1030 240 794 15 886 310 S976 530 562 720"/>
+    <path opacity="0.460" d="M1005 -70 C1015 240 791 15 880 310 S965 530 550 720"/>
+    <path opacity="0.472" d="M992 -70 C1000 240 788 15 874 310 S954 530 538 720"/>
+    <path opacity="0.484" d="M979 -70 C985 240 785 15 868 310 S943 530 526 720"/>
+    <path opacity="0.496" d="M966 -70 C970 240 782 15 862 310 S932 530 514 720"/>
+    <path opacity="0.508" d="M953 -70 C955 240 779 15 856 310 S921 530 502 720"/>
+    <path opacity="0.520" d="M940 -70 C940 240 776 15 850 310 S910 530 490 720"/>
+    <path opacity="0.532" d="M927 -70 C925 240 773 15 844 310 S899 530 478 720"/>
+    <path opacity="0.544" d="M914 -70 C910 240 770 15 838 310 S888 530 466 720"/>
+    <path opacity="0.556" d="M901 -70 C895 240 767 15 832 310 S877 530 454 720"/>
+    <path opacity="0.568" d="M888 -70 C880 240 764 15 826 310 S866 530 442 720"/>
+    <path opacity="0.580" d="M875 -70 C865 240 761 15 820 310 S855 530 430 720"/>
+  </g>
+  <defs><linearGradient id="surf" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="86"><stop stop-color="#80F4DB"/><stop offset="1" stop-color="#50AEFA"/></linearGradient></defs>
+  <path d="M4.14 86h16l17.68 -52h-16ZM36.22 74h16l20.40 -60h-16ZM62.18 80h16l17.68 -52h-16Z" transform="translate(86 99) scale(1.52)" fill="url(#surf)"/>
+  <text x="84" y="377" font-family="system-ui,sans-serif" font-weight="700" font-size="108" letter-spacing="-6" fill="#FFFFFF">Wavefoundry</text>
+  <text x="93" y="463" font-family="system-ui,sans-serif" font-size="36" fill="#FFFFFF">Spec-driven development for AI coding agents</text>
+</svg>

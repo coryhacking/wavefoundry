@@ -25,7 +25,9 @@
     "children"
   ],
   "tokens": {
-    "text": "color.ink.muted"
+    "text": "color.ink.muted",
+    "radius": "radius.md",
+    "border": "color.surface.border"
   },
   "doNotUse": [],
   "preferOver": [],

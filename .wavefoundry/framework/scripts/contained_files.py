@@ -821,7 +821,11 @@ def _unlinked_parent_identities(root: Path, parts: tuple[str, ...]) -> tuple:
     return tuple(identities)
 
 
-def _check_strict_publication(root, parts, parents, target, expected_identity, dir_fd):
+def _check_strict_publication(root, parts, parents, target, expected_identity, dir_fd, expected_bytes):
+    if expected_bytes is not None:
+        current, info = read_contained(root, target, max_bytes=len(expected_bytes), follow_links=False)
+        if info.st_nlink != 1 or current != expected_bytes:
+            raise ContainedFileRefused(CAUSE_CHANGED)
     if _unlinked_parent_identities(root, parts[:-1]) != parents:
         raise ContainedFileRefused(CAUSE_CHANGED)
     if dir_fd is not None:
@@ -842,7 +846,8 @@ def _check_strict_publication(root, parts, parents, target, expected_identity, d
 
 def write_contained_bytes(root, path, data: bytes, *, mode: "int | None" = None,
                           executable: bool = False, no_links: bool = False,
-                          expected_identity: "tuple[int, int] | None" = None) -> bool:
+                          expected_identity: "tuple[int, int] | None" = None,
+                          expected_bytes: "bytes | None" = None) -> bool:
     """Write ``data`` at ``path`` under the contained write rule; returns
     whether the file's bytes changed.
 
@@ -864,7 +869,10 @@ def write_contained_bytes(root, path, data: bytes, *, mode: "int | None" = None,
     Every success atomically replaces the entry, including identical bytes.
     Lexical parent identities and the held parent descriptor are checked before
     publication, along with the initial final identity and absence of links.
+    Optional expected_bytes also checks for in-place edits to a strict target.
     Windows checks by path. The final check/replace interval is not atomic."""
+    if expected_bytes is not None and not no_links:
+        raise ValueError("expected_bytes requires no_links")
     data = bytes(data)
     resolved_root = _resolved_root(root)
     parts = _lexical_parts(root, path)
@@ -941,7 +949,7 @@ def write_contained_bytes(root, path, data: bytes, *, mode: "int | None" = None,
                     os.close(fd)
                 _checkpoint("publish")
                 if no_links:
-                    _check_strict_publication(resolved_root, parts, parents, target, expected_identity, dir_fd)
+                    _check_strict_publication(resolved_root, parts, parents, target, expected_identity, dir_fd, expected_bytes)
                 os.replace(temporary, target.name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
             except BaseException as exc:
                 _remove_temporary(temporary, dir_fd=dir_fd, parent=parent)
@@ -965,7 +973,7 @@ def write_contained_bytes(root, path, data: bytes, *, mode: "int | None" = None,
             os.close(fd)
         _checkpoint("publish")
         if no_links:
-            _check_strict_publication(resolved_root, parts, parents, target, expected_identity, None)
+            _check_strict_publication(resolved_root, parts, parents, target, expected_identity, None, expected_bytes)
         _replace_by_path(parent / temporary, target)
     except BaseException as exc:
         _remove_temporary(temporary, dir_fd=None, parent=parent)

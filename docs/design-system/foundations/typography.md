@@ -2,15 +2,15 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-06-22
+Last verified: 2026-12-17
 
-Extracted from `.wavefoundry/framework/dashboard/dashboard.css` (`1p6z6-enh`). Tokens: `font.*` in `tokens/primitives.tokens.json`, semantic `font.*` in `tokens/semantic.tokens.json`.
+Crest reference for the dashboard. Tokens: `font.*` in `tokens/primitives.tokens.json`, semantic `font.*` in `tokens/semantic.tokens.json`.
 
 ## Font families
 
 | Token | Semantic | Stack | Use |
 |---|---|---|---|
-| `--font-body` | `font.body` | `-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif` | Body text, meta labels |
+| `--font-body` | `font.body` | `system-ui, -apple-system, "Segoe UI", sans-serif` | Body text, meta labels |
 | `--font-heading` | `font.heading` | (identical system-sans stack to body) | Panel h2, metric values, dialog title |
 | `--font-mono` | `font.mono` | `ui-monospace, "SF Mono", "Cascadia Code", "Fira Code", "Consolas", monospace` | IDs, version strings, code, framework label |
 

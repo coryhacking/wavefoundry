@@ -1,3 +1,5 @@
 {
-  "patterns": []
+  "patterns": [
+    "counted-progress"
+  ]
 }

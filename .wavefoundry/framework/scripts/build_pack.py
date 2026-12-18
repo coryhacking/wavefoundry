@@ -800,7 +800,7 @@ def _derive_tag_message(repo_root: Path, version: str) -> str:
 # Wave 1p5s1: the README version badge is a STATIC shields badge stamped at
 # release (no dynamic GitHub-API dependency). This rewrites its version to the
 # release version, alongside the VERSION/manifest stamp.
-_README_VERSION_BADGE_RE = re.compile(r"(img\.shields\.io/badge/version-)[0-9][^-)\s]*(-purple)")
+_README_VERSION_BADGE_RE = re.compile(r"(img\.shields\.io/badge/version-)[0-9][^-)\s]*(-(?:purple|064766))(?=[).?]|$)")
 
 
 def _stamp_readme_version_badge(repo_root: Path, version: str) -> bool:

@@ -3,12 +3,13 @@
   "name": "Icon",
   "category": "media",
   "status": "stable",
-  "description": "Named SVG glyph set used across the dashboard.",
+  "description": "Utility glyphs and the three-stroke Crest (WaveMark).",
   "extractedFrom": ".wavefoundry/framework/dashboard/ds/wfds.js (SunIcon/MoonIcon/NavIcon/WaveMark)",
   "figma": null,
   "codeConnect": "ds/wfds.js",
   "anatomy": [
-    "svg[viewBox=0 0 24 24]"
+    "Utility SVG on a 24-unit grid",
+    "WaveMark on the 100-unit Crest grid"
   ],
   "variants": [
     "sun",
@@ -26,11 +27,18 @@
         "work"
       ],
       "note": "NavIcon glyph selector"
+    },
+    {
+      "name": "dark",
+      "type": "boolean",
+      "note": "WaveMark uses Foam to Surf on dark surfaces. The default is the 6 / 6 gradient."
     }
   ],
   "slots": [],
   "tokens": {
-    "stroke": "currentColor"
+    "stroke": "currentColor",
+    "base": "color.accent.crestbase",
+    "tip": "color.accent.cresttip"
   },
   "doNotUse": [],
   "preferOver": [],
@@ -38,7 +46,6 @@
   "responsive": null,
   "motion": null,
   "accessibility": {
-    "role": "img",
     "ariaHidden": true,
     "keyboard": null
   },

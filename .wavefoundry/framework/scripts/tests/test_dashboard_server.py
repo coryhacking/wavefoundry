@@ -2055,7 +2055,7 @@ class DashboardHttpTests(_HandlerHarnessMixin, unittest.TestCase):
         self.assertIn("width: 2.25rem;", css)
         self.assertIn("height: 2.25rem;", css)
         self.assertIn("display: inline-flex;", css)
-        self.assertIn("outline: none;", css)
+        self.assertIn("outline: 2px solid var(--focus);", css)
         self.assertIn(".files-dialog-header-text {", css)
         self.assertIn("flex-direction: column;", css)
         self.assertIn(".files-dialog-subtitle {", css)
@@ -2074,11 +2074,13 @@ class DashboardHttpTests(_HandlerHarnessMixin, unittest.TestCase):
         self.assertIn("box-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);", css)
         self.assertIn(".metric-dialog-row {", css)
         self.assertIn(".pending-wave-row {", css)
-        self.assertIn(".framework-flow-card--plan {", css)
-        self.assertIn("background: rgba(72, 68, 197, 0.06);", css)
-        self.assertIn(".framework-flow-card--close {", css)
-        self.assertIn("background: rgba(96, 125, 139, 0.06);", css)
-        self.assertIn(".framework-process-dialog--close .agent-dialog-header {", css)
+        for selector in (".framework-flow-card", ".hero-agent-pill", ".agent-dialog-header"):
+            rules = css.split(selector + " {", 1)[1].split("}", 1)[0]
+            self.assertNotRegex(rules, r"var\(--(?:danger|warn|success|draft-color)\)")
+        for stage in ("plan", "prepare", "implement", "review", "close"):
+            self.assertIn(f".framework-flow-card--{stage},\n.framework-process-dialog--{stage} {{ --category:", css)
+        for role in ("coordinate", "review", "build", "specialist", "factor", "operate", "persona"):
+            self.assertIn(f".hero-agent-label--{role},\n.hero-agent-pill--{role},\n.agent-dialog-header--{role} {{ --category:", css)
         self.assertIn(".agent-dialog-header-text {", css)
         self.assertIn("flex-direction: column;", css)
         self.assertIn(".agent-dialog-header-text .hero-agent-pill {", css)
@@ -2304,7 +2306,7 @@ class DashboardHttpTests(_HandlerHarnessMixin, unittest.TestCase):
         # out so the dialog closes first instead of navigating the graph behind it.
         self.assertIn('if (document.querySelector("dialog[open]")) return;', js)
         self.assertIn('hasCommunityOverview && node.kind === "community"', js)
-        self.assertIn('community: "#16a085",  // emerald', js)
+        self.assertIn('community: "var(--brand)",', js)
 
         css = (SCRIPTS_ROOT.parent / "dashboard" / "dashboard.css").read_text(encoding="utf-8")
         self.assertIn('.graph-webgl-wrap {', css)
@@ -2321,8 +2323,9 @@ class DashboardHttpTests(_HandlerHarnessMixin, unittest.TestCase):
         self.assertIn('.graph-tree-nav-header {', css)
         self.assertIn('graph-svg-banner', js)
         self.assertNotIn('max-height: min(60vh, 600px)', css)
-        self.assertIn('html[data-theme="dark"] .graph-filter-pill--kind {', css)
-        self.assertIn('color: #f4f7fb;', css)
+        self.assertIn('"aria-pressed": active', js)
+        self.assertIn('.graph-filter-pill--kind[aria-pressed="true"]', css)
+        self.assertIn('color: var(--ink);', css.split('.graph-filter-pill--kind {')[1].split('}')[0])
 
     def test_metric_dialog_header_wraps_long_change_ids(self):
         css = (SCRIPTS_ROOT.parent / "dashboard" / "dashboard.css").read_text(encoding="utf-8")
@@ -4587,6 +4590,56 @@ class IndexBuilderSnapshotIntegrationTests(unittest.TestCase):
         self.assertIn("if (isInitial) setLoading(true)", js)
         self.assertIn("const stillExists = (data?.nodes || []).some(n => n.id === selectedNodeId)", js)
 
+    def test_dark_theme_separates_neutral_surfaces_from_ocean_accents(self):
+        css = (SCRIPTS_ROOT.parent / "dashboard" / "dashboard.css").read_text(encoding="utf-8")
+        dark = css.split('html[data-theme="dark"] {', 1)[1].split("}", 1)[0]
+        for role, color in {
+            "page-bg": "#101010", "panel-bg": "#102337", "panel-border": "#36526C",
+            "brand": "#91CBE7", "accent": "#66D3ED",
+        }.items():
+            self.assertIn(f"--{role}: {color};", dark)
+
+    def test_metric_series_match_progress_across_themes(self):
+        css = (SCRIPTS_ROOT.parent / "dashboard" / "dashboard.css").read_text(encoding="utf-8")
+        light, dark = css.split('html[data-theme="dark"] {', 1)
+        for rules, tip, base in ((light, "#008383", "#064766"), (dark, "#80F4DB", "#50AEFA")):
+            self.assertIn(f"--crest-tip: {tip};", rules)
+            self.assertIn(f"--crest-base: {base};", rules)
+        for theme in (light, dark):
+            colors = {theme.split(f"--series-{key}: ", 1)[1].split(";", 1)[0]
+                      for key in ("waves", "changes", "acs", "tasks", "files", "index")}
+            self.assertEqual(len(colors), 6)
+        for key in ("waves", "changes", "acs", "tasks"):
+            group = css.split(f".metric--{key},", 1)[1].split("}", 1)[0]
+            self.assertIn(f".progress-row--{key}", group)
+            self.assertIn(f".mini-graph-done--{key}", group)
+            self.assertIn(f"--series: var(--series-{key});", group)
+
+    def test_dashboard_crest_and_theme_aware_graph(self):
+        dashboard = SCRIPTS_ROOT.parent / "dashboard"
+        html = (dashboard / "dashboard.html").read_text(encoding="utf-8")
+        icons = (dashboard / "ds/wfds.js").read_text(encoding="utf-8")
+        js = (dashboard / "dashboard.js").read_text(encoding="utf-8")
+        crest = "M4.14 86h16l17.68 -52h-16ZM36.22 74h16l20.40 -60h-16ZM62.18 80h16l17.68 -52h-16Z"
+        self.assertIn('href="/crest.svg"', html)
+        favicon = (dashboard / "crest.svg").read_text(encoding="utf-8")
+        self.assertIn(f"d='{crest}'", favicon)
+        self.assertIn('fill="url(#coast)"', favicon)
+        self.assertIn('gradientUnits="userSpaceOnUse"', favicon)
+        for stop in ("#008383", "#064766", "#80F4DB", "#50AEFA"):
+            self.assertIn(f'stop-color="{stop}"', favicon)
+            self.assertIn(f'"{stop}"', icons)
+        self.assertIn("h(WaveMark, { dark })", icons)
+        self.assertIn("fill:url(#surf)", favicon)
+        self.assertIn(f'h("path", {{ d: "{crest}" }})', icons)
+        self.assertIn('className: "sidebar-footer-meta", role: "status"', icons)
+        graph = js[js.index("const GRAPH_KIND_COLORS"):js.index("// NavIcon / WaveMark")]
+        self.assertNotRegex(graph, r"#[0-9a-fA-F]{6}|rgba?\(")
+        for token in ("accent", "warn", "danger", "success", "draft-color", "brand"):
+            self.assertIn(f"var(--{token})", graph)
+        self.assertIn('className: "graph-state muted", role: "status"', graph)
+        self.assertIn('node.dead_code_risk && "Dead code risk"', graph)
+
     def test_graph_kind_colors_are_all_distinct_including_variable(self):
         """Wave 1p2q3 (131es): palette gives every node kind a unique color.
         `seed` is intentionally collapsed into `doc` via `_graphKindBucket`."""
@@ -4595,9 +4648,9 @@ class IndexBuilderSnapshotIntegrationTests(unittest.TestCase):
         start = js.index("const GRAPH_KIND_COLORS = {")
         end = js.index("};", start)
         block = js[start:end]
-        entries = _re.findall(r'(\w+):\s*"(#[0-9a-fA-F]{6})"', block)
+        entries = _re.findall(r'(\w+):\s*"((?:var|color-mix)\([^"]+\))"', block)
         kind_to_color = dict(entries)
-        for kind in ("module", "class", "function", "doc", "community",
+        for kind in ("module", "class", "function", "doc", "community", "type", "constant", "memory",
                      "external", "package", "namespace", "variable"):
             self.assertIn(kind, kind_to_color, f"kind {kind!r} missing from palette")
         self.assertNotIn("seed", kind_to_color,
@@ -5262,6 +5315,8 @@ class DashboardRealServerHeaderTests(unittest.TestCase):
                 self.assertEqual(asset.status, 200, url)
                 self.assertTrue(body, url)
                 expected = "text/css" if tag == "link" else "application/javascript"
+                if url == "/crest.svg":
+                    expected = "image/svg+xml"
                 self.assertTrue(asset.getheader("Content-Type").startswith(expected), url)
                 self._assert_security_headers(asset, url)
 

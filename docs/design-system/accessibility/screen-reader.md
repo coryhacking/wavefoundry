@@ -1,7 +1,7 @@
 # Screen Reader
 
 Owner: Engineering
-Status: stub
-Last verified: 2026-05-01
+Status: active
+Last verified: 2026-12-17
 
-Stub — populate during extraction.
+Give each control an accessible name. Pair status colors with visible text, such as “Ready”. Mark the current navigation link with `aria-current`. Associate validation messages with their fields and announce updates through a polite live region.

@@ -1,10 +1,36 @@
 {
   "color": {
+    "series": {
+      "waves": {
+        "$value": "{color.chart.waves}",
+        "$type": "color"
+      },
+      "changes": {
+        "$value": "{color.chart.changes}",
+        "$type": "color"
+      },
+      "acs": {
+        "$value": "{color.chart.acs}",
+        "$type": "color"
+      },
+      "tasks": {
+        "$value": "{color.chart.tasks}",
+        "$type": "color"
+      },
+      "files": {
+        "$value": "{color.chart.files}",
+        "$type": "color"
+      },
+      "index": {
+        "$value": "{color.chart.index}",
+        "$type": "color"
+      }
+    },
     "surface": {
       "page": { "$value": "{color.page.bg}", "$type": "color", "$description": "App page background." },
       "panel": { "$value": "{color.panel.bg}", "$type": "color", "$description": "Card / panel surface." },
       "border": { "$value": "{color.panel.border}", "$type": "color", "$description": "Card borders and dividers." },
-      "rail": { "$value": "{color.rail.surface}", "$type": "color", "$description": "Sidebar rail surface (elevated in dark for separation)." },
+      "rail": { "$value": "{color.rail.surface}", "$type": "color", "$description": "Sidebar panel surface." },
       "railborder": { "$value": "{color.rail.border}", "$type": "color", "$description": "Sidebar rail right border." }
     },
     "ink": {
@@ -12,10 +38,13 @@
       "muted": { "$value": "{color.muted}", "$type": "color", "$description": "Secondary text, labels, footnotes." }
     },
     "accent": {
-      "base": { "$value": "{color.accent.base}", "$type": "color", "$description": "Primary action / healthy state." },
+      "base": { "$value": "{color.accent.base}", "$type": "color", "$description": "Primary action." },
       "soft": { "$value": "{color.accent.soft}", "$type": "color", "$description": "Accent fill (badges, progress track)." },
       "mid": { "$value": "{color.accent.mid}", "$type": "color", "$description": "Hover border accent." },
-      "footer": { "$value": "{color.footer.accent}", "$type": "color", "$description": "Footer / branding accent." }
+      "footer": { "$value": "{color.footer.accent}", "$type": "color", "$description": "Footer / branding accent." },
+      "crestbase": { "$value": "{color.crest.base}", "$type": "color" },
+      "cresttip": { "$value": "{color.crest.tip}", "$type": "color", "$description": "Crest gradient top. Use accent.crestbase at the base." },
+      "brand": { "$value": "{color.footer.accent}", "$type": "color" }
     },
     "feedback": {
       "danger": { "$value": "{color.danger.base}", "$type": "color", "$description": "Danger / blocked text." },
@@ -25,7 +54,19 @@
       "draft": { "$value": "{color.draft.base}", "$type": "color", "$description": "Draft / planned state text." },
       "draftsoft": { "$value": "{color.draft.soft}", "$type": "color", "$description": "Draft state fill." },
       "neutral": { "$value": "{color.neutral.base}", "$type": "color", "$description": "Neutral informational text." },
-      "neutralsoft": { "$value": "{color.neutral.soft}", "$type": "color", "$description": "Neutral fill." }
+      "neutralsoft": { "$value": "{color.neutral.soft}", "$type": "color", "$description": "Neutral fill." },
+      "success": { "$value": "{color.success.base}", "$type": "color" },
+      "successsoft": { "$value": "{color.success.soft}", "$type": "color" },
+      "review": { "$value": "{color.draft.base}", "$type": "color" },
+      "reviewsoft": { "$value": "{color.draft.soft}", "$type": "color" }
+    },
+    "action": {
+      "primary": { "$value": "{color.accent.base}", "$type": "color" },
+      "hover": { "$value": "{color.action.hover}", "$type": "color" },
+      "onprimary": { "$value": "{color.action.onprimary}", "$type": "color" }
+    },
+    "focus": {
+      "ring": { "$value": "{color.focus.ring}", "$type": "color" }
     }
   },
   "space": {

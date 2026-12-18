@@ -955,6 +955,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         if path == "/dashboard.html":
             return self._send_asset("dashboard.html", "text/html; charset=utf-8")
+        if path == "/crest.svg":
+            return self._send_asset("crest.svg", "image/svg+xml")
         _STATIC_TYPES = {
             ".css": "text/css; charset=utf-8",
             ".js": "application/javascript; charset=utf-8",

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-06-22
+Last verified: 2026-12-17
 
 Hub doc for the design-system extraction contract seeded under `docs/design-system/`. Explains the extraction philosophy, where each artifact type lives, what is regeneratable versus operator-owned, and how the semantic index relates to the design surface.
 
@@ -59,7 +59,13 @@ Upgrade (`seed-160`) **never converts an adopted reference back into a mirror.**
 
 ### Self-hosting note
 
-Wavefoundry's own dashboard design system stays **extract-mirror**, never adopt. Its only design evidence is an in-repo `dashboard.css` (no external token package, no Style-Dictionary build, no Figma library links), which is in-repo evidence — below the adopt bar. The classifier is unit-tested with a Wavefoundry-shaped fixture asserting this verdict (the self-hosting guard).
+Wavefoundry's own dashboard design system stays **extract-mirror**, never adopt. Its design evidence is local to this repository (no external token package, no Style-Dictionary build, no Figma library links), which is in-repo evidence — below the adopt bar. The classifier is unit-tested with a Wavefoundry-shaped fixture asserting this verdict (the self-hosting guard).
+
+## Crest in the local dashboard
+
+The [visual guide](../design-system/wavefoundry-design-system.html) sets the direction for both themes. The [component matrix](../design-system/components/README.md) records which WFDS contracts change. Use [semantic tokens](../design-system/tokens/semantic.tokens.json) for shared roles and compare the dashboard against the [paired palette](../design-system/foundations/color.md) after regeneration.
+
+Keep Crest artwork in the [logo registry](../design-system/logos/README.md). WaveMark renders the same geometry in the shipped dashboard. The dashboard runs locally without loading the guide or fetching fonts.
 
 ## Dashboard Primitive Module (WFDS)
 

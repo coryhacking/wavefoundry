@@ -1,3 +1,5 @@
 {
-  "patterns": []
+  "patterns": [
+    "collapsible-rail"
+  ]
 }

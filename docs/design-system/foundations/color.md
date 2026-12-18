@@ -1,40 +1,32 @@
-# Color
+# Crest color roles
 
 Owner: Engineering
 Status: active
-Last verified: 2026-06-22
+Last verified: 2026-12-17
 
-Extracted from `.wavefoundry/framework/dashboard/dashboard.css` (`1p6z6-enh`). Tokens: `tokens/primitives.tokens.json` (`color.*`), semantic roles in `tokens/semantic.tokens.json`, per-mode values in `tokens/modes/{light,dark}.tokens.json`.
+Use the semantic roles in [the token source](../tokens/semantic.tokens.json). The values below identify the approved swatches for visual checks. Use generated references in components.
 
-## Palette (light / dark)
+| Role | Light | Dark |
+|---|---|---|
+| Page | #F7F7F2 | #101010 |
+| Panel | #FFFFFF | #102337 |
+| Primary ink | #151515 | #F5F5F5 |
+| Muted ink | #50616A | #B7CADA |
+| Border | #CDD9DC | #36526C |
+| Action | #006D91 | #66D3ED |
+| Focus ring | #5744A1 | #C6B9FF |
+| Soft accent | #E9F1F3 | #233F59 |
+| Mid accent | #75868B | #8FA9BF |
+| Crest tip | #008383 | #80F4DB |
+| Crest base | #064766 | #50AEFA |
+| Footer | #064766 | #91CBE7 |
+| Success | #006A59 | #70DFC0 |
+| Warning | #884900 | #FFC36B |
+| Danger | #AA362D | #FF998F |
+| Review and draft | #5744A1 | #C6B9FF |
 
-| Token | Semantic role | Light | Dark |
-|---|---|---|---|
-| `--page-bg` | `color.surface.page` | `#F8F9FA` | `#111214` |
-| `--panel-bg` | `color.surface.panel` | `#FFFFFF` | `#151719` |
-| `--panel-border` | `color.surface.border` | `#DEE2E6` | `#3a4150` |
-| `--ink` | `color.ink.primary` | `#212529` | `#e4e2de` |
-| `--muted` | `color.ink.muted` | `#6C757D` | `#8a929e` |
-| `--accent` | `color.accent.base` | `#1976d2` | `#40A3E9` |
-| `--accent-soft` | `color.accent.soft` | `#E3F0FC` | `#0a1a2e` |
-| `--accent-mid` | `color.accent.mid` | `#91C2F2` | `#142a48` |
-| `--footer-accent` | `color.accent.footer` | `#2B6CB0` | `#7FB2F0` |
-| `--warn` | `color.feedback.warn` | `#C25800` | `#e09040` |
-| `--warn-soft` | `color.feedback.warnsoft` | `#FEF3E8` | `#2a1a06` |
-| `--danger` | `color.feedback.danger` | `#C62828` | `#d86b62` |
-| `--danger-soft` | `color.feedback.dangersoft` | `#FFEBEE` | `#2a0f0e` |
-| `--neutral` | `color.feedback.neutral` | `#495057` | `#495057` (not re-themed) |
-| `--neutral-soft` | `color.feedback.neutralsoft` | `#F1F3F5` | `#22262c` |
-| `--draft-color` | `color.feedback.draft` | `#1565C0` | `#7ab0d8` |
-| `--draft-soft` | `color.feedback.draftsoft` | `#E3F2FD` | `#0f1e30` |
+Use `color.accent.cresttip` and `color.accent.crestbase` for the endpoints of the Crest gradient. On dark surfaces these resolve to Foam and Surf. Keep the vertical gradient inside the mark. Use the [data series](data-visualization.md) for dashboard metrics.
 
-The palette is cool-neutral (gray surfaces) with a blue action accent. `--neutral` is the only color custom property **not** re-themed in dark mode (its light value carries forward) — recorded in `gaps.md` context and `tokens/modes/dark.tokens.json`.
+Use near-black Graphite for the dark page and Midnight for panels. Separate layers with borders and a lighter fill when a shadow alone is hard to see. Use the lighter blue for raised cards.
 
-## Status-color semantics
-
-See `foundations/dashboard.md` → Status Semantics for how `.status-*` classes map lifecycle states to color pairs (accent, neutral, warn, draft, danger, muted).
-
-## Known gaps
-
-- Undefined-but-referenced `--text` / `--border` / `--surface` / `--surface-raised` color family — `gaps.md` G1.
-- Hardcoded agent-role brand palette + per-component dark hex overrides bypass tokens — `gaps.md` G2.
+Use mid accent for decorative detail. Keep secondary text in muted ink. Pair every status with a label or signed count and check contrast on its actual background.

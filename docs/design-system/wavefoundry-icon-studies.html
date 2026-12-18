@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en" data-theme="light" id="page-top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="logos/crest.svg"><link rel="icon" media="(prefers-color-scheme: dark)" href="logos/crest-dark.svg"><title>Wavefoundry — Crest color studies</title>
+<script>
+(()=>{
+ const root=document.documentElement
+ const system=matchMedia('(prefers-color-scheme: dark)')
+ const key='wf-documents-theme'
+ const valid=value=>['light','dark','system'].includes(value)
+ const url=new URL(location.href)
+ const incoming=url.searchParams.get('wf-theme')
+ let mode='system'
+ function save(){
+   try{
+     if(mode==='system')localStorage.removeItem(key)
+     else localStorage.setItem(key,mode)
+   }catch{}
+ }
+ if(valid(incoming)){
+   mode=incoming
+   save()
+   url.searchParams.delete('wf-theme')
+   try{history.replaceState(history.state,'',url)}catch{}
+ }else{
+   try{const value=localStorage.getItem(key);if(valid(value))mode=value}catch{}
+ }
+ function apply(){
+   root.dataset.theme=mode==='system'?(system.matches?'dark':'light'):mode
+   for(const button of document.querySelectorAll('#appearance button')){
+     button.setAttribute('aria-pressed',String(button.dataset.mode===mode))
+   }
+   // Browsers can isolate storage for each local file.
+   if(location.protocol!=='file:')return
+   for(const link of document.querySelectorAll('a[href]')){
+     const href=link.getAttribute('href')
+     if(!/^(?:[.\w% -]+\/)*[.\w% -]+\.html?(?:[?#]|$)/i.test(href))continue
+     const target=new URL(href,location.href)
+     target.searchParams.set('wf-theme',mode)
+     link.setAttribute('href',href.split(/[?#]/)[0]+target.search+target.hash)
+   }
+ }
+ addEventListener('storage',e=>{
+   if(e.key===key||e.key===null){mode=valid(e.newValue)?e.newValue:'system';apply()}
+ })
+ document.addEventListener('DOMContentLoaded',()=>{
+   const panel=document.getElementById('appearance')
+   apply()
+   const modifier=/Mac|iPhone|iPad/.test(navigator.platform)?'Meta':'Control'
+   const hide=()=>{panel.hidden=true}
+   addEventListener('keydown',e=>{if(e.key===modifier)panel.hidden=false})
+   addEventListener('keyup',e=>{if(e.key===modifier)hide()})
+   addEventListener('blur',hide)
+   document.addEventListener('visibilitychange',hide)
+   for(const button of panel.querySelectorAll('button')){
+     button.onclick=()=>{
+       mode=button.dataset.mode
+       save()
+       apply()
+     }
+   }
+ })
+ apply()
+ system.addEventListener('change',apply)
+})()
+</script>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#151515;--line:#CDD9DC;--paper:#F7F7F2;--accent:#064766;--wash:#91CBE7;--night:#101010}
+body{margin:auto;background:var(--paper);color:var(--ink);font:16px/1.45 system-ui,sans-serif;max-width:1510px;padding:0 5vw 48px}
+header,footer,.row,.brand,.controls,.sizes,.app,.word{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,footer,.row{justify-content:space-between}
+header{padding:25px 0;border-bottom:1px solid var(--line)}
+.brand{font-weight:720;letter-spacing:-.05em;font-size:23px;gap:9px}
+.meta,small,.tag{font:600 11px/1.5 ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase}
+.meta{color:#50616A}
+a{color:inherit;text-underline-offset:4px}
+h1,h2,h3,p{margin:0}h1,h2{font:normal clamp(46px,5.5vw,85px)/1.04 Georgia,serif;letter-spacing:-.055em}
+h2{font-size:clamp(32px,3.4vw,52px)}h3{font-size:20px;letter-spacing:-.04em}
+.intro{padding:38px 0 26px;align-items:end}.intro p{max-width:400px;color:#50616A}
+button{font:inherit;color:inherit;border:1px solid var(--line);background:transparent;cursor:pointer;border-radius:8px;padding:9px 13px}
+button:hover{border-color:var(--accent)}button:focus-visible,a:focus-visible{outline:3px solid #5744A1;outline-offset:4px}
+svg{display:block;flex-shrink:0}
+.hero{display:grid;grid-template-columns:1.5fr 1fr;min-height:380px;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#FFFFFF}
+.field{position:relative;display:grid;place-items:center;background:var(--night);color:var(--wash);min-height:320px;isolation:isolate}
+.field:before{content:"";position:absolute;inset:0;background:radial-gradient(currentColor .8px,transparent 1px) center/20px 20px;opacity:.17;z-index:-1}
+.field.light{background:white;color:var(--accent)}
+#heroMark{width:min(60%,298px);aspect-ratio:1;display:grid;place-items:center;position:relative}
+#heroMark svg{width:100%;height:auto}
+.guides #heroMark{outline:1px solid color-mix(in srgb,currentColor 22%,transparent);background:linear-gradient(90deg,transparent 49.8%,currentColor 50%,transparent 50.2%),linear-gradient(transparent 49.8%,currentColor 50%,transparent 50.2%)}
+.field small{position:absolute;top:20px;left:22px}
+.field button{position:absolute;bottom:16px;right:18px;border-color:currentColor;font-size:12px;padding:6px 11px;background:var(--night)}
+.light button{background:white}
+.panel{display:flex;flex-direction:column;align-items:start;justify-content:center;padding:clamp(22px,3vw,46px);gap:14px}
+.panel p{color:#50616A;max-width:40ch}.tag{color:var(--accent)}
+.controls{gap:8px}.controls button{font-size:14px;padding:7px 10px}
+.controls button[aria-pressed=true],#download{background:var(--ink);color:white;border-color:var(--ink)}
+#download{font-weight:600;font-size:14px;margin-top:4px;padding:11px 18px}
+.palette button{background:var(--paint)!important;border:none;width:29px;height:29px;border-radius:50%}
+.palette button[aria-pressed=true]{box-shadow:0 0 0 3px #FFFFFF,0 0 0 5px var(--ink)}
+.palette span{font-size:13px;margin-left:9px}
+.head{margin:42px 0 18px;align-items:baseline}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.study{text-align:left;background:#FFFFFF;padding:0;border-radius:13px;overflow:hidden;position:relative}
+.study[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:-2px}
+.study[aria-pressed=true]:after{content:"✓";position:absolute;top:10px;right:10px;border-radius:50%;background:var(--wash);color:var(--night);font-weight:700;width:24px;text-align:center}
+.pair{display:grid;grid-template-columns:1fr 1fr}
+.sample{display:grid;place-items:center;aspect-ratio:1.04;background:white;color:var(--accent)}
+.sample:last-child,.dark{background:var(--night);color:var(--wash)}
+.sample svg{width:67%;height:auto;transition:transform .2s}.study:hover svg{transform:scale(1.06)}
+.info{display:flex;gap:12px;align-items:baseline;padding:14px;line-height:1.25}.info strong{letter-spacing:-.025em}
+.tests{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.test{border:1px solid var(--line);border-radius:14px;padding:24px;display:grid;align-content:space-between;gap:25px;min-width:0}
+.word{font-size:clamp(25px,3.2vw,48px);font-weight:690;letter-spacing:-.06em;gap:.18em;flex-wrap:nowrap}
+.word svg{width:1.32em;height:auto}.word span{color:white}
+.sizes{align-items:end;justify-content:space-between;gap:6px}
+.sizes div{display:grid;justify-items:center;gap:11px;color:var(--accent)}
+.app{gap:20px}.tile{padding:6px;border-radius:22%;background:var(--night);color:var(--wash)}
+.tab{display:flex;align-items:center;gap:9px;padding:10px 14px;border-radius:10px 10px 0 0;background:white;box-shadow:0 0 0 1px var(--line);font-size:14px}
+.tab b{margin-left:auto}.tab svg{color:var(--accent)}
+.notes{max-width:760px;margin:38px 0;display:grid;gap:10px}
+footer{padding-top:20px;border-top:1px solid var(--line)}
+@media(max-width:990px){.grid{grid-template-columns:repeat(2,1fr)}.hero{grid-template-columns:1.2fr 1fr}.intro p{max-width:100%}}
+@media(max-width:720px){.hero,.tests{grid-template-columns:1fr}.field{min-height:270px}.grid{gap:9px}.info{font-size:14px;gap:6px;padding:12px 8px}.study[aria-pressed=true]:after{top:4px;right:4px;font-size:11px;width:17px}.head{margin-top:30px}.test{padding:17px}.intro{padding-top:24px}.app{gap:12px}.tab{font-size:12px}.row{gap:9px}.sizes small{font-size:10px}.panel{gap:16px}.field small{top:12px;left:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{*{print-color-adjust:exact}.grid{grid-template-columns:repeat(4,1fr)}button#download,.field button{display:none}.test,.study,.hero{break-inside:avoid}}
+
+#variants{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.variant{position:relative;border-radius:12px;overflow:hidden;padding:0;text-align:left;background:white}
+.variant[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:-2px}
+.variant .swatch{display:flex;align-items:center;justify-content:center;padding:18px 0;gap:5%}
+.swatch svg:first-child{width:41%;height:auto}
+.variant .data{padding:12px 15px;display:grid;gap:3px}
+.variant .lockup{display:flex;align-items:center;gap:6px;font-weight:720;letter-spacing:-.05em;margin-top:6px}
+.variant .lockup svg{width:28px;height:auto}
+.palette span{grid-column:1/-1;margin-left:0}
+.palette{display:grid;grid-template-columns:repeat(5,29px);gap:14px;width:100%}
+@container (min-width:380px){.palette{grid-template-columns:repeat(10,29px);gap:10px}}
+.panel{container-type:inline-size}
+@media(max-width:970px){#variants{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){#variants{gap:8px}.variant .data{padding:10px;font-size:14px}.variant .lockup{font-size:13px;gap:2px}.variant .lockup svg{width:21px}.variant small{font-size:10px;letter-spacing:0}}
+#adjust{display:grid;width:100%;gap:8px;font-size:14px}
+#adjust[hidden]{display:none}
+#adjust label{display:grid;grid-template-columns:6rem minmax(0,1fr) 2ch;align-items:center;gap:8px}
+#adjust input{width:100%;margin:0;accent-color:var(--accent)}
+#adjust output{font-variant-numeric:tabular-nums;text-align:right}
+.compare{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.compare button{background:white;color:var(--accent);border-radius:14px;padding:18px 6px;display:grid;justify-items:center;gap:14px;align-content:start}
+.compare button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:-4px}
+.compare.reversed button{background:var(--night);color:var(--wash)}
+.compare span{display:flex;align-items:center;gap:14px}
+.compare small{color:inherit;font-size:11px}
+@media(max-width:820px){.compare{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+:root{--wf-brand:var(--accent);--wf-bg:var(--paper);--wf-muted:#50616A;--wf-action:#006D91;--wf-alt:#E9F1F3}
+body{max-width:none;padding:0}
+#overview{margin-top:0}
+[data-theme=dark]{--wf-muted:#B7CADA;--wf-brand:#91CBE7;--wf-bg:#101010;--wf-action:#66D3ED;--wf-alt:#233F59;--line:#36526C;color-scheme:dark}
+[data-theme=dark] body{color:#F5F5F5;background:var(--wf-bg)}
+[data-theme=dark] :is(.meta,.panel p,.intro p,.notes p,.tag){color:var(--wf-muted)}
+[data-theme=dark] :is(.panel,.study,.variant,.test:not(.dark)){background:#102337}
+[data-theme=dark] :is(.controls button[aria-pressed=true],#download){background:var(--wf-action);color:var(--night)}
+[data-theme=dark] .test:last-child{background:var(--paper);color:var(--ink)}
+[data-theme=dark] :is(.study,.variant)[aria-pressed=true]{outline-color:var(--wf-action)}
+.mast{display:flex;align-items:center;justify-content:space-between;margin:0 0 22px}
+.mast .brand{font-size:20px;gap:.32em;letter-spacing:-.045em}
+
+.eyebrow{color:#80F4DB;letter-spacing:.14em}
+#appearance:not([hidden]){display:flex;gap:4px;margin:8px 0;grid-column:1/-1}
+#appearance button{display:grid;place-items:center;background:transparent;border:0;border-radius:8px;color:var(--wf-muted);width:36px;height:36px;padding:0;cursor:pointer}
+#appearance button:hover,#appearance button[aria-pressed=true]{color:var(--wf-action);background:var(--wf-alt)}
+#appearance svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.rail-tools{display:flex;align-items:center;justify-content:flex-end;padding-top:4px}
+@media(max-width:1040px){
+ aside{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px}
+ .mast{margin:0}
+ #menu{margin:0;padding:8px 10px;font-size:13px}
+ aside small{display:none}
+ nav,.rail-tools{grid-column:1/-1}
+ aside .rail-tools{display:none}
+ #contents.open~.rail-tools{display:flex;padding:8px 12px}
+}
+@media print{aside{display:none}}
+
+main{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(32px,3.5vw,52px);max-width:1440px;margin:auto;padding:0 5vw}
+main>div{min-width:0}
+aside{position:sticky;top:0;align-self:start;padding:40px 0;max-height:100vh;overflow:auto}
+.mast .brand{display:flex;align-items:center;flex-wrap:nowrap;text-decoration:none;color:inherit;font-weight:720}
+.mast .mark{width:1.4em;height:1.4em}
+[data-theme=dark] .mast use{fill:url(#surf)}
+[data-theme=light] .mast use{fill:url(#coast)}
+aside small{color:var(--wf-muted);font:700 11px/1.5 ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:.1em}
+aside nav{display:block;margin:12px 0 20px}
+aside nav a{display:block;padding:7px 14px;border:0;color:var(--wf-muted);text-decoration:none;font:400 15px/1.55 system-ui,sans-serif}
+aside nav a:hover{color:var(--wf-action);text-decoration:underline}
+aside nav a[aria-current]{background:var(--wf-alt);color:var(--wf-brand)}
+aside .fine{font-size:14px;color:var(--wf-muted)}
+aside .rail-tools .fine{display:inline;margin-right:auto;text-decoration:none}aside .rail-tools .fine:hover{text-decoration:underline}
+aside>button{display:none}
+main #overview,main #top{padding-top:48px}
+@media(max-width:1040px){
+ main{display:block}
+ aside{display:grid;grid-template-columns:1fr auto;background:var(--wf-bg);z-index:50;padding:10px 0;max-height:65vh;border:0}
+ aside>button{display:inline-flex;width:auto;align-items:center;min-height:42px}
+ aside>button[aria-expanded=false]+nav,aside .fine{display:none}
+ aside>button[aria-expanded=true]+nav{display:block}
+ aside>button[aria-expanded=true]~.rail-tools{display:flex;padding:8px 12px}
+ main #overview,main #top{padding-top:24px}
+ main section,main .head{scroll-margin-top:78px}
+}
+@media print{main{display:block}aside{display:none}}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="coast" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="86"><stop stop-color="#008383"/><stop offset="1" stop-color="#064766"/></linearGradient><linearGradient id="surf" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="86"><stop stop-color="#80F4DB"/><stop offset="1" stop-color="#50AEFA"/></linearGradient><path id="crest" d="M4.14 86h16l17.68 -52h-16ZM36.22 74h16l20.40 -60h-16ZM62.18 80h16l17.68 -52h-16Z"/></defs></svg>
+<main><aside><div class="mast"><a href="#page-top" class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 100 100"><use href="#crest"/></svg>Wavefoundry</a>
+</div>
+<small>Icon studies · 02</small><button id="menu" aria-expanded="false" aria-controls="contents">Contents</button><nav id="contents"><a href="#overview">Overview</a><a href="#preview">Crest editor</a><a href="#comparison">Stroke spacing</a><a href="#colors-study">Color studies</a><a href="#concepts">Original concepts</a><a href="#usage">In use</a></nav><div id="appearance" role="group" aria-label="Page theme" hidden><button type="button" data-mode="system" aria-label="System" title="System"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M8 21h8"/></svg></button><button type="button" data-mode="light" aria-label="Light" title="Light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button type="button" data-mode="dark" aria-label="Dark" title="Dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg></button></div><div class="rail-tools"><a class="fine" href="wavefoundry-design-system.html">Design system ↗</a></div></aside><div><div class="row intro" id="overview"><h1>Crest, from coast to deep.</h1><p>Switch between light and dark surfaces to compare the two gradients at full size and browser-tab size.</p></div>
+<section class="hero" id="preview" aria-label="Selected concept">
+<div class="field" id="field"><small id="badge"></small><div id="heroMark"></div><button id="guides" aria-pressed="false">Show guides</button></div>
+<div class="panel">
+<div class="row" style="width:100%"><span class="tag" id="series"></span><div class="controls"><button id="prev" aria-label="Previous design">←</button><button id="next" aria-label="Next design">→</button></div></div>
+<h2 id="name" aria-live="polite"></h2><p id="desc"></p>
+<div id="adjust">
+<label>Top lift<input type="range" id="topLift" min="0" max="16" value="6"><output for="topLift" id="topValue">6</output></label>
+<label>Bottom lift<input type="range" id="footLift" min="0" max="12" value="6"><output for="footLift" id="footValue">6</output></label>
+</div>
+<div class="controls palette" id="colors" role="group" aria-label="Color pair"></div>
+<div class="controls" role="group" aria-label="Preview background"><button id="dark">Dark</button><button id="light">Light</button></div>
+<button id="download">Download SVG ↓</button>
+</div></section>
+<div class="row head" id="comparison"><h2>Following the crest</h2><span class="meta">Same scale · 100, 16, 24 and 32 px</span></div>
+<div class="compare" id="lifts" role="group" aria-label="Right stroke lift"></div>
+<p>Each pair shows how far the right stroke rises above the left, measured at the top and bottom. The selected Crest uses 6 / 6, lifting the right stroke six units while preserving its length. Select a study or adjust the two sliders to preview and export it. <a href="#preview">View selected mark ↑</a></p>
+<div class="row head" id="colors-study"><h2>From offshore to shore</h2><span class="meta">Crest · Full size + 16 px</span></div>
+<div id="variants" aria-label="Crest color studies"></div>
+<div class="notes"><h3>Gradient and single-color options</h3><p>Coastal Blue (#008383) fades to Deep Water (#064766) across all three strokes. Use it on light surfaces with an Ink wordmark. Choose Deep Water for a solid mark. On dark surfaces, Foam (#80F4DB) fades to Surf (#50AEFA) beside white lettering. Reserve Open Ocean and Sea Spray for actions. Keep the single-color Ink version for print, terminal themes and places where the mark must work without color.</p>
+<p><b>Spacing check.</b> Each stroke is 16 units wide across a horizontal slice, with 12 units of clear space on either side of the center stroke. The middle blade rises 20 units above the left and <span id="drop">14</span> above the right. The three blades share the same lean.</p></div>
+<div class="row head" id="concepts"><h2>Original explorations</h2><span class="meta">Light / Dark · Select to compare</span></div>
+<div class="grid" id="grid"></div>
+<div class="row head" id="usage"><h2>In use</h2><a id="back" href="#preview">View selected mark ↑</a></div>
+<div class="tests">
+<div class="test dark"><small>01 &nbsp; Wordmark</small><div class="word" id="word"></div></div>
+<div class="test"><small>02 &nbsp; True size · CSS pixels</small><div class="sizes" id="sizes"></div></div>
+<div class="test"><small>03 &nbsp; App icon and browser tab</small><div class="app"><div class="tile" id="tile"></div><div class="tab" id="tab"></div></div></div>
+<div class="test"><small>04 &nbsp; Single ink</small><div class="word" id="mono" style="color:#151515"></div></div>
+</div>
+
+<footer><span class="meta">Wavefoundry · Crest selected · Other concepts archived</span><a href="#preview">Back to the board ↑</a></footer></div></main>
+<script>
+const $=id=>document.getElementById(id)
+const bars=(tops,bottoms,w=15)=>tops.map((y,i)=>{
+ const x=5+i*28,b=bottoms[i],d=(b-y)*.34
+ return 'M'+x+' '+b+'h'+w+'l'+d+' '+(y-b)+'h-'+w+'Z'
+}).join('')
+// Measure pitch at the same height. Lifting a blade also shifts its foot right.
+function crestPath(lift,foot){
+ const start=5.16-lift*.34/2
+ return [86,74,86-foot].map((bottom,i)=>{
+ const height=bottom-[34,14,34-lift][i]
+ const x=start+28*i+(86-bottom)*.34
+ return 'M'+x.toFixed(2)+' '+bottom+'h16l'+(height*.34).toFixed(2)+' -'+height+'h-16Z'
+}).join('')
+}
+let lift=6,foot=6
+const crest=crestPath(lift,foot)
+const marks=[
+ ['Parallel','A direct translation of ///. Three equal blades share a baseline and a 19° lean. The gaps stay open at small sizes.',bars([21,21,21],[79,79,79])],
+ ['Crest','The middle stroke rises highest. The right stroke drops partway toward the left baseline, tracing the crest of a wave.',crest],
+ ['Surge','Three blades build from left to right. A level base keeps the rising shape grounded.',bars([51,33,15],[83,83,83],16)],
+ ['Current','Each stroke bends through the same shallow S. Follow the negative space to see the second wave.',[0,27,54].map(x=>'M'+(x+4)+' 82C'+(x+2)+' 54 '+(x+26)+' 47 '+(x+23)+' 18h15C'+(x+41)+' 48 '+(x+17)+' 55 '+(x+19)+' 82Z').join('')],
+ ['Break','A diagonal channel cuts across the blades. The two halves suggest a wave breaking over the surface.',bars([21,21,21],[79,79,79]),true],
+ ['Fold','Two deep folds connect the three rising strokes. The result reads as a W, with the forward lean of the original slashes.','M4 23H19L23 54L38 23H53L57 54L73 23H91L61 79H47L43 47L27 79H13Z'],
+ ['Pulse','Round ends soften the geometry. Staggered lengths give this version the rhythm of an audio signal.','M10 69L22 34M36 81L57 19M70 65L81 33',false,true],
+ ['Tide','The three strokes become one continuous crest. A straight base gives the curves a stable edge.','M4 78C19 65 14 34 40 25C31 37 37 53 26 67C48 55 38 24 70 14C55 31 68 50 46 69C68 59 67 32 94 30C79 44 91 65 67 78Z']
+]
+const palettes=[['Open Ocean','#006D91','#66D3ED','#1C1C1C'],['Deep Water','#064766','#91CBE7','#101010'],['Coastal Blue','#008383','#71DFD1','#063536'],['Signal blue','#175CE5','#76ADFF','#0B1C39'],['Azure','#0079BA','#67CCFF','#082638'],['Cobalt','#304ACB','#A2B1FF','#151B40'],['Ink','#151515','#FFFFFF','#161616'],['Sea glass','#007560','#9af2c6','#102d2a'],['Ember','#bd4624','#ff9868','#301c1b']]
+const coastal=palettes[2][1],deep=palettes[1][1],foam='#80F4DB',surf='#50AEFA'
+let selected=1,palette=1,light=true,gradient=true
+const paint=(color,onLight=light)=>gradient?(onLight?'ocean':'surf'):color
+function icon(i,size,color='currentColor',override){
+ const [, ,path,cut,round]=marks[i]
+ let defs=''
+ if(color==='ocean'||color==='surf'){
+  const [top,bottom]=color==='surf'?[foam,surf]:[coastal,deep]
+  const id='ocean'+(++serial)
+  defs='<defs><linearGradient id="'+id+'" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="86"><stop stop-color="'+top+'"/><stop offset="1" stop-color="'+bottom+'"/></linearGradient></defs>'
+  color='url(#'+id+')'
+ }
+ const shape='<path d="'+(override||path)+'" '+(round?'fill="none" stroke="'+color+'" stroke-width="15" stroke-linecap="round"':'fill="'+color+'"')+'/>'
+ return '<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 100 100">'+defs+(cut?'<svg viewBox="0 0 100 100"><clipPath id="slice'+(++serial)+'"><path d="M0 0H100V31L0 56ZM0 66L100 41V100H0Z"/></clipPath><g clip-path="url(#slice'+serial+')">'+shape+'</g></svg>':shape)+'</svg>'
+}
+let serial=0;
+marks.forEach(([name],i)=>{
+ const b=document.createElement('button')
+ b.className='study'
+ b.innerHTML='<span class="pair"><span class="sample">'+icon(i,120)+'</span><span class="sample">'+icon(i,120)+'</span></span><span class="info"><small>0'+(i+1)+'</small><strong>'+name+'</strong></span>'
+ b.onclick=()=>{selected=i;draw();if(innerWidth<=720)$('preview').scrollIntoView()}
+ $('grid').append(b)
+})
+;[1,0,2,6].forEach(i=>{
+ const [name,c,reverse,bg]=palettes[i]
+ const b=document.createElement('button')
+ b.className='variant'
+ b.innerHTML='<span class="swatch">'+icon(1,96,c)+icon(1,16,c)+'</span><span class="swatch" style="background:'+bg+'">'+icon(1,96,reverse)+icon(1,16,reverse)+'</span><span class="data"><b>'+name+'</b><small>'+c+' / '+reverse+'</small><span class="lockup" style="color:#151515">'+icon(1,28,c)+'Wavefoundry</span></span>'
+ b.onclick=()=>{selected=1;palette=i;gradient=false;draw();$('preview').scrollIntoView()}
+ $('variants').append(b)
+})
+const blend=document.createElement('button')
+blend.title='Coastal Blue to Deep Water'
+blend.setAttribute('aria-label',blend.title)
+blend.style.setProperty('--paint','linear-gradient('+coastal+','+deep+')')
+blend.onclick=()=>{gradient=true;palette=1;draw()}
+$('colors').append(blend)
+palettes.forEach(([name,c],i)=>{
+ const b=document.createElement('button')
+ b.title=name;b.setAttribute('aria-label',name);b.style.setProperty('--paint',c)
+ b.onclick=()=>{palette=i;gradient=false;draw()};$('colors').append(b)
+})
+$('colors').append(document.createElement('span'))
+function setCrest(top,bottom){
+ selected=1
+ lift=top
+ foot=bottom
+ marks[1][2]=crestPath(lift,foot)
+ for(const path of document.querySelectorAll('#variants path,#grid .study:nth-child(2) path'))path.setAttribute('d',marks[1][2])
+ draw()
+}
+$('topLift').oninput=()=>setCrest(+$('topLift').value,foot)
+$('footLift').oninput=()=>setCrest(lift,+$('footLift').value)
+for(const [top,bottom,label] of [[6,6,'Primary'],[10,10,'Raised'],[10,6,'Balanced'],[10,4,'Longer']]){
+ const b=document.createElement('button')
+ const path=crestPath(top,bottom)
+ b.dataset.pair=top+'/'+bottom
+ b.innerHTML='<small>'+label+' · '+top+' / '+bottom+'</small>'+icon(1,100,'currentColor',path)+'<span>'+[16,24,32].map(size=>icon(1,size,'currentColor',path)).join('')+'</span>'
+ b.onclick=()=>setCrest(top,bottom)
+ $('lifts').append(b)
+}
+function draw(){
+ const [name,desc]=marks[selected],[p,a,w,n]=palettes[palette]
+ const num='0'+(selected+1)
+ for(const [k,v] of Object.entries({accent:a,wash:w,night:n}))document.documentElement.style.setProperty('--'+k,v)
+ blend.title=light?'Coastal Blue to Deep Water':'Foam to Surf'
+ blend.setAttribute('aria-label',blend.title)
+ blend.style.setProperty('--paint',light?'linear-gradient('+coastal+','+deep+')':'linear-gradient('+foam+','+surf+')')
+ $('field').classList.toggle('light',light)
+ $('badge').textContent='WF / '+num+'   '+(gradient?'Gradient':light?a:w)+(selected===1?' · '+lift+' / '+foot:'')
+ $('heroMark').innerHTML=icon(selected,300,paint('currentColor'))
+ $('lifts').classList.toggle('reversed',!light)
+ for(const button of $('lifts').children){
+  button.setAttribute('aria-pressed',selected===1&&button.dataset.pair===lift+'/'+foot)
+  if(button.dataset.blend===paint('solid'))continue
+  const path=crestPath(...button.dataset.pair.split('/').map(Number))
+  for(const svg of button.querySelectorAll('svg'))svg.outerHTML=icon(1,svg.getAttribute('width'),paint('currentColor'),path)
+  button.dataset.blend=paint('solid')
+ }
+ $('adjust').hidden=selected!==1
+ $('topLift').value=$('topValue').value=lift
+ $('footLift').value=$('footValue').value=foot
+ $('drop').textContent=20-lift
+ $('series').textContent='Concept '+num+' / 08'
+ $('name').textContent=num+' '+name;$('desc').textContent=desc
+ $('colors').lastChild.textContent=gradient?(light?'Coastal Blue '+coastal+' → Deep Water '+deep:'Foam '+foam+' → Surf '+surf):p+' · '+(light?a:w)
+ for(const [id,j] of [['grid',selected],['colors',gradient?0:palette+1],['variants',selected===1&&!gradient?[1,0,2,6].indexOf(palette):-1]])$(id).querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===j))
+ $('dark').setAttribute('aria-pressed',!light);$('light').setAttribute('aria-pressed',light)
+
+ $('word').innerHTML=icon(selected,60,paint(w,false))+'<span>Wavefoundry</span>'
+ $('mono').innerHTML=icon(selected,60)+'Wavefoundry'
+ $('sizes').innerHTML=[16,20,24,32,48,64].map(s=>'<div>'+icon(selected,s,paint(a,true))+'<small>'+s+'</small></div>').join('')
+ $('tile').innerHTML=icon(selected,56,paint(w,false))
+ $('tab').innerHTML=icon(selected,16,paint(a,true))+' Wavefoundry <b>×</b>'
+ $('back').textContent='View '+num+' '+name+' ↑'
+}
+$('prev').onclick=()=>{selected=(selected+7)%8;draw()}
+$('next').onclick=()=>{selected=(selected+1)%8;draw()}
+$('dark').onclick=()=>{light=false;draw()}
+$('light').onclick=()=>{light=true;draw()}
+$('guides').onclick=()=>{let on=$('field').classList.toggle('guides');$('guides').setAttribute('aria-pressed',on);$('guides').textContent=on?'Hide guides':'Show guides'}
+$('download').onclick=()=>{
+ const svg=icon(selected,512,paint(palettes[palette][light?1:2]))
+ const a=document.createElement('a')
+ a.download='wavefoundry-'+marks[selected][0].toLowerCase()+(selected===1&&(lift!==6||foot!==6)?'-top-'+lift+'-bottom-'+foot:'')+'-'+(gradient?(light?'coastal-to-deep':'foam-to-surf'):palettes[palette][0].toLowerCase().replace(' ','-')+'-'+(light?'on-light':'on-dark'))+'.svg'
+ a.href=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+draw()
+</script><script>
+(()=>{
+const $=id=>document.getElementById(id)
+const links=Array.from($('contents').querySelectorAll('a'))
+const targets=links.map(link=>$(link.hash.slice(1)))
+function menu(open){
+ $('menu').setAttribute('aria-expanded',String(open))
+ $('contents').classList.toggle('open',open)
+}
+$('menu').onclick=()=>menu(!$('contents').classList.contains('open'))
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape' && $('contents').classList.contains('open')){menu(false);$('menu').focus()}
+})
+let active
+function track(){
+ const bottom=scrollY+innerHeight>=document.documentElement.scrollHeight-2
+ const threshold=Math.max(80,Math.min(140,innerHeight*.18))
+ let i=0
+ targets.forEach((target,j)=>{if(target.getBoundingClientRect().top<=threshold)i=j})
+ if(bottom)i=targets.length-1
+ if(active===links[i])return
+ active?.removeAttribute('aria-current')
+ active=links[i]
+ active.setAttribute('aria-current','location')
+ $('menu').setAttribute('aria-label','Contents · '+active.textContent)
+ const rail=$('contents').parentElement
+ if(getComputedStyle($('menu')).display==='none'){
+  if(active.offsetTop<rail.scrollTop)rail.scrollTop=active.offsetTop
+  if(active.offsetTop+active.offsetHeight>rail.scrollTop+rail.clientHeight)
+   rail.scrollTop=active.offsetTop+active.offsetHeight-rail.clientHeight
+ }
+}
+function reveal(){
+ const target=targets.find(node=>'#'+node.id===location.hash)
+ if(target?.matches('details'))target.open=true
+}
+links.forEach((link,i)=>link.addEventListener('click',()=>{
+ menu(false)
+ const target=targets[i]
+ if(target.matches('details'))target.open=true
+ target.tabIndex=-1
+ target.focus({preventScroll:true})
+}))
+addEventListener('hashchange',reveal)
+addEventListener('scroll',track,{passive:true})
+addEventListener('resize',track)
+new ResizeObserver(track).observe(document.querySelector('main'))
+reveal()
+track()
+})()
+</script></html>

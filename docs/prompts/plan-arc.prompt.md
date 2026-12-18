@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-13
+Last verified: 2026-12-18
 
 **Shortcut:** `Plan arc` · **Alias:** `Plan initiative` · **Skill:** `wf-plan-arc`
 
@@ -45,9 +45,32 @@ Include owner, status, last verified and a header line such as `Record ID: 12345
 - **Progress:** linked waves and the evidence for delivered outcomes and remaining obligations.
 - **Next step:** the next wave, proposed spec or decision, with its rationale.
 
-Adapt headings to the project. Preserve operator edits and unrelated content when revising. Summarize progress from authoritative records rather than copy their task lists or acceptance checks. Supporting files are optional when they help; create no empty folder hierarchy or second tracker. If evidence is missing, name the gap and useful next test.
+Use these H2 headings in reading order for the offline walkthrough. Keep each section brief and preserve existing material on revision.
+
+1. `## Outcome` and `## Boundaries` identify who benefits, what success looks like and what falls outside the work.
+2. `## Decision` and `## Alternatives` explain the choice, tradeoffs and open questions. Label proposals explicitly.
+3. `## Workflow` supplies the diagram and its text equivalent. Write an ordered Markdown list with one step per item. For nontechnical work, describe the process in everyday language.
+4. `## Example` follows one case through the steps. Label simulations and distinguish expected results from observed evidence.
+5. `## Path` separates planned increments from delivered work.
+6. `## Delivery waves` lists only participating waves. Use the configured plural in the heading and singular in the first column. Start with an empty table when no wave exists.
+
+   ```markdown
+   | Wave | Status | Evidence |
+   | --- | --- | --- |
+   ```
+
+   Only a first-column local Markdown link to the wave record establishes membership. Use relative paths. Keep historical references outside the table. Check status against the linked record, flag discrepancies and treat missing records as unknown.
+7. `## Evidence limits` states what remains unproven. `## Next step` names the action that would advance the outcome.
+
+Preserve project-specific sections. Preserve operator edits and unrelated content when revising. Summarize progress from authoritative records rather than copy their task lists or acceptance checks. Supporting files are optional when they help; create no empty folder hierarchy or second tracker. If evidence is missing, name the gap and useful next test.
 
 When no in-scope work remains, compare the result with the arc’s original success criteria. Record what the evidence establishes, what remains unproven, and where to find any deferred work. Link to the wave records that support the conclusion. Mark the arc record complete, update its verification date, and keep it at its existing path.
+
+## 4. Refresh one offline walkthrough
+
+After creation or an authorized revision, run `wf arc-html --arc SHORT_ID --write` with the record’s short ID. Add `--root PATH` for another repository. The generator inserts the relative backlink and writes a sibling `<source-stem>.html`, including for legacy filenames. Report both paths and any conflict. Never request a bulk write.
+
+For read-only work leave both files untouched. `wf arc-html --arc SHORT_ID` previews by default and `--check` checks drift without writing. Choose one mode. `--write` creates a missing page or refreshes an unedited generated page. Preserve manual edits and report drift. Only on explicit replacement instructions use `wf arc-html --arc SHORT_ID --rebuild` for an edited page bearing the generator marker. Never replace a custom page.
 
 Apply `.wavefoundry/framework/docs/writing-guide.md`; read the record against its sources and the reader's task. No routine council, independent reader or scoring exercise is part of Plan arc. Return the record path, what changed and the next useful step.
 

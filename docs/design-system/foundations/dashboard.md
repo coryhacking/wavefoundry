@@ -2,44 +2,22 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-06-22
+Last verified: 2026-12-17
 
 Reference doc for the local dashboard's shared UI contract. Covers CSS custom property tokens, shell layout, typography scale, spacing, status-color semantics, component rules, and state treatments. Assets live under `.wavefoundry/framework/dashboard/`; this doc is the governance home for seeded-repo UI consistency.
 
 ## Design Principles
 
-- **Cool neutral palette.** Light cool-gray backgrounds (`--page-bg: #F8F9FA`, `--panel-bg: #FFFFFF`) keep the dashboard calm and legible; the blue accent (`--accent: #1976d2`) signals action and health without competing with status colors.
+- **Crest palette.** Reserve blue for actions and use labeled feedback colors for outcomes.
 - **Graceful degradation first.** Every card and section has an explicit empty-state treatment. No tile ever shows a fabricated number.
 - **Read-only posture visible in the UI.** No interactive controls that imply write access. The state badge (`LIVE / IDLE`) conveys server health rather than edit capability.
-- **Loopback aesthetics.** Glassmorphism effects (frosted header, translucent card backgrounds) signal a local surface, not a cloud product.
+- **Local assets.** Use the bundled Crest and system fonts.
 
 ## Token Reference
 
 ### Color
 
-All color values are CSS custom properties on `:root`.
-
-| Token | Value | Role |
-|---|---|---|
-| `--page-bg` | `#F8F9FA` | Page background (cool neutral gray) |
-| `--panel-bg` | `#FFFFFF` | Panel / card surface |
-| `--panel-border` | `#DEE2E6` | Card borders, dividers |
-| `--ink` | `#212529` | Primary text |
-| `--muted` | `#6C757D` | Secondary text, labels, footnotes |
-| `--accent` | `#1976d2` | Primary action color, healthy / active state |
-| `--accent-soft` | `#E3F0FC` | Accent fill for badges, progress track |
-| `--accent-mid` | `#91C2F2` | Hover border accent |
-| `--footer-accent` | `#2B6CB0` | Footer / branding accent |
-| `--warn` | `#C25800` | Warning text |
-| `--warn-soft` | `#FEF3E8` | Warning fill |
-| `--danger` | `#C62828` | Danger / blocked text |
-| `--danger-soft` | `#FFEBEE` | Danger fill |
-| `--neutral` | `#495057` | Neutral text (informational) — not re-themed in dark |
-| `--neutral-soft` | `#F1F3F5` | Neutral fill |
-| `--draft-color` | `#1565C0` | Draft / planned state text |
-| `--draft-soft` | `#E3F2FD` | Draft state fill |
-
-Dark-mode overrides live in `html[data-theme="dark"]`; per-token light/dark values are in `tokens/modes/{light,dark}.tokens.json`. `--neutral` is intentionally **not** re-themed in dark (the light value carries forward).
+Use the [paired color roles](color.md) for both themes.
 
 ### Shadow
 
@@ -54,8 +32,8 @@ Dark-mode overrides live in `html[data-theme="dark"]`; per-token light/dark valu
 | Token | Value | Use |
 |---|---|---|
 | `--radius-sm` | `4px` | Chips, code badges, table cells, focus ring |
-| `--radius-md` | `6px` | Metric tiles, timeline items, wave cards, mini-graphs |
-| `--radius-lg` | `8px` | Hero card, full panels, agent dialog |
+| `--radius-md` | `8px` | Metric tiles, timeline items, wave cards, mini-graphs |
+| `--radius-lg` | `16px` | Hero card, full panels, agent dialog |
 
 ### Spacing Scale
 
@@ -75,8 +53,8 @@ Seven-step rem-based scale. Use tokens rather than raw values so the dashboard c
 
 | Token | Stack | Use |
 |---|---|---|
-| `--font-body` | `-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif` | Body text, meta labels |
-| `--font-heading` | `-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif` | Panel h2, metric values, dialog title (same system-sans stack as body) |
+| `--font-body` | `system-ui, -apple-system, "Segoe UI", sans-serif` | Body text, meta labels |
+| `--font-heading` | `system-ui, -apple-system, "Segoe UI", sans-serif` | Panel h2, metric values, dialog title (same system-sans stack as body) |
 | `--font-mono` | `ui-monospace, "SF Mono", "Cascadia Code", "Fira Code", "Consolas", monospace` | IDs, version strings, progress fractions, framework label |
 
 Type scale (no additional tokens — use these raw values for consistency):
@@ -135,7 +113,7 @@ The dashboard no longer renders a top header. The brand (logo + repo name) and t
 
 Wave `1p6nl` made the dashboard a navigable shell rather than one long scroll and removed the separate top header. The app is `.app-body` (a flex row: sidebar + `.app-main`); the brand and theme toggle live in the sidebar, and the main content is **view-switched by hash route**.
 
-- **Sidebar** (`.sidebar`) — a full-height sticky left rail (`top: 0`, `height: 100vh`), **default-collapsed** to `--rail-w` (56px, icons only), expanding to 232px (labels). The Wavefoundry mark (`WaveMark` — a sine wave between `< >` brackets with an AI node) + repo name sit at the top and **double as the collapse/expand toggle**. The sidebar **footer** (`.sidebar-footer`) holds the project footer meta (`.sidebar-footer-meta`: Wavefoundry version + `Live`/next-refresh + last-updated — shown only when expanded) above the always-visible light/dark toggle; the dashboard no longer renders a footer bar under the main content. Collapse state persists in `localStorage` (`wf-sidebar-collapsed`). Nav items **and** routing derive from the `NAV_SECTIONS` registry (`{id, label, icon, group}`) — add a section by registering an entry + a view branch; do not hard-code per-view nav. `group` is carried for future grouped rendering (~5+ sections).
+- **Sidebar** (`.sidebar`) — a full-height sticky left rail (`top: 0`, `height: 100vh`), **default-collapsed** to `--rail-w` (56px, icons only), expanding to 232px (labels). The Wavefoundry mark (`WaveMark` — the [three-stroke Crest](iconography.md)) + repo name sit at the top and **double as the collapse/expand toggle**. The sidebar **footer** (`.sidebar-footer`) holds the project footer meta (`.sidebar-footer-meta`: Wavefoundry version + `Live`/next-refresh + last-updated — shown only when expanded) above the always-visible light/dark toggle; the dashboard no longer renders a footer bar under the main content. Collapse state persists in `localStorage` (`wf-sidebar-collapsed`). Nav items **and** routing derive from the `NAV_SECTIONS` registry (`{id, label, icon, group}`) — add a section by registering an entry + a view branch; do not hard-code per-view nav. `group` is carried for future grouped rendering (~5+ sections).
 - **Routing** — hash-based (`#/work` default, `#/graph`). `GraphPanel` keeps its own History-*state* breadcrumbs (guarded on `e.state.wfGraph`); page routing stays on `location.hash`, so the two history mechanisms don't collide.
 - **Work view** (`.app-main-inner`, contained) — hero (metrics, progress, flow, agents) + the two-column content grid. **The graph is no longer here.**
 - **Graph view** (`.app-graph`, wide) — the relocated `GraphPanel`. The tree-nav + canvas **flow to natural height** (no fixed scroll band); the page scrolls as one. The WebGL render path keeps its own tall `min-height` (a GL canvas can't size to content).
@@ -153,8 +131,7 @@ Every section view (Work, Graph, and future Config/Secrets/Docs) is composed the
    Both caps are **1760px** today (kept as two tokens so a future content-dense view could narrow `--view-max` without touching the graph). The cap was raised from 1360px so that collapsing the icon rail on a wide display doesn't leave large dead margins around centered content — on a 1920px screen the content fills to 1760px with small symmetric margins instead of sitting at 1360px with ~250px gutters. On laptop widths the content is ~100% either way.
 
 2. **Top-level card chrome (theme-aware).** A view's primary content sits in a **framed panel** that matches `.hero-card` in **both** themes — a visible surface with a border, radius, shadow, and `var(--space-6)` padding, so the content reads as enclosed:
-   - **Light:** `background: var(--panel-bg)`, `border: 1px solid var(--panel-border)`, `border-radius: var(--radius-lg)`, `box-shadow: var(--shadow)`, `padding: var(--space-6)`.
-   - **Dark:** a solid dark panel — `background: #212428`, `border-color: #30353c`, `box-shadow: 0 8px 32px rgba(0,0,0,.45), 0 1px 4px rgba(0,0,0,.3)` (the dark theme does **not** redefine `--panel-bg`/`--panel-border`, so panels hardcode this palette; `.hero-card` and `.app-graph .graph-card` both use it). Do **not** leave a view's top-level card transparent in dark mode — it must frame its content the same as Work.
+   - Both modes use the panel surface and border, large radius and base elevation.
 
 3. **View header.** Each view opens with a consistent header — either the hero meta-pill row (Work) or an `h2` panel-heading title plus a `--muted` subtitle/meta line (Graph: "Graph" + node/edge counts). Same type scale across views; don't introduce per-view heading sizes.
 
@@ -166,14 +143,16 @@ Status badge classes map lifecycle states to a consistent color vocabulary:
 
 | Class | Color pair | Wave Framework state |
 |---|---|---|
-| `.status-ok` | accent / accent-soft | `active`, `complete`, healthy |
-| `.status-neutral` | neutral / neutral-soft | closed, informational |
+| `.status-ok` | success / success tint | `active`, `complete`, healthy |
+| `.status-neutral` | neutral / neutral-soft | planned, informational |
 | `.status-warn` | warn / warn-soft | `paused`, attention needed |
-| `.status-draft` | draft-color / draft-soft | `planned`, not yet started |
+| `.status-draft` | draft-color / draft-soft | draft |
 | `.status-blocked` | danger / danger-soft | blocked, error |
 | `.status-unknown` | muted / neutral-soft | missing data, unknown |
 
-State badge (header) semantics:
+Use Iris for review labels and spell out the review state.
+
+Connection state semantics
 
 | Class | State | Meaning |
 |---|---|---|
@@ -193,9 +172,7 @@ Base rule shared by `.hero-card`, `.panel`, `.metric`, `.table-card`, `.timeline
 
 ### Progress Bar
 
-Two-part bar: track is `--accent-soft` (pill-shaped, `border-radius: 999px`), fill is a `to right` linear gradient from `#40A3E9` to `#53AC04` (lifecycle brand blue → green; see the brand-palette gap G2). Fill uses `transition: width 0.6s cubic-bezier(0.4,0,0.2,1)`.
-
-Mini-graph (used in wave cards) follows the same gradient for the done-segment; remainder is `--accent-soft`.
+Match each progress bar to its metric tile using the [series palette](data-visualization.md). Reserve feedback colors for actual outcomes. Keep the fraction visible. Mini-graphs share these roles and announce the completed count and total.
 
 ### Metric Tiles
 
@@ -203,21 +180,32 @@ Mini-graph (used in wave cards) follows the same gradient for the done-segment; 
 
 ### Wave Cards
 
-`.open-wave-card` uses a translucent background (`rgba(255,255,255,0.42)`) to nest visually inside the panel. On hover: border shifts to `--accent-mid`, shadow to `--shadow-sm`. Pending wave rows use `.pending-wave-row` with a lighter translucent treatment.
+`.open-wave-card` uses the panel surface with medium corners and a mid accent hover border.
 
 ### Agent Pills
 
-`.hero-agent-pill` defaults to a semi-opaque white background with `--panel-border` border. On hover: background shifts to 8% accent tint (`color-mix`), border to `--accent`, text to `--accent`, adds `--shadow-sm`. Use `cursor: pointer`; pill is a `<button>` for keyboard accessibility.
+Use the same category tint on a lifecycle card or agent pill and its dialog header. Mix 10% of the hue into the panel at rest and 18% on hover. Mix 28% ink into colored labels for readability. Keep the stage number and role name visible.
+
+| Hue | Stage | Agent group |
+| --- | --- | --- |
+| Violet | Plan | Specialist |
+| Blue | Prepare | Coordinate |
+| Mint | Implement | Build |
+| Amber | Review | Review |
+| Cyan | Close | Operate |
+| Rose | — | Factor |
+| Brand | — | Persona |
+
 
 ### Agent Dialog
 
-Native `<dialog>` element with class `.agent-dialog`. Width `min(640px, 92vw)`, max-height `82vh`. Backdrop: `rgba(23,32,31,0.35)` with `backdrop-filter: blur(4px)`. Dialog uses `box-shadow: var(--shadow-lg)`.
+Native `<dialog>` element with class `.agent-dialog`. Width `min(1000px, 92vw)`, max-height `82vh`. The backdrop uses 35% black in light mode and 68% in dark mode with `backdrop-filter: blur(4px)`. Dialog uses `box-shadow: var(--shadow-lg)`.
 
 Dialog is created dynamically (appended to `<body>`, removed on close) to avoid DOM readiness issues with `showModal()`.
 
 ### Tables
 
-`border-collapse: collapse`, `font-size: 0.92rem`. Column headers: `0.75rem / 600 / uppercase / var(--muted)`. Row hover: `rgba(25,118,210,0.04)` background on `td` (blue accent tint). Last `td` in `tbody` has no bottom border.
+`border-collapse: collapse`, `font-size: 0.92rem`. Column headers: `0.75rem / 600 / uppercase / var(--muted)`. Row hover uses the soft accent. Last `td` in `tbody` has no bottom border.
 
 ### Timeline / Activity
 
@@ -227,7 +215,7 @@ Items grouped by date with `.activity-date` label (ruled line after). Each item 
 
 ### Empty State
 
-`.empty-state`: centered, muted text, `0.92rem`. Background `rgba(255,255,255,0.35)`, border `rgba(216,207,194,0.5)`, radius `var(--radius-md)`. Must be present in every card that can have zero items.
+`.empty-state`: centered, muted text, `0.92rem`. Use the panel surface, border and medium radius. Must be present in every card that can have zero items.
 
 ### Loading State
 
@@ -239,7 +227,7 @@ When `/api/dashboard` returns a non-200 or parse error: state badge transitions 
 
 ## Accessibility
 
-- Focus ring: `2px solid var(--accent)`, `outline-offset: 3px`, `border-radius: var(--radius-sm)` applied via `:focus-visible`.
+- Focus ring: `2px solid var(--ds-color-focus-ring)`, `outline-offset: 3px`, `border-radius: var(--radius-sm)` applied via `:focus-visible`.
 - All interactive elements (agent pills, dialog close button) are `<button>` elements with implicit keyboard activation.
 - Dialog uses native `<dialog>` with `showModal()` for correct focus trapping and `Escape` key closure.
 - Color-alone status indication always pairs with text (badge label or status class label).

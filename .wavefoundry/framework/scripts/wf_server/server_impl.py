@@ -88,6 +88,7 @@ for _wll_key in list(sys.modules):
             "gardener_metadata",
             "change_doc_checklist",  # wave 1zime: shared checklist parser
             "project_stats",  # shared statistics payload follows loaded source
+            "arc_walkthrough", "arc_markdown", "arc_page",
             "markdown_layout",  # change 22y1k: blank line before headings
             "history_paths",  # wave 1zyb2: shared history components
             "operator_identity",
@@ -5408,6 +5409,19 @@ def _run_post_write_lint(root: Path) -> dict[str, Any]:
             "warning_count": -1,
             "first_errors": [f"lint integration error: {type(exc).__name__}: {exc}"],
         }
+
+
+def _refresh_wave_arcs(root: Path, wave_id: str, envelope: dict[str, Any]) -> None:
+    """Report companion drift without changing the committed lifecycle result."""
+    try:
+        from arc_walkthrough import refresh_wave
+        warnings = refresh_wave(root, wave_id)
+    except Exception as exc:
+        warnings = [f"Arc refresh failed ({type(exc).__name__}). Run wf arc-html --check."]
+    for warning in warnings:
+        envelope.setdefault("diagnostics", []).append(
+            _diagnostic("arc_refresh_warning", warning, advisory=True)
+        )
 
 
 def _attach_lint_to_response(envelope: dict[str, Any], root: Path, mode_s: str) -> dict[str, Any]:
@@ -13860,6 +13874,8 @@ def wf_prepare_wave_response(root: Path, wave_id: str, mode: str = "dry_run", ca
             "dry_run" if mode_s == "dry_run" else "ok", resp_data,
             next_tools=["wf_current_wave"], usage="wf_current_wave()",
         )
+    if transitioned_to_active:
+        _refresh_wave_arcs(root, wave_id, envelope)
     return _attach_lint_to_response(envelope, root, mode_s)
 
 
@@ -13954,6 +13970,8 @@ def wf_pause_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
         usage=(f"wf_close_wave(wave_id={wave_id!r}, mode='dry_run')" if presentation.get("next_action") == "close_wave"
                else "wf_current_wave()"),
     )
+    if mode_s == "create" and status_transition["from"] != status_transition["to"]:
+        _refresh_wave_arcs(root, wave_id, envelope)
     return _attach_lint_to_response(envelope, root, mode_s)
 
 
@@ -14903,6 +14921,8 @@ def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", 
         usage=("wf_mark_ac / wf_mark_task require the FULL change id from ordered_changes[].change_id; "
                "prefixes are not resolved." if mode_s == "create" else "wf_current_wave()"),
     )
+    if mode_s == "create":
+        _refresh_wave_arcs(root, wave_id, envelope)
     return _attach_lint_to_response(envelope, root, mode_s)
 
 
@@ -16158,6 +16178,8 @@ def wf_close_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cach
         next_tools=["wf_current_wave"],
         usage="wf_current_wave()",
     )
+    if transitioned_to_closed:
+        _refresh_wave_arcs(root, wave_id, envelope)
     envelope = _attach_lint_to_response(envelope, root, mode_s)
     # Read after existing validation: docs-lint can publish current scanner
     # observations, but this advisory reader never scans or writes itself.
@@ -16944,6 +16966,7 @@ def wf_reopen_wave_response(root: Path, wave_id: str) -> dict[str, Any]:
     )
     # wf_reopen_wave has no `mode` param — it always writes. Pass "create" so the
     # lint integration fires.
+    _refresh_wave_arcs(root, wave_id, envelope)
     return _attach_lint_to_response(envelope, root, "create")
 
 

@@ -25,8 +25,9 @@
   ],
   "slots": [],
   "tokens": {
-    "added": "color.accent.base",
-    "removed": "color.feedback.danger"
+    "added": "color.feedback.success",
+    "removed": "color.feedback.danger",
+    "font": "font.mono"
   },
   "doNotUse": [],
   "preferOver": [],

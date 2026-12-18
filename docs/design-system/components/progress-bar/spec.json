@@ -39,7 +39,11 @@
   "tokens": {
     "track": "color.accent.soft",
     "fill": "color.accent.base",
-    "radius": "radius.sm"
+    "radius": "radius.sm",
+    "waves": "color.series.waves",
+    "changes": "color.series.changes",
+    "acs": "color.series.acs",
+    "tasks": "color.series.tasks"
   },
   "doNotUse": [],
   "preferOver": [

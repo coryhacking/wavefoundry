@@ -921,58 +921,37 @@ function FilesDialog({ title, files, emptyMessage, onClose }) {
   );
 }
 
-// Wave 1p2q3 (131es): palette designed so every node kind is unambiguously
-// distinct. Field feedback flagged two problems: (1) `variable` falling back
-// to "external" grey and reading as `doc` charcoal, and (2) `doc` and
-// `external` reading as "two greys" even at different lightness. Fixes:
-//   - `seed` collapses into the `doc` bucket (seeds are markdown prompts —
-//     semantically documents). Routed in `_graphKindBucket`, no separate entry.
-//   - `external` lifted to a cool light blue-grey, distinct hue family from
-//     `doc` charcoal so they no longer read as a grey pair.
-//   - New `variable` slot uses vivid red — far from every other hue.
-//   - `community`/`package`/`namespace` shifted off prior near-collision
-//     zones (teal vs cyan-teal, purple vs deep purple).
+// Keep graph colors responsive to theme changes without rebuilding the layout.
 const GRAPH_KIND_COLORS = {
-  module: "#1976d2",     // blue
-  class: "#6f42c1",      // purple
-  function: "#53ac04",   // green
-  doc: "#495057",        // charcoal — also the bucket for `seed` (see _graphKindBucket)
-  community: "#16a085",  // emerald (shifted from teal so it parts from `package`)
-  external: "#90a4ae",   // light blue-grey (shifted from neutral grey so it parts from `doc`)
-  package: "#00acc1",    // bright cyan (shifted from teal so it parts from `community`)
-  namespace: "#c2185b",  // magenta (shifted from deep purple so it parts from `class`)
-  variable: "#d32f2f",   // vivid red — distinct from `doc` charcoal and every other hue
+  module: "var(--accent)",
+  constant: "var(--crest-tip)",
+  memory: "color-mix(in srgb, var(--draft-color), var(--ink))",
+  type: "color-mix(in srgb, var(--accent), var(--ink))",
+  class: "var(--draft-color)",
+  function: "var(--success)",
+  doc: "var(--ink)",
+  community: "var(--brand)",
+  external: "var(--muted)",
+  package: "color-mix(in srgb, var(--accent), var(--success))",
+  namespace: "var(--warn)",
+  variable: "var(--danger)",
 };
 
 const GRAPH_COMMUNITY_PALETTE = [
-  "#1976d2",
-  "#6f42c1",
-  "#0f766e",
-  "#00897b",
-  "#e65100",
-  "#f57c00",
-  "#ef6c00",
-  "#ff9800",
-  "#7b1fa2",
-  "#4527a0",
-  "#0288d1",
-  "#29b6f6",
-  "#ab47bc",
-  "#26c6da",
-  "#66bb6a",
-  "#ad1457",
-  "#5c6bc0",
-  "#ffa726",
-  "#9c27b0",
-  "#00acc1",
-];
+  "var(--accent)", "var(--draft-color)", "var(--success)",
+  "var(--warn)", "var(--brand)", "var(--danger)",
+].flatMap(color => [
+  color,
+  `color-mix(in srgb, ${color} 70%, var(--ink))`,
+  `color-mix(in srgb, ${color} 70%, var(--panel-bg))`,
+]);
 
 const GRAPH_RELATION_COLORS = {
-  defines: "#1976d2",
-  imports: "#6f42c1",
-  calls: "#53ac04",
-  doc_references_code: "#ff9100",
-  doc_references_doc: "#00897b",
+  defines: "var(--accent)",
+  imports: "var(--draft-color)",
+  calls: "var(--success)",
+  doc_references_code: "var(--warn)",
+  doc_references_doc: "var(--brand)",
 };
 
 const ALL_GRAPH_RELATIONS = ["calls", "imports", "defines", "doc_references_code", "doc_references_doc"];
@@ -990,15 +969,6 @@ const GRAPH_CATEGORY_COMMUNITY_LABELS = new Set([
   "Documentation", "Tests", "Benchmarks", "CI/CD",
   "Generated", "Scripts", "Configuration",
 ]);
-
-function _hexToRgba(hex, alpha) {
-  const value = String(hex || "").trim().replace(/^#/, "");
-  if (value.length !== 6) return `rgba(0, 0, 0, ${alpha})`;
-  const r = parseInt(value.slice(0, 2), 16);
-  const g = parseInt(value.slice(2, 4), 16);
-  const b = parseInt(value.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 
 function _graphKindBucket(kind) {
   // Wave 1p2q3 (131es): `seed` is visually collapsed into the `doc` bucket —
@@ -3604,10 +3574,7 @@ function GraphPanel({ snapshot }) {
                 type: "button",
                 className: `graph-filter-pill graph-filter-pill--kind ${active ? "graph-filter-pill--active" : ""}`,
                 onClick: () => toggleSelectionSet(setSelectedKinds, kind),
-                style: {
-                  "--kind-color": kindColor,
-                  "--kind-bg": active ? _hexToRgba(kindColor, 0.18) : _hexToRgba(kindColor, 0.08),
-                },
+                "aria-pressed": active,
               },
                 h("span", { className: "graph-kind-swatch", style: { backgroundColor: kindColor } }),
                 kind
@@ -3624,8 +3591,8 @@ function GraphPanel({ snapshot }) {
         h("span", { className: "graph-node-badge graph-node-badge--dead" }, "Dead code risk — no external callers"),
       ),
     ),
-    loading ? h("div", { className: "graph-state muted" }, "Loading graph…") : null,
-    error ? h("div", { className: "graph-state graph-state--error" }, error) : null,
+    loading ? h("div", { className: "graph-state muted", role: "status" }, "Loading graph…") : null,
+    error ? h("div", { className: "graph-state graph-state--error", role: "alert" }, error) : null,
     h("nav", { className: "graph-breadcrumb", "aria-label": "Graph navigation" },
       (() => {
         const showEllipsis = navHistory.length > 5;
@@ -3751,23 +3718,30 @@ function GraphPanel({ snapshot }) {
             onMouseEnter: () => setHoveredNodeId(node.id),
             onMouseLeave: () => setHoveredNodeId(current => current === node.id ? "" : current),
           },
+            h("title", null, [
+              node.label || node.id, kind,
+              node.is_chokepoint && "Chokepoint",
+              node.is_entry_point && "Entry point",
+              node.dead_code_risk && "Dead code risk",
+            ].filter(Boolean).join(", ")),
             isHovered && !isSelected
               ? h("circle", {
                 className: isSoloHover ? "graph-node-hover-ring graph-node-hover-ring--isolated" : "graph-node-hover-ring",
                 r: isSoloHover ? radius + 6 : radius + 4,
                 fill: "none",
-                stroke: isSoloHover ? "rgba(25, 118, 210, 0.65)" : "rgba(25, 118, 210, 0.45)",
+                stroke: "var(--accent)",
+                strokeOpacity: isSoloHover ? 0.65 : 0.45,
                 strokeWidth: isSoloHover ? 2.5 : 2,
               })
               : null,
             node.is_chokepoint
-              ? h("circle", { r: radius + 5, fill: "none", stroke: "#e65100", strokeWidth: 2, strokeDasharray: "4 2.5", style: { opacity: 0.8 } })
+              ? h("circle", { r: radius + 5, fill: "none", stroke: "var(--warn)", strokeWidth: 2, strokeDasharray: "4 2.5", style: { opacity: 0.8 } })
               : null,
             node.is_entry_point
-              ? h("circle", { r: radius + 4, fill: "none", stroke: "#00897b", strokeWidth: 1.5, style: { opacity: 0.75 } })
+              ? h("circle", { r: radius + 4, fill: "none", stroke: "var(--success)", strokeWidth: 1.5, style: { opacity: 0.75 } })
               : null,
             node.dead_code_risk
-              ? h("circle", { r: radius + 4, fill: "none", stroke: "#b00020", strokeWidth: 1.5, strokeDasharray: "3 3", style: { opacity: 0.7 } })
+              ? h("circle", { r: radius + 4, fill: "none", stroke: "var(--danger)", strokeWidth: 1.5, strokeDasharray: "3 3", style: { opacity: 0.7 } })
               : null,
             h("circle", {
               className: "graph-node-core",
@@ -3776,8 +3750,9 @@ function GraphPanel({ snapshot }) {
               stroke: isSelected
                 ? "var(--ink)"
                 : isHovered
-                  ? "rgba(25, 118, 210, 0.85)"
-                  : "rgba(255,255,255,0.75)",
+                  ? "var(--accent)"
+                  : "var(--panel-bg)",
+              strokeOpacity: isSelected ? 1 : isHovered ? 0.85 : 0.75,
               strokeWidth: isSelected ? 3 : isHovered ? 2.25 : 1.5,
               style: { opacity: highlightPreviewNodeId && !isConnected ? 0.26 : isSelected ? 1 : isHovered ? 1 : 0.9 },
             }),

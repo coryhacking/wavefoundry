@@ -52,6 +52,7 @@ cli_stdio.configure_utf8_stdio()
 # fixed prefix supplies the args the retired bash wrapper used to hardcode (e.g. update-indexes).
 # ``setup`` is intentionally NOT in this map's bootstrap loop — see _SETUP_SUBCOMMAND below.
 _SUBCOMMANDS: dict[str, dict] = {
+    "arc-html": {"module": "arc_walkthrough", "script": "arc_walkthrough.py"},
     "stats": {"module": "project_stats", "script": "project_stats.py"},
     # Spec 25m8p: the offline action record and base rates; no MCP tool imports it, and the honest-account Stop hook imports it lazily on the quiet path (spec 25sxh).
     "action-record": {"module": "action_record", "script": "action_record.py"},
@@ -122,6 +123,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="subcommand", metavar="<subcommand>")
     descriptions = {
+        "arc-html": "Preview, check or publish offline arc walkthroughs.",
         "stats": "Report project statistics read-only; same structured data as wf_stats (project_stats.py).",
         "action-record": "Build the offline action record from local transcripts: report base rates, or replay the quiet Stop trigger (action_record.py: rates|trigger-replay).",
         "docs-lint": "Run the docs lint gate (docs_lint.py).",

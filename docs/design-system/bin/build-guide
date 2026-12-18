@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Refresh the offline dashboard assets and resolved palettes in the visual guide."""
+import argparse
+import base64
+import gzip
+import json
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+DASHBOARD = HERE.parents[1] / ".wavefoundry/framework/dashboard"
+GUIDE = HERE / "wavefoundry-design-system.html"
+
+
+def refresh(html):
+    files = (
+        "dashboard.css",
+        "vendor/react/react.production.min.js",
+        "vendor/react-dom/react-dom.production.min.js",
+        "vendor/elkjs/elk.bundled.js",
+        "ds/wfds.js",
+    )
+    assets = {path: (DASHBOARD / path).read_text(encoding="utf-8") for path in files}
+    for name in ("react/LICENSE", "react-dom/LICENSE", "elkjs/LICENSE.md"):
+        assets[name] = (DASHBOARD / "vendor" / name).read_text(encoding="utf-8")
+    data = json.dumps(assets, separators=(",", ":")).encode()
+    bundle = base64.b64encode(gzip.compress(data, mtime=0)).decode()
+    start = '<script id="offline" type="application/octet-stream">'
+    left, body = html.split(start)
+    _, right = body.split("</script>", 1)
+    html = left + start + bundle + "</script>" + right
+    start = "const registry="
+    left, right = html.split(start)
+    registry, end = json.JSONDecoder().raw_decode(right)
+    registry["modes"] = json.loads((HERE / "exports/json/tokens.json").read_text())["modes"]
+    registry["primitive"] = {}
+
+    def collect(node, prefix=""):
+        if "$value" in node:
+            registry["primitive"][prefix] = str(node["$value"])
+            return
+        for key, value in node.items():
+            if not key.startswith("$"):
+                collect(value, f"{prefix}.{key}" if prefix else key)
+
+    collect(json.loads((HERE / "tokens/primitives.tokens.json").read_text()))
+    registry["icons"] = json.loads((HERE / "icons/_index.json").read_text())["icons"]
+    for name, fields in registry["specs"].items():
+        spec = json.loads((HERE / f"components/{name}/spec.json").read_text())
+        registry["specs"][name] = {key: spec[key] for key in fields}
+    encoded = json.dumps(registry, indent=1, ensure_ascii=False).replace("<", r"<")
+    return left + start + encoded + right[end:]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    original = GUIDE.read_text(encoding="utf-8")
+    result = refresh(original)
+    if result != original:
+        if args.check:
+            raise SystemExit("Guide assets are stale. Run docs/design-system/bin/build-guide.")
+        GUIDE.write_text(result, encoding="utf-8")

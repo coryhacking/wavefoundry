@@ -2,7 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-06-22
+Last verified: 2026-12-17
+
+## Crest inventory (26cj5)
+
+The initial icon, microcopy, navigation, feedback and data indexes were empty. The [component review](components/README.md) now links the WFDS conventions to the Crest guide. Rail width remains a dashboard layout rule. Its semantic token is `null`.
+
+## Historical extraction notes
 
 Recorded during the `1p6z6-enh` token-extraction pass from `.wavefoundry/framework/dashboard/dashboard.css`. Each CSS-code gap below is scoped to **`1p72v-ref`** (design-system primitive abstraction refactor), which owns all stylesheet/code edits. This change is `docs/design-system/`-only and does **not** fix them here.
 

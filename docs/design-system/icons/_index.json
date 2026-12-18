@@ -1,3 +1,31 @@
 {
-  "icons": []
+  "icons": [
+    {
+      "id": "sun",
+      "component": "SunIcon",
+      "meaning": "Switch to light mode"
+    },
+    {
+      "id": "moon",
+      "component": "MoonIcon",
+      "meaning": "Switch to dark mode"
+    },
+    {
+      "id": "nav-work",
+      "component": "NavIcon",
+      "meaning": "Work"
+    },
+    {
+      "id": "nav-graph",
+      "component": "NavIcon",
+      "meaning": "Graph"
+    },
+    {
+      "id": "wave-mark",
+      "component": "WaveMark",
+      "meaning": "Wavefoundry Crest",
+      "light": "../logos/crest.svg",
+      "dark": "../logos/crest-dark.svg"
+    }
+  ]
 }

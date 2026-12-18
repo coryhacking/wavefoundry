@@ -2107,6 +2107,13 @@ class ReadmeVersionBadgeStampTests(unittest.TestCase):
         "[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](L)\n"
     )
 
+    def test_deep_water_release_badge_preserves_color_and_neighbors(self):
+        source = self._BADGE.replace("-purple", "-064766") + self._OTHER
+        root = self._repo(source)
+        self.assertTrue(build_pack._stamp_readme_version_badge(root, "1.62.0"))
+        self.assertEqual((root / "README.md").read_text(), source.replace("1.0.0", "1.62.0"))
+        self.assertFalse(build_pack._stamp_readme_version_badge(root, "1.62.0"))
+
     def test_rewrites_version(self):
         root = self._repo(self._BADGE + self._OTHER)
         self.assertTrue(build_pack._stamp_readme_version_badge(root, "1.6.3"))

@@ -3025,6 +3025,50 @@ class WaveLifecycleMutationTests(unittest.TestCase):
         self.assertEqual(result["status"], "error")
         self.assertTrue(any(d["code"] == "duplicate_change_doc_locations" for d in result["diagnostics"]))
 
+    def test_pause_publishes_linked_walkthrough(self):
+        import arc_walkthrough
+        import record_paths
+        from urllib.parse import quote
+
+        wave_id = "1200a test-wave"
+        folder = _make_wave(self.root, wave_id, "active", [])
+        arc_id = f"abc12-{vocabulary_profile.ARC_KIND} garden"
+        source = record_paths.arc_record_path(self.root, arc_id)
+        source.parent.mkdir(parents=True, exist_ok=True)
+        target = folder / vocabulary_profile.RECORD_FILENAME
+        href = quote(Path(os.path.relpath(target, source.parent)).as_posix())
+        source.write_text(
+            f"# Garden\nRecord ID: `{arc_id}`\n\n## Delivery waves\n\n"
+            f"| Wave | Status | Evidence |\n| --- | --- | --- |\n| [Bed]({href}) | active | Test |\n",
+            encoding="utf-8",
+        )
+        self.assertIn("written", arc_walkthrough.run(self.root, "write", "abc12").values())
+        page = source.with_suffix(".html")
+        self.assertIn("<strong>active</strong>", page.read_text(encoding="utf-8"))
+        result = self.srv.wf_pause_wave_response(self.root, wave_id, mode="create")
+        self.assertEqual(result["status"], "ok")
+        self.assertIn("<strong>paused</strong>", page.read_text(encoding="utf-8"))
+
+    def test_pause_refreshes_arcs_only_after_a_committed_transition(self):
+        wave_id = "1200a test-wave"
+        _make_wave(self.root, wave_id, "active", [])
+        wave_md = _waves_dir(self.root) / wave_id / vocabulary_profile.RECORD_FILENAME
+        observed = []
+
+        def refresh(root, changed_id):
+            observed.append((root, changed_id, wave_md.read_text(encoding="utf-8")))
+            return []
+
+        with patch.dict(sys.modules, {"arc_walkthrough": types.SimpleNamespace(refresh_wave=refresh)}):
+            self.srv.wf_pause_wave_response(self.root, wave_id, mode="dry_run")
+            self.assertEqual(observed, [])
+            for _ in range(2):
+                result = self.srv.wf_pause_wave_response(self.root, wave_id, mode="create")
+                self.assertEqual(result["status"], "ok")
+                self.assertEqual(len(observed), 1)
+        self.assertEqual(observed[0][:2], (self.root, wave_id))
+        self.assertIn("Status: paused", observed[0][2])
+
     def test_wf_pause_wave_writes_handoff(self):
         result = self.srv.wf_pause_wave_response(self.root, "1200a test-wave", mode="create")
         self.assertEqual(result["status"], "ok")
@@ -3152,7 +3196,12 @@ class WaveLifecycleMutationTests(unittest.TestCase):
                      "## Acceptance Criteria\n\n## Tasks\n"), encoding="utf-8")
         with patch.object(self.srv, "run_garden", return_value={"passed": True, "files_updated": 0, "updated": [], "output": ""}):
             with patch.object(self.srv, "run_validate", return_value={"passed": True, "errors": [], "warnings": [], "output": ""}):
-                result = self.srv.wf_close_wave_response(self.root, "1200a test-wave", mode="create")
+                refresh = MagicMock(return_value=["Edited page preserved"])
+                with patch.dict(sys.modules, {"arc_walkthrough": types.SimpleNamespace(refresh_wave=refresh)}):
+                    result = self.srv.wf_close_wave_response(self.root, "1200a test-wave", mode="create")
+        refresh.assert_called_once_with(self.root, "1200a test-wave")
+        self.assertTrue(any(d["code"] == "arc_refresh_warning" and d["advisory"]
+                            for d in result["diagnostics"]))
         self.assertEqual(result["status"], "ok")
         self.assertIn("Status: closed", wave_md.read_text(encoding="utf-8"))
         self.assertNotIn("archive_path", result["data"])
@@ -3609,7 +3658,12 @@ class WaveReopenTests(unittest.TestCase):
 
     def test_reopen_closed_wave_sets_status_active(self):
         self._write_wave("closed")
-        result = self.srv.wf_reopen_wave_response(self.root, "1200a test-wave")
+        refresh = MagicMock(return_value=["Edited page preserved"])
+        with patch.dict(sys.modules, {"arc_walkthrough": types.SimpleNamespace(refresh_wave=refresh)}):
+            result = self.srv.wf_reopen_wave_response(self.root, "1200a test-wave")
+        refresh.assert_called_once_with(self.root, "1200a test-wave")
+        self.assertTrue(any(d["code"] == "arc_refresh_warning" and d["advisory"]
+                            for d in result["diagnostics"]))
         self.assertEqual(result["status"], "ok")
         self.assertIn("Status: active", self.wave_md.read_text(encoding="utf-8"))
 
@@ -3627,7 +3681,10 @@ class WaveReopenTests(unittest.TestCase):
 
     def test_reopen_non_closed_wave_returns_error(self):
         self._write_wave("active")
-        result = self.srv.wf_reopen_wave_response(self.root, "1200a test-wave")
+        refresh = MagicMock(return_value=["Edited page preserved"])
+        with patch.dict(sys.modules, {"arc_walkthrough": types.SimpleNamespace(refresh_wave=refresh)}):
+            result = self.srv.wf_reopen_wave_response(self.root, "1200a test-wave")
+        refresh.assert_not_called()
         self.assertEqual(result["status"], "error")
         self.assertTrue(any(d["code"] == "wave_not_closed" for d in result["diagnostics"]))
 
@@ -12094,6 +12151,7 @@ class WaveCouncilPolicyTests(unittest.TestCase):
         self.assertEqual(
             tagged,
             {
+                ("_refresh_wave_arcs", "_diagnostic", "arc_refresh_warning"),
                 ("change_sections_gate", "_diagnostic", "ac_priority_unpopulated"),
                 # Wave 22ob1: a changing preview remains deliberately unwritten.
                 ("_mark_change_item_response", "_diagnostic", "dry_run_not_written"),
