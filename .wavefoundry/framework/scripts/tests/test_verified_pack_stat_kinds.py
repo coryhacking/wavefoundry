@@ -6,6 +6,7 @@ file reports a shifted field while every other field stays real.
 """
 import contextlib
 import copy
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -118,6 +119,15 @@ class VerifiedPackStatKindTests(unittest.TestCase):
             result, output = self.cleanup(staged, proof)
         self.assertTrue(result, output)
         self.assertFalse(staged.exists())
+
+    def test_ctime_exception_does_not_accept_changed_archive_digest(self):
+        expected = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        self.source.write_bytes(b'private verified payloaD')
+        with shifted_fstat(), self.assertRaisesRegex(
+                ValueError, 'selected feature archive hash does not match bridge selection'):
+            runner._stage_pack_for_consumption(self.source, expected)
+        self.assertEqual(self.source.read_bytes(), b'private verified payloaD')
+        self.assertEqual(list(self.parent.iterdir()), [])
 
     def test_real_handle_changes_still_refuse_staging_and_retain_cleanup(self):
         for field in ('st_ino', 'st_size', 'st_mtime_ns'):

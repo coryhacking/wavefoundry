@@ -614,6 +614,20 @@ class NativeSetupTests(unittest.TestCase):
             self.assertEqual(source_hash, setup.framework_fingerprint(checkout_a))
             self.assertFalse((checkout_a / ".wavefoundry/index").exists())
 
+        # Real cleanup retains historical work and candidate fields. A later
+        # bootstrap failure must not mistake them for a live staging directory.
+        receipt_path = self.index / migration.RECEIPT
+        before = receipt_path.read_bytes(), self.fixture.current.read_bytes(), migration._identity(self.fixture.current)
+        fail_before_preparation(self.root, seed=False)
+        (target_framework / "pulled-behavior.py").write_text("REVISION = 3\n")
+        with setup.session(self.root, []) as run:
+            run.prepare()
+            with run.publication():
+                pass
+            run.complete()
+        self.assertEqual(before, (receipt_path.read_bytes(), self.fixture.current.read_bytes(),
+                                  migration._identity(self.fixture.current)))
+
     def _complete_schema_seven_fixture(self):
         rows = [{"id": "retained-vector", "path": "docs/a.md", "kind": "docs",
                  "text": "preserve searchable embedding", "tags": [], "start_line": 1,
@@ -1037,8 +1051,8 @@ class StuckPrestagingRecordTests(NativeSetupTests):
         self.assertEqual((self.index / migration.RECEIPT).read_bytes(), receipt_before)
         self.assertIsNone(upgrade_lib.read_upgrade_lock(self.root))
 
-    def test_a_checkpoint_over_a_completed_receipt_keeps_its_fingerprint_check(self):
-        # The receipt is complete, so only the checkpoint's fingerprint check can refuse.
+    def test_completed_receipt_without_published_generation_refuses_recovery(self):
+        # Restoring a complete record cannot prove the unpublished generation.
         _, parent, _ = self._stuck()
         import upgrade_lib as lib
         lib._durable_json_replace(self.index / migration.RECEIPT, parent)
@@ -1046,10 +1060,8 @@ class StuckPrestagingRecordTests(NativeSetupTests):
         checkpoint_before = checkpoint_path.read_bytes()
         receipt_before = (self.index / migration.RECEIPT).read_bytes()
         self.assertEqual(upgrade_lib.read_upgrade_lock(self.root)["storage_migration_id"], parent["migration_id"])
-        with self.assertRaisesRegex(setup.MigrationRequired,
-                                    "^storage_setup_source_changed: restore the recorded framework before ") as failure:
+        with self.assertRaisesRegex(setup.MigrationRequired, "Publication pending or unproven"):
             setup.session(self.root, []).__enter__()
-        self.assertEqual(str(failure.exception), "storage_setup_source_changed: restore the recorded framework before " + setup.setup_command(self.root))
         self.assertEqual(checkpoint_path.read_bytes(), checkpoint_before)
         self.assertEqual((self.index / migration.RECEIPT).read_bytes(), receipt_before)
 
@@ -1187,6 +1199,258 @@ class MismatchedVenvSetupTests(NativeSetupTests):
         self.assertIsNone(report["deferral_after_activation"])
         self.assertEqual(receipt_path.read_bytes(), receipt_before)
         self.assertIsNone(upgrade_lib.read_upgrade_lock(self.root))
+
+
+def fail_before_preparation(root, *, seed=True):
+    """Use the real setup writer while the bootstrap cannot probe schema."""
+    index = root / ".wavefoundry/index"
+    parent = dict(receipt_version=2, kind=migration.KIND_SCHEMA8, migration_id="c" * 32,
+                  state="complete", root_identity=migration._identity(root), index_dir=str(index),
+                  published_sqlite_identity=migration._identity(index / "index.sqlite"))
+    if seed:
+        migration._write(index, parent)
+    probe = migration._database_schema
+    with patch.object(migration, "_database_schema",
+                      side_effect=lambda path: "runtime_unavailable" if path.exists() else probe(path)):
+        with setup.session(root, []):
+            pass  # setup returned nonzero before prepare()
+    return upgrade_lib.read_upgrade_lock(root)
+
+
+class CompletedParentTests(unittest.TestCase):
+    def setUp(self):
+        import setup_ready_fixture
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.env = setup_ready_fixture.build(self.root)
+        self.index = self.root / ".wavefoundry/index"
+        self.database = self.index / "index.sqlite"
+        self.lock = upgrade_lib.upgrade_lock_path(self.root)
+        self.receipt = self.index / migration.RECEIPT
+        self.failed = fail_before_preparation(self.root)
+        self.assertEqual(self.failed["failed_phase"], "setup_storage")
+        self.assertEqual(self.failed["setup_completed_parent"]["receipt_sha256"],
+                         setup._receipt_fingerprint(migration.read_receipt(self.index)))
+        self.version = self.root / ".wavefoundry/framework/VERSION"
+        self.version.write_text("2.0.0")
+
+    def storage(self):
+        return (migration._identity(self.database), self.database.read_bytes(), self.receipt.read_bytes())
+
+    def retry(self, *, interrupted=False):
+        import setup_readiness
+        before = self.storage()
+        if interrupted:
+            with self.assertRaises(setup_readiness.NoRecordedSetupFailure):
+                setup_readiness.setup_recovery_guidance(self.root)
+        else:
+            guidance = setup_readiness.setup_recovery_guidance(self.root)
+            self.assertEqual(guidance.argv[1:], ["setup", "--root", str(self.root)])
+        with setup.session(self.root, []) as run:
+            self.assertEqual(before, self.storage())
+            current = upgrade_lib.read_upgrade_lock(self.root)
+            self.assertIsNone(current["failed_phase"])
+            self.assertEqual(current["installed_framework_sha256"], setup.framework_fingerprint(self.root))
+            run.prepare()
+            with run.publication():
+                pass
+            run.complete()
+        self.assertFalse(self.lock.exists())
+        self.assertEqual(before, self.storage())
+
+    def test_changed_source(self):
+        self.retry()
+
+    def test_same_source(self):
+        self.version.unlink()
+        self.retry()
+
+    def assert_refused(self, reason):
+        import setup_readiness
+        before = self.lock.read_bytes(), self.storage()
+        with self.assertRaisesRegex(setup.MigrationRequired, reason) as caught:
+            with setup.session(self.root, []):
+                self.fail("admitted an unproven parent")
+        guidance = setup_readiness.setup_recovery_guidance(self.root)
+        self.assertIsNone(guidance.argv)
+        self.assertIn(reason, guidance.description())
+        self.assertNotIn(" setup --root", migration.setup_resume_refusal(self.root, "retain checkpoint"))
+        for evidence in setup_readiness.OWNERSHIP_FILES:
+            self.assertIn(evidence, str(caught.exception))
+            self.assertIn(evidence, guidance.description())
+        self.assertEqual(before, (self.lock.read_bytes(), self.storage()))
+
+    def test_checkpoint_proof(self):
+        parent = self.failed["setup_completed_parent"]
+        for fields, reason in [
+                (dict(setup_completed_parent=dict(migration_id=parent["migration_id"])), "digest"),
+                (dict(setup_completed_parent=dict(parent, migration_id="d" * 32)), "migration ID"),
+                (dict(storage_migration_id="d" * 32), "migration ID"),
+                (dict(root_identity=dict(device=1, inode=1)), "repository"),
+                (dict(index_dir=str(self.root)), "index mismatch"),
+                (dict(failed_phase=None), "Failed setup"),
+                (dict(failed_at=False), "Failed setup"),
+                (dict(current_phase="setup_index"), "Failed setup"),
+                (dict(setup_failure=""), "Failed setup"),
+                (dict(installed_framework_sha256="bad"), "Failed setup"),
+                (dict(entry_path="upgrade"), "archive"),
+                (dict(zip_path="archive.zip"), "archive"),
+                (dict(pack_sha256="a" * 64), "archive"),
+                (dict(publisher_grant="token"), "publication"),
+                (dict(candidate_sha256="a" * 64), "Staging"),
+                (dict(work_dir="stage"), "Staging")]:
+            with self.subTest(fields=fields):
+                self.lock.write_text(json.dumps(dict(self.failed, **fields)))
+                self.assert_refused(reason)
+
+    def test_receipt_proof(self):
+        parent = migration.read_receipt(self.index)
+        for fields, reason in [
+                (dict(changed=True), "digest"),
+                (dict(index_dir=str(self.root)), "identity_mismatch"),
+                (dict(root_identity={}), "identity_mismatch"),
+                (dict(state="staged", entry_path="setup",
+                      installed_framework_sha256=self.failed["installed_framework_sha256"]), "Restore"),
+                (dict(candidate_sha256="a" * 64), "candidate"),
+                (dict(work_identity={}), "candidate"),
+                (dict(pending_publication=True), "publication"),
+                (dict(published_sqlite_identity={}), "database identity")]:
+            with self.subTest(fields=fields):
+                receipt = dict(parent, **fields)
+                self.receipt.write_text(json.dumps(receipt))
+                if "changed" not in fields:
+                    binding = dict(self.failed["setup_completed_parent"],
+                                   receipt_sha256=setup._receipt_fingerprint(receipt))
+                    upgrade_lib.update_upgrade_lock(self.root, setup_completed_parent=binding)
+                self.assert_refused(reason)
+
+    def test_disk_staging(self):
+        for name in (migration.KIND_WORK_PREFIX + "a" * 32, migration.LEGACY_WORK_PREFIX + "b" * 32,
+                     "upgrade-index-staging-receipt.json"):
+            with self.subTest(name=name):
+                stage = self.index / name
+                stage.write_bytes(b"retain")
+                self.assert_refused("Staging artifacts")
+                self.assertEqual(stage.read_bytes(), b"retain")
+                stage.unlink()
+
+    def test_publisher_busy(self):
+        import review_evidence
+        with review_evidence.project_state_publication_lock(self.root):
+            self.assert_refused("storage_setup_busy")
+        self.retry()
+
+    def test_other_owners_and_unavailable_lock(self):
+        import runtime_lock
+        import indexer
+        with setup.lifecycle_lock.lifecycle_mutation_lock(self.root, strict=True):
+            self.assert_refused("storage_setup_busy")
+        with runtime_lock.RuntimeFileLock(self.index / indexer.INDEX_BUILD_LOCK_NAME,
+                                         offset=indexer.INDEX_BUILD_LOCK_SENTINEL, style="record"):
+            self.assert_refused("storage_setup_busy")
+        with patch.object(runtime_lock, "probe_runtime_lock", return_value=runtime_lock.RuntimeLockProbe(None)):
+            self.assert_refused("storage_setup_busy")
+
+    def test_unreadable_or_missing_proof(self):
+        with patch.object(Path, "iterdir", side_effect=PermissionError()):
+            self.assert_refused("unreadable")
+        self.receipt.write_text("invalid")
+        self.assert_refused("storage_receipt_unreadable")
+        self.receipt.unlink()
+        before = self.lock.read_bytes()
+        with self.assertRaisesRegex(setup.MigrationRequired, "receipt missing"):
+            with setup.session(self.root, []):
+                self.fail("admitted without receipt")
+        self.assertEqual(before, self.lock.read_bytes())
+        self.assertFalse(self.receipt.exists())
+
+    def test_pending_generation(self):
+        import sqlite3
+        with contextlib.closing(sqlite3.connect(self.database)) as connection:
+            connection.execute("UPDATE build_state SET status='building'")
+            connection.commit()
+        self.assert_refused("Publication pending")
+
+    @unittest.skipIf(os.name == "nt", "requires unprivileged symlinks")
+    def test_linked_checkpoint(self):
+        saved = self.lock.with_suffix(".saved")
+        self.lock.rename(saved)
+        self.lock.symlink_to(saved)
+        self.assert_refused("Linked storage")
+        self.assertTrue(self.lock.is_symlink())
+
+    def test_publication_lock_lost_after_inspection(self):
+        import review_evidence
+        before = self.lock.read_bytes(), self.storage()
+
+        @contextlib.contextmanager
+        def unavailable(*args, **kwargs):
+            raise review_evidence.ProjectPublicationUnavailable("contended")
+            yield
+
+        with patch.object(review_evidence, "project_state_publication_lock", unavailable), \
+                self.assertRaisesRegex(setup.MigrationRequired, "storage_setup_busy"):
+            with setup.session(self.root, []):
+                self.fail("admitted while locked")
+        self.assertEqual(before, (self.lock.read_bytes(), self.storage()))
+        self.retry()
+
+    def test_locked_recheck(self):
+        import review_evidence
+        acquire = review_evidence.project_state_publication_lock
+        original = self.storage()
+        stage = self.index / "upgrade-index-staging-receipt.json"
+        for change, reason in (({"pid": -1}, "evidence changed"), ({"publisher_grant": "other"}, "publication"),
+                               ({}, "Staging artifacts")):
+            with self.subTest(change=change):
+                self.lock.write_text(json.dumps(self.failed))
+                changed = dict(self.failed, **change)
+
+                @contextlib.contextmanager
+                def race(*args, **kwargs):
+                    with acquire(*args, **kwargs):
+                        if change:
+                            self.lock.write_text(json.dumps(changed))
+                        else:
+                            stage.write_bytes(b"other publisher")
+                        yield
+
+                with patch.object(review_evidence, "project_state_publication_lock", race), \
+                        self.assertRaisesRegex(setup.MigrationRequired, reason):
+                    with setup.session(self.root, []):
+                        self.fail("stale admission")
+                self.assertEqual(upgrade_lib.read_upgrade_lock(self.root), changed)
+                self.assertEqual(self.storage(), original)
+                if not change:
+                    self.assertEqual(stage.read_bytes(), b"other publisher")
+
+    def test_interruption(self):
+        replace = upgrade_lib._durable_json_replace
+        for after in (False, True):
+            with self.subTest(after=after):
+                self.lock.write_text(json.dumps(self.failed))
+                before = self.storage()
+
+                def interrupt(path, data):
+                    self.assertEqual(path, self.lock)
+                    if after:
+                        replace(path, data)
+                    raise KeyboardInterrupt()
+
+                with patch.object(upgrade_lib, "_durable_json_replace", interrupt), self.assertRaises(KeyboardInterrupt):
+                    with setup.session(self.root, []):
+                        self.fail("missed replacement")
+                current = upgrade_lib.read_upgrade_lock(self.root)
+                if after:
+                    self.assertNotEqual(current["started_at"], self.failed["started_at"])
+                    self.assertEqual(current["installed_framework_sha256"], setup.framework_fingerprint(self.root))
+                    for key in ("failed_at", "failed_phase", "setup_failure"):
+                        self.assertIsNone(current[key])
+                else:
+                    self.assertEqual(current, self.failed)
+                self.assertEqual(self.storage(), before)
+                self.retry(interrupted=after)
 
 
 if __name__ == "__main__":

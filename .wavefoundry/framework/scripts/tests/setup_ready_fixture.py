@@ -44,7 +44,9 @@ def _write_dist_info(site: Path) -> None:
     specs = list(setup_requirements.REQUIRED_IMPORTS) + list(setup_requirements.GPU_ACCEL_IMPORTS)
     for spec in specs:
         name, extras, constraints = readiness._requirement(spec)
-        version = _version_for(constraints)
+        # The SQL grammar has only an exclusive upper bound. Use the
+        # qualified release, since the generic fixture defaults to 1.0.
+        version = '0.3.11' if name == 'tree-sitter-sql' else _version_for(constraints)
         lines = [f'Metadata-Version: 2.1', f'Name: {name}', f'Version: {version}']
         lines += [f'Provides-Extra: {extra}' for extra in filter(None, extras)]
         info = site / f'{name.replace("-", "_")}-{version}.dist-info'

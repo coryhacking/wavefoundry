@@ -1850,7 +1850,7 @@ def using_repository_prompt_names(root: Path, manifest: dict):
     try:
         names = vocabulary_profile.repository_prompt_names(manifest)
     except ValueError as exc:
-        raise RuntimeError(str(exc)) from exc
+        raise RuntimeError(f"{PROMPT_SURFACE_MANIFEST}: {exc}") from exc
     with vocabulary_profile.using_prompt_names(names):
         token = _scoped_render.set((root, _build_skill_registry()))
         try:
@@ -3425,6 +3425,8 @@ def _repair_change_prompt_manifest(repo_root: Path) -> "list[str]":
         # Wave 200ey (200eu): a manifest nested past the recursion limit is
         # unreadable like any other malformed manifest.
         return []
+    if isinstance(data, dict) and "public_prompts" in data:
+        data = preflight_prompt_manifest(repo_root, data)
     if not isinstance(data, dict) or not isinstance(data.get("public_prompt_surface"), list):
         return []
     entries = data["public_prompt_surface"]
@@ -4612,6 +4614,12 @@ def _record_applied_prompt_name(repo_root: Path, key: str, applied_slug: str) ->
     at the default; the object removed when empty). Returns whether it wrote."""
 
     path, original, data = _read_prompt_manifest(repo_root)
+    _apply_prompt_name(data, key, applied_slug)
+    return _write_prompt_manifest(path, original, data, root=repo_root)
+
+
+def _apply_prompt_name(data: dict, key: str, applied_slug: str) -> None:
+    """Apply one step to either the preflight copy or the manifest being published."""
     target_slug = vocabulary_profile.prompt_slug(key)
     applied_doc = _prompt_pair_paths(applied_slug)[0]
     target_doc = _prompt_pair_paths(target_slug)[0]
@@ -4620,11 +4628,28 @@ def _record_applied_prompt_name(repo_root: Path, key: str, applied_slug: str) ->
         for entry in entries:
             if isinstance(entry, dict) and entry.get("doc") == applied_doc:
                 entry["doc"] = target_doc
-                entry["shortcut"] = vocabulary_profile.shortcut(key)
-                if vocabulary_profile.custom_planning_vocabulary() and (
-                    "aliases" in entry or "aliases" in vocabulary_profile.PROMPT_NAME_OVERRIDES.get(key, {})
-                ):
-                    entry["aliases"] = list(vocabulary_profile.shortcut_aliases(key))
+                if "path" in entry:
+                    entry["path"] = target_doc
+                primary = vocabulary_profile.shortcut(key)
+                previous = entry.get("shortcut")
+                aliases = list(entry.get("aliases", []))
+                profile_aliases = vocabulary_profile.shortcut_aliases(key)
+                if vocabulary_profile.custom_planning_vocabulary():
+                    aliases.extend(profile_aliases)
+                # A profile can explicitly transfer an old primary command
+                # to another key. Do not manufacture a conflicting alias.
+                assigned_elsewhere = any(
+                    previous.casefold() == phrase.casefold()
+                    for other in vocabulary_profile.DEFAULT_PROMPT_NAMES if other != key
+                    for phrase in (vocabulary_profile.shortcut(other), *vocabulary_profile.shortcut_aliases(other))
+                ) if previous else False
+                if (previous and not assigned_elsewhere
+                        and previous != vocabulary_profile.DEFAULT_PROMPT_NAMES[key]["shortcut"]
+                        and previous not in vocabulary_profile.DEFAULT_PROMPT_NAMES[key]["aliases"]):
+                    aliases.append(previous)
+                entry["shortcut"] = primary
+                if aliases or "aliases" in entry:
+                    entry["aliases"] = list(dict.fromkeys(a for a in aliases if a != primary))
     record = data.get("prompt_names")
     record = dict(record) if isinstance(record, dict) else {}
     if target_slug == vocabulary_profile.DEFAULT_PROMPT_NAMES[key]["slug"]:
@@ -4635,7 +4660,7 @@ def _record_applied_prompt_name(repo_root: Path, key: str, applied_slug: str) ->
         data["prompt_names"] = record
     else:
         data.pop("prompt_names", None)
-    return _write_prompt_manifest(path, original, data, root=repo_root)
+
 
 
 def _applied_migration_names(data: dict) -> dict:
@@ -4655,17 +4680,65 @@ def _applied_migration_names(data: dict) -> dict:
     return applied
 
 
-def _validated_prompt_plan(repo_root, applied):
+def _validated_prompt_plan(repo_root, applied, data):
     order, pairs, conflicts = _profile_prompt_plan(repo_root, applied)
+    destinations = {moves[0].source: moves[0].target for moves in pairs.values()}
+    owners = {}
+    for doc in sorted(vocabulary_profile.registered_prompt_docs(data)):
+        destination = destinations.get(doc, doc)
+        if destination in owners:
+            conflicts.append(f"{owners[destination]} and {doc} both register {destination}")
+        owners[destination] = doc
     if conflicts:
         raise RuntimeError(
-            "prompt name migration blocked: "
+            f"{PROMPT_SURFACE_MANIFEST}: prompt name migration blocked: "
             + "; ".join(conflicts)
             + ". All files were preserved and nothing was written. Merge any project-authored "
             "prose into the prompt at the profile's name, remove the other copy, and rerun "
             "`wf render-surfaces`."
         )
+    # Each intermediate manifest must be readable if an upgrade stops there.
+    entries = data.get("public_prompt_surface")
+    if isinstance(entries, list):
+        projected = dict(data, public_prompt_surface=[dict(row) for row in entries])
+        keys = list(order)
+        if vocabulary_profile.custom_planning_vocabulary():
+            keys.extend(key for key in vocabulary_profile.EARLIER_DEFAULT_PROMPT_SLUGS
+                        if key not in order and key in vocabulary_profile.PROMPT_NAME_OVERRIDES)
+        for key in keys:
+            _apply_prompt_name(projected, key, applied[key])
+            vocabulary_profile.normalize_prompt_manifest(projected)
     return order, pairs
+
+
+def preflight_prompt_manifest(repo_root: Path, data: dict) -> dict:
+    """Validate the combined registrations and the entire move plan without writes."""
+    try:
+        normalized = vocabulary_profile.normalize_prompt_manifest(data)
+        try:
+            applied = _applied_migration_names(normalized)
+        except ValueError:
+            if "public_prompts" not in data and not vocabulary_profile.custom_planning_vocabulary():
+                return data  # Existing invalid prompt_names diagnostic and baseline protection.
+            raise
+        if "public_prompts" in data:
+            # A legacy registry cannot establish ownership of a copied default
+            # by filename alone. Refuse before conversion so retries stay safe.
+            registered = vocabulary_profile.registered_prompt_docs(normalized)
+            for key, slug in applied.items():
+                public, body = _prompt_pair_paths(slug)
+                if (slug != vocabulary_profile.prompt_slug(key) and public not in registered
+                        and key not in (normalized.get("prompt_names") or {})):
+                    for source in (public, body):
+                        if os.path.lexists(repo_root / source):
+                            raise ValueError(
+                                f"Unregistered source {source}. Register {public} only if it belongs "
+                                "to this lifecycle prompt, or preserve the project file elsewhere before retrying."
+                            )
+        _validated_prompt_plan(repo_root, applied, normalized)
+        return normalized
+    except ValueError as exc:
+        raise RuntimeError(f"{PROMPT_SURFACE_MANIFEST}: {exc}") from exc
 
 
 @_repository_prompt_scope
@@ -4695,7 +4768,10 @@ def migrate_profile_prompt_names(repo_root: Path) -> ProfilePromptMigration:
     )
     record_invalid = False
     try:
-        _path, _original, data = _read_prompt_manifest(repo_root)
+        path, original, data = _read_prompt_manifest(repo_root)
+        legacy = "public_prompts" in data
+        if legacy:
+            data = preflight_prompt_manifest(repo_root, data)
         record_invalid = True
         applied = _applied_migration_names(data)
     except ValueError as exc:
@@ -4719,8 +4795,10 @@ def migrate_profile_prompt_names(repo_root: Path) -> ProfilePromptMigration:
             written=(), link_report=(), diagnostics=diagnostics, record_readable=False,
             stranded_keys=stranded,
         )
-    order, pairs = _validated_prompt_plan(repo_root, applied)
+    order, pairs = _validated_prompt_plan(repo_root, applied, data)
     written: list[str] = []
+    if legacy and _write_prompt_manifest(path, original, data, root=repo_root):
+        written.append(PROMPT_SURFACE_MANIFEST)
     moved: list[str] = []
     for key in order:
         for pair in pairs[key]:
@@ -4848,6 +4926,13 @@ def _agent_surface_output_destinations(repo_root: Path) -> list[str]:
 @_repository_prompt_scope
 def preflight_agent_surface_paths(repo_root: Path) -> None:
     """Refuse every registered/native agent escape before the first write."""
+
+    try:
+        _, _, data = _read_prompt_manifest(repo_root)
+    except ValueError:
+        pass  # Existing migration reports absent or unreadable manifests.
+    else:
+        preflight_prompt_manifest(repo_root, data)
 
     skill_destinations = [*_skill_output_destinations(repo_root), *_stale_operator_skill_policy_paths(repo_root)]
     # Collision-local omission never hides a dangerous shared destination from
@@ -5868,13 +5953,6 @@ def render_agent_surfaces(repo_root: Path, *, upgrade_baselines: bool = False) -
     # Wave 1skt1: this must run before the historical Investigator-availability early
     # return so setup/upgrade/render can repair review carriers in repositories
     # that intentionally do not expose Investigator.
-    if vocabulary_profile.custom_planning_vocabulary():
-        try:
-            _, _, manifest = _read_prompt_manifest(repo_root)
-        except ValueError:
-            pass  # Existing migration reports an unreadable record.
-        else:
-            _validated_prompt_plan(repo_root, _applied_migration_names(manifest))
     preflight_agent_surface_paths(repo_root)
     # Wave 1w047: this fresh-code migration is the first mutating step. It must
     # resolve the project-owned old/new prompt state before a renamed skill can

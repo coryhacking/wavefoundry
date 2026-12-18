@@ -32,7 +32,10 @@ def python_runtime_advisory() -> dict | None:
             "project's release; upgrade the other projects first, or isolate this project (framework "
             "README, Python runtime advisory and transition). "
             "Stop consumers of the shared tool environment before running wf setup with that Python. "
-            "Setup does not install Python."
+            "Setup does not install Python. You can keep this supported version."
+            + (r' Windows (from project root): see .wavefoundry/framework/README.md#choose-python-on-windows '
+               r'and run powershell -NoProfile -File ".\.wavefoundry\framework\scripts\diagnose_python.ps1"'
+               if sys.platform == "win32" else "")
         ),
     }
 

@@ -8,6 +8,32 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.62.0] - 2026-12-18
+
+### Added
+
+- Arc walkthroughs present the plan and delivery waves in an offline HTML page alongside `arc.md`. Wave 26cj6.
+
+### Changed
+
+- The dashboard uses the Crest mark and distinct colors for progress, lifecycle stages and agent roles in both themes. Wave 26cj5.
+
+### Fixed
+
+- On macOS, telemetry reads can recover when another SQLite build removed the sidecar files. The fallback uses a read-only connection in the default managed environment. Wave 25dol / 25doj.
+- Fresh installation accepts ordinary Windows cloud and deduplication metadata while continuing to reject links, missing or malformed reparse tags and invalid file types. Wave 25dol / 25dok.
+- Setup now selects `tree-sitter-sql<0.3.12` on fresh installs and upgrades to preserve SQL procedure bodies and loop statements in the graph. Wave 25dol / 25doh.
+- Rendering and upgrades migrate legacy prompt registrations while preserving project phrases and aliases. Conflicting destinations stop the migration before it writes prompt files. Wave 25hio / 25h8t.
+- Setup can retry after a framework change when the failed attempt points to a verified, completed storage migration. If ownership or publication is uncertain, the diagnostic identifies the records to preserve and the next safe action. Wave 25hio / 25hil.
+
+### Upgrade guidance
+
+- Restart your MCP host after upgrading to load the updated framework code.
+
+- Windows users can [check which Python each caller starts](docs/references/native-windows-support.md) before changing their installation. A supported older Python still works. Wave 25hio / 25him.
+
+- Windows maintainers seeing `verified private pack changed before validation` on `1.35.0+py0a` before extraction should consult [Windows private pack recovery](https://github.com/coryhacking/wavefoundry/blob/main/docs/prompts/upgrade-wavefoundry.prompt.md#windows-private-pack-recovery) in the current source repository before retrying. The installed runner can reject an unchanged archive. The verified `1.59.0+q7yp` executable ZIP supplies its own runner for protocol 2. Preserve any checkpoint. Native confirmation is pending. Wave 25hio / 25hin.
+
 ## [1.61.0] - 2026-12-17
 
 ### Added

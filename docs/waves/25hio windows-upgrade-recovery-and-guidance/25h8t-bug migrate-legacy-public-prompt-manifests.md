@@ -1,10 +1,10 @@
 # Migrate legacy public prompt registrations without losing project edits
 
 Spec ID: `25h8t-bug migrate-legacy-public-prompt-manifests`
-Spec Status: `planned`
+Spec Status: `implemented`
 Owner: Engineering
-Status: planned
-Last verified: 2026-12-07
+Status: implemented
+Last verified: 2026-12-18
 Wave: 25hio windows-upgrade-recovery-and-guidance
 
 ## Rationale
@@ -31,18 +31,18 @@ An operator upgrading a target with project-authored prompts can open the same c
 
 ## Acceptance Criteria
 
-- [ ] AC-1: For equivalent legacy and modern fixtures, direct rendering and the upgrade rendering path each produce the five configured public prompts and matching bodies. Byte comparisons match each original, including project-specific content and line endings. The canonical manifest registers each final path once and preserves project phrases, custom aliases and unrelated registrations and metadata.
-- [ ] AC-2: An already-renamed legacy target and a partially moved target with byte-identical old/new copies converge to one canonical registration and one file per existing prompt/body. A second render reports zero migration writes and preserves the resulting snapshot.
-- [ ] AC-3: With any differing public prompt or agent-body destination, each caller reports the conflicting relative paths. Before/after snapshots of the manifest, prompts, bodies and potential baselines match, including when a conflict occurs on the last planned move.
-- [ ] AC-4: Unambiguous mixed input retains all registrations in one modern collection. Ambiguous mixed entries, malformed rows and multiple registrations claiming one destination each produce an actionable diagnostic and preserve the preflight snapshot. An unregistered project file remains untouched.
-- [ ] AC-5: On an otherwise gate-clean target, lint identifies the legacy manifest and supported repair both before a rename and after manual file moves. Using the supported repair and rerunning the real upgrade docs gate clears the manifest/path findings and permits the docs-gate phase to finish.
+- [x] AC-1: For equivalent legacy and modern fixtures, direct rendering and the upgrade rendering path each produce the five configured public prompts and matching bodies. Byte comparisons match each original, including project-specific content and line endings. The canonical manifest registers each final path once and preserves project phrases, custom aliases and unrelated registrations and metadata.
+- [x] AC-2: An already-renamed legacy target and a partially moved target with byte-identical old/new copies converge to one canonical registration and one file per existing prompt/body. A second render reports zero migration writes and preserves the resulting snapshot.
+- [x] AC-3: With any differing public prompt or agent-body destination, each caller reports the conflicting relative paths. Before/after snapshots of the manifest, prompts, bodies and potential baselines match, including when a conflict occurs on the last planned move.
+- [x] AC-4: Unambiguous mixed input retains all registrations in one modern collection. Ambiguous mixed entries, malformed rows and multiple registrations claiming one destination each produce an actionable diagnostic and preserve the preflight snapshot. An unregistered project file remains untouched.
+- [x] AC-5: On an otherwise gate-clean target, lint identifies the legacy manifest and supported repair both before a rename and after manual file moves. Using the supported repair and rerunning the real upgrade docs gate clears the manifest/path findings and permits the docs-gate phase to finish.
 
 ## Tasks
 
-- [ ] Capture old, current, partly moved and mixed registration states in disposable projects. Use the modern layout as a control and snapshot bytes, including absent baselines.
-- [ ] Introduce shared registration normalization and validation in the manifest reader and renderer. Preflight before any affected renderer writes and integrate with the existing move and rerun semantics.
-- [ ] Add the legacy and conflict diagnostics at the prompt-manifest lint boundary. Document the supported comparison, repair and docs-gate resume path.
-- [ ] Exercise both entry points with project phrases and aliases, conflicting public and agent files, duplicate destinations, interrupted moves, and two clean runs. Capture the actual docs gate result on the repaired fixture.
+- [x] Capture old, current, partly moved and mixed registration states in disposable projects. Use the modern layout as a control and snapshot bytes, including absent baselines.
+- [x] Introduce shared registration normalization and validation in the manifest reader and renderer. Preflight before any affected renderer writes and integrate with the existing move and rerun semantics.
+- [x] Add the legacy and conflict diagnostics at the prompt-manifest lint boundary. Document the supported comparison, repair and docs-gate resume path.
+- [x] Exercise both entry points with project phrases and aliases, conflicting public and agent files, duplicate destinations, interrupted moves, and two clean runs. Capture the actual docs gate result on the repaired fixture.
 
 ## Agent Execution Graph
 
@@ -77,6 +77,16 @@ Update [Data and control flow](../../architecture/data-and-control-flow.md) at t
 | Date | Update | Evidence |
 | --- | --- | --- |
 | 2026-12-07 | Replayed five public prompts and five agent bodies through the current renderer in temporary targets. | Legacy input left five old and three new public files. A reader-only patch produced five new files but retained all five stale legacy rows. Canonical input produced five new files and no legacy rows. The tested custom alias survived, but the custom primary phrase was replaced by the default shortcut. |
+| 2026-12-18 | Readback: AC-1 through AC-5 protect project content and allow upgrade recovery. A registered plan-change becomes plan-spec with the original body and project phrase. Conflicts stop before baseline writes. Arbitrary links stay untouched. | Update vocabulary_profile, render_agent_surfaces, core_validators, renderer and upgrade fixtures, lint tests and the prompt section of data-and-control-flow. Gapfill: stale loaded MCP code and index. Used local sources and the local memory brief handler. |
+| 2026-12-18 | AC-1 and AC-2 passed on Darwin arm64 with Python 3.14.8. Both render paths preserved ten CRLF files, mixed metadata and aliases. A simulated interruption before recording a move recovered. Two real `wf render-surfaces --repo-root` runs produced identical prompt snapshots. | `LegacyPromptManifestTests.test_both_renderers_preserve_bytes_metadata_and_rerun` and `test_interruption_before_record_resumes_without_replacing_project_bytes`. The server resolved all 15 profile, project and alias routes. Removing previous-phrase retention or lookup alias inclusion independently failed the first test. |
+| 2026-12-18 | AC-3 and AC-4 passed. Both callers refused differing public files and bodies. The extracted renderer also refused conflicting mixed registrations before changing prompts. | `test_late_conflicts_block_both_renderers_and_lint_names_both_files` and `test_extracted_renderer_refuses_conflicting_mixed_registrations_before_changes`. Bypassing early preflight or the byte mismatch check failed `test_conflict_precedes_upgrade_baseline_replacement`. |
+| 2026-12-18 | Disposable framework copies passed the intact controls. Removing checks for collection type, relative paths, inconsistent doc and path, empty phrases, alias type, duplicate rows, conflicting metadata or duplicate destinations independently failed `test_ambiguous_or_malformed_registrations_preserve_snapshot`. | The first module-only mutation harness loaded the original scripts or lacked packaged baselines. Discarded those results and repeated in complete disposable framework copies. |
+| 2026-12-18 | AC-5 passed. Read-only lint diagnosed old, manually moved and already-current paths. Platform rendering, upgrade rendering, the real gardener and lint gate, then read-only lint passed for all three. Removing the legacy finding failed `test_legacy_registrations_require_repair_even_after_manual_moves`. | The fixture reported unrelated wave status warnings. No native Windows run. The upgrade phase already invokes the platform renderer, so no second upgrade implementation was needed. |
+| 2026-12-18 | Focused unittest runs passed 24 renderer, lint and upgrade tests and 53 vocabulary, migration and baseline regressions. | The first regression run exposed a redundant shipped Close alias and three scanner misses under ignored work paths. Kept shipped aliases under profile control and reran with unittest's normal temporary fixtures. No full framework suite in this lane. |
+
+A security precheck found that a custom profile could move an unregistered project file at a default name. The regression test reproduced the missing source before the fix. Legacy preflight now refuses the ambiguous move before normalization writes. Both repeated renders preserved the snapshot and all six legacy manifest tests passed.
+
+Further review reproduced duplicate aliases, inconsistent command and shortcut values, and a stale path after renaming. The migration now keeps matching fields synchronized and checks the projected registrations before each planned write. An explicit profile transfer takes precedence over generating a previous-name alias. The projection test failed on changed files before the repair and the nine legacy tests now pass.
 
 ## Decision Log
 

@@ -218,6 +218,46 @@ class DocsLintFixtureTests(_DocsLintFixture, unittest.TestCase):
 
 
 
+    @default_profile_only("exercises the shipped change-to-spec upgrade")
+    def test_legacy_registrations_require_repair_even_after_manual_moves(self):
+        import upgrade_wavefoundry as upgrade
+
+        for state in ("old", "moved", "current"):
+            with self.subTest(state=state):
+                root = self.copy_fixture()
+                self.addCleanup(shutil.rmtree, root)
+                manifest = root / "docs/prompts/prompt-surface-manifest.json"
+                data = json.loads(manifest.read_text(encoding="utf-8"))
+                rows = data["public_prompts"] = data.pop("public_prompt_surface")
+                current = vocabulary_profile.prompt_doc("plan-change")
+                old = "docs/prompts/plan-change.prompt.md"
+                for row in rows:
+                    row["path"] = row.pop("doc")
+                    if row["path"] == current and state != "current":
+                        row.update(path=old, shortcut="Project plan")
+                payload = (root / current).read_bytes()
+                if state == "old":
+                    (root / current).rename(root / old)
+                manifest.write_text(json.dumps(data), encoding="utf-8")
+                before = manifest.read_bytes()
+                result = self.run_docs_lint_with_args(root, "--read-only")
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 1, output)
+                self.assertIn("legacy public_prompts", output)
+                self.assertIn("wf render-surfaces", output)
+                self.assertEqual(manifest.read_bytes(), before)
+                repair = subprocess.run(
+                    [sys.executable, str(SCRIPTS_ROOT / "render_platform_surfaces.py"), "--repo-root", str(root)],
+                    cwd=root, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(repair.returncode, 0, repair.stdout + repair.stderr)
+                self.assertEqual((root / current).read_bytes(), payload)
+                self.assertNotIn("public_prompts", json.loads(manifest.read_bytes()))
+                upgrade.phase_surface_rendering(root)
+                upgrade.phase_docs_gate(root)
+                result = self.run_docs_lint_with_args(root, "--read-only")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_base_fixture_passes(self) -> None:
         root = self.copy_fixture()
         try:

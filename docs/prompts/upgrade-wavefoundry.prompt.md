@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-16
+Last verified: 2026-12-18
 
 Shortcut: **`Upgrade Wavefoundry`** | Legacy: **`Upgrade wave framework`** / **`Upgrade wave context`**
 
@@ -20,6 +20,18 @@ On native Windows, first diagnose local `python3` with `powershell -NoProfile -F
 Compare the project review handoff, Explain shortcut and host skills with seed 160’s **Delivery walkthrough reconciliation** during upgrade. Use its Pause and Explain merge instructions to carry seed 209’s **Recover the current decision** into both existing prompts.
 
 Before extraction, retain the previous installed engineering references for comparison. During the authored editing pass, follow seed 160’s **Project engineering principles** section even when the seed diff is empty. Reconcile the situation index and companions under `docs/principles/` and the catalog-resolved entry links. Verify owner links from their published directory. Preserve differing local guidance if the previous reference is unavailable and report the input needed to complete that merge.
+
+## Windows private pack recovery
+
+Use this route only for `upgrade_protocol_invalid: cannot freeze selected feature pack: verified private pack changed before validation` **before extraction** on Windows. The installed 1.35.0 runner stages the archive before it can install the fix. Windows can report different change times for an open handle and its path. The message alone cannot rule out replacement. We reproduced that difference on macOS. Native Windows confirmation is pending.
+
+1. Stop the dashboard and all attached agents and MCP hosts. Preserve the log and a complete pre-upgrade backup, including hidden files and local changes. From the repository root check `.wavefoundry/framework/VERSION` for `1.35.0+py0a` and `.wavefoundry/framework/UPGRADE-PROTOCOL.json` for `upgrade_protocol_version` 2. If `.wavefoundry/upgrade-in-progress.json` or `.wavefoundry/upgrade-manifest-old.json` exists, preserve it and follow the owning recovery instructions instead. Never restore individual framework files after extraction.
+2. Check `python3 --version` (3.11 or later) using the [native Windows guide](../references/native-windows-support.md). Obtain the original executable `wavefoundry-1.59.0.q7yp.zip` from the [official 1.59.0 release](https://github.com/coryhacking/wavefoundry/releases/tag/v1.59.0). Keep it outside the checkout. Have model set 3 available for indexing. In PowerShell set `$pack` to the full archive path. Run `Get-FileHash -Algorithm SHA256 -LiteralPath $pack` and compare with `875f9fb2304b9e55237f31719025d2a76a4345b47b00701088256b5a5ea247da` before executing it.
+3. In an external PowerShell window run `python3 "$pack" --root . --confirm-hosts-stopped --dry-run`. Review the preview. If it succeeds and the inputs are unchanged, run `python3 "$pack" --root . --confirm-hosts-stopped`. The archive checks its payload and runs the incoming code. Retrying the installed command would repeat the old check.
+4. Inspect the checkpoint and child output. Only treat exit 3 as a storage pause when the checkpoint and child message both identify `storage_restart_required`. The outer result can say `failed`. Keep hosts stopped and use the **child** storage message’s `command_argv` in `stdout` with the newly installed runner, retained `--pack`, `--yes` and `--confirm-hosts-stopped`. The outer zip retry cannot resume an open checkpoint. For `failed_phase=docs_gate` or `post_docs_gate`, resolve the reported findings first, then run `.\.wavefoundry\bin\wf.cmd upgrade --root . --resume-after-gate`.
+5. Finish the reported reconciliation and index steps. If prompted after publication, run `.\.wavefoundry\bin\wf.cmd upgrade --root . --cleanup`. Verify `1.59.0+q7yp`, successful cleanup and no pending upgrade before restarting hosts. This build can print `Verified private pack retained` after removing its embedded copy. Check the exact recorded path under `.wavefoundry/upgrade-assets` and the upgrade checkpoint. If either remains or ownership is uncertain, preserve the evidence and contact support. Never remove a retained file by hand.
+
+For any other build, unexpected file change, hash mismatch, missing continuation or repeated refusal, stop and contact release support. Preserve the archive, logs, backup and any receipts. Obtain a verified replacement before retrying from the recorded phase. Do not patch the runner, delete proof or bypass validation.
 
 ## Behavior contract layout
 

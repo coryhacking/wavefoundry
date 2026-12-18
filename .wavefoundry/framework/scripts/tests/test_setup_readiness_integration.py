@@ -41,6 +41,49 @@ def result(status="ready", *, blocked=False, signature=None):
     }
 
 
+class CompletedParentLauncherTests(unittest.TestCase):
+    def test_launcher_matches_setup_owner(self):
+        import render_platform_surfaces
+        import review_evidence
+        import setup_ready_fixture
+        import setup_readiness
+        import upgrade_lib
+        from test_setup_reconciliation import fail_before_preparation
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            env = setup_ready_fixture.build(root)
+            render_platform_surfaces.render_bin_launchers(root)
+            failed = fail_before_preparation(root)
+            (root / ".wavefoundry/framework/VERSION").write_text("2.0.0")
+            command = setup_readiness.repository_launcher_argv(root, "setup", "--root", str(root))
+
+            def check(message, eligible=False):
+                paths = [root / name for name in setup_readiness.OWNERSHIP_FILES]
+                paths.append(root / ".wavefoundry/index/index.sqlite")
+                before = [p.read_bytes() for p in paths]
+                result = subprocess.run([*command, "--check", "--json"], cwd=root, env=env,
+                                        capture_output=True, text=True, timeout=60)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                public = json.loads(result.stdout)
+                direct = setup_ready_fixture.check(root, env)
+                self.assertEqual(public["reasons"], direct["reasons"])
+                self.assertEqual(public["actions"], [{"kind": "resume", "argv": command}] if eligible else [])
+                reason = next(r for r in public["reasons"] if r["code"] == "recovery_pending")
+                self.assertIn(message, reason["message"])
+                if not eligible:
+                    for relative in setup_readiness.OWNERSHIP_FILES:
+                        self.assertIn(relative, reason["message"])
+                self.assertEqual([p.read_bytes() for p in paths], before)
+
+            check("recorded phase: setup_storage", eligible=True)
+            with review_evidence.project_state_publication_lock(root):
+                check("Wait for the publisher")
+            upgrade_lib.update_upgrade_lock(root, setup_completed_parent={
+                "migration_id": failed["storage_migration_id"]})
+            check("Contact a maintainer")
+
+
 class PublicBootstrapTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

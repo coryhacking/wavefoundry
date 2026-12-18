@@ -598,8 +598,8 @@ class SetupIndexTests(unittest.TestCase):
         self.assertTrue(str(result).startswith(tmp))
 
     def test_required_imports_include_sql_tree_sitter(self):
-        self.assertIn("tree-sitter-sql", self.mod.REQUIRED_IMPORTS)
-        self.assertEqual(self.mod.REQUIRED_IMPORTS["tree-sitter-sql"], "tree_sitter_sql")
+        self.assertIn("tree-sitter-sql<0.3.12", self.mod.REQUIRED_IMPORTS)
+        self.assertEqual(self.mod.REQUIRED_IMPORTS["tree-sitter-sql<0.3.12"], "tree_sitter_sql")
 
     def test_required_imports_pin_native_sqlite_without_lance(self):
         self.assertEqual(self.mod.REQUIRED_IMPORTS['apsw==3.53.4.0'],'apsw')

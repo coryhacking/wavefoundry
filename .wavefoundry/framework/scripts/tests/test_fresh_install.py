@@ -6,9 +6,11 @@ import io
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -45,6 +47,70 @@ class FreshInstallTests(unittest.TestCase):
         status, output = self.invoke("install-preview", "--json")
         self.assertEqual(0, status, output)
         return json.loads(output)
+
+    def _metadata(self, target, **fields):
+        # Only override lstat at the inspected component. Keep real file I/O.
+        lstat = Path.lstat
+
+        def inspect(path):
+            info = lstat(path)
+            if path != target:
+                return info
+            return SimpleNamespace(**({"st_mode": info.st_mode} | fields))
+
+        return patch.object(Path, "lstat", inspect)
+
+    def _snapshot(self, *, outside_root=False):
+        return {p.relative_to(self.base): p.read_bytes() if p.is_file() else None
+                for p in self.base.rglob("*") if not outside_root or not p.is_relative_to(self.root)}
+
+    def test_nonredirecting_reparse_install(self):
+        for tag in (0x9000001A, 0x80000013):  # cloud, dedup
+            for component in (".codex", ".codex/config.toml"):
+                with self.subTest(tag=tag, component=component):
+                    self.root = self.base / f"project-{tag}-{Path(component).name}"
+                    self.root.mkdir()
+                    self.options[1] = str(self.root)
+                    config = self.root / ".codex/config.toml"
+                    config.parent.mkdir()
+                    config.write_text('title = "existing"\n')
+                    before = self._snapshot()
+                    outside = self._snapshot(outside_root=True)
+                    plain = self.preview()
+                    with self._metadata(self.root.resolve() / component,
+                                        st_file_attributes=0x400, st_reparse_tag=tag):
+                        self.assertEqual(self.preview()["fingerprint"], plain["fingerprint"])
+                        self.assertEqual(self._snapshot(), before)
+                        with patch.object(subprocess, "run", side_effect=self._setup_side_effect()):
+                            rc, out = self.invoke("install-apply", "--fingerprint", plain["fingerprint"])
+                    self.assertEqual(rc, 0, out)
+                    self.assertIn("mcp_servers.wavefoundry", config.read_text())
+                    self.assertTrue((self.root / install.LOG).is_file())
+                    self.assertEqual(self._snapshot(outside_root=True), outside)
+
+    def test_unsafe_reparse_install_stops_before_staging(self):
+        config = self.root / ".codex/config.toml"
+        config.parent.mkdir()
+        config.touch()
+        before = self._snapshot()
+        approved = self.preview()["fingerprint"]
+        cases = [
+            {"st_mode": stat.S_IFLNK},
+            {"st_mode": stat.S_IFIFO},
+            {"st_file_attributes": 0x400},
+            *({"st_file_attributes": 0x400, "st_reparse_tag": tag}
+              for tag in (0xA0000003, 0xA000000C, 0xA0001234, 0, -1, 2**32, True, "invalid")),
+        ]
+        for component in (config.parent, config):
+            for fields in cases:
+                with self.subTest(component=component, fields=fields), \
+                     self._metadata(component.resolve(), **fields), patch.object(install, "_stage") as stage:
+                    for args in (("install-preview", "--json"), ("install-apply", "--fingerprint", approved)):
+                        rc, out = self.invoke(*args)
+                        self.assertEqual(rc, 1, out)
+                        self.assertIn("unsafe install destination", out)
+                    stage.assert_not_called()
+                self.assertEqual(self._snapshot(), before)
 
     def test_index_mode_is_an_approved_input_before_staging(self):
         default = self.preview()

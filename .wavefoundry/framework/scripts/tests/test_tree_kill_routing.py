@@ -75,6 +75,7 @@ RESOLVER_MODULES = (
 
 # Calls that end their whole process tree on timeout.
 ROUTED = {
+    ("context_efficiency.py", "_probe_readonly_wal", "run_with_tree_kill"): 1,
     # server_impl._mcp_subprocess_run forwards its timeout to run_with_tree_kill (wave 1z822).
     ("wf_server/docs_handlers.py", "run_garden", "_mcp_subprocess_run"): 1,
     ("wf_server/docs_handlers.py", "run_sync_surfaces", "_mcp_subprocess_run"): 1,

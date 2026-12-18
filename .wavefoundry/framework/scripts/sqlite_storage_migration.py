@@ -1211,7 +1211,7 @@ def setup_resume_refusal(root: Path, preservation: str) -> str:
             return (f'{prefix} No validated setup continuation; {preservation}. {reference} '
                     + format_command(repository_launcher_argv(root, 'setup', '--root', str(root))))
         message = f'{prefix} {guidance.description()} {preservation}. {reference}'
-        if guidance.recover_duplicate:
+        if guidance.recover_duplicate or getattr(guidance, 'refusal', ''):
             return message
         command = guidance.argv or repository_launcher_argv(root, 'setup', '--root', str(root))
         return message + ' ' + format_command(command)

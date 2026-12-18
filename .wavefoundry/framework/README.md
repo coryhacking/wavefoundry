@@ -145,6 +145,58 @@ To deliberately move to newer Python:
 The environment replacement path was exercised with disposable Python 3.11 and 3.13 environments on macOS Apple Silicon. That check does not qualify full dependency/model installation or native Windows/Linux execution.
 
 
+## Choose Python on Windows
+
+You can keep a working Python 3.12. Wavefoundry requires a host-visible `python3` version 3.11 or later and recommends 3.14. The switch below awaits native Windows confirmation. Use an approved x64 runtime for the index. Before changing a shared installation, read the [transition precautions](#python-runtime-advisory-and-transition) above.
+
+### Identify the current Python
+
+Open a new PowerShell terminal at the project root outside any virtual environment. If you use the Python install manager, first confirm an approved runtime is already installed with `pymanager list`. With no runtimes, even a launch probe can trigger manager installation. Stop and ask IT if provisioning is restricted.
+
+```powershell
+Get-Command python3,python,py,pymanager -All -ErrorAction SilentlyContinue
+where.exe python3.exe
+where.exe python.exe
+powershell -NoProfile -File ".\.wavefoundry\framework\scripts\diagnose_python.ps1"
+```
+
+If policy blocks the script, use the manual checks here and report the restriction. Never bypass policy. With the legacy launcher, `py -0p` lists paths. Without `py`, use the commands above and inspect the approved install location, often under `$env:LocalAppData\Programs\Python`. For each trusted candidate, including each available `python3.exe`, substitute its full path and run both probes.
+
+```powershell
+$candidate = 'C:\replace with approved path\python.exe'
+& $candidate -I -S -B -c "import sys; print(sys.executable, sys.version)"
+$LASTEXITCODE
+python3.exe -I -S -B -c "import sys; print(sys.executable, sys.version)"
+```
+
+Compare the printed **runtime** path and version with the diagnostic's resolved **command** path and identity. An alias can redirect to another file.
+
+- **ok** means the selected interpreter meets the floor. A working WindowsApps 3.12 may stay even if another candidate reports 3.14.
+- **missing** means no application was found. A working `python.exe` alone cannot start every caller. For **too_old**, choose a supported runtime.
+- A Store redirect without Python output is a failed placeholder. A WindowsApps path alone proves no failure. For **failed_exit**, launch errors, invalid output or timeouts, keep the error and treat the cause as unknown unless established. Check Manage app execution aliases for the provider.
+
+### Change selection only if permitted
+
+Follow the [Python Windows installation guide](https://docs.python.org/3.14/using/windows.html) for your installer. These changes can affect other tools.
+
+- **Legacy python.org installer.** Adding its directory to PATH exposes the files it supplies. Check for a working `python3.exe` there first. If present, open Edit environment variables for your account and move its approved directory before the competing user PATH entry. If it supplies only `python.exe`, PATH ordering cannot create the missing name. Keep a supported selection, use an already approved manager route below or ask IT.
+- **Python install manager.** Check `pymanager list` for the desired installed tag. In Manage app execution aliases select the manager's Python (default) provider for `python3.exe` if available. Keep its WindowsApps directory on user PATH ahead of competing user entries. To select an installed 3.14, set the user environment variable `PYTHON_MANAGER_DEFAULT` to `3.14` in the account environment editor. Check the default again in a new terminal. A versioned alias alone cannot satisfy `python3`. If the manager cannot select that installation or policy fixes precedence, stop and ask IT.
+
+Avoid copied executables, shell aliases and shims. No step requires elevation, Store access or Developer Mode. If no permitted route works, defer setup for the missing or incompatible command. Send IT the failed stage, command, resolved path, output or error and exit code, intended path/version and policy constraints. Request approved Python 3.11+ as `python3` for both terminal and restarted host.
+
+### Verify each caller
+
+Open another fresh terminal and repeat the identity checks. Fully quit the agent host and reopen it with the updated environment. Use approved process creation logs or host launch tracing to compare the first Python image, command line and parent for each row against the verified runtime. Follow alias redirection to the runtime. If tracing is unavailable, ask IT to confirm identity. Success alone cannot distinguish two supported versions.
+
+| Caller | Action and expected evidence |
+| --- | --- |
+| CLI | Run `.\.wavefoundry\bin\wf.cmd --help`. Check the Python starting `wf_cli.py`. On 3.12 the advisory also prints its identity. |
+| Setup | Run `.\.wavefoundry\bin\wf.cmd setup --check --json`. Check the same entry with `setup`, which dispatches to `setup_wavefoundry`. Inspect readiness before any setup writes. |
+| MCP | Once provisioned, run `python3 .wavefoundry/framework/scripts/server.py --dry-run`. Separately reconnect the restarted host and check its configured `python3` launch of `server.py` and initialization. |
+| Generated hook | For Codex, inspect Stop's `commandWindows` in `.codex/hooks.json`. End a turn with hooks enabled and trace `python3 -I -c` running `stop_coordinator.py`. A silent hook is inconclusive. |
+
+Expect the same intended version and runtime path for all four. The CLI and server can load managed packages in process. Setup may later run tools under the managed environment, and the hook can activate it for specific work. A later environment path cannot establish the original selection. If results disagree, check host PATH, active environments and alias ownership before changing anything else.
+
 ## Local index compatibility
 
 Ordinary updates reuse compatible embeddings. If provider selection changes the recorded semantic precision between `full` and `int8`, the update refuses before embedding or changing the published epoch rather than silently rebuilding the corpus. This can happen after a GPU probe fails or an index moves to a CPU-only machine. Restore the compatible provider environment and retry the ordinary update, or deliberately run `wf setup --full` to re-embed at the new precision. The refusal names the affected layers and both precisions. Fresh CPU-only indexes and same-precision incremental updates remain supported; genuine model revisions still follow their existing migration rules.

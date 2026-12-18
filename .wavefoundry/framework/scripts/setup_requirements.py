@@ -1,4 +1,5 @@
 """Canonical setup dependencies and CLI grammar; safe before tool-environment activation."""
+from __future__ import annotations
 
 import argparse
 from pathlib import Path
@@ -31,7 +32,7 @@ REQUIRED_IMPORTS = {
     "tree-sitter-c-sharp": "tree_sitter_c_sharp",
     "tree-sitter-bash": "tree_sitter_bash",
     "tree-sitter-kotlin": "tree_sitter_kotlin",
-    "tree-sitter-sql": "tree_sitter_sql",
+    "tree-sitter-sql<0.3.12": "tree_sitter_sql",
     "tree-sitter-swift": "tree_sitter_swift",
     "tree-sitter-objc": "tree_sitter_objc",
     "tree-sitter-hcl": "tree_sitter_hcl",

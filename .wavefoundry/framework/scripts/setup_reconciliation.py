@@ -6,10 +6,14 @@ or authored-document upgrade is performed here.
 from __future__ import annotations
 
 from contextlib import contextmanager
+import datetime
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
+import re
+import subprocess
 import sys
 import time
 from types import SimpleNamespace
@@ -29,6 +33,95 @@ _PUBLISHER_ENV = "WAVEFOUNDRY_UPGRADE_PUBLISHER_TOKEN"
 
 def _receipt_fingerprint(receipt: dict) -> str:
     return hashlib.sha256(json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+_RECORDS = ".wavefoundry/upgrade-in-progress.json and .wavefoundry/index/sqlite-migration.json"
+_ASSIST = "Contact a maintainer."
+_WAIT = "Wait for the publisher."
+_ARCHIVE = "Resume the recorded archive upgrade."
+
+
+def _refusal(reason, action=_ASSIST):
+    return MigrationRequired(f"{reason}. {action} Preserve {_RECORDS}.")
+
+
+def _check_publishers(root, locked):
+    import runtime_lock
+    # The build lock uses a record at the indexer's sentinel, not flock.
+    locks = [(Path(".wavefoundry/index/index-build.lock"), 1 << 20, "record")]
+    if not locked:
+        locks.extend([(lifecycle_lock.LIFECYCLE_MUTATION_LOCK_REL,
+                       lifecycle_lock.LIFECYCLE_MUTATION_LOCK_SENTINEL, "record"),
+                      (lifecycle_lock.PROJECT_STATE_PUBLICATION_LOCK_REL, 0, "flock")])
+    for relative, offset, style in locks:
+        path = migration._safe(root / relative)
+        with runtime_lock.process_hold_guard():
+            if (runtime_lock.process_hold(path) is not None or
+                    runtime_lock.probe_runtime_lock(path, offset=offset, style=style).held is not False):
+                raise _refusal(f"storage_setup_busy: {relative.name} busy or unavailable", _WAIT)
+
+
+def _completed_parent_proof(root, checkpoint, receipt, *, locked=False):
+    """Prove the failed setup left its observed completed store untouched."""
+    from setup_readiness import _storage_probe
+
+    index = root / ".wavefoundry/index"
+    archive_fields = ("zip_path", "zip_sha256", "pack_path", "pack_sha256",
+                      "pack_protocol", "consumed_pack_path", "index_guard_handoff")
+    if any(checkpoint.get(k) is not None for k in archive_fields):
+        raise _refusal("storage_setup_foreign_upgrade: archive binding", _ARCHIVE)
+    failed = checkpoint.get("failed_at")
+    if (checkpoint.get("failed_phase") != "setup_storage" or checkpoint.get("current_phase") != "setup_storage"
+            or type(failed) not in (int, float) or not 0 < failed < math.inf
+            or not isinstance(checkpoint.get("setup_failure"), str) or not checkpoint["setup_failure"].strip()
+            or not isinstance(checkpoint.get("installed_framework_sha256"), str)
+            or not re.fullmatch("[0-9a-f]{64}", checkpoint["installed_framework_sha256"])):
+        raise _refusal("Failed setup evidence missing or inconsistent")
+    if (not storage_identity.compare_identity(checkpoint.get("root_identity"), migration._identity(root))["matches"]
+            or ("index_dir" in checkpoint and not storage_identity.same_path(checkpoint["index_dir"], index))):
+        raise _refusal("Checkpoint repository or index mismatch")
+    parent = checkpoint.get("setup_completed_parent")
+    if (not isinstance(parent, dict)
+            or not isinstance(receipt.get("migration_id"), str)
+            or receipt["migration_id"] != checkpoint.get("storage_migration_id")
+            or receipt["migration_id"] != parent.get("migration_id")):
+        raise _refusal("Completed parent or migration ID mismatch")
+    if parent.get("receipt_sha256") != _receipt_fingerprint(receipt):
+        raise _refusal("Completed parent digest missing or changed")
+    if (any(checkpoint.get(k) is not None for k in
+            ("publisher_grant", "action_required", "pending_publication", "storage_migration_state",
+             "work_dir", "candidate_sha256", "staging_receipt", "work_identity"))
+            or receipt.get("pending_publication") is not None):
+        raise _refusal("Staging or publication recorded")
+    if any(k in receipt for k in ("work_dir", "work_identity", "candidate_sha256")) and not (
+            receipt.get("work_dir") == migration._work_prefix(receipt) + receipt["migration_id"]
+            and re.fullmatch("[0-9a-f]{64}", str(receipt.get("candidate_sha256", "")))
+            and type(receipt.get("reclaimed_bytes")) is int and receipt["reclaimed_bytes"] >= 0
+            and isinstance(receipt.get("verification"), dict) and receipt["verification"].get("generation")):
+        raise _refusal("Unproven candidate cleanup")
+    # Completed receipts can retain historical candidate hashes and work names
+    # after cleanup. Never follow such paths. Inspect the live directory instead.
+    try:
+        migration._safe(upgrade_lib.upgrade_lock_path(root))
+        if any(p.name.startswith((migration.KIND_WORK_PREFIX, migration.LEGACY_WORK_PREFIX))
+               or p.name == "upgrade-index-staging-receipt.json" for p in index.iterdir()):
+            raise _refusal("Staging artifacts present")
+        _check_publishers(root, locked)
+        database = migration._safe_sqlite(migration.index_paths.index_database_path(index))
+        identity = migration._identity(database)
+        if not storage_identity.compare_identity(receipt.get("published_sqlite_identity"), identity)["matches"]:
+            raise _refusal("Published database identity mismatch")
+        state = _storage_probe(database, 2)["state"]
+    except MigrationRequired as exc:
+        if str(exc).startswith("storage_path_unowned"):
+            raise _refusal("Linked storage or ownership path") from exc
+        raise
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
+        raise _refusal("Storage or publisher evidence unreadable") from exc
+    if (not isinstance(state, list) or len(state) != 2 or state[0] != "complete"
+            or type(state[1]) is not int or state[1] < 1):
+        raise _refusal("Publication pending or unproven", _WAIT)
+    return migration._identity(root), migration._identity(index), identity, state
 
 
 def framework_fingerprint(root: Path) -> str:
@@ -60,7 +153,7 @@ def validate_source_binding(root: Path, receipt: dict) -> None:
     if not expected or framework_fingerprint(root) != expected:
         raise MigrationRequired(
             "storage_setup_source_changed: restore the recorded installed framework "
-            f"before rerunning {setup_command(root)}; index, receipt and recovery sources are retained")
+            f"before rerunning {setup_command(root)}. Preserve {_RECORDS}.")
 
 
 @contextmanager
@@ -111,6 +204,83 @@ def _publication_reason(state: dict, receipt, checkpoint, hosts) -> str:
     return "; ".join(reasons) or "reconcile pending storage publication (source details unavailable)"
 
 
+def inspect_setup(root, *, locked=False):
+    """Read only. Return the records and a comparison snapshot for a fresh attempt."""
+    index_dir = root / ".wavefoundry/index"
+    checkpoint = upgrade_lib.read_upgrade_lock(root)
+    try:
+        receipt = migration.read_receipt(index_dir)
+    except (MigrationRequired, TypeError, OSError) as exc:
+        if checkpoint and checkpoint.get("entry_path") == "setup":
+            raise _refusal(str(exc) if isinstance(exc, MigrationRequired) else "Unreadable receipt") from exc
+        raise
+    recovery = None
+    # Change 1zrag: a pre-staging, source-current setup record changed
+    # nothing on disk, so new framework bytes may inspect it. Read-only:
+    # validate_source_binding stays strict for prepare_upgrade and
+    # restore_checkpoint, and only the schema-8-proven retirement rebinds.
+    prestaging_noop = bool(receipt and receipt["state"] != "complete"
+                           and migration.prestaging_noop_shape(index_dir, receipt))
+    if receipt and receipt["state"] != "complete":
+        if receipt.get("entry_path") != "setup" or receipt.get("pack_path") or receipt.get("pack_sha256"):
+            raise MigrationRequired(_foreign_upgrade_guidance(root, checkpoint, "storage_setup_foreign_upgrade: resume the recorded upgrade; its receipt and archive remain authoritative"))
+        if not prestaging_noop:
+            try:
+                validate_source_binding(root, receipt)
+            except MigrationRequired as exc:
+                if checkpoint and str(exc).startswith("storage_setup_source_changed"):
+                    raise _refusal("storage_setup_source_changed: unfinished migration",
+                                   "Restore the recorded framework before retrying setup.") from exc
+                raise
+    if checkpoint == {}:
+        # Wave 1zrak: an uninspectable lock is not evidence of a foreign
+        # upgrade; refuse with its own path-free cause and recovery.
+        # getattr: an older cached upgrade_lib may lack the helper (mixed
+        # versions across an upgrade); it then keeps the older refusal.
+        unreadable_cause = getattr(upgrade_lib, "upgrade_lock_unreadable_cause", None)
+        unreadable = unreadable_cause(root) if unreadable_cause else None
+        if unreadable is not None:
+            raise MigrationRequired(
+                "storage_setup_upgrade_lock_unreadable: "
+                + upgrade_lib.upgrade_lock_unreadable_message(unreadable))
+    if checkpoint is not None:
+        if (checkpoint.get("entry_path") == "setup" and checkpoint.get("zip_path")
+                or "setup_completed_parent" in checkpoint and checkpoint.get("entry_path") != "setup"):
+            raise _refusal("storage_setup_foreign_upgrade: archive binding", _ARCHIVE)
+        if (not isinstance(checkpoint, dict) or checkpoint.get("entry_path") != "setup"
+                or checkpoint.get("zip_path")):
+            raise MigrationRequired(_foreign_upgrade_guidance(root, checkpoint, "storage_setup_foreign_upgrade: finish the recorded upgrade before repository setup; checkpoint retained"))
+        if not prestaging_noop:
+            fingerprint = framework_fingerprint(root)
+            if checkpoint.get("installed_framework_sha256") != fingerprint:
+                if receipt is None and checkpoint.get("setup_completed_parent") is not None:
+                    raise _refusal("Completed parent receipt missing")
+                if not receipt or receipt["state"] != "complete":
+                    raise _refusal("storage_setup_source_changed: unfinished setup",
+                                   "Restore the recorded framework before retrying setup.")
+                proof = _completed_parent_proof(root, checkpoint, receipt, locked=locked)
+                recovery = fingerprint, checkpoint, receipt, proof
+        if not storage_identity.compare_identity(checkpoint.get("root_identity"), migration._identity(root))["matches"]:
+            raise MigrationRequired("storage_setup_checkpoint_mismatch: repository identity changed")
+        if (receipt and checkpoint.get("storage_migration_id") != receipt["migration_id"]):
+            # A crash can fall between writing the chained schema-8 fence
+            # and checkpointing its new id. Only its embedded, completed
+            # parent proves continuity; unrelated or missing ids refuse.
+            parent = receipt.get("supersedes") or {}
+            recorded_parent = checkpoint.get("setup_completed_parent") or {}
+            observed_completed_parent = (
+                isinstance(parent, dict) and isinstance(recorded_parent, dict)
+                and recorded_parent.get("migration_id") == parent.get("migration_id")
+                and recorded_parent.get("receipt_sha256") == _receipt_fingerprint(parent))
+            if (not isinstance(parent, dict) or parent.get("state") != "complete"
+                    or parent.get("migration_id") != checkpoint.get("storage_migration_id")
+                    or not parent.get("migration_id")
+                    or (not observed_completed_parent and any(parent.get(key) != receipt.get(key) for key in
+                           ("entry_path", "root_identity", "installed_framework_sha256", "index_dir")))):
+                raise MigrationRequired("storage_setup_checkpoint_mismatch: receipt and checkpoint retained")
+    return receipt, checkpoint, recovery
+
+
 class session:
     """Hold setup ownership across provisioning, conversion and publication."""
 
@@ -127,63 +297,16 @@ class session:
         self._completed = False
         self._published = False
         self._fingerprint = None
+        self._recovery = None
 
-    def _inspect(self):
-        index_dir = self.root / ".wavefoundry/index"
-        receipt = migration.read_receipt(index_dir)
-        checkpoint = upgrade_lib.read_upgrade_lock(self.root)
-        # Change 1zrag: a pre-staging, source-current setup record changed
-        # nothing on disk, so new framework bytes may inspect it. Read-only:
-        # validate_source_binding stays strict for prepare_upgrade and
-        # restore_checkpoint, and only the schema-8-proven retirement rebinds.
-        prestaging_noop = bool(receipt and receipt["state"] != "complete"
-                               and migration.prestaging_noop_shape(index_dir, receipt))
-        if receipt and receipt["state"] != "complete":
-            if receipt.get("entry_path") != "setup" or receipt.get("pack_path") or receipt.get("pack_sha256"):
-                raise MigrationRequired(_foreign_upgrade_guidance(self.root, checkpoint, "storage_setup_foreign_upgrade: resume the recorded upgrade; its receipt and archive remain authoritative"))
-            if not prestaging_noop:
-                validate_source_binding(self.root, receipt)
-        if checkpoint == {}:
-            # Wave 1zrak: an uninspectable lock is not evidence of a foreign
-            # upgrade; refuse with its own path-free cause and recovery.
-            # getattr: an older cached upgrade_lib may lack the helper (mixed
-            # versions across an upgrade); it then keeps the older refusal.
-            unreadable_cause = getattr(upgrade_lib, "upgrade_lock_unreadable_cause", None)
-            unreadable = unreadable_cause(self.root) if unreadable_cause else None
-            if unreadable is not None:
-                raise MigrationRequired(
-                    "storage_setup_upgrade_lock_unreadable: "
-                    + upgrade_lib.upgrade_lock_unreadable_message(unreadable))
-        if checkpoint is not None:
-            if (not isinstance(checkpoint, dict) or checkpoint.get("entry_path") != "setup"
-                    or checkpoint.get("zip_path")):
-                raise MigrationRequired(_foreign_upgrade_guidance(self.root, checkpoint, "storage_setup_foreign_upgrade: finish the recorded upgrade before repository setup; checkpoint retained"))
-            if not prestaging_noop and checkpoint.get("installed_framework_sha256") != framework_fingerprint(self.root):
-                raise MigrationRequired(f"storage_setup_source_changed: restore the recorded framework before {setup_command(self.root)}")
-            if not storage_identity.compare_identity(checkpoint.get("root_identity"), migration._identity(self.root))["matches"]:
-                raise MigrationRequired("storage_setup_checkpoint_mismatch: repository identity changed")
-            if (receipt and checkpoint.get("storage_migration_id") != receipt["migration_id"]):
-                # A crash can fall between writing the chained schema-8 fence
-                # and checkpointing its new id. Only its embedded, completed
-                # parent proves continuity; unrelated or missing ids refuse.
-                parent = receipt.get("supersedes") or {}
-                recorded_parent = checkpoint.get("setup_completed_parent") or {}
-                observed_completed_parent = (
-                    isinstance(parent, dict) and isinstance(recorded_parent, dict)
-                    and recorded_parent.get("migration_id") == parent.get("migration_id")
-                    and recorded_parent.get("receipt_sha256") == _receipt_fingerprint(parent))
-                if (not isinstance(parent, dict) or parent.get("state") != "complete"
-                        or parent.get("migration_id") != checkpoint.get("storage_migration_id")
-                        or not parent.get("migration_id")
-                        or (not observed_completed_parent and any(parent.get(key) != receipt.get(key) for key in
-                               ("entry_path", "root_identity", "installed_framework_sha256", "index_dir")))):
-                    raise MigrationRequired("storage_setup_checkpoint_mismatch: receipt and checkpoint retained")
+    def _inspect(self, *, locked=False):
+        receipt, checkpoint, self._recovery = inspect_setup(self.root, locked=locked)
         return receipt, checkpoint
 
     def __enter__(self):
         # Read first: foreign ownership refuses even before setup defaults/render.
-        receipt, checkpoint = self._inspect()
-        import lifecycle_lock
+        self._inspect()
+        observed = self._recovery
         # The durable checkpoint fences children. Do not hold the publication
         # OS lock across a child which must acquire it to finalize its epoch.
         self._transaction = lifecycle_lock.lifecycle_mutation_lock(self.root, strict=True)
@@ -191,6 +314,8 @@ class session:
             self._transaction.__enter__()
         except (lifecycle_lock.LifecycleLockBusy, lifecycle_lock.LifecycleLockUnavailable) as exc:
             self._transaction = None
+            if observed:
+                raise _refusal("storage_setup_busy: lifecycle lock unavailable", _WAIT) from exc
             if isinstance(exc, lifecycle_lock.LifecycleLockLinkRefused):
                 # Wave 1zv8c: a link to the lock is not a busy setup.
                 raise MigrationRequired(f"lifecycle_lock_link_refused: {exc}") from exc
@@ -199,9 +324,16 @@ class session:
         try:
             import review_evidence
             pending_lock = review_evidence.project_state_publication_lock(self.root, wait=False)
-            pending_lock.__enter__()
+            try:
+                pending_lock.__enter__()
+            except review_evidence.ProjectPublicationUnavailable as exc:
+                if observed:
+                    raise _refusal("storage_setup_busy: publication lock unavailable", _WAIT) from exc
+                raise
             publication = pending_lock
-            receipt, checkpoint = self._inspect()
+            receipt, checkpoint = self._inspect(locked=True)
+            if observed != self._recovery:
+                raise _refusal("Recovery evidence changed while acquiring locks")
             state = migration.detect(self.root / ".wavefoundry/index")
             if state["authority_diagnostic"]:
                 raise MigrationRequired(state["authority_diagnostic"] + ": preserve both databases")
@@ -225,7 +357,14 @@ class session:
                     if checkpoint is None and receipt and receipt["state"] == "complete" else {})
                 if checkpoint is None:
                     upgrade_lib.write_upgrade_lock(self.root, version, version, runner_protocol=2)
-                self._update(entry_path="setup", installed_framework_sha256=self._fingerprint,
+                fresh = {}
+                if observed:
+                    if (self._fingerprint != observed[0] or state["receipt"] != receipt
+                            or upgrade_lib.read_upgrade_lock(self.root) != checkpoint):
+                        raise _refusal("Recovery evidence changed before replacement")
+                    fresh = dict(started_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                                 from_version=version, to_version=version, failed_at=None, setup_failure=None)
+                self._update(**fresh, entry_path="setup", installed_framework_sha256=self._fingerprint,
                              root_identity=(checkpoint["root_identity"] if checkpoint is not None
                                             else receipt["root_identity"] if receipt else migration._identity(self.root)),
                              setup_args=self.args, pid=os.getpid(), current_phase="setup_storage",

@@ -2,7 +2,19 @@
 
 Owner: Engineering
 Status: supported
-Last verified: 2026-12-03
+Last verified: 2026-12-18
+
+## Choose Python on Windows
+
+If WindowsApps starts Python 3.12, you can keep it. Installing 3.14 does not establish which interpreter the agent starts. Follow the [packaged PowerShell checks and switch procedure](../../.wavefoundry/framework/README.md#choose-python-on-windows) in a fresh terminal. Compare the diagnostic identity with each approved candidate, even when `py` is absent. A failed launch alone cannot identify a Store placeholder.
+
+The legacy installer’s PATH option helps only if the directory provides `python3.exe`. With the Python install manager, check `pymanager list`, the app execution alias provider and the user default. If policy blocks the switch, keep the supported runtime or use the [IT handoff](#diagnose-a-new-native-windows-workstation-before-mcp). Verify the CLI and setup separately, then fully restart the host and trace MCP and a generated hook. Compare the initial runtime with the intended candidate before interpreting any managed environment paths.
+
+The [selection simulations](../waves/25hio%20windows-upgrade-recovery-and-guidance/25him-enh%20guide-windows-python-command-selection.md#qualification-evidence) await native confirmation of Windows command search, installer behavior and host inheritance.
+
+## Upgrade from 1.35.0+py0a
+
+If the installed runner stops before extraction with `upgrade_protocol_invalid: cannot freeze selected feature pack: verified private pack changed before validation`, follow [Windows private pack recovery](../prompts/upgrade-wavefoundry.prompt.md#windows-private-pack-recovery). Check the release and archive digest before retrying. Preserve any existing checkpoint.
 
 ## SQLite conversion qualification (1xjmm)
 

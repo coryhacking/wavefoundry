@@ -699,8 +699,19 @@ def check_prompt_surface_manifest(root: Path) -> list[str]:
     data, error = load_json(path)
     if error:
         return [f"docs/prompts/prompt-surface-manifest.json: unreadable or invalid JSON ({error})"]
-    assert data is not None
+    if not isinstance(data, dict):
+        return ["docs/prompts/prompt-surface-manifest.json: expected an object"]
     failures: list[str] = []
+    from render_agent_surfaces import preflight_prompt_manifest
+    try:
+        with _vocab.using_prompt_names(_vocab.repository_prompt_names(data)):
+            preflight_prompt_manifest(root, data)
+    except (ValueError, RuntimeError) as exc:
+        failures.append("docs/prompts/prompt-surface-manifest.json: compare and reconcile conflicting "
+                        f"registrations or files before running `wf render-surfaces`: {exc}")
+    if "public_prompts" in data:
+        failures.append("docs/prompts/prompt-surface-manifest.json: legacy public_prompts registrations. "
+                        "Resolve any conflicts first, then run `wf render-surfaces`.")
     for key in MANIFEST_REQUIRED_KEYS:
         if key not in data:
             failures.append(f"docs/prompts/prompt-surface-manifest.json: missing `{key}`")

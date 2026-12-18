@@ -265,10 +265,21 @@ class ContextEfficiencyServerIntegrationTests(unittest.TestCase):
         source = source_path("server_impl.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn(
-            '"review_evidence",\n            "review_policy",\n            "lifecycle_lock",\n            "publication_control",\n            "context_efficiency",\n            "public_contract",',
-            source,
-        )
+        # Check membership in the eviction set independent of comments and order.
+        import ast
+        tree = ast.parse(source)
+        groups = [
+            {item.value for item in node.comparators[0].elts if isinstance(item, ast.Constant)}
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Compare) and isinstance(node.left, ast.Name)
+            and node.left.id == "_wll_key" and isinstance(node.ops[0], ast.In)
+            and isinstance(node.comparators[0], ast.Set)
+        ]
+        required = {
+            "review_evidence", "review_policy", "lifecycle_lock", "publication_control",
+            "context_efficiency", "setup_requirements", "public_contract",
+        }
+        self.assertTrue(any(required <= group for group in groups), groups)
 
     def test_reload_and_upgrade_both_enforce_projection_barrier(self):
         runner = (SCRIPTS_ROOT / "server.py").read_text(encoding="utf-8")

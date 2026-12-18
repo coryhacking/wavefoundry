@@ -101,7 +101,8 @@ def _snapshot_sqlite_dump(path: Path):
             source = Path(str(path) + suffix)
             if source.exists():
                 shutil.copyfile(source, Path(str(copied) + suffix))
-        conn = sqlite3.connect(copied.as_uri() + "?mode=ro", uri=True)
+        # Some SQLite builds need to create sidecars even to read WAL databases.
+        conn = sqlite3.connect(copied.as_uri() + "?mode=rw", uri=True)
         try:
             return tuple(conn.iterdump())
         finally:
@@ -109,6 +110,37 @@ def _snapshot_sqlite_dump(path: Path):
 
 
 class SnapshotSidecarIsolationTests(unittest.TestCase):
+    def test_dump_preserves_closed_and_committed_wal_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "source.sqlite"
+            with contextlib.closing(sqlite3.connect(path)) as writer:
+                writer.execute("PRAGMA journal_mode=WAL")
+                writer.execute("PRAGMA wal_autocheckpoint=0")
+                writer.execute("CREATE TABLE observed(value TEXT)")
+                writer.execute("INSERT INTO observed VALUES ('main')")
+                writer.commit()
+                self.assertEqual(writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone(), (0, 0, 0))
+                main = path.read_bytes()
+                writer.execute("INSERT INTO observed VALUES ('committed-in-wal')")
+                writer.commit()
+                wal = Path(str(path) + "-wal").read_bytes()
+
+            for populated in (False, True):
+                with self.subTest(populated=populated), tempfile.TemporaryDirectory() as directory:
+                    source = Path(directory) / path.name
+                    source.write_bytes(main)
+                    expected = [("main",)]
+                    if populated:
+                        Path(str(source) + "-wal").write_bytes(wal)
+                        expected.append(("committed-in-wal",))
+                    before = {p.name: p.read_bytes() for p in source.parent.iterdir()}
+                    dump = _snapshot_sqlite_dump(source)
+                    with contextlib.closing(sqlite3.connect(":memory:")) as restored:
+                        restored.executescript("\n".join(dump))
+                        self.assertEqual(restored.execute("SELECT * FROM observed ORDER BY rowid").fetchall(), expected)
+                    self.assertEqual({p.name: p.read_bytes() for p in source.parent.iterdir()}, before)
+
     def test_all_sidecar_states_preserve_rows_and_original_directory(self):
         store = _store_mod()
         for state in ("none", "shm-only", "empty-wal", "populated-wal", "populated-wal-shm"):

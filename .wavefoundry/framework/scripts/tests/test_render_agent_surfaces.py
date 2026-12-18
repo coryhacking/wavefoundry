@@ -2322,6 +2322,214 @@ class ReviewPlanPromptMigrationTests(unittest.TestCase):
         self.assertEqual(order, ["migration", "baselines", "skills"])
 
 
+@default_profile_only("replays change-to-spec registrations under the shipped vocabulary")
+class LegacyPromptManifestTests(unittest.TestCase):
+    def fixture(self, layout="legacy"):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        (root / "docs/prompts/agents").mkdir(parents=True)
+        rows = []
+        moves = {}
+        for key, slug in vp.EARLIER_DEFAULT_PROMPT_SLUGS.items():
+            source = f"docs/prompts/{slug}.prompt.md"
+            rows.append(dict(path=source, shortcut=f"Project {key}", aliases=[f"Local {key}"], owner=key))
+            for old, new in zip(ras._prompt_pair_paths(slug), (vp.prompt_doc(key), vp.agent_prompt_doc(key))):
+                payload = f"# Project {old}\r\n\r\nKeep me.\r\n".encode()
+                (root / old).write_bytes(payload)
+                moves[old] = (new, payload)
+        rows.append(dict(path="docs/prompts/local.md", command="Local action", team="A"))
+        (root / "docs/prompts/local.md").write_bytes(b"local")
+        (root / "docs/prompts/unregistered.md").write_bytes(b"unregistered")
+        modern = [dict(doc=row["path"], **{k: v for k, v in row.items() if k != "path"})
+                  for row in rows]
+        modern[-1]["shortcut"] = "Local action"
+        data = {"project": 42}
+        if layout != "modern":
+            data["public_prompts"] = rows
+        if layout == "mixed":
+            data["public_prompt_surface"] = [dict(modern[0], extra=True)]
+        elif layout == "modern":
+            data["public_prompt_surface"] = modern
+        (root / ras.PROMPT_SURFACE_MANIFEST).write_text(json.dumps(data), encoding="utf-8")
+        return root, moves
+
+    def snapshot(self, root):
+        return {p.relative_to(root): p.read_bytes() for p in (root / "docs/prompts").rglob("*") if p.is_file()}
+
+    def render(self, root, upgrade):
+        if upgrade:
+            import upgrade_wavefoundry
+            upgrade_wavefoundry.phase_surface_rendering(root)
+        else:
+            return ras.render_agent_surfaces(root)
+
+    def test_conflicting_command_and_shared_alias_refuse_before_moves(self):
+        for field in ("command", "aliases"):
+            with self.subTest(field=field):
+                root, _ = self.fixture()
+                path = root / ras.PROMPT_SURFACE_MANIFEST
+                data = json.loads(path.read_text())
+                rows = data["public_prompts"]
+                if field == "command":
+                    rows[0]["command"] = "Different local command"
+                else:
+                    rows[0]["aliases"] = ["Shared local"]
+                    rows[1]["aliases"] = ["shared LOCAL"]
+                path.write_text(json.dumps(data))
+                before = self.snapshot(root)
+                with self.assertRaisesRegex(RuntimeError, "conflicting"):
+                    self.render(root, False)
+                self.assertEqual(before, self.snapshot(root))
+
+    def test_projected_shortcut_conflict_refuses_before_moves(self):
+        root, _ = self.fixture()
+        path = root / ras.PROMPT_SURFACE_MANIFEST
+        data = json.loads(path.read_text())
+        data["public_prompts"].append(dict(path="docs/prompts/another.md", shortcut="Plan spec"))
+        path.write_text(json.dumps(data))
+        before = self.snapshot(root)
+        with self.assertRaisesRegex(RuntimeError, "conflicting phrase"):
+            self.render(root, False)
+        self.assertEqual(before, self.snapshot(root))
+
+    def test_equivalent_path_metadata_follows_renamed_doc(self):
+        root, _ = self.fixture("modern")
+        path = root / ras.PROMPT_SURFACE_MANIFEST
+        data = json.loads(path.read_text())
+        row = data["public_prompt_surface"][0]
+        row["path"] = row["doc"]
+        path.write_text(json.dumps(data))
+        self.render(root, False)
+        self.render(root, False)
+        row = json.loads(path.read_text())["public_prompt_surface"][0]
+        self.assertEqual(row["doc"], row["path"])
+
+    def test_unregistered_default_is_not_rename_authority(self):
+        root, _ = self.fixture()
+        manifest = root / ras.PROMPT_SURFACE_MANIFEST
+        manifest.write_text(json.dumps({"public_prompts": []}), encoding="utf-8")
+        source = root / "docs/prompts/plan-spec.prompt.md"
+        source.write_bytes(b"project authored")
+        slug = vp.prompt_slug
+        with patch.object(vp, "prompt_slug", side_effect=lambda key: "custom-plan" if key == "plan-change" else slug(key)):
+            before = self.snapshot(root)
+            for _ in range(2):
+                with self.assertRaisesRegex(RuntimeError, "Unregistered source .*plan-spec"):
+                    self.render(root, False)
+                self.assertEqual(before, self.snapshot(root))
+        self.assertEqual(source.read_bytes(), b"project authored")
+        self.assertFalse((root / "docs/prompts/custom-plan.prompt.md").exists())
+
+    def test_both_renderers_preserve_bytes_metadata_and_rerun(self):
+        for upgrade in (False, True):
+            for layout in ("legacy", "modern", "mixed"):
+                with self.subTest(upgrade=upgrade, layout=layout):
+                    root, moves = self.fixture(layout)
+                    if layout == "mixed":
+                        for i, (old, (new, payload)) in enumerate(moves.items()):
+                            if i == 0:
+                                (root / old).rename(root / new)
+                            elif i == 1:
+                                (root / new).write_bytes(payload)
+                    self.render(root, upgrade)
+                    data = json.loads((root / ras.PROMPT_SURFACE_MANIFEST).read_text(encoding="utf-8"))
+                    self.assertNotIn("public_prompts", data)
+                    self.assertEqual(data["project"], 42)
+                    rows = {r["doc"]: r for r in data["public_prompt_surface"]}
+                    self.assertEqual(len(rows), len(data["public_prompt_surface"]))
+                    self.assertEqual(rows["docs/prompts/local.md"]["team"], "A")
+                    self.assertEqual(rows["docs/prompts/local.md"]["shortcut"], "Local action")
+                    self.assertEqual((root / "docs/prompts/unregistered.md").read_bytes(), b"unregistered")
+                    names = vp.repository_prompt_names(data)
+                    for key in vp.EARLIER_DEFAULT_PROMPT_SLUGS:
+                        row = rows[vp.prompt_doc(key)]
+                        self.assertEqual(row["owner"], key)
+                        self.assertEqual(row["shortcut"], vp.shortcut(key))
+                        self.assertCountEqual(row["aliases"], [f"Local {key}", f"Project {key}"])
+                        self.assertTrue(set(row["aliases"]).issubset(names[key]["aliases"]))
+                    if layout == "mixed":
+                        self.assertTrue(rows[vp.prompt_doc(next(iter(vp.EARLIER_DEFAULT_PROMPT_SLUGS)))]["extra"])
+                    for old, (new, payload) in moves.items():
+                        self.assertFalse((root / old).exists())
+                        self.assertEqual((root / new).read_bytes(), payload)
+                    before = self.snapshot(root)
+                    self.render(root, upgrade)
+                    self.assertEqual(self.snapshot(root), before)
+                    self.assertEqual(ras.migrate_profile_prompt_names(root).written, ())
+
+    def test_late_conflicts_block_both_renderers_and_lint_names_both_files(self):
+        import contextlib
+        from wave_lint_lib.core_validators import check_prompt_surface_manifest
+        for upgrade in (False, True):
+            for index in (-2, -1):
+                with self.subTest(upgrade=upgrade, index=index):
+                    root, moves = self.fixture()
+                    old, (new, _) = list(moves.items())[index]
+                    (root / new).write_bytes(b"different")
+                    before = self.snapshot(root)
+                    lint = " ".join(check_prompt_surface_manifest(root))
+                    output = io.StringIO()
+                    with contextlib.redirect_stderr(output), contextlib.redirect_stdout(output):
+                        with self.assertRaises(SystemExit if upgrade else RuntimeError) as error:
+                            self.render(root, upgrade)
+                    for path in (old, new, ras.PROMPT_SURFACE_MANIFEST):
+                        self.assertIn(path, output.getvalue() + str(error.exception))
+                        self.assertIn(path, lint)
+                    self.assertIn("compare", lint)
+                    self.assertEqual(before, self.snapshot(root))
+
+    def test_conflict_precedes_upgrade_baseline_replacement(self):
+        root, moves = self.fixture()
+        target, _ = list(moves.values())[-1]
+        (root / target).write_bytes(b"different")
+        with patch.object(ras, "replace_upgrade_baselines", return_value=([], set())) as replace:
+            with self.assertRaisesRegex(RuntimeError, target):
+                ras.render_agent_surfaces(root, upgrade_baselines=True)
+            replace.assert_not_called()
+
+    def test_interruption_before_record_resumes_without_replacing_project_bytes(self):
+        root, moves = self.fixture()
+        with patch.object(ras, "_record_applied_prompt_name", side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                ras.render_agent_surfaces(root)
+        self.assertTrue(any(not (root / source).exists() for source in moves))
+        ras.render_agent_surfaces(root)
+        for source, (target, payload) in moves.items():
+            self.assertFalse((root / source).exists())
+            self.assertEqual((root / target).read_bytes(), payload)
+        self.assertEqual(ras.migrate_profile_prompt_names(root).written, ())
+
+    def test_ambiguous_or_malformed_registrations_preserve_snapshot(self):
+        root, moves = self.fixture("mixed")
+        manifest = root / ras.PROMPT_SURFACE_MANIFEST
+        original = manifest.read_text(encoding="utf-8")
+        source, (target, _) = next(iter(moves.items()))
+        first = json.loads(original)["public_prompt_surface"][0]
+        for field, value, diagnostic in (
+            ("public_prompts", {}, "public_prompts"),
+            ("public_prompts", [{}], "public_prompts[0]"),
+            ("public_prompts", [dict(path=source, doc=target, shortcut="Local")], target),
+            ("public_prompts", [dict(path="../escape", shortcut="No")], "../escape"),
+            ("public_prompts", [dict(path="docs/local.md", shortcut="A", aliases="bad")], "aliases"),
+            ("public_prompts", [dict(path="docs/local.md", shortcut=" ")], "shortcut"),
+            ("public_prompt_surface", [dict(doc=source, shortcut="Other")], source),
+            ("public_prompt_surface", [dict(doc=target, shortcut="Other")], target),
+            ("public_prompt_surface", [first, first], source),
+        ):
+            with self.subTest(value=value):
+                data = json.loads(original)
+                data[field] = value
+                manifest.write_text(json.dumps(data), encoding="utf-8")
+                before = self.snapshot(root)
+                with self.assertRaises(RuntimeError) as error:
+                    ras.render_agent_surfaces(root)
+                self.assertIn(diagnostic, str(error.exception))
+                self.assertIn(ras.PROMPT_SURFACE_MANIFEST, str(error.exception))
+                self.assertEqual(before, self.snapshot(root))
+
+
+
 class ChangePromptRenameMigrationTests(unittest.TestCase):
     """1zyc4: feature-named prompts move byte-for-byte; conflicts write nothing."""
 

@@ -361,6 +361,7 @@ class RecoveryGuidance:
         self.phase = ''
         self.cause = ''
         self.recover_duplicate = False
+        self.refusal = ''
 
     def record_failure(self, checkpoint, pending, root):
         phase = checkpoint.get('failed_phase')
@@ -378,6 +379,8 @@ class RecoveryGuidance:
             self.cause = ''.join(c if c.isprintable() else ' ' for c in cause)[:120]
 
     def description(self):
+        if self.refusal:
+            return self.refusal
         if self.recover_duplicate:
             return ('Stop hosts and recover a duplicate with a verified compatible older framework/runtime. '
                     'Remain paused if compatible inputs are unavailable. Preserve original storage, auxiliary state and receipts. '
@@ -398,7 +401,24 @@ def _owner(root: Path, diagnostics: dict | None = None,
            guidance: RecoveryGuidance | None = None) -> tuple[bool, list[str] | None]:
     checkpoint_path, receipt_path = (_safe(root, name) for name in OWNERSHIP_FILES)
     checkpoint = _json(checkpoint_path) if checkpoint_path.exists() else None
-    receipt = _json(receipt_path) if receipt_path.exists() else None
+    # A setup-owned migration can outlive its installed source. Share the
+    # owner's read-only inspection, without parsing setup CLI or entering locks.
+    if checkpoint and ('setup_completed_parent' in checkpoint or (
+            checkpoint.get('entry_path') == 'setup' and 'current_phase' in checkpoint and receipt_path.exists())):
+        import setup_reconciliation as setup
+        try:
+            if receipt_path.exists():
+                _read(receipt_path)  # Retain the bounded JSON census before the owner parses it.
+            receipt, observed, _ = setup.inspect_setup(root)
+            if observed != checkpoint:
+                raise setup._refusal('Checkpoint changed during inspection')
+        except setup.MigrationRequired as exc:
+            if guidance is None:
+                raise ObservationError(str(exc)) from exc
+            guidance.refusal = str(exc)
+            return True, None
+    else:
+        receipt = _json(receipt_path) if receipt_path.exists() else None
     st = root.stat(); identity = {'device': st.st_dev, 'inode': st.st_ino}
     def matches(stored, role):
         comparison = storage_identity.compare_identity(stored, identity)
@@ -558,7 +578,7 @@ def assess_setup(root: Path, *, loaded_identity: dict | None = None,
             pending = recovery.pending
             if pending:
                 message = 'Resume the recorded owning continuation after stopping the required hosts; its guards revalidate source/archive bytes.'
-                if recovery.phase:
+                if recovery.phase or recovery.refusal:
                     message = recovery.description()
                 reason('recovery_pending', message)
                 if recovery.argv:

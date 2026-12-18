@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-18
+Last verified: 2026-12-18
 
 Wavefoundry reports **Estimated context avoided** while its tools support a wave.
 The source component uses whole eligible file sizes as a baseline, converted with
@@ -301,6 +301,20 @@ authority. It is created lazily on the first eligible recorded event, not by
 installation, upgrade, rendering, or read-only inspection. SQLite uniqueness
 constraints provide cross-process event replay protection and phase/source
 deduplication.
+
+Readers use a read-only SQLite transaction. On macOS, Apple SQLite can report
+`SQLITE_CANTOPEN` when a different writer removed its WAL on close. In that
+case a separate process uses the default managed Python and pinned APSW to
+read only the schema, with a three-second timeout. The native reader then
+retries once in a fresh transaction, so commits completed before that read
+are visible. The helper receives no caller SQL and returns no telemetry.
+
+SQLite may create a WAL and shared-memory file or update shared memory even
+on a read-only connection. A protected directory can work with readable,
+initialized sidecars. Without them, the read can remain unavailable. Missing
+or denied databases stay unavailable, as does a failed fallback when the
+trusted default runtime is absent. A missing WAL never proves the store is
+immutable.
 
 `wave.md` is a portable, marker-owned checkpoint:
 

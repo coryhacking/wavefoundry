@@ -82,6 +82,7 @@ for _wll_key in list(sys.modules):
             "lifecycle_lock",
             "publication_control",
             "context_efficiency",
+            "setup_requirements",  # telemetry reader validates the current APSW pin
             "public_contract",
             "storage_identity",  # retained-upgrade preview compatibility
             "upgrade_protocol",

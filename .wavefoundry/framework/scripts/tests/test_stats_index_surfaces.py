@@ -46,6 +46,47 @@ def unexpected_changes(before, after, db_path):
 
 
 class StatisticsIndexSurfaceTests(_BootedSurface):
+    def _prepare_sentinel(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with contextlib.closing(sqlite3.connect(path)) as conn:
+            conn.execute('PRAGMA journal_mode=WAL')
+            conn.execute('CREATE TABLE sentinel(value TEXT)')
+            conn.execute("INSERT INTO sentinel VALUES ('keep')")
+            conn.commit()
+            checkpoint = conn.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()
+            self.assertEqual(checkpoint, (0, 0, 0), 'sentinel checkpoint failed')
+
+        # The sole writer is closed. Some builds retain empty WAL bookkeeping.
+        wal = Path(str(path) + '-wal')
+        shm = Path(str(path) + '-shm')
+        if wal.exists():
+            self.assertEqual(wal.stat().st_size, 0, 'nonempty sentinel WAL')
+            wal.unlink()
+        shm.unlink(missing_ok=True)
+        self.assertFalse(wal.exists())
+        self.assertFalse(shm.exists())
+        with contextlib.closing(sqlite3.connect(path.as_uri() + '?immutable=1', uri=True)) as reader:
+            self.assertEqual(reader.execute('SELECT * FROM sentinel').fetchall(), [('keep',)])
+
+    def test_sentinel_rejects_busy_checkpoint_and_nonempty_wal_before_cleanup(self):
+        path = self.root / 'sentinel.sqlite'
+        wal = Path(str(path) + '-wal')
+        shm = Path(str(path) + '-shm')
+        for result, content, message in (
+            ((1, 0, 0), b'', 'sentinel checkpoint failed'),
+            ((0, 0, 0), b'pending', 'nonempty sentinel WAL'),
+        ):
+            with self.subTest(result=result), patch.object(sqlite3, 'connect') as connect:
+                wal.write_bytes(content)
+                shm.write_bytes(b'shared')
+                cursor = connect.return_value.execute.return_value
+                cursor.fetchone.return_value = result
+                cursor.fetchall.return_value = [('keep',)]
+                with self.assertRaisesRegex(AssertionError, message):
+                    self._prepare_sentinel(path)
+                self.assertEqual(wal.read_bytes(), content)
+                self.assertEqual(shm.read_bytes(), b'shared')
+
     def invoke(self, surface):
         import wf_cli
         with patch.object(subprocess, 'Popen', side_effect=AssertionError('statistics spawned subprocess')) as spawn:
@@ -78,15 +119,9 @@ class StatisticsIndexSurfaceTests(_BootedSurface):
         import context_efficiency as ce
         directory = build_index_fixture(self.root)
         write(self.root, '.wavefoundry/index/unrelated.txt', 'must remain exact\n')
-        # A closed WAL-mode store starts with no sidecars; report must never open it.
+        # Start without sidecars so report writes remain visible.
         path = ce.store_path(self.root)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(path) as conn:
-            conn.execute('PRAGMA journal_mode=WAL')
-            conn.execute('CREATE TABLE sentinel(value TEXT)')
-            conn.execute("INSERT INTO sentinel VALUES ('keep')")
-        conn.close()
-        self.assertFalse(Path(str(path) + '-wal').exists())
+        self._prepare_sentinel(path)
         db_path = state.state_store_path(directory).relative_to(self.root).as_posix()
         for surface in ('mcp', 'cli'):
             with self.subTest(surface=surface):

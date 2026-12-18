@@ -340,6 +340,7 @@ def _custom_planning_defaults(manifest: dict) -> dict:
     and container nouns; no slug is read to build it, so the names hold
     whatever a distribution's rename does to the earlier default slugs.
     """
+    manifest = normalize_prompt_manifest(manifest)
     applied = applied_prompt_slugs(manifest.get("prompt_names"), registered_prompt_docs(manifest))
     entries = manifest.get("public_prompt_surface")
     if not isinstance(entries, list):
@@ -593,9 +594,61 @@ def prompt_names_record_problems(record: object) -> list[str]:
     return problems
 
 
+def normalize_prompt_manifest(manifest: dict) -> dict:
+    """Return one registration per doc, merging only compatible cross-list copies."""
+    rows = {}
+    for collection, field in (("public_prompt_surface", "doc"), ("public_prompts", "path")):
+        entries = manifest.get(collection, [])
+        if not isinstance(entries, list):
+            raise ValueError(f"{collection} must be a list")
+        seen = set()
+        for index, entry in enumerate(entries):
+            label = f"{collection}[{index}]"
+            doc = entry.get(field) if isinstance(entry, dict) else None
+            if (not isinstance(doc, str) or not doc.strip() or doc != doc.strip()
+                    or "\\" in doc or ":" in doc or any(p in ("", ".", "..") for p in doc.split("/"))):
+                raise ValueError(f"{label} requires a repository-relative {field} ({doc!r})")
+            row = dict(entry)
+            if field == "path":
+                del row["path"]
+                row["doc"] = doc
+                if "command" in row:
+                    if row.setdefault("shortcut", row["command"]) != row["command"]:
+                        raise ValueError(f"{label}: conflicting command and shortcut for {doc}")
+            if entry.get("doc", doc) != doc or entry.get("path", doc) != doc:
+                raise ValueError(f"{label}: conflicting paths {entry.get('doc')!r} and {entry.get('path')!r}")
+            aliases = row.get("aliases", [])
+            if not isinstance(aliases, list) or any(
+                not isinstance(value, str) or not value.strip()
+                for value in [row.get("shortcut"), *aliases]
+            ):
+                raise ValueError(f"{label}: invalid shortcut or aliases for {doc}")
+            if doc in seen:
+                raise ValueError(f"{label}: duplicate registration for {doc}")
+            seen.add(doc)
+            merged = rows.setdefault(doc, {})
+            for key, value in row.items():
+                if key in merged and merged[key] != value:
+                    raise ValueError(f"{label}: conflicting {key} for {doc}")
+                merged[key] = value
+    phrases = {}
+    for doc, row in rows.items():
+        for phrase in (row["shortcut"], *row.get("aliases", [])):
+            owner = phrases.setdefault(phrase.strip().casefold(), doc)
+            if owner != doc:
+                raise ValueError(f"conflicting phrase {phrase!r} for {owner} and {doc}")
+    if "public_prompts" not in manifest:
+        return manifest
+    result = dict(manifest, public_prompt_surface=list(rows.values()))
+    del result["public_prompts"]
+    return result
+
+
 def registered_prompt_docs(manifest: object) -> "frozenset[str]":
     """The ``doc`` paths a prompt-surface manifest registers in
     ``public_prompt_surface``; empty when the manifest has no such list."""
+    if isinstance(manifest, dict) and "public_prompts" in manifest:
+        manifest = normalize_prompt_manifest(manifest)
     entries = manifest.get("public_prompt_surface") if isinstance(manifest, dict) else None
     if not isinstance(entries, list):
         return frozenset()
@@ -638,12 +691,33 @@ def applied_prompt_slugs(record: object, registered_docs: "Iterable[str]" = ()) 
 
 
 def repository_prompt_names(manifest: dict) -> dict:
-    if not custom_planning_vocabulary():
-        return PROMPT_NAMES
-    problems = prompt_name_errors(manifest=manifest)
-    if problems:
-        raise ValueError("; ".join(problems))
-    return derive_prompt_names(manifest=manifest)
+    names = PROMPT_NAMES
+    if custom_planning_vocabulary():
+        problems = prompt_name_errors(manifest=manifest)
+        if problems:
+            raise ValueError("; ".join(problems))
+        names = derive_prompt_names(manifest=manifest)
+    # Lookup uses this table, not the JSON directly. Keep project phrases
+    # reachable after migration without displacing any profile command.
+    rows = normalize_prompt_manifest(manifest).get("public_prompt_surface", [])
+    if not rows:
+        return names
+    by_doc = {row["doc"]: row for row in rows}
+    applied = applied_prompt_slugs(manifest.get("prompt_names"), by_doc)
+    taken = {phrase.casefold() for spec in names.values()
+             for phrase in (spec["shortcut"], *spec["aliases"])}
+    result = dict(names)
+    for key in EARLIER_DEFAULT_PROMPT_SLUGS:
+        row = by_doc.get(f"docs/prompts/{applied[key]}.prompt.md")
+        if row is None:
+            continue
+        aliases = list(names[key]["aliases"])
+        for phrase in (row["shortcut"], *row.get("aliases", [])):
+            if phrase.casefold() not in taken:
+                aliases.append(phrase)
+                taken.add(phrase.casefold())
+        result[key] = dict(names[key], aliases=tuple(aliases))
+    return result
 
 
 PROMPT_NAMES = derive_prompt_names()

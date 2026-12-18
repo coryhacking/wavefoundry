@@ -210,6 +210,33 @@ class SessionStartExecutionTests(unittest.TestCase):
         self.assertIn('Stop the Wavefoundry hosts and run it from an external terminal.', result.stdout)
         self.assertNotIn('Setup ends by asking', result.stdout)
 
+    def test_completed_parent_recovery_notice(self):
+        import review_evidence
+        import upgrade_lib
+        from test_setup_reconciliation import fail_before_preparation
+
+        fail_before_preparation(self.root)
+        (self.root / '.wavefoundry/framework/VERSION').write_text('2.0.0')
+
+        def notice(expected, eligible=False):
+            before = self._snapshot()
+            result = self.run_hook()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(expected, result.stdout)
+            self.assertEqual('Recommended: ' in result.stdout, eligible, result.stdout)
+            if not eligible:
+                for relative in readiness.OWNERSHIP_FILES:
+                    self.assertIn(relative, result.stdout)
+            self.assertEqual(self._snapshot(), before)
+            self.assertFalse(self.marker.exists())
+
+        notice('recorded phase: setup_storage', eligible=True)
+        with review_evidence.project_state_publication_lock(self.root):
+            notice('Wait for the publisher')
+        upgrade_lib.update_upgrade_lock(self.root, setup_completed_parent={
+            'migration_id': 'c' * 32})
+        notice('Completed parent digest missing or changed. Contact a maintainer.')
+
     def test_failed_setup_hook_distinguishes_retry_from_source_recovery(self):
         identity = {'device': self.root.stat().st_dev, 'inode': self.root.stat().st_ino}
         owner = {'entry_path': 'setup', 'root_identity': identity, 'installed_framework_sha256': 'a' * 64}

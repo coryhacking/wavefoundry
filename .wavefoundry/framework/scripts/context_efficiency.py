@@ -7,7 +7,7 @@ tokens are always debited, and saved output/tool-loop residuals require a
 quality-gated paired evaluation. Lifecycle, reload, and upgrade barriers project
 pending durable generations into the marker-owned ``wave.md`` checkpoint.
 
-Read helpers and ``ProcessTelemetry`` construction do not create files. The
+Readers never create the database. SQLite may maintain WAL and SHM sidecars. The
 store is created lazily by the first eligible event, focus transition, evaluation
 registration, or explicit projection mutation.
 """
@@ -19,6 +19,7 @@ import json
 import os
 import secrets
 import sqlite3
+import subprocess
 import threading
 import time
 import hashlib
@@ -312,32 +313,29 @@ def implement_stage_retrieval_calls(
     lifecycle probe could mask a code-exploration drought. Pass ``tool_names``
     (the code-retrieval census) to count only those tools; None keeps the
     unfiltered total for telemetry summaries."""
-    path = store_path(root)
-    if not path.is_file():
+    conn = _open_read_store(root)
+    if conn is None:
         return None
-    names = sorted(set(str(n) for n in tool_names)) if tool_names else None
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-        try:
-            query = (
-                "SELECT COUNT(*) FROM telemetry_event "
-                "WHERE wave_id=? AND stage='implement' AND event_kind='retrieval'"
+        names = sorted(set(str(n) for n in tool_names)) if tool_names else None
+        query = (
+            "SELECT COUNT(*) FROM telemetry_event "
+            "WHERE wave_id=? AND stage='implement' AND event_kind='retrieval'"
+        )
+        params: list = [wave_id]
+        if names is not None:
+            query += (
+                " AND tool_name IN ("
+                + ",".join("?" for _ in names)
+                + ")"
             )
-            params: list = [wave_id]
-            if names is not None:
-                query += (
-                    " AND tool_name IN ("
-                    + ",".join("?" for _ in names)
-                    + ")"
-                )
-                params.extend(names)
-            row = conn.execute(query, params).fetchone()
-            return int(row[0])
-        finally:
-            conn.close()
+            params.extend(names)
+        row = conn.execute(query, params).fetchone()
+        return int(row[0])
     except sqlite3.Error:
         return None
-
+    finally:
+        conn.close()
 
 
 # --- Open-wave attribution (wave 1t3ek / 1t3el) -----------------------------
@@ -566,20 +564,89 @@ def _unlock_lease(handle: Any | None, *, raise_errors: bool = False) -> None:
 
 
 
-def _open_read_store(root: Path) -> Optional[sqlite3.Connection]:
-    path = store_path(root)
-    if not path.is_file():
-        return None
+# Separate process: two SQLite libraries must never manage locks on this
+# database in one process. Only a fixed schema read crosses this boundary.
+_APSW_RUNTIME_CHECK = """
+import sys
+from pathlib import Path
+site = Path(sys.argv[1]) / "lib" / ("python%d.%d" % sys.version_info[:2]) / "site-packages"
+sys.path.append(str(site))
+import apsw
+pin = sys.argv[3]
+if apsw.apswversion() != pin or apsw.sqlitelibversion() != pin.rsplit(".", 1)[0]:
+    sys.exit(1)
+"""
+_WAL_READ_PROBE = _APSW_RUNTIME_CHECK + """
+db = apsw.Connection(sys.argv[2], flags=apsw.SQLITE_OPEN_READONLY)
+try:
+    db.execute("PRAGMA query_only=ON")
+    if not db.readonly("main") or db.pragma("query_only") != 1:
+        sys.exit(1)
+    db.execute("SELECT count(*) FROM sqlite_schema").fetchone()
+finally:
+    db.close()
+"""
+
+
+def _probe_readonly_wal(path: Path) -> bool:
+    """Allow SQLite to initialize its normal sidecars, without opening for writes."""
+    import pwd
+    from setup_requirements import APSW_REQUIREMENT
+    from subprocess_util import run_with_tree_kill
+    from venv_bootstrap import tool_venv_python
+
     try:
-        conn = sqlite3.connect(
-            f"file:{path.as_posix()}?mode=ro",
-            uri=True,
-            timeout=2.0,
+        # Never launch a project-selected interpreter, PATH entry or HOME override.
+        home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+        base = home / ".wavefoundry" / "venv"
+        python = tool_venv_python()
+        if python.parent.parent != base or not python.is_file():
+            return False
+        for entry in (base.parent, base, python.parent, python.resolve(strict=True)):
+            info = entry.stat()
+            if info.st_uid not in (0, os.getuid()) or info.st_mode & 0o022:
+                return False
+        if base.resolve() != base or python.parent.is_symlink():
+            return False
+        result = run_with_tree_kill(
+            [str(python), "-IBS", "-c", _WAL_READ_PROBE, str(base), str(path),
+             APSW_REQUIREMENT.removeprefix("apsw==")],
+            cwd=base, env={}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=3, check=False,
         )
-        conn.execute("PRAGMA busy_timeout=2000")
-        return conn
-    except sqlite3.Error:
+        return result.returncode == 0
+    except (OSError, KeyError, RuntimeError, subprocess.TimeoutExpired):
+        return False
+
+
+def _open_read_store(root: Path) -> Optional[sqlite3.Connection]:
+    path = store_path(root).absolute()
+    if not path.is_file() or not os.access(path, os.R_OK):
         return None
+    for attempt in range(2):
+        conn = None
+        try:
+            conn = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2.0)
+            conn.execute("BEGIN")
+            if sys.platform == "darwin":
+                # Apple SQLite can defer CANTOPEN until the first schema read.
+                conn.execute("SELECT count(*) FROM sqlite_schema").fetchone()
+            return conn
+        except sqlite3.Error as exc:
+            code = getattr(exc, "sqlite_errorcode", None)
+            # Older Apple Python lacks sqlite_errorcode and SQLITE_CANTOPEN.
+            cant_open = (
+                (code & 0xFF) == getattr(sqlite3, "SQLITE_CANTOPEN", 14)
+                if code is not None else str(exc) == "unable to open database file"
+            )
+            if not cant_open:
+                # Preserve existing per-reader diagnostics for invalid stores.
+                return conn
+            if conn is not None:
+                conn.close()
+            if sys.platform != "darwin" or attempt or not _probe_readonly_wal(path):
+                return None
+    return None
 
 
 def latest_phase_id(root: Path, wave_id: str, stage: str) -> Optional[str]:
@@ -3321,21 +3388,19 @@ def registered_applicability(
     root: Path, wave_id: str, phase_id: str
 ) -> Optional[dict[str, str]]:
     """Read-only: the applicability registered for (wave, phase), or None."""
-    path = store_path(root)
-    if not Path(path).exists():
+    conn = _open_read_store(root)
+    if conn is None:
         return None
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-        try:
-            row = conn.execute(
-                "SELECT applicability_json FROM evaluation_scope"
-                " WHERE wave_id=? AND phase_id=?",
-                (str(wave_id), str(phase_id)),
-            ).fetchone()
-        finally:
-            conn.close()
+        row = conn.execute(
+            "SELECT applicability_json FROM evaluation_scope"
+            " WHERE wave_id=? AND phase_id=?",
+            (str(wave_id), str(phase_id)),
+        ).fetchone()
     except sqlite3.Error:
         return None
+    finally:
+        conn.close()
     if not row:
         return None
     try:

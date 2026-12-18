@@ -45,7 +45,7 @@ dependencies = [
     "tree-sitter-c-sharp",
     "tree-sitter-bash",
     "tree-sitter-kotlin",
-    "tree-sitter-sql",
+    "tree-sitter-sql<0.3.12",
     "tree-sitter-swift",
     "tree-sitter-objc",
     "tree-sitter-hcl",

@@ -6,6 +6,10 @@ Last verified: 2026-12-18
 
 ## Current state
 
+Wave 26cj6 closed and shipped to main in `85fdba89`. Waves 25hio and 25dol closed with operator approval on 2026-12-18. The operator retained the tested uv 0.13.7 bootstrap pin for 1.62.0. Wave 266ug remains paused. Native Windows validation is still pending.
+
+### Previous work
+
 Waves 268n4 and 268xe closed on 2026-12-17. [Checked Agent Work](../arcs/25lyh%20checked-agent-work/arc.md) remains in evaluation. The next staged study is 25ufg. Wave 268n2 added Codex Stop trust guidance and isolated forced diagnostic failures. Live dispatch was verified for one Codex turn.
 
 The operator closed 261bt, 262e2, 262iw, 262iy, 265la, 265lc and finally 265le on 2026-12-15. All nine deliveries in [arc 2633g](../arcs/2633g%20fast-reliable-project-initialization/arc.md) are closed. Fresh projects default to background code indexing and support two independent provisional drafts. Plain setup stays synchronous. The framework receipt used at close covered 14,215 tests.
@@ -701,6 +705,36 @@ Operator selected version **1.44.0** for the next local test package. Operator s
 ## Current Session
 
 **Active wave:** *(none)*
+
+### Closed wave 25dol — Runtime and install compatibility
+
+**Done.** The [review record](../waves/25dol%20runtime-and-install-compatibility/wave.md) records approval by the five specialists and the delivery chair. Setup selects a compatible SQL grammar. The fixture changes protect WAL data. Telemetry uses a guarded read-only retry on macOS. Fresh install distinguishes ordinary reparse metadata from links.
+
+**Next.** Verify fresh installation with cloud and deduplication metadata on native Windows.
+
+**Files touched.** The dependency declarations, context-efficiency and fresh-install scripts, server reload list, tests, architecture guide and changelog changed.
+
+**Test state.** The final framework run passed with 14,298 tests across 277 files and 17 skips. CPython 3.14.8 used a disposable Apple SQLite adapter for cross-build verification. The adapter is excluded from delivery.
+
+**Open questions / Deferred decisions.** Windows reparse tests used simulated metadata. The read-only fallback can create SQLite sidecars. Protected directories without usable sidecars can remain unavailable.
+
+**Blockers.** None.
+
+### Closed wave 25hio — Windows upgrade recovery and guidance
+
+**Done.** All four changes are implemented. The [review record](../waves/25hio%20windows-upgrade-recovery-and-guidance/wave.md) shows approval by all six reviewers and the delivery chair. The verified ZIP resumed an interrupted upgrade from 1.35.0+py0a and removed the active checkpoint and archive on 1.59.0+q7yp.
+
+**Next.** Verify upgrade recovery on native Windows with the local test package.
+
+**Files touched.** The renderer, manifest reader, storage reconciliation and readiness checks, runtime advisory, install and upgrade guidance and their tests changed.
+
+**Test state.** The full suite passed with 14,286 tests and 17 skips. Independent QA reproduced the interruption, refusal and recovery on macOS using simulated Windows boundaries.
+
+**Open questions / Deferred decisions.** Native Windows confirmation remains a post-release follow-up.
+
+**Blockers.** None.
+
+### Previous evaluation
 
 Wave 268xe closed against the current 14,233-test receipt. All 239 historical replay decisions stayed unchanged. The wrapped run matched in isolation. Compaction prevented whole-turn attribution through the new matcher.
 

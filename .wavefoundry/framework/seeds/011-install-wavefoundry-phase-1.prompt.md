@@ -58,6 +58,8 @@ It is a bounded readiness check, not a complete integrity, freshness or search-q
 
 **Wavefoundry tooling Python runtime:** this policy applies to Wavefoundry’s CLI, MCP server and indexing tools. It does not change the host project’s application language or runtime requirements (for example, Java and its JDK). Python 3.14 is recommended. Python 3.11 to 3.13 remain supported and receive security fixes only; python.org publishes no installers for those fixes, so a copy installed from python.org stops receiving them, while package-manager builds may continue. The minimum is still 3.11, and no removal release is scheduled. Dependencies must support the selected interpreter; this recommendation does not qualify every future Python release. Follow `.wavefoundry/framework/README.md` **Python runtime advisory and transition** when deliberately changing interpreters: select PATH `python3` for setup and the restarted host, stop shared-environment consumers or propagate an isolated `WAVEFOUNDRY_TOOL_VENV`, and retain existing recovery ownership. The advisory never performs that transition automatically.
 
+On Windows, use [Choose Python on Windows](../README.md#choose-python-on-windows) to compare installed interpreters, keep a supported version or verify a permitted switch across all four callers. Native confirmation is pending.
+
 **Python prerequisite, including a new workstation with an already-seeded checkout:** Before `wf setup`, MCP attachment, or trust in completed install-log rows, verify that a fresh host can resolve `python3` to a working Python 3.11 or newer. On native Windows, run the read-only pre-Python diagnostic from the repository root even if `wf.cmd` or MCP cannot start:
 
 ```powershell

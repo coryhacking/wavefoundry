@@ -1,10 +1,10 @@
 # Recover failed setup over a proven completed storage receipt
 
 Spec ID: `25hil-bug recover-failed-setup-over-completed-parent`
-Spec Status: `planned`
+Spec Status: `implemented`
 Owner: Engineering
-Status: planned
-Last verified: 2026-12-07
+Status: implemented
+Last verified: 2026-12-18
 Wave: 25hio windows-upgrade-recovery-and-guidance
 
 ## Rationale
@@ -30,18 +30,18 @@ An operator who upgrades framework files after setup fails before storage prepar
 
 ## Acceptance Criteria
 
-- [ ] AC-1: A disk-backed fixture fails through setup's checkpoint-writing path before preparation. After a fingerprinted input changes, a fresh setup invocation completes without source restoration. The replacement transition preserves the completed receipt bytes and database contents and identity. The same fixture with unchanged inputs also completes.
-- [ ] AC-2: Refusal fixtures independently exercise missing parent digest, altered receipt contents under the same ID, mismatched IDs, different root or index, absent failure evidence, archive ownership, staged work and genuine in-flight migration with changed bytes. Setup preserves checkpoint, receipt, database and staged artifacts in each refused case.
-- [ ] AC-3: Readiness, the launcher and the session notice agree with the owner on eligible, refused and busy fixtures. Each refusal names the failed condition, relative evidence paths and an action applicable to that condition. Read-only calls leave the fixture intact. Capture observed session output so wording is attributable to the tested version.
-- [ ] AC-4: A competing publisher or state change between initial inspection and the locked decision blocks replacement. Interruptions immediately before and after durable replacement leave either the failed checkpoint or a valid new attempt. Another invocation resumes or refuses for the documented cause without losing storage.
-- [ ] AC-5: The existing independently qualified incomplete pre-staging shape still retires after a current-schema probe. A staged candidate or older live schema retains its source binding and the fixture's receipt.
+- [x] AC-1: A disk-backed fixture fails through setup's checkpoint-writing path before preparation. After a fingerprinted input changes, a fresh setup invocation completes without source restoration. The replacement transition preserves the completed receipt bytes and database contents and identity. The same fixture with unchanged inputs also completes.
+- [x] AC-2: Refusal fixtures independently exercise missing parent digest, altered receipt contents under the same ID, mismatched IDs, different root or index, absent failure evidence, archive ownership, staged work and genuine in-flight migration with changed bytes. Setup preserves checkpoint, receipt, database and staged artifacts in each refused case.
+- [x] AC-3: Readiness, the launcher and the session notice agree with the owner on eligible, refused and busy fixtures. Each refusal names the failed condition, relative evidence paths and an action applicable to that condition. Read-only calls leave the fixture intact. Capture observed session output so wording is attributable to the tested version.
+- [x] AC-4: A competing publisher or state change between initial inspection and the locked decision blocks replacement. Interruptions immediately before and after durable replacement leave either the failed checkpoint or a valid new attempt. Another invocation resumes or refuses for the documented cause without losing storage.
+- [x] AC-5: The existing independently qualified incomplete pre-staging shape still retires after a current-schema probe. A staged candidate or older live schema retains its source binding and the fixture's receipt.
 
 ## Tasks
 
-- [ ] Capture the actual failed checkpoint through setup, the recorded parent and the unchanged database. Run it through readiness and setup with both fingerprints.
-- [ ] Implement the completed-parent predicate and atomic checkpoint transition in setup reconciliation. Preserve lock order and repeat the proof under both locks.
-- [ ] Align readiness and user-facing guidance with the owner. Exercise the launcher and generated session notice from the same fixture.
-- [ ] Exercise refusal, contention and interruption fixtures, and re-run the narrow pre-staging controls. Update the setup flow description and record the evidence.
+- [x] Capture the actual failed checkpoint through setup, the recorded parent and the unchanged database. Run it through readiness and setup with both fingerprints.
+- [x] Implement the completed-parent predicate and atomic checkpoint transition in setup reconciliation. Preserve lock order and repeat the proof under both locks.
+- [x] Align readiness and user-facing guidance with the owner. Exercise the launcher and generated session notice from the same fixture.
+- [x] Exercise refusal, contention and interruption fixtures, and re-run the narrow pre-staging controls. Update the setup flow description and record the evidence.
 
 ## Agent Execution Graph
 
@@ -77,6 +77,13 @@ Update [data and control flow](../../architecture/data-and-control-flow.md) with
 | Date | Update | Evidence |
 | --- | --- | --- |
 | 2026-12-07 | Verified the current completed-receipt refusal control passes. The exact-parent positive fixture remains implementation work. | `StuckPrestagingRecordTests.test_a_checkpoint_over_a_completed_receipt_keeps_its_fingerprint_check`, one test passed. The triage report separately records the disk-backed failed-attempt reproduction. |
+| 2026-12-18 | Readback: AC-1 through AC-5. After a framework change, ordinary setup can retry a failed attempt over a proven completed parent instead of demanding restoration. Recheck under both locks and retain strict incomplete migration binding and pre-staging controls. | Setup reconciliation, readiness, focused fixtures and data and control flow. Gapfill: loaded MCP code and index stale, using direct files and local memory handler. |
+| 2026-12-18 | The real failure writer reproduced source refusal on changed bytes and passed unchanged. After the repair both retries pass readiness, preparation and completion. | CompletedParentTests.test_changed_source and test_same_source compare database bytes, file identity and receipt bytes at admission and completion. |
+| 2026-12-18 | The 10 recovery tests passed, including changed observation, live publisher, before/after replacement, independent refusal cases and two public callers. Existing pre-staging controls passed in the 160-test run with the tool venv. | CompletedParentTests, CompletedParentLauncherTests, SessionStartExecutionTests.test_completed_parent_recovery_notice and StuckPrestagingRecordTests. |
+| 2026-12-18 | On macOS the generated SessionStart hook from 1.61.0+qaum with this patch printed “Setup did not finish (recorded phase: setup_storage). See the original setup output for the failed step.” Only this eligible case recommended setup. | The busy line said “Wait for the publisher.” The digest refusal said “Completed parent digest missing or changed. Contact a maintainer.” Both showed both record paths. Native Windows remains unverified. |
+| 2026-12-18 | Documented setup recovery in data and control flow. The real schema-seven cutover and later failed setup retry preserve the published database and completed receipt. Other-owner and unreadable-proof controls passed. | NativeSetupTests.test_schema_seven_cutover_verifies_in_child_and_preserves_auxiliary and CompletedParentTests.test_other_owners_and_unavailable_lock and test_unreadable_or_missing_proof. |
+| 2026-12-18 | On disposable script copies, 15 separate mutations failed their controls. Removing parent ID, archive, failed-phase, recorded candidate or index checks admitted unproven owners in test_checkpoint_proof. Removing digest, candidate cleanup or database identity checks failed test_receipt_proof. | CompletedParentTests.test_disk_staging, test_pending_generation, test_publisher_busy and test_linked_checkpoint each caught removal of the matching guard. test_locked_recheck caught both skipped locked inspection and ignored observation changes. test_interruption caught stale failure data. |
+| 2026-12-18 | The first combined run exposed two controls bypassed by a direct inspection call. Restored session._inspect as the admission entry point. The final focused run passed 259 tests and skipped the native Windows junction control on macOS. Full read-only docs lint passed before final status recording. | From .wavefoundry/framework/scripts with PYTHONPATH=tests and the tool venv, ran python -B -m unittest test_setup_reconciliation test_setup_readiness test_setup_readiness_integration test_session_start_hook test_upgrade_failure_surfacing test_sqlite_storage_migration.ReceiptTests. System Python lacked the native dependency layout for the mismatched-venv control. |
 
 ## Decision Log
 

@@ -83,7 +83,7 @@ def _encoded(value) -> bytes:
 
 
 def _linked(info: os.stat_result) -> bool:
-    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
+    return contained_files._is_link_metadata(info)
 
 
 def _checked(root: Path, rel: str) -> Path:

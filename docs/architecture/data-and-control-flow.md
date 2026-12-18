@@ -405,6 +405,12 @@ Supported updated upgrade preview/apply runners validate project rules against i
 
 The renderer emits `partial_skill_delivery` and typed `skill_collisions` in its manifest. Surface sync adds advisory `skill_collision` diagnostics, and upgrade persists the report under its owned checkpoint before rendering output is discarded. Summary/cleanup and MCP retain the partial flag even when collision detail is truncated. Missing older reports remain unknown; a subsequent clean render clears partial delivery. A collision withholds only that name and does not prevent unrelated skill delivery.
 
+### Upgrade prompt registrations
+
+Run `wf render-surfaces` if lint reports legacy `public_prompts[].path` in `docs/prompts/prompt-surface-manifest.json`, even if you already renamed the files. Upgrade runs the same renderer. It checks both registration lists and all public prompt and agent body moves before it writes baselines. Compatible entries become one `public_prompt_surface[].doc` list. The profile supplies the new primary shortcut and the previous project phrase remains available as an alias.
+
+If the renderer reports a conflict, compare the named rows or files, save both originals and reconcile the differences before retrying. The renderer accepts identical copies and resumes partially completed moves. Check links to moved files yourself, then resume the upgrade so its docs gate checks the repaired project.
+
 ### Upgrade lifecycle baseline drift
 
 The incoming extension compares registered lifecycle prompts and the plan template with the previous and incoming install templates before extraction. It normalizes generated dates and line endings, recognizes the previous shipped labels, and masks complete renderer-owned regions only at registered paths. Dry runs report the planned actions. A real upgrade stores its findings in the existing checkpoint, including a SHA-256 digest of each matching local copy outside those regions.
@@ -652,6 +658,25 @@ fence with explicit setup ownership and an installed-framework fingerprint. It n
 selects archives or takes over pending upgrade ownership. Required host-stop commands
 resume setup; synchronous all-layer publication and fresh-process verification precede
 owned legacy cleanup. Missing/current stores retain normal creation/incremental paths.
+
+If setup fails before storage preparation and the installed framework changes,
+ordinary setup can start a fresh attempt over the completed store. Setup checks
+the failed phase, repository, index and published database identities. Both
+checkpoint references must name the completed receipt, and its canonical digest
+must match the saved parent. Archive ownership, live staging, pending publication
+or an unavailable owner lock prevents replacement. A completed receipt can keep
+historical candidate metadata after verified cleanup.
+
+Readiness, `wf setup --check` and the generated session notice share setup’s
+read-only inspection. A refusal directs the operator to the owner or a maintainer
+with `.wavefoundry/upgrade-in-progress.json` and
+`.wavefoundry/index/sqlite-migration.json`. Setup alone repeats the proof under
+the lifecycle mutation lock followed by the project publication lock. If the
+observation still matches, one durable checkpoint replacement starts the attempt.
+The completed receipt and database stay in place. An interruption leaves either
+the failed checkpoint or a same-source attempt that ordinary setup can resume.
+Incomplete migrations retain their source binding. Only the separate pre-staging
+retirement path can relax it after the post-provisioning schema probe.
 
 Setup and upgrade synchronize one advisory inventory and report its existing
 rows without a second discovery walk. A new or changed closed wave contributes
@@ -1154,6 +1179,14 @@ The builder creates lean output once, then adds one byte-exact model companion a
 Repository-wide single-OPEN activation is the default. Distributions may set `record_paths.OPEN_CONTAINER_SCOPE = "parent"` only with `NESTED = True`: each canonical immediate parent of a wave directory has one OPEN slot, and direct children share the waves root. Prepare activation, Implement and Reopen share this guard; repository publication and lifecycle locks remain global. When several waves are OPEN, implicit current-wave selection reports ambiguity and requires an explicit ID; it never selects the first parent or falls back to a planned wave.
 
 Upgrade previews for explicitly declared compatible Prepare/close overrides inherit a no-publication context exposed by the staging surface. Loaded declaration, module and helper digests must match current source in addition to core/launcher identity and checkpoint compatibility. Framework publication APIs refuse publication before taking locks; delegated core calls preserve dry-run validation without focus, accounting or receipt writes. This is trusted extension code, not a direct-I/O sandbox. Renderer-only legacy hook ownership is exact event plus whole command, with one optional `{{repo_root}}` expansion; mixed foreign commands and metadata survive.
+
+## Telemetry reads across SQLite builds
+
+The [context-efficiency readers](../references/context-efficiency.md) open the existing database in a read-only transaction. On macOS a missing WAL can cause SQLite to report `SQLITE_CANTOPEN` on the first schema read. Only that open failure triggers a fallback.
+
+1. The reader checks the default managed interpreter against the account home and rejects a project-selected interpreter. It runs a separate isolated process with an empty environment and a three-second timeout. This keeps the two SQLite libraries from sharing process locks.
+2. The helper checks the pinned APSW and SQLite versions and reads the schema using a read-only, query-only connection. It receives the database path and no caller SQL. SQLite can initialize or update its WAL and shared-memory sidecars when permissions permit.
+3. After a successful probe, the native reader retries once in a fresh transaction. That transaction sees commits completed before its first read. A missing store, unavailable runtime, failed probe or failed retry leaves the result unavailable. The helper never creates the database.
 
 ## Project statistics
 

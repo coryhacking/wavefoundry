@@ -3251,6 +3251,29 @@ class ChangePromptRenameInstallingUpgradeTests(unittest.TestCase):
         self.old_skill.parent.mkdir(parents=True)
         self.old_skill.write_text("legacy generated skill\n", encoding="utf-8")
 
+    def test_extracted_renderer_refuses_conflicting_mixed_registrations_before_changes(self):
+        prompts = self.root / "docs/prompts"
+        manifest = prompts / "prompt-surface-manifest.json"
+        data = json.loads(manifest.read_bytes())
+        doc = data["public_prompt_surface"][0]["doc"]
+        data["public_prompts"] = [{"path": doc, "shortcut": "Project plan"}]
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+
+        def snapshot():
+            return {p.relative_to(prompts): p.read_bytes() for p in prompts.rglob("*") if p.is_file()}
+
+        before = snapshot()
+        output = io.StringIO()
+        with patch.object(self.mod, "SCRIPTS_DIR", self.scripts), \
+                patch.object(self.mod, "_preferred_python", return_value=sys.executable), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            with self.assertRaises(SystemExit) as failure:
+                self.mod.phase_surface_rendering(self.root)
+        self.assertEqual(failure.exception.code, 2)
+        self.assertIn(doc, output.getvalue())
+        self.assertIn("prompt-surface-manifest.json", output.getvalue())
+        self.assertEqual(snapshot(), before)
+
     def test_installing_upgrade_moves_prompts_rewrites_manifest_and_replaces_skills(self):
         import venv_bootstrap
         import vocabulary_profile
