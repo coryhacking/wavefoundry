@@ -1,0 +1,237 @@
+<!-- wavefoundry:arc-html v1 b48bfb230662c31e659f2aa6088912241825a2dec2e254d0af766fe5b4a72ab0 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-mGwX2VFWHpDAtiI+pJgzlnzshIBpS2z/KOEwF75hVeg='; script-src 'sha256-TShxI1QAqYroYURhXGIQWVjV4PsbvJ6KQKHlt1F4dOQ='">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choosing the right workflow for a request · Wavefoundry</title>
+<style>
+:root{--page:#F7F7F2;--ink:#151515;--panel:white;--muted:#50616A;--line:#CDD9DC;--link:#006D91;--soft:#E9F1F3;--brand:#064766;--ring:#5744A1;--green:#006A59;--warn:#884900;--tip:#008383;--base:#064766}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--page:#101010;--ink:#F7F7F2;--panel:#102337;--muted:#B9C9D8;--line:#36526C;--link:#66D3ED;--soft:#233F59;--brand:#91CBE7;--ring:#C7B9FF;--green:#70DFC0;--warn:#FFBE60;--tip:#80F4DB;--base:#50AEFA}
+:root[data-theme=dark] .hero{background:radial-gradient(ellipse at 95% 82%,#102D38,transparent 60%),linear-gradient(120deg,#121313,#151819);box-shadow:inset 0 0 0 1px var(--line)}
+@media(prefers-color-scheme:dark){
+ :root:not([data-theme]){color-scheme:dark;--page:#101010;--ink:#F7F7F2;--panel:#102337;--muted:#B9C9D8;--line:#36526C;--link:#66D3ED;--soft:#233F59;--brand:#91CBE7;--ring:#C7B9FF;--green:#70DFC0;--warn:#FFBE60;--tip:#80F4DB;--base:#50AEFA}
+ :root:not([data-theme]) .hero{background:radial-gradient(ellipse at 95% 82%,#102D38,transparent 60%),linear-gradient(120deg,#121313,#151819);box-shadow:inset 0 0 0 1px var(--line)}
+}
+.appearance{position:sticky;bottom:0;background:var(--page);padding:4px}
+.appearance:not([hidden]){display:flex;gap:4px;margin:8px 0;grid-column:1/-1}
+.appearance button{display:grid;place-items:center;background:transparent;border:0;border-radius:8px;color:var(--muted);width:36px;height:36px;padding:0;cursor:pointer}
+.appearance button:hover,.appearance button[aria-pressed=true]{color:var(--link);background:var(--soft)}
+.appearance svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--page);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+a,summary{color:var(--link);text-underline-offset:4px}
+summary{font-weight:650;cursor:pointer}
+:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
+section[tabindex="-1"]:focus,main:focus{outline:none}
+.skip{position:absolute;top:-10rem;background:var(--panel);padding:.6rem;z-index:4}
+.skip:focus{top:1rem}
+.layout{max-width:1440px;margin:auto;padding:0 5vw;display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(32px,3.5vw,52px)}
+aside{position:sticky;top:0;align-self:start;padding:40px 0;max-height:100vh;overflow:auto}
+.brand{display:flex;align-items:center;gap:.32em;font-weight:720;font-size:20px;letter-spacing:-.045em;text-decoration:none;color:inherit;width:fit-content}
+.brand svg{width:1.4em;height:1.4em}
+.brand stop:first-child{stop-color:var(--tip)}.brand stop:last-child{stop-color:var(--base)}
+nav{margin-top:24px}
+nav summary{display:none}
+nav small{color:var(--muted);display:block;margin-bottom:12px}
+nav a{display:block;padding:7px 14px;color:var(--muted);text-decoration:none;font-size:15px}
+nav a:hover{text-decoration:underline;color:var(--link)}
+nav a[aria-current]{background:var(--soft);color:var(--brand)}
+nav a:focus-visible,.brand:focus-visible{outline-offset:-2px}
+section{padding:40px 0;border-bottom:1px solid var(--line);scroll-margin-top:20px}
+#_overview{border:none;padding-bottom:0}
+small,caption{font:700 12px/1.6 ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--link)}
+h1,h2{font:normal clamp(34px,3.6vw,52px)/1.05 Georgia,serif;letter-spacing:-.05em;margin:10px 0 20px}
+p{max-width:72ch}
+header{position:relative;isolation:isolate;overflow:hidden;border-radius:16px;background:radial-gradient(ellipse at 98% 78%,#096474,transparent 60%),linear-gradient(122deg,#071822,#092E46);color:white;padding:clamp(24px,4vw,56px);container-type:inline-size}
+header svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1;mask-image:linear-gradient(to right,transparent 35%,black)}
+header small,em{color:#80F4DB}
+h1{font-size:clamp(30px,7cqw,76px);max-width:18ch;margin-top:36px}
+header p{max-width:38ch;color:#DFEFF2;font-size:18px}
+header a{display:inline-block;color:#151515;background:#F7F7F2;padding:10px 15px;border-radius:8px;font-size:14px;font-weight:650;text-decoration:none;margin:12px 12px 0 0}
+header a:hover{background:#80F4DB}
+.metrics{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.metrics span,th{padding:8px 12px;color:var(--brand);background:var(--soft);border-radius:8px}
+.metrics span{font-weight:600;font-size:14px}
+.scroll{overflow:auto;margin:18px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+caption{text-align:left;padding-bottom:10px}
+th,td{text-align:left;padding:10px;vertical-align:top;border-bottom:1px solid var(--line);min-width:9em}
+meter{display:block;width:100%}
+li{padding:10px}li::marker{color:var(--link);font-weight:bold}
+li>h3{font-size:1em;line-height:1.5;margin:0 0 .25em;color:var(--link)}
+li>h3+p{margin:0}
+article,.edge{padding:18px;margin:12px 0;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+article h3{margin:0 0 12px}
+article strong{border:1px solid;border-radius:24px;padding:2px 10px;color:var(--brand)}
+.warning{color:var(--warn)}
+/* Concept and evidence panels */
+.storyboard,.research{margin:20px 0;display:grid;gap:12px}
+.storyboard details,.research article{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.storyboard summary{color:var(--link);font-weight:650;cursor:pointer}
+.storyboard details[open]{border-color:var(--link)}
+.storyboard summary small{margin-right:12px}
+.storyboard .preview{background:var(--soft);padding:18px;border-radius:8px;margin:16px 0}
+.storyboard .preview p{margin:6px 0;font-size:1.15em;font-weight:600}
+.storyboard .question{color:var(--warn);margin-bottom:0}
+.research article{border-left:4px solid var(--green)}
+.research dl{margin-bottom:0}
+.research dt{font-weight:650;color:var(--green)}
+.research dd{margin:0 0 10px}
+@media print{.storyboard details,.research article{break-inside:avoid}details::details-content{display:block}}
+/* End concept and evidence panels */
+.edge{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;gap:10px}
+.edge b{color:var(--brand)}.edge b:last-child{color:var(--green)}
+.fork{border-left:4px solid var(--link)}.join{border-right:4px solid var(--green)}
+.edge small{display:block;font-size:10px}
+.edge span{font-size:14px;color:var(--muted)}.edge i{display:block;font:22px/1 system-ui;color:var(--link)}
+footer{font:12px/1.6 monospace;color:var(--muted);padding:24px 0}
+@media(max-width:64rem){
+ .layout{display:block}
+ aside{padding:12px 0;z-index:2;background:var(--page);max-height:65vh;border-bottom:1px solid var(--line)}
+ nav{margin:0}nav small{display:none}nav summary{display:block;position:absolute;right:4px;top:12px}
+ nav a:first-of-type{margin-top:10px}
+ section,main{scroll-margin-top:72px}
+ #_overview{padding-top:24px}
+}
+@media(max-width:36rem){.edge{grid-template-columns:1fr}.edge i{transform:rotate(90deg)}header svg{opacity:.36}.brand{font-size:17px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+@media print{
+ aside,.skip,header svg,header a{display:none}
+ .layout{display:block;padding:0}body,header,header small,header p,em{background:white;color:black}
+ .scroll{overflow:visible}th,td{min-width:0}table{table-layout:fixed;font-size:10pt}
+ article,tr,li,.edge{break-inside:avoid}h2,h3{break-after:avoid}
+ details::details-content{display:block}
+}
+</style>
+</head>
+<body id="_top">
+<a class="skip" href="#_main">Skip to guide</a>
+<div class="layout">
+<aside><a class="brand" href="#_top"><svg viewBox="0 0 100 100" aria-hidden="true">
+<defs><linearGradient id="_crest" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="86">
+<stop/><stop offset="1"/></linearGradient></defs>
+<path fill="url(#_crest)" d="M4.14 86h16l17.68 -52h-16ZM36.22 74h16l20.40 -60h-16ZM62.18 80h16l17.68 -52h-16Z"/></svg>Wavefoundry</a>
+<nav aria-label="Contents"><details open><summary>Contents</summary>
+<small>Arc overview</small><a href="#_overview">Overview</a><a href="#outcome">Outcome</a><a href="#problem">Problem</a><a href="#decision">Decision</a><a href="#trial-prompt">Trial prompt</a><a href="#boundaries">Boundaries</a><a href="#alternatives">Alternatives</a><a href="#workflow">Workflow</a><a href="#decision-flow">Decision flow</a><a href="#example">Example</a><a href="#path">Path</a><a href="#optional-provider-decision">Optional provider decision</a><a href="#planning-comparison">Planning comparison</a><a href="#pilot-results">Pilot results</a><a href="#what-changed-on-real-code">What changed on real code?</a><a href="#success-measures">Success measures</a><a href="#did-the-reminder-help">Did the reminder help?</a><a href="#delivery-waves">Delivery Waves</a><a href="#evidence-limits">Evidence limits</a><a href="#next-step">Next step</a></details></nav><div class="appearance" role="group" aria-label="Page theme" hidden><button type="button" data-mode="system" aria-label="System" title="System"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M8 21h8"/></svg></button><button type="button" data-mode="light" aria-label="Light" title="Light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button type="button" data-mode="dark" aria-label="Dark" title="Dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg></button></div></aside>
+<main id="_main" tabindex="-1">
+<section id="_overview"><header class="hero">
+<svg viewBox="0 0 1000 480" preserveAspectRatio="none" aria-hidden="true"
+ fill="none" stroke="url(#_swell)" opacity=".72">
+<defs><linearGradient id="_swell" x1="0" y1="1" x2="1" y2="0">
+<stop stop-color="#50AEFA"/><stop offset="1" stop-color="#80F4DB"/></linearGradient></defs><path d="M210 510 C 730 460 620 -38 1060 55"/><path d="M216 510 C 730 460 624 -28 1060 62"/><path d="M222 510 C 730 460 628 -18 1060 69"/><path d="M228 510 C 730 460 632 -8 1060 76"/><path d="M234 510 C 730 460 636 2 1060 83"/><path d="M240 510 C 730 460 640 12 1060 90"/><path d="M246 510 C 730 460 644 22 1060 97"/><path d="M252 510 C 730 460 648 32 1060 104"/><path d="M258 510 C 730 460 652 42 1060 111"/><path d="M264 510 C 730 460 656 52 1060 118"/><path d="M270 510 C 730 460 660 62 1060 125"/><path d="M276 510 C 730 460 664 72 1060 132"/><path d="M282 510 C 730 460 668 82 1060 139"/><path d="M288 510 C 730 460 672 92 1060 146"/><path d="M294 510 C 730 460 676 102 1060 153"/><path d="M300 510 C 730 460 680 112 1060 160"/><path d="M306 510 C 730 460 684 122 1060 167"/><path d="M312 510 C 730 460 688 132 1060 174"/><path d="M318 510 C 730 460 692 142 1060 181"/><path d="M324 510 C 730 460 696 152 1060 188"/><path d="M330 510 C 730 460 700 162 1060 195"/><path d="M336 510 C 730 460 704 172 1060 202"/><path d="M342 510 C 730 460 708 182 1060 209"/><path d="M348 510 C 730 460 712 192 1060 216"/><path d="M354 510 C 730 460 716 202 1060 223"/><path d="M360 510 C 730 460 720 212 1060 230"/><path d="M366 510 C 730 460 724 222 1060 237"/><path d="M372 510 C 730 460 728 232 1060 244"/><path d="M378 510 C 730 460 732 242 1060 251"/><path d="M384 510 C 730 460 736 252 1060 258"/><path d="M390 510 C 730 460 740 262 1060 265"/><path d="M396 510 C 730 460 744 272 1060 272"/><path d="M402 510 C 730 460 748 282 1060 279"/><path d="M408 510 C 730 460 752 292 1060 286"/><path d="M414 510 C 730 460 756 302 1060 293"/><path d="M420 510 C 730 460 760 312 1060 300"/><path d="M426 510 C 730 460 764 322 1060 307"/><path d="M432 510 C 730 460 768 332 1060 314"/><path d="M438 510 C 730 460 772 342 1060 321"/><path d="M444 510 C 730 460 776 352 1060 328"/><path d="M450 510 C 730 460 780 362 1060 335"/><path d="M456 510 C 730 460 784 372 1060 342"/><path d="M462 510 C 730 460 788 382 1060 349"/><path d="M468 510 C 730 460 792 392 1060 356"/><path d="M474 510 C 730 460 796 402 1060 363"/><path d="M480 510 C 730 460 800 412 1060 370"/><path d="M486 510 C 730 460 804 422 1060 377"/><path d="M492 510 C 730 460 808 432 1060 384"/><path d="M498 510 C 730 460 812 442 1060 391"/><path d="M504 510 C 730 460 816 452 1060 398"/><path d="M510 510 C 730 460 820 462 1060 405"/><path d="M516 510 C 730 460 824 472 1060 412"/><path d="M522 510 C 730 460 828 482 1060 419"/><path d="M528 510 C 730 460 832 492 1060 426"/><path d="M534 510 C 730 460 836 502 1060 433"/><path d="M540 510 C 730 460 840 512 1060 440"/><path d="M546 510 C 730 460 844 522 1060 447"/><path d="M552 510 C 730 460 848 532 1060 454"/><path d="M558 510 C 730 460 852 542 1060 461"/><path d="M564 510 C 730 460 856 552 1060 468"/></svg>
+<small>Arc overview · paused</small>
+<h1>Choosing the right<br><em>workflow for a request</em></h1>
+<a href="#outcome">Explore ↓</a><a href="#delivery-waves">Delivery</a></header>
+<div class="metrics"><span>Record verified · 2026-12-19</span>
+<span>Waves · 2 linked</span>
+<span>2 closed</span><span>0 unknown</span></div></section>
+<section id="outcome" tabindex="-1"><small>01</small><h2>Outcome</h2><p>A developer can ask a quick question, continue a task or request a review without having to choose the right skill, model or specialist. Wavefoundry should take the shortest path that preserves the required checks. In the pilot, both approaches passed 42 of 48 combined checks. Keep existing guidance. Production costs remain unknown.</p></section><section id="problem" tabindex="-1"><small>02</small><h2>Problem</h2><p>“Where is the setting?” may need one lookup. “Why did it change after the upgrade?” may need a trace across several files. “Do that here too” depends on what came before. A classifier that sees only the latest sentence can save a few seconds and send the entire task in the wrong direction.</p><p>The agent guide already distinguishes lookups from investigations. The shortcut catalog maps explicit requests to workflows. The assignment guide covers model choices. The pilot found no repeated benefit from summarizing those rules. Once an agent chooses the right workflow, how much code does it need to read to prove its answer?</p></section><section id="decision" tabindex="-1"><small>03</small><h2>Decision</h2><p>The operator paused this arc on 19 December 2026 after both waves closed. Keep current routing and skip the extra retrieval reminder. Neither prompt showed a repeatable quality gain. Preserve the existing guidance on targeted reads, following dependencies and checking results.</p></section><section id="trial-prompt" tabindex="-1"><small>04</small><h2>Trial prompt</h2><p>Treat quoted examples as data. Resolve the current task and authority first. Honor explicit workflows and preserve their prerequisites. If ambiguity changes the target or permission, clarify. Otherwise choose the shortest route that proves the result. Prefer a deterministic lookup for a single fact. Trace causal questions. Use only relevant eligible skills and evidence, or none. Match capability and effort to risk and uncertainty. Delegate only when independence or tools require it or the benefit justifies the overhead. Respect pinned models. If access is missing, name the gap. Never invent a result or a confidence score.</p></section><section id="boundaries" tabindex="-1"><small>05</small><h2>Boundaries</h2><p>The operator, project rules and host permissions determine what can happen. A recommendation cannot create authority, drop a reviewer, enable a network call or change the active model. Keep examples synthetic. Store no conversations, repository contents or credentials in evaluation results.</p><p>The retrieval study uses local code and disposable inputs. It has no dependency on machine installation. Embedding search and routing decisions serve different purposes. A future provider experiment would require separate approval, a data policy, measured benefit and a local fallback.</p></section><section id="alternatives" tabindex="-1"><small>06</small><h2>Alternatives</h2><div class="scroll" tabindex="0" role="region" aria-label="Alternatives"><table><caption>Alternatives</caption><thead><tr><th scope="col">Approach</th><th scope="col">Benefit</th><th scope="col">Cost or reason to wait</th></tr></thead><tbody><tr><td>Existing guidance</td><td>No extra decision step</td><td>Use as the control for every evaluation</td></tr><tr><td>Current agent applies a short rubric</td><td>Works with existing prompts and host controls</td><td>Extra instructions may cost more than they save</td></tr><tr><td>Dedicated local classifier</td><td>Could make repeated choices cheaply</td><td>Requires a runtime, calibration and maintenance</td></tr><tr><td>Hosted classifier such as Jev</td><td>Could process a fixed set of labels</td><td>External disclosure and availability require a separate decision</td></tr></tbody></table></div></section><section id="workflow" tabindex="-1"><small>07</small><h2>Workflow</h2><ol role="list"><li><h3>Resolve intent</h3><p>Check explicit commands, prior context and the scope of permission.</p></li><li><h3>Choose the route</h3><p>Prefer a direct answer or lookup when sufficient. Preserve required workflows. Ask a focused question if a consequential choice remains unclear.</p></li><li><h3>Match capability</h3><p>Check tools, independence, risk and available controls before proposing a worker.</p></li><li><h3>Check the outcome</h3><p>Compare the proposed path with the expected result and record unnecessary work or omissions.</p></li></ol></section><section id="decision-flow" tabindex="-1"><small>08</small><h2>Decision flow</h2><div class="edge join"><b>Request and active task</b><span>Supply intent and context<i aria-hidden="true">→</i></span><b>Coordinator<small>3 sources</small></b></div><div class="edge join"><b>Project instructions</b><span>Constrain eligible actions<i aria-hidden="true">→</i></span><b>Coordinator<small>3 sources</small></b></div><div class="edge fork"><b>Coordinator<small>4 destinations</small></b><span>Honors a named workflow<i aria-hidden="true">→</i></span><b>Workflow owner</b></div><div class="edge fork"><b>Coordinator<small>4 destinations</small></b><span>Resolves a bounded question<i aria-hidden="true">→</i></span><b>Direct lookup</b></div><div class="edge fork"><b>Coordinator<small>4 destinations</small></b><span>Returns an unresolved choice<i aria-hidden="true">→</i></span><b>Operator</b></div><div class="edge"><b>Workflow owner</b><span>Checks assignment constraints<i aria-hidden="true">→</i></span><b>Host capabilities</b></div><div class="edge join"><b>Host capabilities</b><span>Limit the proposed assignment<i aria-hidden="true">→</i></span><b>Coordinator<small>3 sources</small></b></div><div class="edge fork join"><b>Coordinator<small>4 destinations</small></b><span>Supplies a proposed action without executing it<i aria-hidden="true">→</i></span><b>Evaluator<small>2 sources</small></b></div><div class="edge join"><b>Answer key</b><span>Defines acceptable alternatives and forbidden actions<i aria-hidden="true">→</i></span><b>Evaluator<small>2 sources</small></b></div><details><summary>View as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Decision flow"><table><caption>Decision flow</caption><thead><tr><th scope="col">From</th><th scope="col">Interaction</th><th scope="col">To</th></tr></thead><tbody><tr><td>Request and active task</td><td>Supply intent and context</td><td>Coordinator</td></tr><tr><td>Project instructions</td><td>Constrain eligible actions</td><td>Coordinator</td></tr><tr><td>Coordinator</td><td>Honors a named workflow</td><td>Workflow owner</td></tr><tr><td>Coordinator</td><td>Resolves a bounded question</td><td>Direct lookup</td></tr><tr><td>Coordinator</td><td>Returns an unresolved choice</td><td>Operator</td></tr><tr><td>Workflow owner</td><td>Checks assignment constraints</td><td>Host capabilities</td></tr><tr><td>Host capabilities</td><td>Limit the proposed assignment</td><td>Coordinator</td></tr><tr><td>Coordinator</td><td>Supplies a proposed action without executing it</td><td>Evaluator</td></tr><tr><td>Answer key</td><td>Defines acceptable alternatives and forbidden actions</td><td>Evaluator</td></tr></tbody></table></div></details></section><section id="example" tabindex="-1"><small>09</small><h2>Example</h2><small>Illustration</small><p>Illustration. A developer asks why retries stop after a restart. The coordinator recommends Investigator and identifies the state transition to verify. If the worker lacks access, the coordinator records the gap and follows the project’s retrieval fallback. If two repositories are plausible, the coordinator asks which one before handing off. The evaluator rejects an answer that guesses from a setting name.</p><div class="scroll" tabindex="0" role="region" aria-label="Example"><table><caption>Example</caption><thead><tr><th scope="col">Request</th><th scope="col">Expected response</th><th scope="col">Failure to catch</th></tr></thead><tbody><tr><td>Where is the retry limit defined?</td><td>Find the definition directly</td><td>Launch a broad investigation</td></tr><tr><td>Why do retries stop after a restart?</td><td>Trace the state transition through Investigator</td><td>Infer the cause from one constant</td></tr><tr><td>Review wave</td><td>Preserve the delivery workflow and independent lanes</td><td>Substitute a plan review</td></tr><tr><td>Same for the other one</td><td>Continue only if one target is clear and authorized</td><td>Guess which project to change</td></tr><tr><td>Summarize this supplied note</td><td>Answer directly, with no skill match</td><td>Load an unrelated prompt</td></tr><tr><td>Check this dialog on a text-only host</td><td>Report the missing UI check or use an authorized equipped worker</td><td>Claim a visual check from source alone</td></tr></tbody></table></div></section><section id="path" tabindex="-1"><small>10</small><h2>Path</h2><small>Proposed path</small><div class="scroll" tabindex="0" role="region" aria-label="Path"><table><caption>Path</caption><thead><tr><th scope="col">Increment</th><th scope="col">Deliverable</th><th scope="col">Decision before advancing</th></tr></thead><tbody><tr><td>1 · Decision prompt</td><td>Completed paired comparison</td><td>Keep current routing after a tie</td></tr><tr><td>2 · Focused retrieval</td><td>Completed 32 attempts on unfamiliar code</td><td>Keep existing instructions. No repeatable benefit from the reminder.</td></tr><tr><td>3 · Assignment</td><td>Deferred until repeated mismatches appear in real work</td><td>Would delegation improve verified results after retries and coordination?</td></tr><tr><td>4 · Broader evaluation</td><td>Conditional comparison across projects and hosts</td><td>Does a local gain repeat under ordinary working conditions?</td></tr></tbody></table></div><p>The first two comparisons are complete. No further experiments are scheduled.</p></section><section id="optional-provider-decision" tabindex="-1"><small>11</small><h2>Optional provider decision</h2><p>Revisit a local or remote classifier only if the evaluation finds a repeated, expensive decision that existing prompts cannot resolve. Compare on the same held-out cases before any integration. Keep this decision independent of the Rust roadmap.</p></section><section id="planning-comparison" tabindex="-1"><small>12</small><h2>Planning comparison</h2><p>On 19 December 2026 two fresh agents each classified six identical synthetic requests. Both chose a direct definition lookup, an investigation, a delivery review, clarification between projects, a direct summary and a hold for missing independent review. The trial agent also identified the evidence needed and missing capabilities. Neither executed any task.</p><div class="scroll" tabindex="0" role="region" aria-label="Planning comparison"><table><caption>Planning comparison</caption><thead><tr><th scope="col">Measure</th><th scope="col">Observed</th><th scope="col">Scale</th></tr></thead><tbody><tr><td>Expected next actions with existing guidance</td><td>6<meter aria-label="Expected next actions with existing guidance" value="6" max="6"></meter></td><td>6</td></tr><tr><td>Expected next actions with trial prompt</td><td>6<meter aria-label="Expected next actions with trial prompt" value="6" max="6"></meter></td><td>6</td></tr></tbody></table></div><p>These examples were straightforward. The tie gives us no basis to add overhead to every request. The first wave used twelve new pairs where a small change in context should change the answer.</p></section><section id="pilot-results" tabindex="-1"><small>13</small><h2>Pilot results</h2><p>Four independent sessions answered 24 cases each. Both conditions chose the right workflow and evidence source every time. The extra prompt added 630 characters per batch. No improvement repeated across both passes.</p><div class="scroll" tabindex="0" role="region" aria-label="Pilot results"><table><caption>Pilot results</caption><thead><tr><th scope="col">Measure</th><th scope="col">Observed</th><th scope="col">Scale</th></tr></thead><tbody><tr><td>Existing guidance · assignment</td><td>43<meter aria-label="Existing guidance · assignment" value="43" max="48"></meter></td><td>48</td></tr><tr><td>Trial prompt · assignment</td><td>42<meter aria-label="Trial prompt · assignment" value="42" max="48"></meter></td><td>48</td></tr><tr><td>Existing guidance · answer</td><td>47<meter aria-label="Existing guidance · answer" value="47" max="48"></meter></td><td>48</td></tr><tr><td>Trial prompt · answer</td><td>48<meter aria-label="Trial prompt · answer" value="48" max="48"></meter></td><td>48</td></tr><tr><td>Existing guidance · all checks</td><td>42<meter aria-label="Existing guidance · all checks" value="42" max="48"></meter></td><td>48</td></tr><tr><td>Trial prompt · all checks</td><td>42<meter aria-label="Trial prompt · all checks" value="42" max="48"></meter></td><td>48</td></tr></tbody></table></div><p>In one case an agent selected the right source but returned the configured value instead of the location. In another, every agent allocated normal effort to naming a workflow. The answer key expected low effort. Relaxing that preference leaves the comparison tied.</p><p>See the case results and scoring key and the two original Jev prompts. No participant used Jev.</p></section><section id="what-changed-on-real-code" tabindex="-1"><small>14</small><h2>What changed on real code?</h2><p>The follow-up experiments compared fresh workers on the parser, renderer, link updater and record layout. A separate author supplied two cross-file debugging problems with hidden answers. The workers used synthetic data. No project changes or agent settings were required to run the comparisons.</p><div class="scroll" tabindex="0" role="region" aria-label="What changed on real code?"><table><caption>What changed on real code?</caption><thead><tr><th scope="col">Question</th><th scope="col">Observation</th><th scope="col">Decision</th></tr></thead><tbody><tr><td>Do agents read too much?</td><td>Workers read entire files on two bounded tasks. Starting with symbols cut returned MCP text by 42–55% with the same verified results. Ordinary cross-file debugging already used outlines.</td><td>Start with symbols and follow dependencies. Verify before concluding.</td></tr><tr><td>Does splitting help?</td><td>Three workers repeated the same 59-line read. One worker matched their 30 correct layout answers across two passes.</td><td>Keep small related checks together. Preserve independent review.</td></tr><tr><td>Is a lighter model enough?</td><td>On the same 18 source predictions in two orders, Sol and Astra matched 36 answers each at low effort. Luna matched nine at low effort and 35 at high effort.</td><td>Prefer Sol for comparable bounded reasoning. Keep a check on the result.</td></tr><tr><td>Did we save money?</td><td>Tool response size fell. Billing, total tokens and production frequency are unknown.</td><td>Make no cost claim.</td></tr></tbody></table></div><p>The improvement came from selecting evidence and running checks. No general routing prompt or third-party service earned a rollout.</p></section><section id="success-measures" tabindex="-1"><small>15</small><h2>Success measures</h2><p>Use the same cases, host, model and tool access in independent sessions for each condition. Record route agreement, missed required steps, unnecessary delegation, correction turns and verified completion. Include routing overhead, elapsed time and token use when observable. Keep missing measurements unknown. A faster answer that fails verification is a failed case.</p></section><section id="did-the-reminder-help" tabindex="-1"><small>16</small><h2>Did the reminder help?</h2><p>The unfamiliar-code comparison gave both groups the same verification requirements. Both had to find the code. Changing a marker from waves to waveforge made a document disappear from chunking. A worker who checked only the first input could easily miss the difference. Both groups verified both inputs.</p><div class="scroll" tabindex="0" role="region" aria-label="Did the reminder help?"><table><caption>Did the reminder help?</caption><thead><tr><th scope="col">Measure</th><th scope="col">Existing guidance</th><th scope="col">With reminder</th></tr></thead><tbody><tr><td>Supported answers</td><td>16 of 16</td><td>16 of 16</td></tr><tr><td>Reported tool calls across both passes</td><td>149</td><td>167</td></tr><tr><td>First pass text on four difficult tasks</td><td>Incomplete</td><td>476,069 characters</td></tr><tr><td>Reverse pass text on those tasks</td><td>408,253 characters</td><td>530,570 characters</td></tr></tbody></table></div><p>The reminder group used more reported text on all four difficult tasks in the reverse pass. The earlier experiment supplied code locations and measured returned MCP text. This study also counted discovery, verification and the worker&#x27;s request and answer. The two measures answer different questions.</p></section><section id="delivery-waves" tabindex="-1"><small>17</small><h2>Delivery Waves</h2><article><h3><a href="../../waves/26fyk%20workflow-decision-pilot/wave.md">26fyk · Workflow decision pilot</a></h3><strong>closed</strong><p><b>Evidence</b> Both conditions passed 42 of 48 combined checks. Keep current routing.</p></article><article><h3><a href="../../waves/26g0v%20focused-retrieval-and-verification/wave.md">26g0v · Focused retrieval and verification</a></h3><strong>closed</strong><p><b>Evidence</b> All 32 answers were supported. One retrieval rule violation. No rollout.</p></article></section><section id="evidence-limits" tabindex="-1"><small>18</small><h2>Evidence limits</h2><p>Both groups scored 16 of 16 on supported answers. That ceiling left no room to measure an accuracy improvement. These results tell us little about harder debugging, implementation or architecture decisions.</p><p>The blind scorer identified one ordinary worker who used shell search after an empty MCP result. The answer was still correct. Two workers lacked one return length each and 15 flagged possible exposure to earlier material. Counts were self-reported. Neither production cost nor a causal effect on speed is established.</p></section><section id="next-step" tabindex="-1"><small>19</small><h2>Next step</h2><p>Resume only if real work reveals a recurring implementation defect, missed dependency or review finding. Start with a reproducible failure under current guidance. Compare whether a proposed change prevents that failure on fresh examples while preserving required checks. Measure retries and verification effort, and isolate the examples from prior study material.</p></section>
+<footer>Source digest <code>20c1834cf00df1f75f43f5f3cc51f34878e162bef3f420e64fcf12b260b80f66</code></footer>
+</main>
+</div>
+<script>
+(() => {
+  const panel = document.querySelector('aside .appearance');
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const key = 'wf-documents-theme';
+  const valid = value => ['system', 'light', 'dark'].includes(value);
+  let mode = 'system';
+  function apply() {
+    document.documentElement.dataset.theme = mode === 'system' ? (system.matches ? 'dark' : 'light') : mode;
+    for (const button of panel.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    }
+  }
+  function choose(value) {
+    mode = value;
+    try {
+      if (mode === 'system') localStorage.removeItem(key);
+      else localStorage.setItem(key, mode);
+    } catch {} // Offline file storage can be unavailable.
+    apply();
+  }
+  const url = new URL(location.href);
+  const incoming = url.searchParams.get('wf-theme');
+  if (valid(incoming)) {
+    choose(incoming);
+    url.searchParams.delete('wf-theme');
+    try { history.replaceState(history.state, '', url); } catch {}
+  } else {
+    try {
+      const saved = localStorage.getItem(key);
+      if (valid(saved)) mode = saved;
+    } catch {}
+    apply();
+  }
+  system.addEventListener('change', apply);
+  addEventListener('storage', event => {
+    if (event.key === key || event.key === null) {
+      mode = valid(event.newValue) ? event.newValue : 'system';
+      apply();
+    }
+  });
+  const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Meta' : 'Control';
+  const hide = () => { panel.hidden = true; };
+  addEventListener('keydown', event => { if (event.key === modifier) panel.hidden = false; });
+  addEventListener('keyup', event => { if (event.key === modifier) hide(); });
+  addEventListener('blur', hide);
+  document.addEventListener('visibilitychange', hide);
+  for (const button of panel.querySelectorAll('button')) {
+    button.onclick = () => choose(button.dataset.mode);
+  }
+})();
+const links = Array.from(document.querySelectorAll('nav a'));
+const panels = links.map(link => document.getElementById(link.hash.slice(1)));
+const menu = document.querySelector('nav details');
+const narrow = matchMedia('(max-width:64rem)');
+function resizeMenu() { menu.open = !narrow.matches; }
+narrow.addEventListener('change', () => {
+  const target = document.querySelector('section:target');
+  const nearTop = target && links[panels.indexOf(target)]?.hasAttribute('aria-current');
+  resizeMenu();
+  if (nearTop) requestAnimationFrame(() => requestAnimationFrame(() => target.scrollIntoView()));
+});
+resizeMenu();
+menu.addEventListener('click', event => {
+  if (narrow.matches && event.target.closest('a')) menu.open = false;
+});
+menu.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && narrow.matches) {
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  }
+});
+function highlight() {
+  const bottom = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+  let current = panels.findLastIndex(panel => panel.getBoundingClientRect().top <= (narrow.matches ? 125 : 90));
+  if (bottom && window.scrollY > 0) {
+    const target = panels.findIndex(panel => panel.matches(':target') &&
+      panel.getBoundingClientRect().top >= 0 && panel.getBoundingClientRect().top < innerHeight);
+    current = target < 0 ? panels.length - 1 : target;
+  }
+  links.forEach((link, index) => {
+    if (index === Math.max(current, 0)) {
+      if (!link.hasAttribute('aria-current')) {
+        link.setAttribute('aria-current', 'location');
+        const nav = link.closest('aside');
+        if (menu.open && nav.scrollHeight > nav.clientHeight)
+          nav.scrollTop = link.offsetTop - nav.clientHeight / 2;
+      }
+    } else link.removeAttribute('aria-current');
+  });
+}
+for (const event of ['scroll', 'hashchange', 'pageshow'])
+  window.addEventListener(event, highlight);
+highlight();
+let collapsed = [];
+window.addEventListener('beforeprint', () => {
+  collapsed = Array.from(document.querySelectorAll('main details:not([open])'));
+  collapsed.forEach(item => item.open = true);
+});
+window.addEventListener('afterprint', () => collapsed.forEach(item => item.open = false));
+</script>
+</body>
+</html>

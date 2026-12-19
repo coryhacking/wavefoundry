@@ -2,9 +2,19 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-18
+Last verified: 2026-12-19
 
 ## Current state
+
+On 2026-12-19 the operator waived the Stage Gate for the shared arc workflow renderer and regression tests to keep step headings and descriptions visible. The operator extended the waiver to align the wording in seed 171, Plan arc and the architecture reference. The operator also extended it to the shared appearance controls and tests for generated arc pages.
+
+The operator paused [arc 26f8x](../arcs/26f8x%20visual-architecture-and-delivery-guides/arc.md) on 2026-12-19. Wave 26fpu closed with reusable concept and evidence views, followed by 26dwd with the offline arc overview standard. Delivery review caught private heading leaks and shifted table cells. The repaired tree passed the full suite of 14,312 tests with 17 skips. Both closes verified the receipt.
+
+Last closed wave [26g0v](../waves/26g0v%20focused-retrieval-and-verification/wave.md). Both waves in [arc 26f2c](../arcs/26f2c%20prompt-first-orchestration/arc.md) are closed and the operator paused the arc on 2026-12-19. The [routing pilot](../reports/workflow-decision-pilot.md) tied at 42/48. Both groups in the [retrieval study](../reports/focused-retrieval-and-verification.md) gave 16 of 16 supported answers. Keep current guidance. No follow-up is scheduled.
+
+On 2026-12-18 the operator waived the wave requirement for walkthrough naming, guidance and tests. The shareable filename is `arc-<arc-slug>.html`. The source stays at `arc.md`.
+
+On 2026-12-18 the operator waived the wave requirement for the release-note cleanup and its tests. Keep all three release qualification checks, omit routine passing counts from public notes and disclose accepted exceptions.
 
 Wave 26cj6 closed and shipped to main in `85fdba89`. Waves 25hio and 25dol closed with operator approval on 2026-12-18. The operator retained the tested uv 0.13.7 bootstrap pin for 1.62.0. Wave 266ug remains paused. Native Windows validation is still pending.
 
@@ -15,6 +25,10 @@ Waves 268n4 and 268xe closed on 2026-12-17. [Checked Agent Work](../arcs/25lyh%2
 The operator closed 261bt, 262e2, 262iw, 262iy, 265la, 265lc and finally 265le on 2026-12-15. All nine deliveries in [arc 2633g](../arcs/2633g%20fast-reliable-project-initialization/arc.md) are closed. Fresh projects default to background code indexing and support two independent provisional drafts. Plain setup stays synchronous. The framework receipt used at close covered 14,215 tests.
 
 ## Open questions / Deferred decisions
+
+Revisit arc 26f2c only if a recurring implementation defect, missed dependency or review finding provides a reproducible case.
+
+Human comprehension of offline guides remains unmeasured. Resume 26f8x if a product owner or engineer using the [installation overview](../arcs/26916%20install-once-initialize-anywhere/arc-install-once-initialize-anywhere.html) needs help identifying a dependency, recovery step or decision.
 
 The operator chose the field-tested uv 0.13.7 bootstrap pin for 1.60.0. Wave 266ug is paused. Recheck the eligible version before resuming after this release.
 
@@ -705,6 +719,22 @@ Operator selected version **1.44.0** for the next local test package. Operator s
 ## Current Session
 
 **Active wave:** *(none)*
+
+The concept renderer and installation example are implemented. The combined suite passed with 14,310 tests and 17 skips. Delivery review remains pending.
+
+### Paused wave 26dwd — Arc overview standard
+
+**Done.** The overview renderer and reader checks are in place.
+
+**Next.** Resume for delivery review after 26fpu releases the active slot.
+
+**Files touched.** The arc parser, page, walkthrough, tests, seed 171, local guidance and reference overview changed.
+
+**Test state.** Forty arc tests passed. The first suite caught the missing Alternatives heading. Its focused test passed after repair.
+
+**Open questions / Deferred decisions.** Human reader testing remains outstanding.
+
+**Blockers.** Delivery approval and closure remain pending.
 
 ### Closed wave 25dol — Runtime and install compatibility
 
