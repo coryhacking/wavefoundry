@@ -9,9 +9,17 @@ import vocabulary_profile as vocab
 
 
 @dataclass(frozen=True)
+class Step:
+    text: str
+
+
+Line = str | Step | tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Section:
     title: str
-    lines: tuple[str, ...]
+    lines: tuple[Line, ...]
 
 
 @dataclass(frozen=True)
@@ -67,26 +75,32 @@ _PRIVATE = re.compile(r'\b(?:private|transcripts?|session handoff|agent notes)\b
 def _blocks(text: str):
     """Only public, top-level blocks can establish headings or table membership."""
     fence = ''
-    comment = False
     rows = text.splitlines()
-    underline = -1
-    for index, raw in enumerate(rows):
-        if index == underline:
-            continue
+    index = 0
+    while index < len(rows):
+        raw = rows[index]
+        index += 1
         if fence:
             if re.fullmatch(re.escape(fence[0]) + '{' + str(len(fence)) + ',}', raw.strip()):
                 fence = ''
             continue
-        if comment or '<!--' in raw:
-            offset = 0
-            while True:
-                delimiter = '-->' if comment else '<!--'
-                start = raw.find(delimiter, offset)
-                if start == -1:
-                    break
-                offset = start + len(delimiter)
-                comment = not comment
-            continue
+        commented = '<!--' in raw
+        if commented:
+            visible = []
+            while '<!--' in raw:
+                prefix, _, raw = raw.partition('<!--')
+                visible.append(prefix)
+                while '-->' not in raw:
+                    if index == len(rows):
+                        return
+                    raw = rows[index]
+                    index += 1
+                raw = raw.partition('-->')[2]
+            # Commented lines cannot admit public content, but a visible
+            # privacy boundary must still suppress the following subtree.
+            raw = ''.join(visible) + raw
+            if not _PRIVATE.search(raw):
+                continue
         if raw.startswith(('    ', '\t')):
             continue
         line = raw.strip()
@@ -95,17 +109,25 @@ def _blocks(text: str):
             continue
         if match := _HEADING.match(line):
             yield len(match[1]), match[2].rstrip("#").rstrip()
-        else:
-            if (line and index + 1 < len(rows)
-                    and (match := re.fullmatch(r' {0,3}(=+|-+)[ \t]*', rows[index + 1]))):
-                underline = index + 1
-                yield 1 if match[1].startswith('=') else 2, line
-            else:
-                yield 0, line
+        elif line.startswith('#') and _PRIVATE.search(line):
+            # Invalid heading depth or spacing leaves no safe resume level.
+            return
+        elif (line and index < len(rows)
+              and (match := re.fullmatch(r' {0,3}(=+|-+)[ \t]*', rows[index]))):
+            index += 1
+            yield 1 if match[1].startswith('=') else 2, line
+        elif not commented:
+            yield 0, line
 
 
 def _cells(line: str) -> list[str]:
-    return [cell.strip().replace(r'\|', '|') for cell in re.split(r'(?<!\\)\|', line.strip('|'))]
+    cells = re.split(r'(?<!\\)\|', line)
+    # Only the outer delimiters are optional. Preserve empty boundary cells.
+    if cells and cells[0] == '':
+        cells.pop(0)
+    if cells and cells[-1] == '':
+        cells.pop()
+    return [cell.strip().replace(r'\|', '|') for cell in cells]
 
 
 def _plain(line: str) -> str:
@@ -116,7 +138,7 @@ def parse(text: str) -> Record:
     """Only a dedicated delivery table admits records. Other links are preview hints."""
     title = status = date = heading = ''
     sections: list[Section] = []
-    lines: list[str] = []
+    lines: list[Line] = []
     members: list[Member] = []
     candidates: list[str] = []
     steps: list[str] = []
@@ -176,14 +198,14 @@ def parse(text: str) -> Record:
                 candidates.append(link[2])
         if not line or line.startswith('>'):
             continue
-        if heading.casefold() in ('workflow', 'diagram', 'architecture diagram') and _LIST.match(line):
-            steps.append(_plain(_LIST.sub('', line)))
-        if line.startswith('|'):
-            cells = _cells(line)
-            if all(re.fullmatch(':?-+:?', c) for c in cells):
-                continue
-            line = ' · '.join(cells)
-        lines.append(_plain(_LIST.sub('', line)))
+        if heading.casefold() == 'workflow' and _LIST.match(line):
+            step = _plain(_LIST.sub('', line))
+            steps.append(step)
+            lines.append(Step(step))
+        elif line.startswith('|') and line.endswith('|'):
+            lines.append(tuple(_plain(cell) for cell in _cells(line)))
+        else:
+            lines.append(_plain(_LIST.sub('', line)))
     if heading and lines and not delivery:
         sections.append(Section(heading, tuple(lines)))
     if not title:

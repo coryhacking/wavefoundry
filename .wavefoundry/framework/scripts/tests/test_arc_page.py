@@ -26,11 +26,23 @@ class ArcPageTests(unittest.TestCase):
         page = render(GUIDE)
         self.assertEqual(page, render(GUIDE))
         for token in ("No milestones linked yet", "Initiative", "2026-12-17", "abc123",
-                      'href="garden%20plan.md"', "Use raised beds", "Invite neighbors",
+                      "Use raised beds", "Invite neighbors",
                       "<li>Choose site</li><li>Plant seeds</li>", "@media print"):
             self.assertIn(token, page)
+        self.assertNotIn('href="garden%20plan.md"', page)
         self.assertLess(page.index("Delivery milestones"), page.index("Next step"))
         self.assertNotRegex(page, r'https?://| src=')
+
+    def test_document_appearance_controls(self):
+        page = render(replace(GUIDE, sections=(Section("Appearance", ("Study",)),)))
+        panel = page.split('</nav>', 1)[1].split('</aside>', 1)[0]
+        self.assertIn('role="group" aria-label="Page theme" hidden', panel)
+        self.assertEqual(re.findall(r'data-mode="(\w+)"', panel), ['system', 'light', 'dark'])
+        self.assertEqual(len(re.findall(r'id="appearance"', page)), 1)
+        for token in ('wf-documents-theme', 'wf-theme', 'aria-pressed', 'localStorage.removeItem',
+                      "'Meta'", "'Control'", 'prefers-color-scheme:dark',
+                      ':root[data-theme=dark]', ':root:not([data-theme])'):
+            self.assertIn(token, page)
 
     def test_policy_matches_exact_inline_assets(self):
         page = render(GUIDE)
@@ -48,7 +60,13 @@ class ArcPageTests(unittest.TestCase):
         self.assertEqual(page.count("Soil"), 4)
         ids = re.findall(' id="([^"]+)"', page)
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertCountEqual(ids, re.findall('href="#([^"]+)"', page))
+        # The hero and the outline may link to the same section. Paint servers
+        # are referenced by SVG url() rather than by navigation.
+        self.assertEqual(set(ids), set(re.findall('href="#([^"]+)"', page))
+                         | set(re.findall(r'url\(#([^)]+)\)', page)))
+        nav = page.split('<nav ', 1)[1].split('</nav>', 1)[0]
+        self.assertCountEqual(re.findall('<section id="([^"]+)"', page),
+                              re.findall('href="#([^"]+)"', nav))
 
     def test_delivery_status_and_warning(self):
         waves = (Delivery("First", "Closed", "Planned", "Site visit", "../a%20b.md", "Conflict"),

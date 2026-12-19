@@ -91,22 +91,26 @@ def _page(root: Path, path: Path, source: bytes, record: Record) -> bytes:
 
     rows = _resolve(root, path, record.members)
     digest = sha256(source + b'\0' + repr(rows).encode()).hexdigest()
-    steps = record.steps or ('Read the outcome', 'Consider the decision', 'Check delivery evidence', 'Choose the next step')
     view = ArcView(record.title, record.status, record.date, digest, quote(path.name),
-                   vocab.ARC_NAME, vocab.CONTAINER_NAME_PLURAL, record.sections, rows, steps)
+                   vocab.ARC_NAME, vocab.CONTAINER_NAME_PLURAL, record.sections, rows, record.steps)
     body = render(view).encode()
     return f'<!-- wavefoundry:arc-html v1 {sha256(body).hexdigest()} -->\n'.encode() + body
 
 
-def _backlink(data: bytes, href: str) -> bytes:
+def _backlink(data: bytes, href: str, previous: str) -> bytes:
     text = data.decode('utf-8-sig')
     header, _, _ = text.partition('\n## ')
     if re.search(r'^\[[^\]\n]+\]\(' + re.escape(href) + r'\)\s*$', header, re.M):
         return data
+    # Replace only a generated header link, never a citation in the body.
+    old = f'[Open the offline walkthrough]({previous})'
+    link = f'[Open the offline walkthrough]({href})'
+    if old in header.splitlines():
+        return re.sub(rb'^' + re.escape(old.encode()) + rb'(?=\r?$)', link.encode(), data, count=1, flags=re.M)
     newline = b'\r\n' if b'\r\n' in data else b'\n'
     start, sep, rest = data.partition(newline + b'## ')
-    link = f'[Open the offline walkthrough]({href})'.encode()
-    return start.rstrip(b'\r\n') + newline * 2 + link + newline + sep + rest
+    encoded = link.encode()
+    return start.rstrip(b'\r\n') + newline * 2 + encoded + newline + sep + rest
 
 
 def _process(root: Path, path: Path, mode: str, wave: str) -> str:
@@ -115,13 +119,28 @@ def _process(root: Path, path: Path, mode: str, wave: str) -> str:
     if wave and not any(Path(target).parent.name.split(' ')[0] == wave for target in
                         [_target(m) for m in record.members] + ([] if record.mapped else [unquote(c) for c in record.candidates])):
         return ''
-    output = path.with_suffix('.html')
+    # arc_record_path already validated the folder and configured kind.
+    slug = path.parent.name.split(' ', 1)[1]
+    output = path.with_name(f'{vocab.ARC_KIND}-{slug}.html')
+    previous = path.with_suffix('.html')
     try:
         existing = Snapshot.read(root, output)
     except FileNotFoundError:
-        if wave:
-            return ''
         existing = Snapshot(b'', None)
+        try:
+            legacy = Snapshot.read(root, previous)
+        except FileNotFoundError:
+            if wave:
+                return ''
+        else:
+            # Lifecycle refresh never migrates filenames or creates new pages.
+            if wave:
+                output = previous
+                existing = legacy
+            else:
+                mark = _MARK.match(legacy.data)
+                if not mark or sha256(legacy.data[mark.end():]).hexdigest().encode() != mark[1]:
+                    return 'custom or edited legacy page preserved'
     if existing.identity:
         mark = _MARK.match(existing.data)
         if not mark:
@@ -130,7 +149,7 @@ def _process(root: Path, path: Path, mode: str, wave: str) -> str:
             return 'edited page preserved (inspect before --rebuild)'
     if not record.mapped and record.candidates:
         return 'confirm delivery mapping in Markdown: ' + ', '.join(record.candidates)
-    updated = _backlink(source.data, quote(output.name))
+    updated = _backlink(source.data, quote(output.name), quote(previous.name))
     if wave and updated != source.data:
         return 'missing backlink'
     page = _page(root, path, updated, record)

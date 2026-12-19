@@ -1,0 +1,321 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-Z67Qmcdh83X5GDlZOk7QltdfHFr4S+zYozaLDrymIUI='; script-src 'sha256-+8dxJObUPi405xOmcmsf307SO6TN4kk+ZW3Qryjhk0w=' 'sha256-DCK8Zz6i2zjy06NgGA5WcSohcA81MtvaTjgb5fl9xVc='">
+<title>Visual architecture and delivery guides · Wavefoundry</title>
+<script>
+(()=>{
+ const root=document.documentElement
+ const system=matchMedia('(prefers-color-scheme: dark)')
+ const key='wf-documents-theme'
+ const valid=value=>['light','dark','system'].includes(value)
+ const url=new URL(location.href)
+ const incoming=url.searchParams.get('wf-theme')
+ let mode='system'
+ function save(){
+   try{
+     if(mode==='system')localStorage.removeItem(key)
+     else localStorage.setItem(key,mode)
+   }catch{}
+ }
+ if(valid(incoming)){
+   mode=incoming
+   save()
+   url.searchParams.delete('wf-theme')
+   try{history.replaceState(history.state,'',url)}catch{}
+ }else{
+   try{const value=localStorage.getItem(key);if(valid(value))mode=value}catch{}
+ }
+ function apply(){
+   root.dataset.theme=mode==='system'?(system.matches?'dark':'light'):mode
+   for(const button of document.querySelectorAll('#appearance button')){
+     button.setAttribute('aria-pressed',String(button.dataset.mode===mode))
+   }
+   // Browsers can isolate storage for each local file.
+   if(location.protocol!=='file:')return
+   for(const link of document.querySelectorAll('a[href]')){
+     const href=link.getAttribute('href')
+     if(!/^(?:[.\w% -]+\/)*[.\w% -]+\.html?(?:[?#]|$)/i.test(href))continue
+     const target=new URL(href,location.href)
+     target.searchParams.set('wf-theme',mode)
+     link.setAttribute('href',href.split(/[?#]/)[0]+target.search+target.hash)
+   }
+ }
+ addEventListener('storage',e=>{
+   if(e.key===key||e.key===null){mode=valid(e.newValue)?e.newValue:'system';apply()}
+ })
+ document.addEventListener('DOMContentLoaded',()=>{
+   const panel=document.getElementById('appearance')
+   apply()
+   const modifier=/Mac|iPhone|iPad/.test(navigator.platform)?'Meta':'Control'
+   const hide=()=>{panel.hidden=true}
+   addEventListener('keydown',e=>{if(e.key===modifier)panel.hidden=false})
+   addEventListener('keyup',e=>{if(e.key===modifier)hide()})
+   addEventListener('blur',hide)
+   document.addEventListener('visibilitychange',hide)
+   for(const button of panel.querySelectorAll('button')){
+     button.onclick=()=>{
+       mode=button.dataset.mode
+       save()
+       apply()
+     }
+   }
+ })
+ apply()
+ system.addEventListener('change',apply)
+})()
+</script><style>/* Offline subset of design-system/exports/css/tokens.css */
+:root {
+  --ds-color-accent-brand: #064766;
+  --ds-color-accent-crestbase: #064766;
+  --ds-color-accent-cresttip: #008383;
+  --ds-color-accent-mid: #75868B;
+  --ds-color-accent-soft: #E9F1F3;
+  --ds-color-action-onprimary: #FFFFFF;
+  --ds-color-action-primary: #006D91;
+  --ds-color-feedback-success: #006A59;
+  --ds-color-feedback-successsoft: #EDF5F3;
+  --ds-color-feedback-warn: #884900;
+  --ds-color-feedback-warnsoft: #F7F2ED;
+  --ds-color-focus-ring: #5744A1;
+  --ds-color-ink-muted: #50616A;
+  --ds-color-ink-primary: #151515;
+  --ds-color-series-acs: #087D67;
+  --ds-color-series-changes: #7855B6;
+  --ds-color-series-files: #B04773;
+  --ds-color-series-index: #00758B;
+  --ds-color-series-tasks: #A25B04;
+  --ds-color-series-waves: #3975B9;
+  --ds-color-surface-border: #CDD9DC;
+  --ds-color-surface-page: #F7F7F2;
+  --ds-color-surface-panel: #FFFFFF;
+  --ds-font-body: system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ds-font-heading: system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ds-font-mono: ui-monospace,Consolas,monospace;
+  --ds-radius-lg: 16px;
+  --ds-radius-md: 8px;
+  --ds-space-1: 0.25rem;
+  --ds-space-2: 0.5rem;
+  --ds-space-3: 0.75rem;
+  --ds-space-4: 1rem;
+  --ds-space-5: 1.5rem;
+  --ds-space-6: 2rem;
+}
+:root[data-theme="dark"] {
+  --ds-color-accent-brand: #91CBE7;
+  --ds-color-accent-crestbase: #50AEFA;
+  --ds-color-accent-cresttip: #80F4DB;
+  --ds-color-accent-mid: #8FA9BF;
+  --ds-color-accent-soft: #233F59;
+  --ds-color-action-onprimary: #101010;
+  --ds-color-action-primary: #66D3ED;
+  --ds-color-feedback-success: #70DFC0;
+  --ds-color-feedback-successsoft: #232C29;
+  --ds-color-feedback-warn: #FFC36B;
+  --ds-color-feedback-warnsoft: #2E2922;
+  --ds-color-focus-ring: #C6B9FF;
+  --ds-color-ink-muted: #B7CADA;
+  --ds-color-ink-primary: #F5F5F5;
+  --ds-color-series-acs: #56DBB6;
+  --ds-color-series-changes: #BAA0FF;
+  --ds-color-series-files: #FF91BB;
+  --ds-color-series-index: #63DDEA;
+  --ds-color-series-tasks: #FFBE60;
+  --ds-color-series-waves: #65B6FF;
+  --ds-color-surface-border: #36526C;
+  --ds-color-surface-page: #101010;
+  --ds-color-surface-panel: #102337;
+}
+:root{--wf-brand:var(--ds-color-accent-brand);--wf-line:var(--ds-color-surface-border);--wf-muted:var(--ds-color-ink-muted);--wf-alt:var(--ds-color-accent-soft);--wf-action:var(--ds-color-action-primary);--wf-panel-radius:16px;--wf-paper:#F7F7F2;--wf-ink:#151515;--wf-foam:#80F4DB;--wf-space-4:16px;--wf-space-6:24px;--wf-space-8:32px}
+body{font-size:16px;line-height:1.55}
+main{max-width:1440px;margin:auto;padding:0 5vw} .row,.brand,.buttons{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.row{justify-content:space-between}
+.brand{gap:.22em;font-weight:720;font-size:23px;letter-spacing:-.055em;flex-wrap:nowrap}.mark{width:1.4em;height:1.4em;color:var(--wf-brand);flex:none}
+main{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(32px,3.5vw,52px)}
+aside{position:sticky;top:0;align-self:start;padding:40px 0;max-height:100vh;overflow:auto}
+nav{margin:12px 0 20px}nav a{display:block;padding:7px 14px;color:var(--wf-muted);text-decoration:none;font-size:15px}
+nav a:hover{color:var(--wf-action);text-decoration:underline}
+nav a[aria-current]{background:var(--wf-alt);color:var(--wf-brand)}
+.mast .brand{color:inherit;text-decoration:none}
+.article{min-width:0}
+nav{display:block}
+nav a{font-weight:400}
+aside small,.tag{font:700 11px/1.5 var(--ds-font-mono);color:var(--wf-muted);letter-spacing:.1em;text-transform:uppercase}
+h1,h2{font:normal clamp(38px,5vw,78px)/1.05 Georgia,"Times New Roman",serif;letter-spacing:-.05em}
+h2{font-size:clamp(34px,3.6vw,52px);margin:10px 0 20px}
+h3{font-size:20px;letter-spacing:-.03em}
+#overview{padding-top:48px;padding-bottom:0;border:0}
+.tag{margin:32px 0 0}
+.hero .btn,#menu{display:inline-flex;align-items:center;padding:10px 15px;min-height:42px;font:650 14px/1.4 var(--ds-font-body);border:1px solid var(--ds-color-accent-mid);background:var(--ds-color-surface-panel);color:inherit;border-radius:8px;text-decoration:none;cursor:pointer}
+.buttons{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.hero{position:relative;isolation:isolate;overflow:hidden;border-radius:var(--wf-panel-radius);background:radial-gradient(ellipse at 98% 78%,#096474,transparent 60%),linear-gradient(122deg,#071822,#092e46);color:white;padding:clamp(32px,3.5vw,52px);container-type:inline-size}
+[data-theme="dark"] .hero{background:radial-gradient(ellipse at 95% 82%,#102d38,transparent 60%),linear-gradient(120deg,#121313,#151819);box-shadow:inset 0 0 0 1px var(--wf-line)}
+.hero h1{font-size:clamp(48px,8.8cqw,90px);margin:clamp(48px,8cqw,88px) 0 var(--wf-space-4)}
+.hero em{color:var(--wf-foam)}
+.hero p{margin:0;max-width:34ch;color:#DFEFF2;font-size:clamp(16px,2.1cqw,19px)}
+.hero .buttons{margin-top:var(--wf-space-8);gap:var(--wf-space-6)}
+.hero .btn{background:var(--wf-paper);color:var(--wf-ink);border:none;gap:var(--wf-space-4)}
+.hero .btn:hover{background:var(--wf-foam)}
+.hero .buttons a:not(.btn){color:white;font-weight:600;font-size:.92rem}
+.hero a:focus-visible{outline-color:var(--wf-foam)}
+.sea{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+[data-theme="dark"] .mast .mark use{fill:url(#surf)}
+[data-theme="light"] .mast .mark use{fill:url(#coast)}
+@container(max-width:630px){.hero .sea{width:125%;left:-25%;mask-image:linear-gradient(to right,transparent 57%,black 92%)}.hero p{max-width:29ch}}
+@container(max-width:420px){.hero h1{font-size:clamp(40px,14cqw,58px);max-width:6ch}.hero .buttons{gap:var(--wf-space-4)}.hero .sea{width:170%;left:-70%;mask-image:linear-gradient(to right,transparent 78%,#0006)}}
+
+.hero h1{font-size:clamp(40px,8cqw,84px);margin-top:clamp(18px,2.6cqw,28px)}
+.hero .buttons{margin-top:24px}
+#menu{display:none}
+@media(max-width:1040px){
+ main{display:block}
+ aside{background:var(--ds-color-surface-page);padding:10px 0;z-index:50;max-height:65vh;border-bottom:1px solid var(--rule)}
+ #menu{display:inline-flex;margin-left:12px}
+ #menu[aria-expanded=false]+nav{display:none}
+ main [id]{scroll-margin-top:78px!important}
+ #overview{padding-top:24px}
+}
+@media(max-width:630px){.brand{font-size:19px}.hero{padding:24px}.hero h1{max-width:none;font-size:clamp(32px,12cqw,52px)}}
+@media print{aside,header,.buttons{display:none}main{display:block}.hero{print-color-adjust:exact}}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--ds-color-surface-page);color:var(--ds-color-ink-primary);font:16px/1.55 var(--ds-font-body);--g:var(--ds-color-action-primary);--rule:var(--wf-line)}
+:root[data-theme=dark]{color-scheme:dark}
+a{color:var(--g);text-underline-offset:4px}
+:focus-visible{outline:3px solid var(--ds-color-focus-ring);outline-offset:3px}
+.article > section[tabindex="-1"]:focus{outline:none}
+section{padding:40px 0;border-bottom:1px solid var(--rule)}
+small{font:700 11px/1.6 var(--ds-font-mono);letter-spacing:.09em;text-transform:uppercase;color:var(--g)}
+.hero h1{font-size:clamp(32px,6.8cqw,76px);max-width:none}
+.hero em{display:block}
+h3{margin:32px 0 10px}p{max-width:72ch}
+#meta{display:block;margin-top:24px}
+#intent{font-size:18px}
+main [id]{scroll-margin-top:22px}
+button{background:var(--ds-color-surface-panel);border:1px solid var(--ds-color-accent-mid);color:inherit;border-radius:8px;font:600 14px/1.4 var(--ds-font-body);padding:10px 14px;cursor:pointer}
+button:hover{border-color:var(--g);color:var(--g)}
+button[aria-pressed=true]{background:var(--g);color:var(--ds-color-action-onprimary);border-color:var(--g)}
+.mast{display:flex;align-items:center;justify-content:space-between;margin:0 0 22px}
+.mast .brand{font-size:20px;gap:.32em;letter-spacing:-.045em}
+
+.eyebrow{color:#80F4DB;letter-spacing:.14em}
+#appearance:not([hidden]){display:flex;gap:4px;margin:8px 0;grid-column:1/-1}
+#appearance button{display:grid;place-items:center;background:transparent;border:0;border-radius:8px;color:var(--wf-muted);width:36px;height:36px;padding:0;cursor:pointer}
+#appearance button:hover,#appearance button[aria-pressed=true]{color:var(--wf-action);background:var(--wf-alt)}
+#appearance svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.rail-tools{display:flex;align-items:center;justify-content:flex-end;padding-top:4px}
+@media(max-width:1040px){
+ aside{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px}
+ .mast{margin:0}
+ #menu{margin:0;padding:8px 10px;font-size:13px}
+ aside small{display:none}
+ nav,.rail-tools{grid-column:1/-1}
+ aside .rail-tools{display:none}
+ #contents.open~.rail-tools{display:flex;padding:8px 12px}
+}
+@media print{aside{display:none}}
+#migration .pair>div{padding:18px;overflow-wrap:anywhere}
+
+body>svg{position:absolute}
+.mark use{fill:url(#coast)}
+.hero h1{font-size:clamp(26px,6.6cqw,76px)}
+.article{overflow-wrap:anywhere}
+figure,article{margin:24px 0;padding:20px;background:var(--ds-color-surface-panel);border:1px solid var(--rule);border-radius:var(--ds-radius-lg)}
+article h3{margin:0 0 10px}
+article strong{color:var(--ds-color-feedback-warn);border:1px solid;border-radius:20px;padding:2px 10px;font-size:14px}
+.flow{display:flex;align-items:center;gap:12px;text-align:center}
+.flow b{flex:1;padding:16px 8px;border-radius:8px;background:var(--wf-alt);color:var(--wf-brand)}
+.flow b:last-child{color:var(--ds-color-feedback-success);background:var(--ds-color-feedback-successsoft)}
+.flow span{font-size:24px;color:var(--g)}
+figcaption{margin-top:16px;color:var(--wf-muted);font-size:14px}
+li{margin-bottom:12px;max-width:68ch}
+li::marker{color:var(--g);font-weight:700}
+@media(max-width:680px){.flow{flex-direction:column;gap:4px}.flow b{width:100%}.flow span{transform:rotate(90deg)}}
+@media print{figure,article{break-inside:avoid}.hero,.hero em,.hero p,.hero small{background:white;color:black}.sea,.buttons{display:none}}
+.metrics{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.metrics b{padding:10px 16px;background:var(--wf-alt);border-radius:8px;color:var(--wf-brand)}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:15px}caption{text-align:left;font-weight:bold;color:var(--g)}th,td{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--rule);min-width:10em}th{background:var(--wf-alt)}
+details{padding:14px 0;border-top:1px solid var(--rule)}summary{cursor:pointer;font-weight:650;color:var(--g)}.flow+.flow{margin-top:12px}
+@media print{td,th{min-width:0}details::details-content{display:block}}
+meter{display:block;width:100%;height:18px;accent-color:var(--g)}.mock details{padding:12px}.mock details[open]{background:var(--wf-alt);border-radius:8px}.mock small{display:block;margin-top:20px}.mock h3{margin-top:8px}</style></head><body id="page-top">
+<svg width="0" height="0" aria-hidden="true"><defs><linearGradient id="coast" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="86"><stop stop-color="#008383"/><stop offset="1" stop-color="#064766"/></linearGradient><linearGradient id="surf" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="86"><stop stop-color="#80F4DB"/><stop offset="1" stop-color="#50AEFA"/></linearGradient><path id="crest" d="M4.14 86h16l17.68 -52h-16ZM36.22 74h16l20.40 -60h-16ZM62.18 80h16l17.68 -52h-16Z"/></defs></svg>
+<main><aside><div class="mast"><a href="#page-top" class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 100 100"><use href="#crest"/></svg>Wavefoundry</a>
+</div>
+<small>Arc · 26f8x</small><button id="menu" aria-expanded="false" aria-controls="contents">Contents</button>
+<nav id="contents" aria-label="Contents"><a href="#overview">Overview</a><a href="#outcome">The opportunity</a><a href="#changes">What changes</a><a href="#architecture">Architecture</a><a href="#workflow">How it works</a><a href="#examples">Examples</a><a href="#decisions">Decisions</a><a href="#roadmap">Delivery roadmap</a><a href="#delivery-waves">Delivery waves</a><a href="#measures">Success measures</a><a href="#risks">Risks and limits</a><a href="#next">Next decision</a></nav><div id="appearance" role="group" aria-label="Page theme" hidden><button type="button" data-mode="system" aria-label="System" title="System"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4M8 21h8"/></svg></button><button type="button" data-mode="light" aria-label="Light" title="Light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button type="button" data-mode="dark" aria-label="Dark" title="Dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg></button></div></aside><div class="article"><section id="overview"><div class="hero">
+<svg class="sea" viewBox="0 0 1000 480" preserveAspectRatio="none" aria-hidden="true">
+<defs><linearGradient id="swell" x1="0" x2="1" y1="1" y2="0"><stop stop-color="#50AEFA" stop-opacity="0"/><stop offset=".48" stop-color="#50AEFA"/><stop offset=".82" stop-color="#80F4DB"/><stop offset="1" stop-color="#C8FFF4"/></linearGradient></defs>
+<g id="lines" fill="none" stroke="url(#swell)"/></svg>
+<small class="eyebrow">Arc overview · Design reference</small>
+<h1>Visual architecture <em>and delivery guides</em></h1>
+<p>How to show what changes, what the team has proved and what still needs a decision.</p>
+<div class="buttons"><a class="btn" href="#workflow">Explore the workflow ↓</a><a href="#delivery-waves">Delivery waves</a></div></div>
+<small id="meta">Arc 26f8x · Paused · Verified 2026-12-19</small><div class="metrics"><b>8 proposed increments</b><b>2 linked waves</b><b>2 closed</b></div><p>Next decision · Can an unfamiliar reader explain the proposed change from a single file?</p></section>
+<section id="outcome" tabindex="-1"><small>01</small><h2>The opportunity</h2><p>The existing generator produces a portable reading guide from Markdown and linked wave records. The custom install-once walkthrough goes further with a service diagram, a rollback rehearsal and a dependency map. Its interactive content needs manual maintenance. A generic workflow list does not explain which components own data or which change has to ship first.</p><p>A product owner, engineer or reviewer can open one HTML file and explain why an initiative matters, how the proposed change works, what is proven and which decision comes next. The file remains useful when forwarded without the repository and when revisited after delivery.</p><p>Success means an unfamiliar reader can reconstruct those facts in five to ten minutes, including a material tradeoff and a limit of the evidence. Compare answers with the source record. Count unsupported conclusions, missed dependencies and questions requiring an author to explain the page.</p></section>
+<section id="changes" tabindex="-1"><small>02</small><h2>What changes</h2><div class="scroll" tabindex="0"><table><caption>What changes</caption><thead><tr><th scope="col">Today</th><th scope="col">Target</th><th scope="col">What stays authoritative</th></tr></thead><tbody><tr><td>Readers piece together links and prose</td><td>A dated overview connects intent to delivery</td><td>The arc author owns the explanation</td></tr><tr><td>One-off diagrams require manual upkeep</td><td>Named relationships drive repeatable diagrams</td><td>Authors supply each connection</td></tr><tr><td>A wave can close before its outcome is known</td><td>Readers see delivery and outcome evidence separately</td><td>Each linked wave owns its status</td></tr></tbody></table></div></section>
+<section id="architecture" tabindex="-1"><small>03</small><h2>Architecture</h2><figure><div class="flow"><b>Arc + linked waves<br>Design system</b><span aria-hidden="true">→</span><b>Local renderer</b><span aria-hidden="true">→</span><b>Offline HTML</b></div><figcaption>Proposed · Only the exported snapshot travels to the recipient.</figcaption></figure><p>Proposed. The planner writes the public explanation. The renderer reads only local inputs. A reviewer can open the result without access to the project.</p><div class="scroll" tabindex="0"><table><caption>Architecture</caption><thead><tr><th scope="col">From</th><th scope="col">Interaction</th><th scope="col">To</th></tr></thead><tbody><tr><td>Planning agent</td><td>Records intent, tradeoffs and examples</td><td>Arc Markdown</td></tr><tr><td>Arc Markdown</td><td>Supplies public sections and member links</td><td>Local renderer</td></tr><tr><td>Linked wave records</td><td>Supply status and conflicts</td><td>Local renderer</td></tr><tr><td>Design system</td><td>Supplies embedded visual tokens and Crest</td><td>Local renderer</td></tr><tr><td>Local renderer</td><td>Escapes text and embeds diagrams</td><td>Offline HTML</td></tr><tr><td>Offline HTML</td><td>Gives a dated view to</td><td>Reader</td></tr></tbody></table></div><p>The arc owns the explanation and presentation of planning and delivery evidence. Markdown remains authoritative for the outcome and proposed path. Linked wave records and review evidence establish delivery state. The overview cannot approve work, change a project, authorize access or stand in for an independent review.</p><p>A recipient should need no server, network, plugin or repository to understand the page. Optional source links may require the checkout. Never include credentials, private transcripts or raw internal records just because they are locally accessible.</p><details><summary>Choosing a diagram</summary><p>Choose the diagram that answers a reader’s question. Use only the views that change understanding. Every view needs a plain-language equivalent and a caption indicating whether it shows observed, proposed or simulated behavior.</p><p>- <b>What changes?</b> Compare current and target structures with consistent component names. Identify owners, interfaces, data stores, external systems and trust boundaries.
+- <b>What happens next?</b> A sequence view follows one request across actors. Show concurrent work, decisions and recovery when an interaction fails.
+- <b>What could break?</b> A dependency view labels directed connections with contracts and versions. Trace known callers and state the limits of coverage.
+- <b>How do we get there?</b> A migration view highlights introduced, retained and retiring components at each stage. Connect each change to its proposed increment or recorded wave.
+- <b>Who decides?</b> A process view for nontechnical work shows participants, handoffs, evidence and decision authority.</p><p>Prefer local, deterministic rendering. Evaluate embedded SVG from a constrained diagram format against structured relationships rendered with the existing graph layout tools. Compare readability, accessibility, maintenance, offline size and safety before selecting an engine.</p></details></section>
+<section id="workflow" tabindex="-1"><small>04</small><h2>How it works</h2><details><summary>01 · Define the outcome</summary><p>Identify the beneficiary, current constraint, intended outcome and next decision.</p></details><details><summary>02 · Map the change</summary><p>Explain the important structure or process, including what changes and what stays in place.</p></details><details><summary>03 · Rehearse a failure</summary><p>Trace one normal case and one consequential failure, handoff or recovery.</p></details><details><summary>04 · Check delivery</summary><p>Resolve participating waves and distinguish recorded outcomes from proposed increments.</p></details><details><summary>05 · Share a snapshot</summary><p>Render a portable overview and check it against the record before sharing.</p></details><details><summary>06 · Revisit the decision</summary><p>Revisit the explanation when scope, evidence or decisions change. At closure show what actually shipped, deferred obligations and lessons.</p></details><figure><div class="flow"><b>Link fails</b><span aria-hidden="true">→</span><b>Show unknown</b><span aria-hidden="true">→</span><b>Repair link and refresh</b></div><figcaption>Recovery · A missing file cannot establish progress.</figcaption></figure></section>
+<section id="examples" tabindex="-1"><small>05</small><h2>Examples</h2><h3>Concept · Can a reader tell delivery from impact?</h3><p>A product owner opens an overview for a fictional project. Select a view to follow the decision.</p>
+<figure class="mock"><div class="tabs"><details name="mock" open><summary>01 · Overview</summary><small>What shipped?</small><h3>1 of 1 waves closed</h3><p>The team delivered the guide. Closing the wave records delivery.</p></details><details name="mock" ><summary>02 · Evidence</summary><small>Did it help?</small><h3>Outcome unmeasured</h3><p>Nobody has tested whether a new reader can explain the change.</p></details><details name="mock" ><summary>03 · Next decision</summary><small>Who verifies the result?</small><h3>Request a reader test</h3><p>The product owner needs reader evidence before expanding the rollout.</p></details></div><figcaption>Illustration only · We still need to test whether readers notice missing evidence. Detailed states, keyboard behavior and acceptance checks belong in delivery specs.</figcaption></figure><p>Illustration. A team moves several projects to one shared service. A product owner sees the goal and expected reduction in repeated setup. An engineer follows a request to the correct project and sees what prevents unauthorized access. A reviewer rehearses a failed upgrade and checks whether the unaffected project stays available. A successful simulation supplies no evidence that the migration has shipped.</p><p>For a process change, a support lead follows an escalation from intake to resolution. A handoff diagram identifies who can accept the case, which evidence travels with it and what happens if nobody responds. No software component diagram is necessary.</p></section>
+<section id="decisions" tabindex="-1"><small>06</small><h2>Decisions</h2><p>Use Arc overview as the reader-facing label. Keep the canonical record at arc.md. In the default vocabulary, share arc-&lt;arc-slug&gt;.html. This guide is arc-visual-architecture-and-delivery-guides.html. A title edit leaves the shared name stable.</p><p>Use the Wavefoundry design system from the first overview. Embed the Crest and wordmark, theme colors and typography so the file keeps its identity offline. Keep the project name and arc title distinct from the publisher.</p><p>The author explains the need, alternatives and consequences. The renderer supplies consistent navigation, diagrams and accessible presentation. Dates describe the snapshot. Someone receiving an old copy must be able to identify it as such.</p><p>Qualitative assessment. Revisit the choice if authored extensions cannot survive a routine refresh.</p><div class="scroll" tabindex="0"><table><caption>Decision matrix</caption><thead><tr><th scope="col">Approach</th><th scope="col">Reader experience</th><th scope="col">Maintenance</th><th scope="col">Decision</th></tr></thead><tbody><tr><td>Markdown alone</td><td>Requires familiarity with project records</td><td>Simple edits</td><td>Keep as source</td></tr><tr><td>Bespoke HTML</td><td>Tailored simulations</td><td>Manual updates</td><td>Protect existing examples</td></tr><tr><td>Generated overview</td><td>Consistent navigation and diagrams</td><td>One renderer to maintain</td><td>Selected baseline</td></tr><tr><td>Structured extensions</td><td>Rich project scenarios</td><td>Requires versioned interfaces</td><td>Evaluate later</td></tr></tbody></table></div></section>
+<section id="roadmap" tabindex="-1"><small>07</small><h2>Delivery roadmap</h2><figure><div class="flow"><b>Authoring standard</b><span aria-hidden="true">→</span><b>Presentation<br>+ diagrams</b><span aria-hidden="true">→</span><b>Interactive scenarios</b></div><div class="flow"><b>Authoring standard</b><span aria-hidden="true">→</span><b>Traceability</b><span aria-hidden="true">→</span><b>Lifecycle refresh</b></div><div class="flow"><b>Both branches</b><span aria-hidden="true">→</span><b>Validation</b><span aria-hidden="true">→</span><b>Reference guides</b></div><figcaption>Proposed · Both branches converge on offline validation.</figcaption></figure><details><summary>01 · Authoring standard.</summary><p> Establish the required reader questions, sample briefs and branded baseline renderer. Test whether a recipient can explain the initiative without its author.</p></details><details><summary>02 · Presentation.</summary><p> Extend the baseline with reusable diagram legends, status labels and print layouts for complex figures.</p></details><details><summary>03 · Architecture diagrams.</summary><p> Compare local rendering approaches on the same diagrams. Start with structure, dependency and sequence views with text equivalents.</p></details><details><summary>04 · Interactive scenarios.</summary><p> Add reusable examples for success, failure, recovery and architecture evolution. Keep the core narrative usable without interaction.</p></details><details><summary>05 · Traceability.</summary><p> Connect components, decisions and outcomes to relevant evidence. Distinguish missing evidence from a negative result.</p></details><details><summary>06 · Lifecycle refresh.</summary><p> Regenerate from authoritative changes while protecting authored extensions and reporting drift. Preserve a dated final snapshot at closure.</p></details><details><summary>07 · Portability and validation.</summary><p> Check disconnected use, accessibility, safe content, freshness and generation cost against representative records.</p></details><details><summary>08 · Reference guides.</summary><p> Compare a complex technical migration and a short process change. Publish reusable examples only after unfamiliar readers verify the intended meaning.</p></details><details><summary>Inspect all nine dependencies</summary><p>Proposed dependencies. Presentation and diagrams can proceed in parallel. Their first shared test is a scenario with an accessible explanation. These connections describe design work, not recorded wave dependencies.</p><div class="scroll" tabindex="0"><table><caption>Roadmap</caption><thead><tr><th scope="col">From</th><th scope="col">Interaction</th><th scope="col">To</th></tr></thead><tbody><tr><td>Authoring standard</td><td>Defines content for</td><td>Presentation</td></tr><tr><td>Authoring standard</td><td>Names relationships for</td><td>Architecture diagrams</td></tr><tr><td>Authoring standard</td><td>Establishes evidence rules for</td><td>Traceability</td></tr><tr><td>Presentation</td><td>Supplies controls for</td><td>Interactive scenarios</td></tr><tr><td>Architecture diagrams</td><td>Supplies views for</td><td>Interactive scenarios</td></tr><tr><td>Traceability</td><td>Identifies changed inputs for</td><td>Lifecycle refresh</td></tr><tr><td>Interactive scenarios</td><td>Requires offline checks in</td><td>Portability and validation</td></tr><tr><td>Lifecycle refresh</td><td>Requires preservation checks in</td><td>Portability and validation</td></tr><tr><td>Portability and validation</td><td>Qualifies</td><td>Reference guides</td></tr></tbody></table></div></details></section>
+<section id="delivery-waves" tabindex="-1"><small>08</small><h2>Delivery waves</h2><article><h3><a href="../../waves/26dwd%20arc-overview-standard/wave.md">26dwd · Arc overview standard</a></h3><strong>closed</strong><p>The standard guide and authoring guidance passed delivery review, including private heading regressions.</p></article><article><h3><a href="../../waves/26fpu%20arc-concept-walkthroughs/wave.md">26fpu · Arc concept walkthroughs</a></h3><strong>closed</strong><p>The installation example demonstrates both views. Review verified that malformed rows remain ordinary tables.</p></article><p>Wave 26cj6 delivered the original generator. Arc 26916 demonstrates the custom design. Neither establishes delivery of this proposal.</p></section>
+<section id="measures" tabindex="-1"><small>09</small><h2>Success measures</h2><figure><small>Observed · Agent reader exercise</small><p><label>Clinic bookings · 6 of 6 facts <meter value="6" max="6"></meter></label></p><p><label>Support escalation · 6 of 6 facts <meter value="6" max="6"></meter></label></p><figcaption>One reader per example. Both identified the beneficiary, problem, approach, tradeoff, missing proof and next decision.</figcaption></figure><div class="scroll" tabindex="0"><table><caption>Success measures</caption><thead><tr><th scope="col">Measure</th><th scope="col">Baseline</th><th scope="col">Target</th><th scope="col">How to check</th></tr></thead><tbody><tr><td>Comprehension</td><td>Unmeasured</td><td>Six correct answers in ten minutes</td><td>Independent reader exercise</td></tr><tr><td>Unfounded conclusions</td><td>Unmeasured</td><td>Zero</td><td>Compare claims with the answer key</td></tr><tr><td>Offline access</td><td>Existing static guide</td><td>Preserve on desktop and phone</td><td>Open a detached copy without network</td></tr><tr><td>Authored work</td><td>Custom pages maintained manually</td><td>Zero silent overwrites</td><td>Edit a page before refresh</td></tr></tbody></table></div><p>Two agent readers each recovered all six expected facts. These results describe a small exercise, not a human comprehension study.</p></section>
+<section id="risks" tabindex="-1"><small>10</small><h2>Risks and limits</h2><p>If a wave record disappears, show unknown status and retain the warning until the link is repaired. If a custom page changes, preserve it and ask its owner to reconcile the update. If a scenario succeeds, label it illustrative until a separate test establishes the outcome.</p><p>This is a hand-maintained reference. The generator now renders public tables, directed connections, expandable steps and measured bars. It cannot update custom simulations. Two independent agent readers answered six questions each using the HTML alone. Human comprehension and operating costs remain unmeasured.</p></section>
+<section id="next" tabindex="-1"><small>11</small><h2>Next decision</h2><p>Both waves closed on 19 December 2026. The operator paused this arc pending feedback from real use. No follow-up wave is scheduled. When the installation overview is shared, ask a product owner and an engineer to trace a failed handoff using only that file. Resume if they need help identifying a dependency, a recovery step or the next decision.</p></section>
+</div></main><script>
+const $=id=>document.getElementById(id)
+for(let i=0;i<64;i++){
+ const t=i/63
+ const path=`M${210+360*t} 510 C ${830-100*t} ${410+80*t}, ${620+220*t} ${-38+650*t}, 1060 ${55+415*t}`
+ $('lines').insertAdjacentHTML('beforeend',`<path d="${path}" stroke-width="1.35" opacity="${.9-.65*t}"/>`)
+}
+
+const links=Array.from($('contents').querySelectorAll('a'))
+const targets=links.map(link=>$(link.hash.slice(1)))
+function menu(open){
+ $('menu').setAttribute('aria-expanded',String(open))
+ $('contents').classList.toggle('open',open)
+}
+$('menu').onclick=()=>menu(!$('contents').classList.contains('open'))
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape' && $('contents').classList.contains('open')){menu(false);$('menu').focus()}
+})
+let active
+function track(){
+ const bottom=scrollY+innerHeight>=document.documentElement.scrollHeight-2
+ const threshold=Math.max(80,Math.min(140,innerHeight*.18))
+ let i=0
+ targets.forEach((target,j)=>{if(target.getBoundingClientRect().top<=threshold)i=j})
+ if(bottom)i=targets.length-1
+ if(active===links[i])return
+ active?.removeAttribute('aria-current')
+ active=links[i]
+ active.setAttribute('aria-current','location')
+ $('menu').setAttribute('aria-label','Contents · '+active.textContent)
+ const rail=$('contents').parentElement
+ if(getComputedStyle($('menu')).display==='none'){
+  if(active.offsetTop<rail.scrollTop)rail.scrollTop=active.offsetTop
+  if(active.offsetTop+active.offsetHeight>rail.scrollTop+rail.clientHeight)
+   rail.scrollTop=active.offsetTop+active.offsetHeight-rail.clientHeight
+ }
+}
+function reveal(){
+ const target=targets.find(node=>'#'+node.id===location.hash)
+ if(target?.matches('details'))target.open=true
+}
+links.forEach((link,i)=>link.addEventListener('click',()=>{
+ menu(false)
+ const target=targets[i]
+ if(target.matches('details'))target.open=true
+ target.tabIndex=-1
+ target.focus({preventScroll:true})
+}))
+addEventListener('hashchange',reveal)
+addEventListener('scroll',track,{passive:true})
+addEventListener('resize',track)
+new ResizeObserver(track).observe(document.querySelector('main'))
+reveal()
+track()
+</script></body></html>

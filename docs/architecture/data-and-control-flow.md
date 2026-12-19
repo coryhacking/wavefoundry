@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-18
+Last verified: 2026-12-19
 
 ## Runtime advisory boundary
 
@@ -206,9 +206,23 @@ Completion evidence reuses `scanner_skips.py` and its atomic guard-history recor
 
 Default layout is `docs/arcs/<id> <slug>/arc.md`. The record contains the outcome and success evidence, useful path and dependencies, progress with wave links, and next step. It summarizes authoritative evidence; wave closure alone does not establish benefit. Waves retain their existing folders, changes and review authority. The shared lifecycle ID producer recognizes the arc kind separately from change kinds and includes arc records in collision discovery. There is no new endpoint, status database or approval gate.
 
-Plan arc calls `wf arc-html --arc SHORT_ID --write` after creating or revising a record. The ordered Workflow list supplies the diagram. Only local record links in the first column of the Delivery waves table (using the configured plural) select delivery records. Their statuses take precedence over summaries. Conflicts remain visible and missing records stay unknown.
+Plan arc calls `wf arc-html --arc SHORT_ID --write` after creating or revising a record.
 
-Preview and `--check` leave files untouched. The generator maintains a relative backlink and a sibling `<source-stem>.html`. Normal writes protect edited pages. A targeted `--rebuild` requires `--arc` and can replace an edited marked page. Custom pages remain protected.
+Treat public headings, prose, tables and labels as shareable offline. A `## Private` heading hides itself and its entire subtree until a valid sibling or higher heading. The same rule applies to nested private headings. A malformed marker such as `##Private` fails closed and hides everything through the end of the file.
+
+Under `## Workflow`, number one step per item. Use `1. Label — description` for a heading with its description always visible or a plain numbered item for a simple step. Without authored steps there is no automatic workflow fallback. Diagrams and reading tips never supply steps.
+
+Use ordinary Markdown pipe tables with outer pipes, a separator row, unique nonempty headers and the same number of cells in every row. Under `## Architecture`, `## Roadmap`, `## Handoffs` or any other public H2, choose the headers by the reader’s question.
+
+- **Who sends what to whom?** Use `| From | Interaction | To |` for directed edges. Give each branch and join its own rows. For a process, show who accepts responsibility. For an integration, name the exchange. For security, show what crosses a trust boundary and where access is checked. Label proposed dependencies explicitly.
+- **How much did we measure?** Use `| Measure | Observed | Scale |` for measured bars. For performance, put the unit in Measure, such as `Latency (ms)`. Use bare decimal numbers with `0 <= Observed <= Scale` and a positive Scale. Keep unknowns in text and distinguish targets from observations.
+- **What changes or what do we give up?** Compare migration stages, rollback conditions or decision tradeoffs side by side. Other tables render as ordinary text cells. Delivery waves retains its special membership rules.
+
+The renderer specializes two additional public tables, one per H2. Exact headers `Screen | User sees | Action | Open question` give an illustrative sequence with native disclosure controls. Exact headers `Evidence | Source | Limitation | Next check` give attributed observations with explicit limits. All cells must be populated. Otherwise the ordinary table or readable text remains. Both views retain a table alternative and escape every value. The source label is inert. Neither format establishes delivery or approval.
+
+Only local record links in the first column of the Delivery waves table (using the configured plural) select delivery records. Their statuses take precedence over summaries. Conflicts remain visible and missing records stay unknown.
+
+Preview and `--check` leave files untouched. The generator maintains a relative backlink and a sibling `arc-<arc-slug>.html`. Normal writes protect edited pages. A targeted `--rebuild` requires `--arc` and can replace an edited marked page. Custom pages remain protected.
 
 `vocabulary_profile.ARC_NAME` and `ARC_KIND`, the `plan-arc` prompt-name override, and `record_paths.ARCS_ROOT` supply downstream naming. An Epic distribution can use `docs/epics/<id> <slug>/epic.md` and Plan epic / wf-plan-epic. Naming changes never silently rename arc documents; an explicit migration retains IDs/content and repairs references. Read-only invocations write nothing; installation/rendering creates no arc records. Envision can suggest optional subsequent Plan arc work; Plan spec uses supplied context without redirecting requests or making arcs mandatory. Subsequent lifecycle work rechecks mutable facts and leaves vision ownership intact.
 

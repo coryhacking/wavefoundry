@@ -3043,7 +3043,7 @@ class WaveLifecycleMutationTests(unittest.TestCase):
             encoding="utf-8",
         )
         self.assertIn("written", arc_walkthrough.run(self.root, "write", "abc12").values())
-        page = source.with_suffix(".html")
+        page = source.with_name(f"{vocabulary_profile.ARC_KIND}-garden.html")
         self.assertIn("<strong>active</strong>", page.read_text(encoding="utf-8"))
         result = self.srv.wf_pause_wave_response(self.root, wave_id, mode="create")
         self.assertEqual(result["status"], "ok")

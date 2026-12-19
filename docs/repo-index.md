@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-18
+Last verified: 2026-12-19
 
 ## Repository Summary
 
@@ -35,28 +35,28 @@ between the markers is machine-maintained; the surrounding narrative is not.
 
 | Area | Path | Kind | Size (nodes) |
 | ---- | ---- | ---- | ------------ |
-| tests | `.wavefoundry/framework/scripts/tests` | code | 25891 |
-| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1604 |
-| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 640 |
-| memory/ann_reference_eval | `.wavefoundry/framework/scripts` | code | 584 |
-| scripts/upgrade_extensions | `.wavefoundry/framework/scripts` | code | 528 |
-| record_paths | `.wavefoundry/framework/scripts` | code | 447 |
-| graph | `.wavefoundry/framework/scripts` | code | 425 |
-| setup | `.wavefoundry/framework/scripts` | code | 370 |
-| framework/scripts | `.wavefoundry/framework/scripts` | code | 301 |
-| indexer | `.wavefoundry/framework/scripts` | code | 281 |
+| tests | `.wavefoundry/framework/scripts/tests` | code | 25909 |
+| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1681 |
+| framework/scripts — connect | `.wavefoundry/framework/scripts` | code | 776 |
+| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 596 |
+| scripts/upgrade_extensions | `.wavefoundry/framework/scripts` | code | 530 |
+| setup | `.wavefoundry/framework/scripts` | code | 472 |
+| framework/scripts — update_graph_index | `.wavefoundry/framework/scripts` | code | 425 |
+| arc_page | `.wavefoundry/framework/scripts` | code | 336 |
+| framework/scripts — is_zombie | `.wavefoundry/framework/scripts` | code | 325 |
+| context_efficiency | `.wavefoundry/framework/scripts` | code | 252 |
 | wave_lint_lib | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 251 |
 | action_record | `.wavefoundry/framework/scripts` | code | 234 |
 | framework/dashboard | `.wavefoundry/framework/dashboard` | code | 232 |
 | chunker | `.wavefoundry/framework/scripts` | code | 229 |
-| scripts/scripts/vendored_integrity 1 | `.wavefoundry/framework/scripts` | code | 220 |
-| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 111 |
-| memory_eval | `.wavefoundry/framework/scripts` | code | 98 |
+| run_tests | `.wavefoundry/framework/scripts` | code | 148 |
+| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 118 |
+| memory_eval | `.wavefoundry/framework/scripts` | code | 80 |
 | mcp_tool_extensions | `.wavefoundry/framework/scripts` | code | 79 |
 | contained_files | `.wavefoundry/framework/scripts` | code | 76 |
-| tensorwell_client | `.wavefoundry/framework/scripts` | code | 68 |
 | oracle | `.wavefoundry/framework/scripts/tests/oracle` | code | 52 |
 | gen_codebase_map | `.wavefoundry/framework/scripts` | code | 50 |
+| graph_cluster | `.wavefoundry/framework/scripts` | code | 47 |
 | 1yd24 fixture-fidelity | `docs/waves/1yd24 fixture-fidelity` | code | 7 |
 | configuration | `(root)` | config | 15 |
 <!-- wave:repo-index-modules end -->
