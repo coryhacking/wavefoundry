@@ -116,9 +116,7 @@ The Wave Framework addresses this by giving agents a persistent operating surfac
   README.md       This file — project owner orientation
 ```
 
-Each release ships exactly one semver package (`wavefoundry-MAJOR.MINOR.PATCH.<build>.zip`). Fresh
-installs and protocol-2 upgrades extract that package through `Upgrade Wavefoundry`; a protocol-1 /
-1.14 installation moving to 1.15 executes the same package directly after explicit host shutdown.
+Use the framework ZIP for both installation and upgrades. Download the companion model ZIP from the same release if you need offline models.
 
 ---
 
@@ -252,32 +250,22 @@ This disposition record is what lets future sessions continue without reconstruc
 
 ### Installing
 
-For a fresh install, place the feature zip (`wavefoundry-MAJOR.MINOR.PATCH.<build>.zip`) in the repository root, `~/.wavefoundry/`, or `~/.wavefoundry/dist/`, and run:
-
-```
-Upgrade Wavefoundry
-```
-
-The agent adopts the zip, bootstraps the operating surface, and refreshes the local framework files. After upgrade, restart MCP and run:
-
-```
-index_build(content="docs", mode="update")
-```
+Download the framework ZIP from [Releases](https://github.com/coryhacking/wavefoundry/releases). Leave it zipped in Downloads. Open the project and ask your agent to **Install Wavefoundry**. Verify the download against the release’s `SHA256SUMS` before execution and review the preview before approving. Follow any restart instructions and wait for the final audit.
 
 ### Upgrading
 
-```
-Upgrade Wavefoundry
-```
+Download the framework ZIP for the release you want and leave it zipped in Downloads. Open the existing project and send this message to your agent.
 
-The agent detects drift, reconciles prompts and hook surfaces, runs the docs gate, restarts MCP, and updates the index.
+> Upgrade Wavefoundry
 
-When a 1.14 / protocol-1 installation is moving to 1.15, use the same matching
-`wavefoundry-<version>.zip` package. Fully stop the dashboard and every attached MCP/agent host;
-the agent then executes the exact returned argv once through its ordinary non-MCP shell. The
-operator does not copy or type that command. After it returns, restart every attached host and
-follow the structured reconciliation/cleanup result. No special upgrade package, separate bridge
-asset, or second copied command is required.
+Have the agent verify the ZIP against the release’s `SHA256SUMS`. Confirm the target version and review the proposed changes before approving. Follow any restart instructions and let the agent finish its checks.
+
+<details>
+<summary>If the upgrade pauses for a command</summary>
+
+Follow the shutdown instructions first. The agent runs the exact command it received in its ordinary non-MCP shell. The operator does not copy or type the command. Once it finishes, restart every attached host and resume the upgrade in the same project.
+
+</details>
 
 ### Starting a session
 

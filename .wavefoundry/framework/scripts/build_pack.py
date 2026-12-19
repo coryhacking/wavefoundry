@@ -653,7 +653,7 @@ def _check_release_qualification(repo_root: Path, exceptions: Mapping[str, str],
                                  *, inputs_hash: Optional[str] = None) -> str:
     """Refuse a release whose default, second and declared reports do not qualify this tree.
 
-    Returns the ``### Qualification`` release-notes section.  Reports are read
+    Returns only accepted exceptions for publication, or an empty string. Reports are read
     only through ``qualification_report.read_report``.  A ``second`` or
     ``declared`` report under an operator exception is admitted only when it
     is present, owned, names its profile, carries the current source hash and
@@ -697,10 +697,7 @@ def _check_release_qualification(repo_root: Path, exceptions: Mapping[str, str],
     if (not isinstance(scope, dict) or scope.get("kind") != "full"
             or scope.get("discovered_workers") != default.get("expected_workers")):
         raise RuntimeError(f"default qualification report is not a full run; {regen('default')}")
-    tests, files, skips = _report_counts(default)
-    lines = ["### Qualification", "",
-             f"- default: passed, {tests} tests in {files} worker files, {skips} skips "
-             f"(source {current[:12]})"]
+    lines: list[str] = []
     for profile in ("second", "declared"):
         candidate = load(profile)
         try:
@@ -754,10 +751,7 @@ def _check_release_qualification(repo_root: Path, exceptions: Mapping[str, str],
         if profile in exceptions:
             raise RuntimeError(f"qualification exception for {profile} is stale: its report passes; "
                                "drop --accept-qualification-exception for it")
-        tests, files, skips = _report_counts(candidate)
-        lines.append(f"- {profile}: passed, {tests} tests in {files} worker files, {skips} skips "
-                     f"(source {current[:12]})")
-    return "\n".join(lines) + "\n"
+    return "### Release exceptions\n\n" + "\n".join(lines) + "\n" if lines else ""
 
 
 def _check_gh_authenticated() -> None:
@@ -1731,8 +1725,7 @@ def main():
             if qualification_section:
                 release_notes_body = release_notes_body.rstrip() + "\n\n" + qualification_section
             if args.release_dry_run:
-                print("[--release-dry-run] release notes qualification section:", file=sys.stderr)
-                print(qualification_section, file=sys.stderr)
+                print(qualification_section or "[--release-dry-run] All qualification profiles passed.", file=sys.stderr)
         except RuntimeError as exc:
             print(f"error: release preflight failed: {exc}", file=sys.stderr)
             sys.exit(1)

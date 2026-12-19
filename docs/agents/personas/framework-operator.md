@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: framework-operator
 Category: persona
-Last verified: 2026-09-22
+Last verified: 2026-12-19
 
 ## Who
 
@@ -36,9 +36,9 @@ Last verified: 2026-09-22
 - Generate IDs: prefer the MCP `wf_create_wave` / `wf_new_<kind>` tools (they dedupe against on-disk IDs). CLI fallback when MCP is unavailable: `wf lifecycle-id --kind wave --slug <slug>`
 
 **Upgrade:**
-1. For protocol-2 upgrades, obtain the semver feature zip in the repository root, `~/.wavefoundry/`, or `~/.wavefoundry/dist/` and run **Upgrade wave framework**.
-2. For a protocol-1 / 1.14 installation moving to 1.15, obtain the same matching `wavefoundry-<version>.zip`, fully stop the dashboard and every attached MCP/agent host, let the agent execute the exact returned argv once through its ordinary non-MCP shell (the operator does not copy or type it), restart every attached host, and follow the structured reconciliation/cleanup result.
-3. Review the diff of changed files; commit after verification. Never coordinate the bundle's internal bridge pieces or synthesize a second feature command.
+1. Verify the selected framework ZIP against the release’s `SHA256SUMS`. Follow **Upgrade Wavefoundry** and obtain approval for the preview.
+2. If a handoff requires shutdown, stop the specified dashboard and hosts first. The agent runs the exact returned command once in its ordinary non-MCP shell. The operator does not copy or type the command. Restart every attached host after it returns and follow the reported continuation.
+3. Review the diff and verify reconciliation, cleanup and the final audit. Commit only with operator approval.
 
 **Sequencing install/upgrade surface changes:**
 - Coordinate with the docs-contract-reviewer when install/upgrade prompt docs change

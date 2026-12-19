@@ -22,13 +22,13 @@ New to Wavefoundry? [Install it in your project](#quick-start). If your project 
 
 ### Before you install
 
-1. **Download Wavefoundry.** Choose a version from the [official releases](https://github.com/coryhacking/wavefoundry/releases) and download `wavefoundry-<version>.<build>.zip` under **Assets**. Leave it zipped in Downloads. For versions before 1.58.0, follow that release’s instructions.
-2. **Ask your agent to install it.** Open your project in Claude Code, Codex CLI, Cursor, or another supported coding agent. Send this message.
+1. **Download the framework ZIP** from [Releases](https://github.com/coryhacking/wavefoundry/releases). Leave `wavefoundry-<version>.<build>.zip` zipped in Downloads. For offline models, also download the matching `wavefoundry-models-<set>.zip` from the same release.
+2. **Open your project** in Claude Code, Codex CLI, Cursor or another supported agent and send this message.
 
    > Install Wavefoundry
 
-   If the agent asks where the ZIP is, give it the file path. The agent reads `install-wavefoundry.md` inside the ZIP and verifies the download against the official release before running it. Review the project and host in the preview (`install-preview`) and approve it when you’re ready for the agent to apply it (`install-apply`).
-3. **Restart and finish.** When the agent asks you to restart, relaunch it in the same project and say **Install Wavefoundry** again. The agent resumes setup and reports when the install passes its final checks. See [Host support](https://github.com/coryhacking/wavefoundry#host-support) if your host needs manual MCP registration.
+3. **Review the preview.** Give the agent the ZIP path if needed. Have it verify each download against the release’s `SHA256SUMS` before running anything. Check the project and selected hosts in the preview (`install-preview`) before approving installation (`install-apply`).
+4. **Finish setup.** If prompted, restart the agent in the same project and say **Install Wavefoundry** again. Wait for the final checks to pass. See [Host support](https://github.com/coryhacking/wavefoundry#host-support) for manual MCP registration.
 
 ---
 
@@ -167,7 +167,7 @@ All exposed as MCP tools — `docs_search`, `code_search`, `code_ask`, `code_lex
 
 - **Local-first.** Operational state lives on disk in your repo and your home directory. No service, no account, no telemetry.
 - **Structural enforcement over policy.** Gates fire in the framework, not in seed-prompt language. An agent cannot talk its way past `wf_close_wave`.
-- **Framework package choices.** Wavefoundry ships a lean extractable `wavefoundry-*.zip` for fresh installs and protocol-2 upgrades; that same zip is directly executable when a protocol-1 installation must cross to protocol 2. An optional, independently versioned `wavefoundry-models-<set>.zip` supplies verified offline embedding and reranker sources for controlled environments. The framework evolves in Wavefoundry's own wave process, gets packaged, and propagates to downstream projects.
+- **Framework packages.** Use the same framework ZIP for installation and upgrades. The optional model ZIP supplies embedding and reranking models for offline use.
 - **Honest about scope.** What's required is required; what's optional is clearly labeled.
 
 ---
@@ -394,30 +394,18 @@ Credential scanning is built in: the framework checks every project file against
 
 ## Upgrading
 
-```
-Upgrade Wavefoundry
-```
+Download the framework ZIP for the release you want and leave it zipped in Downloads. Open the existing project and send this message to your agent.
 
-For an ordinary protocol-2 upgrade, the agent detects framework drift, reconciles prompts and hook
-surfaces, runs the docs gate, reloads the MCP server in-process (release cutovers that require it
-instruct a full host restart instead), and updates the semantic index. The upgrader searches the
-project root, `~/`, `~/.wavefoundry/`, `~/.wavefoundry/dist/`, and `~/Downloads/` for the highest
-semver feature zip. If that feature declares an offline model set, it looks in the same locations
-for the exact `wavefoundry-models-<set>.zip` asset; it does not select a model asset by "latest".
+> Upgrade Wavefoundry
 
-Setup and upgrade report closed waves awaiting memory curation and candidates awaiting validation;
-this advisory work does not pause installation or index publication. Run **Review memories** when
-you want to curate that history, using `memory_backfill(mode="create")` followed by `memory_validate`.
+Have the agent verify the ZIP against the release’s `SHA256SUMS`. Confirm the target version and review the proposed changes before approving. Follow any restart instructions and let the agent finish its checks.
 
-An optional `wavefoundry-<semver>.<build>.with-models.zip` embeds that companion and is directly upgradeable. Matching canonical caches avoid extraction; models stay outside installed framework source. New discovery prefers lean for an equal version/build. On an installed 1.31.0 runner, use the incoming ZIP executable after stopping target services: `python3 <combined.zip> --root <repo> --confirm-hosts-stopped`. Follow its retained continuation on a pause. For fresh installs, use the verified preview and apply commands in the quick start.
+<details>
+<summary>If the upgrade pauses for a command</summary>
 
-A protocol-1 installation at 1.8.0 or later moves to the current release the same way: same
-package, same shortcut phrase, no intermediate version to stage through. The agent stops the
-dashboard and every attached MCP/agent host, then executes the exact returned argv once through its
-ordinary non-MCP shell; the operator does not copy or type the command. Restart every attached host
-after it returns, then follow its structured reconciliation/cleanup result. There is no special
-upgrade package, separate bridge asset, or second feature command. A source below 1.8.0 stops before
-any change is made and must first be upgraded to that floor.
+Follow the shutdown instructions first. The agent runs the exact command it received in its ordinary non-MCP shell. The operator does not copy or type the command. Once it finishes, restart every attached host and resume the upgrade in the same project.
+
+</details>
 
 ---
 

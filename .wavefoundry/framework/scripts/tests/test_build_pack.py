@@ -19,7 +19,6 @@ sys.path.insert(0, str(SCRIPTS_DIR / "tests"))
 from record_layout_support import waves_dir  # noqa: E402
 
 FAKE_PREFIX = "2tm5"
-_QUALIFICATION_SECTION = "### Qualification\n\n- stub\n"
 FAKE_VERSION = "1.0.0"
 
 
@@ -1213,7 +1212,7 @@ class ChangelogSectionExtractionTests(unittest.TestCase):
 class ReleaseNotesInstallPrependTests(unittest.TestCase):
     """Wave 1p35d (1p35p): release notes carry an `## Install` block at the
     top so an agent or operator landing on the GitHub Releases page sees the
-    zip-at-root → shortcut-phrase flow alongside the download link. Source of
+    download and shortcut phrase alongside the download link. Source of
     truth lives at `.wavefoundry/framework/install/install-block.md`."""
 
     def setUp(self):
@@ -1241,6 +1240,9 @@ class ReleaseNotesInstallPrependTests(unittest.TestCase):
         self.assertIn("## Install", block)
         self.assertIn("## Upgrade", block)
         self.assertIn("Upgrade Wavefoundry", block)
+        self.assertIn("SHA256SUMS", block)
+        for obsolete in ("1.31.0", "protocol-1", "protocol 2", "<combined.zip>", "before 1.58.0"):
+            self.assertNotIn(obsolete, block)
         # Install precedes Upgrade in document order.
         self.assertLess(block.index("## Install"), block.index("## Upgrade"))
 
@@ -1659,7 +1661,7 @@ class ReleaseOrchestrationOrderingTests(unittest.TestCase):
             ), patch.object(
                 build_pack, "check_docs_gate"
             ), patch.object(
-                build_pack, "_check_release_qualification", return_value=_QUALIFICATION_SECTION
+                build_pack, "_check_release_qualification", return_value=""
             ) as qualification_gate, patch.object(
                 build_pack, "_current_framework_inputs_hash", return_value="a" * 64
             ), patch.object(
@@ -1693,7 +1695,7 @@ class ReleaseOrchestrationOrderingTests(unittest.TestCase):
                 root,
                 "1.16.0",
                 feature,
-                "assembled notes\n\n" + _QUALIFICATION_SECTION,
+                "assembled notes",
                 dry_run=True,
                 extra_assets=[model, combined] if embedded else [model],
             )
@@ -1763,7 +1765,7 @@ class ReleaseOrchestrationOrderingTests(unittest.TestCase):
             ), patch.object(
                 build_pack, "check_docs_gate"
             ), patch.object(
-                build_pack, "_check_release_qualification", return_value=_QUALIFICATION_SECTION
+                build_pack, "_check_release_qualification", return_value=""
             ) as qualification_gate, patch.object(
                 build_pack, "_current_framework_inputs_hash", return_value="a" * 64
             ), patch.object(
@@ -1858,7 +1860,7 @@ class ReleaseOrchestrationOrderingTests(unittest.TestCase):
             ), patch.object(
                 build_pack, "check_docs_gate"
             ), patch.object(
-                build_pack, "_check_release_qualification", return_value=_QUALIFICATION_SECTION
+                build_pack, "_check_release_qualification", return_value=""
             ) as qualification_gate, patch.object(
                 build_pack, "_current_framework_inputs_hash", return_value="a" * 64
             ), patch.object(
@@ -2271,11 +2273,8 @@ class ReleaseQualificationGateTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, pattern):
             self.gate(exceptions)
 
-    def test_all_three_current_reports_pass_and_are_listed(self):
-        section = self.gate()
-        self.assertTrue(section.startswith("### Qualification\n"))
-        for profile in ("default", "second", "declared"):
-            self.assertIn(f"- {profile}: passed, 2 tests in 1 worker files, 0 skips (source aaaaaaaaaaaa)", section)
+    def test_passing_reports_add_nothing_to_public_notes(self):
+        self.assertEqual(self.gate(), "")
 
     def test_default_report_refusals_name_the_profile_and_reason(self):
         cases = {
@@ -2315,7 +2314,8 @@ class ReleaseQualificationGateTests(unittest.TestCase):
         self.assertIn("- second: accepted exception: renamed-profile timing p95 above budget "
                       "(refusal: qualification did not pass; failing workers: test_one.py; "
                       "2 tests in 1 worker files, 0 skips, source aaaaaaaaaaaa)", section)
-        self.assertIn("- declared: passed", section)
+        self.assertTrue(section.startswith("### Release exceptions\n"))
+        self.assertNotIn(": passed", section)
 
     def test_exception_admits_a_skip_difference_on_a_valid_report(self):
         extra = {"id": "test_one.C.test_x", "reason": "unexpected", "default_profile_only": None}
@@ -2515,14 +2515,14 @@ class ReleaseQualificationGateTests(unittest.TestCase):
         gate.assert_called_once()
         build.assert_not_called()
 
-    def test_dry_run_prints_the_section_and_passes_no_release_tag(self):
+    def test_dry_run_confirms_checks_without_public_counts_and_passes_no_release_tag(self):
         build = MagicMock(side_effect=RuntimeError("stop after build_zip is called"))
         code, err, _build, _gate, _ = self._main(
             ["--release-dry-run"], _current_framework_inputs_hash={"return_value": self.HASH},
             build_zip={"new": build})
         self.assertEqual(code, 1)
-        self.assertIn("[--release-dry-run] release notes qualification section:", err)
-        self.assertIn("- declared: passed, 2 tests in 1 worker files", err)
+        self.assertIn("[--release-dry-run] All qualification profiles passed.", err)
+        self.assertNotIn("### Qualification", err)
         self.assertIsNone(build.call_args.kwargs["release_tag"])
         code, _err, _build, _gate, _ = self._main(
             ["--release"], _current_framework_inputs_hash={"return_value": self.HASH},
