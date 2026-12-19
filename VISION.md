@@ -93,6 +93,57 @@ Advance when another maintainer benefits from the lesson and the improvement sur
 
 Outside teams must be able to adopt the framework, recover from a failed upgrade and leave with usable records. Sharing examples across projects requires consent, a record of their origin and clear retention rules. Teams keep control of their private source and data.
 
+## Explore a software factory for the whole team
+
+Wavefoundry could give a product owner, engineering team and release owner one place to take a customer problem from discovery through deployment and check whether the change helped. A product owner could compare options and set an outcome without a checkout. Engineers would see which decisions and tests support each change. The release owner would see exactly what is approved, where it ran and when to stop or roll back. The team could reopen the original decision if the result falls short.
+
+This is a proposal for the application, under the existing six horizons. The [dashboard](docs/prompts/start-dashboard.prompt.md) currently shows local, read-only evidence. [Project onboarding](docs/prompts/install-wavefoundry.prompt.md) already uses prompts to establish project context. [Arc 26916](docs/arcs/26916%20install-once-initialize-anywhere/arc.md) proposes a machine runtime for local work. A shared product experience needs its own decisions about identity, data sharing and authority. A local build of the runtime alone cannot provide it.
+
+### Follow one request from discovery to production
+
+Imagine customers repeatedly submitting a request because the confirmation arrives late. A product owner should be able to start here, before anyone chooses a repository. This example illustrates a proposed journey.
+
+| View | What the person does | What moves forward |
+| --- | --- | --- |
+| Discovery | A product owner collects support examples, removes sensitive details and records how often customers retry. | An outcome with a baseline, target, owner and observation period. The team can decline or defer it. |
+| Options and priorities | Product, design and engineering compare clearer confirmation text, a status view and doing nothing. They record expected benefit, cost, accessibility and dependencies. | A ranked decision with a reason and a way to tell whether it worked. A copy change may need no software release. |
+| Planning | A planner proposes an arc with acceptance examples. Service owners identify API and client changes and sequence waves. | One outcome linked to separate repository records. Each team can challenge scope before accepting work. |
+| Delivery | Engineers work in their preferred hosts. Reviewers compare the running behavior with the examples and inspect failing tests or changed scope. | A reviewed revision and evidence for each affected service. Changed requirements return to product for a decision. |
+| Release | A release owner checks the exact artifacts, compatibility order, environment, rollback plan and required approvals. | An authorized request to the delivery system. Merge, wave closure and deployment remain separate decisions. |
+| Operations and learning | An operator verifies the running versions. Product compares retry rates over the agreed period and checks for new support problems. | Pause or roll back an unsafe rollout. Reopen the outcome if customers still retry, even when all builds passed. |
+
+Each view should answer **what needs my decision, what evidence supports it, and what happens next?** A product owner sees an outcome and a demonstration. An engineer sees the failing example and the affected contract. An operator sees which revision reached which environment. All three can follow the same decision history. A staged API alongside an older production client must appear as a partial rollout. Missing or stale reports stay unknown.
+
+For a product split across repositories, let the owner follow a screen to its API and see which teams must act together. The [dependency map proposal](docs/arcs/26916%20install-once-initialize-anywhere/arc.md#one-product-multiple-repositories) links contracts, callers and deployment evidence while each project retains its own approvals. A product owner could see that the service is ready and the client still needs work without gaining source access.
+
+### Where should the work live?
+
+All three operating models remain open. Compare them against the same decision. The product owner changes the acceptance example after review, and the deployment receipt for the client is missing.
+
+| Question | Local application and portable handoffs | Shared workspace and connected tools | Full system of record |
+| --- | --- | --- | --- |
+| How does a product owner start? | Open a local application, draft an outcome offline and share a redacted package with the team. | Invite collaborators into a product space, discuss alternatives and link selected work to existing trackers. | Create and prioritize the opportunity in Wavefoundry’s own backlog, assign capacity and schedule delivery there. |
+| Who owns the record? | Each owner holds versioned copies. A named coordinator reconciles returned decisions with the project history. | The workspace owns product decisions. Git owns changes and reviews. Delivery systems own release execution. Connectors link exact revisions. | Wavefoundry owns planning, approvals, pipeline execution and environment history. Git remains the source for code. |
+| What if the requirement changes? | A returned decision names the old revision. The coordinator compares both copies and obtains fresh consent before merging. | A changed example marks affected links stale. The responsible team reassesses scope before refreshing the approval. | The application invalidates affected release candidates and schedules dependent checks again. It must explain each invalidation. |
+| What if deployment is uncertain? | A release owner checks the external deployment record and returns a verified receipt. Until then the recipient sees an unknown state. | Reconcile against the pipeline run ID. A delayed connector leaves the view incomplete. Do not repeat a deployment on a missing reply. | The operator inspects the execution journal and actual environment before deciding to resume or roll back. Recovery must still work during a control service outage. |
+| When could it win? | Restricted teams can work disconnected with minimal infrastructure. Test whether stale copies and manual reconciliation remain manageable. | Teams can retain specialist tools and collaborate without copying the whole repository. Test whether maintaining connectors costs less than the handoffs they replace. | A team could trace decisions through production without reconciling separate tools. Test whether replacing those tools earns the migration and operating cost. |
+| Who sustains it? | The team manages transfer, redaction, authenticity, retention and lost copies. | A workspace operator maintains identity, access, data retention, connector permissions and recovery. | A service operator owns availability, isolation, production credentials, incident response, audit exports and a way for teams to leave. |
+
+### What every model needs
+
+A product decision names a revision and owner. Every engineering link names its project and revision. A release decision names its artifact and environment. Agents can draft and explain. Only authorized people or explicitly delegated policies can approve changes. A viewer must be allowed to see each linked record. Show a redacted summary or an access request where appropriate.
+
+The [machine migration plan](docs/arcs/26916%20install-once-initialize-anywhere/arc.md#two-upgrade-workflows) separates a machine owner’s application update from a maintainer’s project upgrade. An application update must still read supported decision and receipt formats. A project upgrade reconciles the team’s instructions and binds new work to the selected engine. Preserve the version that produced earlier evidence. If a client cannot interpret a newer record, retain it, block dependent actions and offer a compatible reader. Reverting the application must never trigger a deployment or discard a product decision.
+
+### First application experiment
+
+1. **Observe discovery.** Ask a product owner and engineer to bring an unresolved problem before choosing a repository. Compare the cost and benefit of several responses, including doing nothing. Have the owner explain the choice, its evidence and the condition that would reverse it without help from an engineer.
+2. **Rehearse delivery.** Give product, engineering and release owners matched, redacted cases using their current tools and a prototype of each model. Vary the order across teams. Include an outdated approval, a restricted record and a partial deployment. Simulate execution in every model. No production access is needed.
+3. **Compare the whole cost.** Record setup and maintenance time, time to a correct decision, duplicate edits, reconciliation errors, missed changes, unauthorized disclosure and recovery effort. Include migration and exit costs. Reject any design that exposes restricted evidence or treats a missing receipt as success. Favor the simplest model that meets the team’s needs. Keep the current tools if the added work outweighs the benefit.
+4. **Test adoption.** Pilot the most promising approach on a live discovery-to-review cycle. Observe whether the team voluntarily returns for a second decision. One successful exercise warrants further exploration only. Before a staging trial, prove role checks, freshness and recovery from a lost reply. Keep production execution outside the experiment.
+
+This application study can use the Horizon 4 comparison method without changing the order of the engineering roadmap. It extends handoffs in Horizon 3 and explores operating responsibility in Horizon 5. The local workflow remains available. No operating model has been selected.
+
 ## Keep people in control
 
 The project owns its goals, source, decisions and evidence. The arc records the larger outcome. Wave records and review ledgers record what happened during delivery. Search indexes and summaries help people find those facts and maintainers can correct or rebuild them. A summary must point back to the record that supports its claim.
@@ -147,7 +198,9 @@ The first Horizon 4 comparison, design partner, business model and policy for la
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-19
+Last verified: 2026-12-18
 Evidence: Repository source, attributed operator and field reports, and vendor documentation examined on 2026-11-08. No customer interview, comparative productivity study or broad operational trial accompanied this revision. [Research history](VISION-research.md) · [Review history](VISION-review.md)
 Adoption: The project retains its canonical vision and operator-selected destination. The roadmap proposes future work. The operator authorizes implementation, closure, commits and deployment separately.
 Review coverage: On 2026-11-08, product strategy, workflow, architecture and independent challenge reviewed draft A. Product, workflow and challenge verified the repairs in B. On 2026-11-19, those four roles examined a later revision. Their feedback clarified the agents' role, the limits of handoff evidence and the distinction between process liveness and service readiness. The reviewers saw earlier wording. They did not review the subsequent prose edit or the operator’s assessment that the first three horizons work across three projects. Human onboarding, sustained handoff gains and department-scale capacity still need field evidence.
+
+Software factory review (2026-12-18): Product strategy, workflow, architecture and independent challenge reviewed the proposal and verified the corrections in draft B. No findings remain open from those reviews. The three models remain exploratory and untested with users. The subsequent cross-repository example was outside that review. The existing vision and horizon order stand.

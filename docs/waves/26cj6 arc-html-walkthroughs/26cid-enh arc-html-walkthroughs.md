@@ -4,12 +4,12 @@ Spec ID: `26cid-enh arc-html-walkthroughs`
 Spec Status: `implemented`
 Owner: Engineering
 Status: implemented
-Last verified: 2026-12-17
+Last verified: 2026-12-19
 Wave: 26cj6 arc-html-walkthroughs
 
 ## Rationale
 
-The [26916 prototype](../../arcs/26916%20install-once-initialize-anywhere/arc.html) explains a design before its first wave. Maintaining separate status prose by hand risks drift. Existing bespoke reports must survive.
+The [26916 prototype](../../arcs/26916%20install-once-initialize-anywhere/arc-install-once-initialize-anywhere.html) explains a design before its first wave. Maintaining separate status prose by hand risks drift. Existing bespoke reports must survive.
 
 ## Product Intent
 
