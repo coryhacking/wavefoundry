@@ -63,6 +63,217 @@ class ModelBundleTests(unittest.TestCase):
         combined = build_pack.build_embedded_package(lean, companion)
         return lean, companion, combined
 
+    def _markers(self):
+        return [model_bundle._target_root(target) / directory / model_bundle._MARKER_NAME
+                for _, target, directory, _, _ in model_bundle.COMPONENTS]
+
+    def test_read_only_reuse_with_all_some_or_no_markers(self):
+        _, companion, combined = self._combined()
+        model_bundle.materialize_bundle(companion)
+        markers = self._markers()
+        for missing in (0, 1, len(markers)):
+            for marker in markers[:missing]:
+                marker.unlink(missing_ok=True)
+            with (
+                self.subTest(missing=missing),
+                patch("socket.socket.connect", side_effect=AssertionError("network access")),
+                patch.object(tempfile, "mkdtemp", side_effect=PermissionError("no staging")),
+                patch.object(tempfile, "NamedTemporaryFile", side_effect=AssertionError("marker write")),
+                patch.object(Path, "mkdir", side_effect=AssertionError("cache mkdir")),
+                patch.object(model_bundle, "cache_writer", side_effect=AssertionError("warm lock")),
+                patch.object(Path, "write_bytes", side_effect=AssertionError("ref write")),
+                patch.object(Path, "write_text", side_effect=AssertionError("marker write")),
+            ):
+                self.assertEqual(model_bundle.local_model_set_status(), "current")
+                for source in (companion, combined):
+                    self.assertEqual(model_bundle.materialize_source(source)["published_components"], 0)
+                self.assertEqual([p for p in markers if p.exists()], markers[missing:])
+        # Explicit attestation remains a request to publish markers.
+        self.assertTrue(model_bundle.attest_online_cache())
+        self.assertTrue(all(marker.is_file() for marker in markers))
+
+    def test_attestation_rechecks_newer_identity_under_lock(self):
+        import copy
+
+        bundle = model_bundle.build_bundle(self.out, cache_root=self.cache)
+        model_bundle.materialize_bundle(bundle)
+        newer = copy.deepcopy(self._test_manifest)
+        newer["model_set_version"] = "999"
+        original = model_bundle.cache_writer
+        interleaved = []
+
+        def before_acquire(root):
+            if not interleaved:
+                interleaved.append(root)
+                with patch.object(model_bundle, "load_canonical_verification_manifest", return_value=newer):
+                    self.assertTrue(model_bundle.attest_online_cache())
+            return original(root)
+
+        with patch.object(model_bundle, "cache_writer", side_effect=before_acquire):
+            self.assertFalse(model_bundle.attest_online_cache())
+        self.assertEqual(len(interleaved), 1)
+        self.assertFalse(model_bundle.attest_online_cache())
+        for marker in self._markers():
+            self.assertEqual(json.loads(marker.read_text())["model_set_version"], "999")
+
+    def test_publication_during_quarantine_must_wait_for_the_cache_writer(self):
+        import runtime_lock
+        import setup_index
+
+        bundle = model_bundle.build_bundle(self.out, cache_root=self.cache)
+        model_bundle.materialize_bundle(bundle)
+        first = self._markers()[0].parent
+        (first / "snapshots/rev/onnx/model.onnx").write_bytes(b"")
+        damage = setup_index._find_cache_damage("Snowflake/snowflake-arctic-embed-s")
+        self.assertTrue(first.samefile(damage.path))
+        original = Path.rename
+        attempts = []
+
+        def publish_at_rename(path, target):
+            if path == damage.path:
+                with self.assertRaises(runtime_lock.RuntimeLockBusy):
+                    model_bundle.materialize_bundle(bundle)
+                attempts.append(path)
+            return original(path, target)
+
+        with patch.object(Path, "rename", publish_at_rename):
+            moved = setup_index._quarantine_model_cache(damage)
+        self.assertEqual(attempts, [damage.path])
+        self.assertEqual((moved / "snapshots/rev/onnx/model.onnx").read_bytes(), b"")
+        self.assertEqual(model_bundle.materialize_bundle(bundle)["published_components"], 1)
+        self.assertTrue(model_bundle.canonical_cache_matches())
+
+    def test_standalone_reuse_rechecks_earlier_components(self):
+        bundle = model_bundle.build_bundle(self.out, cache_root=self.cache)
+        model_bundle.materialize_bundle(bundle)
+        markers = self._markers()
+        first_ref = markers[0].parent / "refs/main"
+        verify = model_bundle._cache_member_sha256
+
+        def change_first(path, name):
+            if markers[-1].parent in path.parents:
+                first_ref.write_bytes(b"other")
+            return verify(path, name)
+
+        for markerless in (False, True):
+            first_ref.write_bytes(b"rev")
+            if markerless:
+                for marker in markers:
+                    marker.unlink()
+            with self.subTest(markerless=markerless), patch.object(
+                model_bundle, "_cache_member_sha256", side_effect=change_first
+            ), self.assertRaisesRegex(RuntimeError, "cache changed"):
+                model_bundle.materialize_bundle(bundle)
+            self.assertEqual(first_ref.read_bytes(), b"other")
+
+    def test_changed_cache_during_companion_verification_refuses_reuse(self):
+        _, _, combined = self._combined()
+        model_bundle.materialize_source(combined)
+        verify = model_bundle.verify_bundle_archive
+        ref = self._markers()[0].parent / "refs/main"
+
+        def change_cache(*args):
+            result = verify(*args)
+            ref.write_bytes(b"concurrent change")
+            return result
+
+        with patch.object(model_bundle, "verify_bundle_archive", side_effect=change_cache):
+            with self.assertRaisesRegex(RuntimeError, "cache changed"):
+                model_bundle.materialize_source(combined)
+        self.assertEqual(ref.read_bytes(), b"concurrent change")
+
+    def test_blocked_cold_install_and_markerless_repair(self):
+        bundle = model_bundle.build_bundle(self.out, cache_root=self.cache)
+        with patch.object(tempfile, "mkdtemp", side_effect=PermissionError("no staging")):
+            self.assertEqual(model_bundle.local_model_set_status(), "unmanaged")
+            with self.assertRaisesRegex(PermissionError, "no staging"):
+                model_bundle.materialize_source(bundle)
+        model_bundle.materialize_source(bundle)
+        markers = self._markers()
+        with (
+            patch.object(model_bundle, "_cache_member_sha256", side_effect=PermissionError("no read")),
+            patch.object(tempfile, "mkdtemp", side_effect=AssertionError("denied read triggered repair")),
+            self.assertRaisesRegex(PermissionError, "no read"),
+        ):
+            model_bundle.materialize_source(bundle)
+        for marker in markers:
+            marker.unlink()
+        with (
+            patch.object(model_bundle, "_cache_member_sha256", side_effect=PermissionError("no read")),
+            patch.object(tempfile, "mkdtemp", side_effect=AssertionError("denied read triggered repair")),
+            self.assertRaisesRegex(PermissionError, "no read"),
+        ):
+            model_bundle.materialize_source(bundle)
+        self.assertEqual(model_bundle.local_model_set_status(), "current")
+        weight = markers[-1].parent / "snapshots/rev/onnx/model.onnx"
+        weight.write_bytes(b"damaged")
+        self.assertNotEqual(model_bundle.local_model_set_status(), "current")
+        with patch.object(tempfile, "mkdtemp", side_effect=PermissionError("no staging")):
+            with self.assertRaisesRegex(PermissionError, "no staging"):
+                model_bundle.materialize_source(bundle)
+        self.assertEqual(weight.read_bytes(), b"damaged")
+        self.assertEqual(model_bundle.materialize_source(bundle)["published_components"], 1)
+        self.assertEqual(model_bundle.local_model_set_status(), "current")
+        self.assertFalse(markers[0].exists())
+
+    def test_markerless_bundle_repairs_legacy_and_oversized_refs(self):
+        bundle = model_bundle.build_bundle(self.out, cache_root=self.cache)
+        model_bundle.materialize_bundle(bundle)
+        marker = self._markers()[0]
+        ref = marker.parent / "refs/main"
+        marker.unlink()
+        ref.write_bytes(b"rev\n")
+        self.assertNotEqual(model_bundle.local_model_set_status(), "current")
+        self.assertEqual(model_bundle.materialize_bundle(bundle)["published_components"], 0)
+        self.assertEqual(ref.read_bytes(), b"rev")
+        self.assertFalse(marker.exists())
+        ref.write_bytes(b"x" * 4097)
+        self.assertNotEqual(model_bundle.local_model_set_status(), "current")
+        self.assertEqual(model_bundle.materialize_bundle(bundle)["published_components"], 1)
+        self.assertEqual(ref.read_bytes(), b"rev")
+
+    def test_warm_cache_rejects_corrupt_companion_even_with_matching_outer_digest(self):
+        import embedded_model_bundle as envelope
+        _, companion, combined = self._combined()
+        model_bundle.materialize_source(combined)
+        corrupt = self.out / "corrupt.zip"
+        with zipfile.ZipFile(companion) as source, zipfile.ZipFile(corrupt, "w") as target:
+            for name in source.namelist():
+                target.writestr(name, b"damaged" if name.endswith("model.onnx") else source.read(name))
+        with zipfile.ZipFile(combined) as source:
+            descriptor = envelope.inspect(source)
+        descriptor.update(size_bytes=corrupt.stat().st_size, sha256=model_bundle._file_sha256(corrupt))
+        wrapped = self.out / "corrupt-combined.zip"
+        with zipfile.ZipFile(wrapped, "w") as target:
+            target.writestr(envelope.DESCRIPTOR, json.dumps(descriptor))
+            target.write(corrupt, descriptor["member"])
+        for source in (corrupt, wrapped):
+            with self.subTest(source=source), self.assertRaisesRegex(RuntimeError, "model bundle hash mismatch"):
+                model_bundle.materialize_source(source)
+        self.assertTrue(model_bundle.canonical_cache_matches())
+
+    def test_exact_bytes_do_not_override_conflicting_or_newer_marker(self):
+        _, companion, combined = self._combined()
+        model_bundle.materialize_bundle(companion)
+        marker, *others = self._markers()
+        for other in others:
+            other.unlink()
+        identity = json.loads(marker.read_text())
+        marker.write_text("[]")
+        self.assertNotEqual(model_bundle.local_model_set_status(), "current")
+        identity["fingerprint"] = "incompatible"
+        marker.write_text(json.dumps(identity))
+        self.assertNotEqual(model_bundle.local_model_set_status(), "current")
+        for source in (companion, combined):
+            with self.assertRaisesRegex(RuntimeError, "conflicts"):
+                model_bundle.materialize_source(source)
+        identity["model_set_version"] = "999"
+        marker.write_text(json.dumps(identity))
+        self.assertNotEqual(model_bundle.local_model_set_status(), "current")
+        for source in (companion, combined):
+            self.assertEqual(model_bundle.materialize_source(source)["published_components"], 0)
+            self.assertEqual(json.loads(marker.read_text()), identity)
+
     def test_combined_exact_companion_and_cold_then_current_cache(self):
         import embedded_model_bundle as envelope
         lean, companion, combined = self._combined()
@@ -86,6 +297,7 @@ class ModelBundleTests(unittest.TestCase):
         value["files"]["snapshots/rev/onnx/model.onnx"] = hashlib.sha256(b"changed").hexdigest()
         marker.write_text(json.dumps(value))
         self.assertFalse(model_bundle.canonical_cache_matches())
+        self.assertNotEqual(model_bundle.local_model_set_status(), "current")
 
     def test_combined_cache_hit_requires_exact_bounded_reference_bytes(self):
         _, _, combined = self._combined()
@@ -94,8 +306,16 @@ class ModelBundleTests(unittest.TestCase):
         reference = model_bundle._target_root(component["target"]) / component["directory"] / "refs/main"
         reference.write_bytes(component["revision"].encode() + b"\n")
         self.assertFalse(model_bundle.canonical_cache_matches())
+        self.assertNotEqual(model_bundle.local_model_set_status(), "current")
         model_bundle.materialize_source(combined)
         self.assertEqual(reference.read_bytes(), component["revision"].encode())
+        for marker in self._markers():
+            marker.unlink()
+        reference.write_bytes(b"rev\n")
+        self.assertNotEqual(model_bundle.local_model_set_status(), "current")
+        self.assertTrue(model_bundle.attest_online_cache())
+        self.assertEqual(reference.read_bytes(), b"rev")
+        self.assertEqual(model_bundle.local_model_set_status(), "current")
         reference.write_bytes(b"x" * 4097)
         self.assertFalse(model_bundle.canonical_cache_matches())
         with self.assertRaisesRegex(RuntimeError, "byte limit"):
@@ -136,6 +356,9 @@ class ModelBundleTests(unittest.TestCase):
             model_bundle.materialize_source(bad)
         self.assertFalse(self.fast.exists())
         self.assertFalse(self.onnx.exists())
+        model_bundle.materialize_source(combined)
+        with self.assertRaisesRegex(RuntimeError, "hash mismatch"):
+            model_bundle.materialize_source(bad)
 
     def test_checked_in_canonical_manifest_is_valid(self):
         self._manifest_patch.stop()

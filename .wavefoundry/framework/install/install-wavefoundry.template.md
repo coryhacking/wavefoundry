@@ -29,6 +29,8 @@
 
    Apply stages the framework, creates `.wavefoundry/install-log.md` from `install-log.template.md`, and runs Phase 1 setup. On success, tell the operator to restart their agent host and say **Install Wavefoundry** again. Background launch leaves code indexing unverified. Follow the live log and seed 012 after restart. Wait for the existing job before considering any setup retry.
 
+   If setup fails after staging, keep the approved inputs and follow seed 011’s **Setup on a new machine or after a pull** in the installed framework. Do not repeat install-apply for a machine setup failure.
+
 ## Quick reference
 
 - `.wavefoundry/framework/` — seeds, scripts, dashboard assets, VERSION
@@ -44,8 +46,9 @@ Fresh setup stores docs, code and the code graph in one local
 `.wavefoundry/index/index.sqlite` database. It installs the qualified
 SQLite runtime and vector extension through the standard tool environment;
 LanceDB is needed only when upgrading an existing legacy index. Existing
-projects should follow **Upgrade Wavefoundry**, preserving its restart and
-recovery instructions. Check the packaged `.wavefoundry/framework/README.md`
+projects that only need local setup should follow seed 011 in the checkout.
+Use **Upgrade Wavefoundry** for a requested release change and preserve its
+restart and recovery instructions. Check the packaged `.wavefoundry/framework/README.md`
 **Local index compatibility** section for pinned binary availability, local WAL-capable
 storage and retained-state recovery before installation.
 

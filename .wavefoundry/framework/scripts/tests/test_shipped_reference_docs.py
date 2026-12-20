@@ -4,7 +4,7 @@ import re
 import unittest
 from pathlib import Path
 
-from upstream_fixture_support import tool_contract_rel
+from upstream_fixture_support import source_carriers, tool_contract_rel
 
 # tests/ -> scripts/ -> framework/ -> .wavefoundry/ -> repo root
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -310,6 +310,91 @@ class UpgradeMcpFirstGuidanceTests(unittest.TestCase):
         self.assertIsNotNone(mcp, "AGENTS.md has no ## MCP Server section")
         self.assertIn(f"`{tool_contract_rel(REPO_ROOT)}` § **Tool Index**", mcp.group(1))
         self.assertIn("`wf_help`", mcp.group(1))
+
+
+class SetupRecoveryGuidanceTests(unittest.TestCase):
+    HEADING = "**Setup on a new machine or after a pull**"
+
+    def test_bootstrap_and_prompt_authors_route_to_phase_one_recovery(self):
+        paths = (
+            ".wavefoundry/framework/install/install-wavefoundry.template.md",
+            ".wavefoundry/framework/seeds/010-install-wavefoundry.prompt.md",
+            ".wavefoundry/framework/seeds/100-project-prompt-surface-bootstrap.prompt.md",
+        )
+        for path in source_carriers(self, paths, root=REPO_ROOT):
+            with self.subTest(path=path):
+                body = (REPO_ROOT / path).read_text(encoding="utf-8")
+                self.assertIn(f"seed 011’s {self.HEADING}", body)
+
+    def test_agent_and_contributor_recovery_choices(self):
+        paths = (
+            ".wavefoundry/framework/seeds/011-install-wavefoundry-phase-1.prompt.md",
+            ".wavefoundry/framework/seeds/050-agent-entry-surface-bootstrap.prompt.md",
+            ".wavefoundry/framework/seeds/160-upgrade-wavefoundry.prompt.md",
+            "AGENTS.md",
+            "docs/prompts/install-wavefoundry.prompt.md",
+            "docs/prompts/upgrade-wavefoundry.prompt.md",
+            "docs/contributing/build-and-verification.md",
+        )
+        canonical = None
+        for path in source_carriers(self, paths, root=REPO_ROOT):
+            with self.subTest(path=path):
+                body = (REPO_ROOT / path).read_text(encoding="utf-8")
+                _, heading, section = body.partition(self.HEADING)
+                self.assertTrue(heading, "missing setup recovery instructions")
+                guidance = " ".join(section.strip().split("\n\n", 1)[0].split())
+                # Isolated phrase checks miss contradictory instructions appended
+                # to a local copy of the phase-one recovery policy.
+                if canonical is None:
+                    canonical = guidance
+                self.assertEqual(guidance, canonical)
+                # Keep one independent expectation in case all copies drift together.
+                steps = re.split(r"(?m)^- ", section.strip().split("\n\n", 1)[0])[1:]
+                self.assertEqual(len(steps), 7)
+                self.assertEqual(" ".join(steps[4].split()), (
+                    "If the host supports escalation, ask for operator permission for the specific write or "
+                    "network access needed. Retry the same command once only after approval. If escalation "
+                    "is unavailable or declined, give the operator the exact command for an external terminal "
+                    "outside the sandbox. Never change sandbox policy or grant access automatically."
+                ))
+                for phrase in (
+                    "already initialized", "reuse", "read-only", "pending upgrade",
+                    "setup-owned", "exact continuation", "blocked write", "network access",
+                    "operator permission", "Never change sandbox policy",
+                    "only after approval", "external terminal outside the sandbox",
+                    "./.wavefoundry/bin/wf setup",
+                    r".\.wavefoundry\bin\wf.cmd setup", "same command once", "--root",
+                    "--full", "--background-code", "--install-host", "--model-bundle PATH",
+                    "writable destination", "After setup succeeds, run `setup --check --json`",
+                    "restart the host", "index_health()",
+                ):
+                    self.assertIn(phrase, guidance)
+                self.assertFalse("fails specifically because a required model" in body,
+                                 "obsolete network-only advice remains")
+
+    def test_architecture_describes_warm_companion_verification(self):
+        paths = ("docs/architecture/data-and-control-flow.md", "docs/architecture/cross-cutting-concerns.md")
+        for path in source_carriers(self, paths, root=REPO_ROOT):
+            with self.subTest(path=path):
+                body = (REPO_ROOT / path).read_text(encoding="utf-8")
+                self.assertIn("validates the embedded companion even on a cache hit", body)
+                self.assertNotIn("streams the embedded companion only on a miss", body)
+                self.assertNotIn("Unconsumed embedded bytes are not claimed verified", body)
+
+    def test_combined_archive_validation_even_on_cache_hit(self):
+        paths = (
+            ".wavefoundry/framework/seeds/160-upgrade-wavefoundry.prompt.md",
+            "docs/prompts/upgrade-wavefoundry.prompt.md",
+            "docs/contributing/build-and-verification.md",
+        )
+        for path in source_carriers(self, paths, root=REPO_ROOT):
+            with self.subTest(path=path):
+                body = (REPO_ROOT / path).read_text(encoding="utf-8")
+                for phrase in ("validate the embedded model bytes even when reusing a verified cache",
+                               "contents against the installed model manifest"):
+                    self.assertTrue(phrase in body, f"missing combined ZIP guidance: {phrase}")
+                self.assertFalse("embedded bytes that are never consumed" in body,
+                                 "obsolete cache-hit exemption remains")
 
 
 class McpPythonLaunchGuidanceTests(unittest.TestCase):

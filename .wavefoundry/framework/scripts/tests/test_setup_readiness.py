@@ -506,23 +506,96 @@ class SetupReadinessTests(unittest.TestCase):
         self.assertEqual(stamp_path.read_bytes(), before)
         self.assertEqual(source.read_text(), 'print("changed application")\n')
 
-    def test_source_difference_with_another_input_change_still_requests_setup(self):
+    def _change_version_after_stamp(self):
+        version = self.root / '.wavefoundry/framework/VERSION'
+        version.write_text('1.0.0+aaaa\n')
+        readiness.write_setup_stamp(self.root)
+        version.write_text('1.0.1+bbbb\n')
+        return version
+
+    def test_version_only_change_leaves_ready_stamp_untouched(self):
+        self._change_version_after_stamp()
+        stamp = self.index / 'setup-state.json'
+        before = stamp.read_bytes()
+        result = self.assess()
+        self.assertEqual(result['status'], 'ready', result)
+        self.assertEqual(result['reasons'], [])
+        self.assertEqual(result['actions'], [])
+        self.assertIn('Only framework VERSION differs from the setup stamp. Live checks decided readiness.',
+                      result['limitations'])
+        self.assertEqual(stamp.read_bytes(), before)
+
+    def test_removed_version_still_requests_setup(self):
+        version = self._change_version_after_stamp()
+        version.unlink()
+        result = self.assess()
+        self.assertEqual(result['status'], 'action_required', result)
+        self.assertEqual(result['actions'][0]['kind'], 'setup')
+        self.assertEqual(result['reasons'][0]['changed_fields'], ['.wavefoundry/framework/VERSION'])
+
+    def test_version_exception_requires_a_comparable_stamp(self):
+        self._change_version_after_stamp()
+        original = self._stamp()
+        for fields in ({'.wavefoundry/framework/VERSION': None},
+                       {'.wavefoundry/framework/VERSION': 'invalid'}, {'private-key': 'extra'}):
+            with self.subTest(fields=fields):
+                stamp = {**original, 'configuration': {**original['configuration'], **fields}}
+                (self.index / 'setup-state.json').write_text(json.dumps(stamp))
+                result = self.assess()
+                self.assertEqual(result['status'], 'action_required', result)
+                self.assertEqual(result['reasons'][0]['code'], 'setup_inputs_changed')
+                self.assertNotIn('private-key', json.dumps(result['reasons']))
+
+    def test_version_change_cannot_hide_a_missing_runtime(self):
+        self._change_version_after_stamp()
+        self.venv.rename(self.root / 'missing-venv')
+        result = self.assess()
+        self.assertEqual(result['status'], 'action_required', result)
+        self.assertEqual([r['code'] for r in result['reasons']], ['environment_missing'])
+        self.assertEqual(result['actions'][0]['kind'], 'setup')
+
+    def test_version_change_preserves_live_dependency_and_database_results(self):
+        self._change_version_after_stamp()
+        with patch.object(readiness, '_dependencies', return_value=['numpy']):
+            result = self.assess()
+        self.assertEqual(result['status'], 'action_required', result)
+        self.assertEqual([r['code'] for r in result['reasons']], ['dependencies_missing'])
+        self.assertTrue(result['startup_blocked'])
+        self.assertEqual(result['actions'][0]['kind'], 'setup')
+
+        self.conn.execute("UPDATE meta SET value='999' WHERE key='store_schema_version'")
+        self.conn.commit()
+        result = self.assess()
+        self.assertEqual(result['status'], 'indeterminate', result)
+        self.assertIn('newer', result['reasons'][0]['message'])
+        self.assertEqual(result['actions'], [])
+
+    def test_version_and_source_change_still_request_setup(self):
+        self._change_version_after_stamp()
+        self._stamp_with_changed_source()
+        result = self.assess()
+        self.assertEqual(result['status'], 'action_required', result)
+        self.assertEqual(result['reasons'][0]['code'], 'setup_inputs_changed')
+        self.assertEqual(result['actions'][0]['kind'], 'setup')
+
+    def test_config_or_environment_drift_requires_setup_even_with_source_or_version_change(self):
         version = self.root / '.wavefoundry/framework/VERSION'
         changed = 'coreml' if os.environ.get(readiness.REQUESTED_PROVIDER_ENV) == 'cpu' else 'cpu'
         cases = {
-            'version': lambda: version.write_text('1.0.1+bbbb\n'),
             'workflow config': lambda: (self.root / 'docs/workflow-config.json').write_text(
                 '{"indexing":{"include_tests":true}}'),
             'environment': lambda: os.environ.__setitem__(readiness.REQUESTED_PROVIDER_ENV, changed),
         }
         for label, mutate in cases.items():
-            for with_source in (True, False):
-                with self.subTest(change=label, with_source=with_source), patch.dict(os.environ):
+            for extra in ('source', 'version', None):
+                with self.subTest(change=label, extra=extra), patch.dict(os.environ):
                     version.write_text('1.0.0+aaaa\n')
                     (self.root / 'docs/workflow-config.json').write_text('{}')
                     readiness.write_setup_stamp(self.root)
-                    if with_source:
+                    if extra == 'source':
                         self._stamp_with_changed_source()
+                    elif extra == 'version':
+                        version.write_text('1.0.1+bbbb\n')
                     mutate()
                     result = self.assess()
                     self.assertEqual(result['status'], 'action_required', result)

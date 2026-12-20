@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-12-19
 
 ## What This Document Covers
 
@@ -395,6 +395,38 @@ The model is not special or irreplaceable. The regression tests exist to make fu
 ---
 
 ## How It Works
+
+### Reusing a read-only model cache
+
+Setup can use a complete local model set without writing to the model cache.
+`model_bundle.local_model_set_status()` reports `current` only when the files
+under each component's `refs/` and `snapshots/` match the release verification
+manifest and each `refs/main` contains the exact revision bytes. Hugging Face
+uses those bytes verbatim, so a trailing newline still requires repair.
+Component markers are optional. Any present marker must agree with the release
+version, embedding fingerprint and file hashes for this check to pass.
+
+Without a bundle, setup skips marker publication for a current cache. Explicit
+`attest_online_cache()` calls still normalize legacy refs and write markers
+after verification. With a bundle, setup verifies the supplied manifest and
+streams each model file through the hash check even when the cache is current.
+For a combined package it also checks the embedded ZIP against the descriptor.
+On a cache hit it reads that ZIP in place. A corrupt archive fails before
+publication. A valid bundle can repair missing or damaged components while
+preserving verified newer versions and rejecting a conflicting fingerprint
+for the same version.
+
+Bundle publication, marker updates and quarantine share a writer lock in
+each affected cache root. A verified read requires no lock file. Setup checks
+the files again before reporting reuse, and quarantine checks that the damaged
+directory still has the same identity. A busy writer calls for waiting and
+retrying setup. These checks coordinate Wavefoundry processes. External
+programs can still change files after verification.
+
+When the operator uses custom cache paths, the external retry carries
+`FASTEMBED_CACHE_PATH` and `WAVEFOUNDRY_ONNX_SRC_CACHE` for that command.
+An archive chosen through `WAVEFOUNDRY_MODEL_BUNDLE` becomes an absolute
+`--model-bundle` argument. An explicit command-line choice takes precedence.
 
 ### Index build time (`setup_index.py` + `indexer.py`)
 

@@ -464,12 +464,12 @@
     },
     "model_bundle:attest_online_cache": {
       "callers": [
-        "setup_index:main"
+        "setup_index:_run_setup_index"
       ],
       "class": "generated",
       "primitive_calls": 2,
       "wrapper_calls": 0,
-      "writer_callers_reason": "Writes its own model-cache marker; setup_index.main orchestrates setup."
+      "writer_callers_reason": "Writes its own model-cache marker; setup_index._run_setup_index orchestrates setup."
     },
     "model_bundle:materialize_bundle": {
       "callers": [
@@ -483,13 +483,13 @@
     },
     "model_bundle:materialize_source": {
       "callers": [
-        "setup_index:main"
+        "setup_index:_run_setup_index"
       ],
       "class": "exempt",
       "primitive_calls": 1,
       "reason": "Stages a downloaded model archive verbatim (binary).",
       "wrapper_calls": 0,
-      "writer_callers_reason": "Stages the model archive at its own path; setup_index.main orchestrates setup."
+      "writer_callers_reason": "Stages the model archive at its own path; setup_index._run_setup_index orchestrates setup."
     },
     "prune_framework:_prune_meta_json": {
       "callers": [
@@ -981,10 +981,9 @@
       "reason": "Opens the background build's process log for the child's output and writes its pid file.",
       "wrapper_calls": 0
     },
-    "setup_index:main": {
+    "setup_index:_run_setup_index": {
       "callers": [
-        "setup_index:<module>",
-        "setup_reconciliation:session.prepare"
+        "setup_index:main"
       ],
       "class": "generated",
       "primitive_calls": 1,

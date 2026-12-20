@@ -139,7 +139,7 @@ wavefoundry-models-MODEL.SET.zip
 
 ## Operator Recovery When Model Download Is Unavailable
 
-If `wf setup` cannot download a required model, first retry the same command when network access is available. When that is not possible, the operator can manually obtain the exact `wavefoundry-models-<set>.zip` asset from the same release (or an approved internal distribution), leave it zipped, and place it in the target repository root, `~/`, `~/.wavefoundry/`, `~/.wavefoundry/dist/`, or `~/Downloads/`. Rerun `wf setup`; it discovers only the exact declared model-set asset and validates the model set, component hashes, and licenses before replacing the cache. An invalid archive does not replace a verified cache.
+If `wf setup` cannot download a required model, follow the [setup recovery guidance](install-wavefoundry.prompt.md). A missing model needs a writable cache even for an offline installation. Resolve any denied write first. If the cache is writable but the download is blocked, the operator can obtain the exact `wavefoundry-models-<set>.zip` asset from a release carrying that model set (or an approved internal distribution), leave it zipped, and place it in the target repository root, `~/`, `~/.wavefoundry/`, `~/.wavefoundry/dist/`, or `~/Downloads/`. Rerun `wf setup`; it discovers only the exact declared model-set asset and validates the model set, component hashes, and licenses before replacing the cache. An invalid archive does not replace a verified cache.
 
 ## Upgrade Path Coverage
 
@@ -152,7 +152,7 @@ After packaging, target repositories should consume the pack via **Upgrade Wavef
 
 A supported protocol-1 target consumes the matching executable ZIP after explicit host quiescence; internal bridge pieces remain private build inputs. An existing 1.31.0 runner does not discover the new combined filename automatically. Use the incoming combined ZIP's executable entry after stopping the target's dashboard and attached MCP servers: `python3 <combined.zip> --root <repo> --confirm-hosts-stopped`. Its fresh protocol-2 runner receives the verified retained outer archive. Follow the returned continuation on a pause; do not delete retained upgrade assets.
 
-The combined source is also accepted by setup's `--model-bundle` option. A matching canonical cache avoids embedded extraction and model loading. For optional manual recovery, extract only the declared companion (currently `unzip -p <combined.zip> upgrade/payload/models/wavefoundry-models-3.zip > wavefoundry-models-3.zip`) and give that ZIP to setup; do not unpack its model files into the repository. Cache reuse verifies canonical component identities and hashes; it does not claim to hash embedded bytes that are never consumed. An invalid declared envelope or consumed payload is refused rather than silently falling back to download.
+The combined source is also accepted by setup's `--model-bundle` option. A matching canonical cache avoids staging a replacement. For optional manual recovery, extract only the declared companion (currently `unzip -p <combined.zip> upgrade/payload/models/wavefoundry-models-3.zip > wavefoundry-models-3.zip`) and give that ZIP to setup; do not unpack its model files into the repository. Setup checks the embedded ZIP digest and validates its contents against the installed manifest even on a cache hit. Setup refuses an invalid envelope or payload.
 
 ## Notes
 

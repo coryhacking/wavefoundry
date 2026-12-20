@@ -231,17 +231,19 @@ Do **not** infer close approval from adjacent actions such as "remove the dead c
 
 ## MCP Server
 
-**Build the semantic index before first use:**
+**Setup on a new machine or after a pull**
 
-```bash
-wf setup
-```
+- A new laptop may lack dependencies or models for an already initialized project. Check readiness first with the repository launcher and `setup --check --json`. If ready, reuse the installation and refresh only stale indexes. For missing dependencies or models, run normal setup when authorized. Do not repeat project initialization.
+- For a pending upgrade, use only its recorded continuation and retain the original archive. For a setup-owned handoff, stop the specified hosts and run the exact continuation in an external terminal with explicit host confirmation. Never retry while a worker is active or its status is unknown.
+- For ordinary setup, use the printed repository command. From the root use `./.wavefoundry/bin/wf setup` (POSIX) or `.\.wavefoundry\bin\wf.cmd setup` (native Windows PowerShell). Preserve all arguments, including `--root`, `--full`, `--background-code` or `--background-docs`, `--install-host` and bundle paths.
+- For a blocked write, report the operation and path needing access (tool environment, lock or cache). Setup can reuse verified read-only models. Request network access only for connectivity failures. Resolve TLS errors, invalid archives and busy locks separately.
+- If the host supports escalation, ask for operator permission for the specific write or network access needed. Retry the same command once only after approval. If escalation is unavailable or declined, give the operator the exact command for an external terminal outside the sandbox. Never change sandbox policy or grant access automatically.
+- For offline models, keep the verified matching model ZIP or combined release ZIP intact and use `--model-bundle PATH` with authorized setup. Installing missing models still needs a writable destination. The ZIP supplies no Python dependencies.
+- After setup succeeds, run `setup --check --json` through the same launcher, retaining only `--root` and its value if supplied. Report any remaining action. Once MCP is configured, restart the host and verify readiness and freshness with `index_health()`. Verify background work separately.
 
 Pass `--root <path>` to target a different repository. Use `--background-code` only when you intentionally want docs/graph ready first while code embeddings continue in a detached background pass; use `--background-docs` for the inverse code-first tradeoff. Code indexing defaults to source files only and skips tests/generated platform hooks; add `--include-tests` or `--include-generated` when those are useful.
 
 Setup details: `docs/contributing/build-and-verification.md` **Onboarding**.
-
-If `wf setup` fails specifically because a required model cannot be downloaded, keep recovery on the canonical setup path. In agent-driven sessions, the agent should ask the operator for permission to rerun the same setup command with network access or host escalation enabled instead of switching to a separate manual model-download step.
 
 The project-local index at `.wavefoundry/index/` (gitignored) is the **only** semantic index. Use `index_health()` to check whether a layer is ready and inspect `data.background_monitors`, `index_build_status(layer?)` to poll background refreshes, and `index_build(content=..., mode=...)` when you need a deterministic update or rebuild. **To check whether a build is currently running, read the `lock` object on `index_build_status` (the `held` boolean) — do NOT read `.wavefoundry/index/index-build.lock` directly.** That lock file persists **by design** as a crash-safe last-owner record and is reclaimed lazily on the next build, so its *presence does not mean a build is running*. Index details: `docs/architecture/chunking-and-indexing-pipeline.md` **The Project Index**.
 
@@ -255,7 +257,7 @@ Check once after a related sequence of operations, rather than after every comma
 Read-only commands (status, diff, log), fetch alone, and push do not require this check.
 
 Inspect both index freshness and `data.setup_readiness`, including its reasons
-and recommended actions. If MCP is unavailable, run `wf setup --check --json`
+and recommended actions. If MCP is unavailable, run `./.wavefoundry/bin/wf setup --check --json`
 from the affected repository (native Windows: `.\.wavefoundry\bin\wf.cmd setup --check --json`).
 That fallback checks setup readiness only; it does not establish source freshness.
 Return the status and recommended action to the local agent's workflow; the check

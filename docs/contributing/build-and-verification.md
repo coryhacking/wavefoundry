@@ -351,15 +351,27 @@ causes live assessment, not an automatic rebuild; the check never writes the sta
 Successful setup and upgrade cleanup write it, and MCP startup records a baseline
 when no readable stamp exists and startup assessed ready. The stamp compares framework
 source hashes, the configuration identity (including the framework `VERSION`) and the
-setup-relevant environment; an edit to framework scripts alone, at the same `VERSION`,
-is reported as a limitation and does not request `wf setup` (wave `212yk`). Ordinary source edits belong
+setup-relevant environment. A change to `VERSION` alone is advisory when the
+saved and current setup sources match and all other checks pass. A simultaneous
+source change requires setup. At unchanged `VERSION`, a framework script edit
+alone does not request setup. Ordinary source edits belong
 to normal incremental indexing. Pending historical memory validation remains a
 separate advisory and does not invalidate an otherwise usable core index.
 Persistent input drift names the changed configuration path, interpreter major/minor, shared environment path or compared policy key when available. The report omits field values. When the only cause is a changing input or a database probe timeout, run the check again. The session-start hook retries once within its existing timeout; `setup --check` retains its bounded retry schedule. A mixed result reports the persistent cause. If the database assessment is still indeterminate, run the check again when the database is available. A settled check identifies the required action.
 MCP startup and its existing staleness monitor use the same assessment; startup
 notices use stderr so they cannot corrupt MCP protocol output.
 
-After Git operations that change the checkout, follow `AGENTS.md` **Check readiness after Git changes**: call `index_health()` and inspect both freshness and `data.setup_readiness`. If MCP is unavailable, use `wf setup --check --json`; this fallback does not verify source freshness. The check reports actions without automatically executing repairs; the one automatic action is the MCP server's own startup install of missing or version-incompatible declared dependencies (wave `1zfd9`).
+After Git operations that change the checkout, follow `AGENTS.md` **Check readiness after Git changes**: call `index_health()` and inspect both freshness and `data.setup_readiness`. If MCP is unavailable, use `./.wavefoundry/bin/wf setup --check --json` (native Windows PowerShell `.\.wavefoundry\bin\wf.cmd setup --check --json`). This fallback does not verify source freshness. The check reports actions without automatically executing repairs; the one automatic action is the MCP server's own startup install of missing or version-incompatible declared dependencies (wave `1zfd9`).
+
+**Setup on a new machine or after a pull**
+
+- A new laptop may lack dependencies or models for an already initialized project. Check readiness first with the repository launcher and `setup --check --json`. If ready, reuse the installation and refresh only stale indexes. For missing dependencies or models, run normal setup when authorized. Do not repeat project initialization.
+- For a pending upgrade, use only its recorded continuation and retain the original archive. For a setup-owned handoff, stop the specified hosts and run the exact continuation in an external terminal with explicit host confirmation. Never retry while a worker is active or its status is unknown.
+- For ordinary setup, use the printed repository command. From the root use `./.wavefoundry/bin/wf setup` (POSIX) or `.\.wavefoundry\bin\wf.cmd setup` (native Windows PowerShell). Preserve all arguments, including `--root`, `--full`, `--background-code` or `--background-docs`, `--install-host` and bundle paths.
+- For a blocked write, report the operation and path needing access (tool environment, lock or cache). Setup can reuse verified read-only models. Request network access only for connectivity failures. Resolve TLS errors, invalid archives and busy locks separately.
+- If the host supports escalation, ask for operator permission for the specific write or network access needed. Retry the same command once only after approval. If escalation is unavailable or declined, give the operator the exact command for an external terminal outside the sandbox. Never change sandbox policy or grant access automatically.
+- For offline models, keep the verified matching model ZIP or combined release ZIP intact and use `--model-bundle PATH` with authorized setup. Installing missing models still needs a writable destination. The ZIP supplies no Python dependencies.
+- After setup succeeds, run `setup --check --json` through the same launcher, retaining only `--root` and its value if supplied. Report any remaining action. Once MCP is configured, restart the host and verify readiness and freshness with `index_health()`. Verify background work separately.
 
 To make installs happen only through setup, set `WAVEFOUNDRY_NO_STARTUP_INSTALL=1` (also `true`, `yes` or `on`, case-insensitive) in the MCP server's environment (change `2136x`). MCP startup then installs nothing, in the foreground or the background, and prints one stderr line naming the packages and the `wf setup` remedy. When only packages the server can run without are missing (today `psutil`), the server still starts and reports a `startup_install_disabled` reason in its setup readiness and `data.startup_install.status == "disabled"` in `wf_server_info`; when any other dependency is missing, startup exits with the remedy on stderr, as it does when an install fails. The switch behaves the same on Windows, macOS, Linux and WSL2, and it is not part of the setup stamp's environment identity, so setting or clearing it never asks for `wf setup`.
 
@@ -367,15 +379,15 @@ The startup install also checks the uv it is about to run (change `230k7`). When
 
 ### Onboarding
 
-For new developer onboarding or post-upgrade rebuilds, use the default foreground build:
+When the readiness check calls for local setup, use the default foreground build. For an existing ready checkout, refresh stale indexes separately.
 
 ```bash
-wf setup
+./.wavefoundry/bin/wf setup
 # or, after setup already exists:
 wf update-indexes
 ```
 
-`wf setup` checks for the required runtime packages (`fastembed`, `httpx[socks]`, `numpy`, `mcp[cli]`) and builds the project index: docs/seeds, semantic code embeddings, and graph in the foreground by default. If dependencies are missing, it prints an isolated tool-venv install command instead of modifying the system Python. Pass `--root <path>` to target a different repository. The setup wrapper runs indexing in subprocesses to keep each pass isolated. Code indexing defaults to source files only and skips tests/generated platform hooks; add `--include-tests` or `--include-generated` when those are useful. Wavefoundry framework internals under `.wavefoundry/framework/scripts/tests/` are never included in the semantic code index.
+`wf setup` checks for the required runtime packages (`fastembed`, `httpx[socks]`, `numpy`, `mcp[cli]`) and builds the project index: docs/seeds, semantic code embeddings, and graph in the foreground by default. Setup installs missing dependencies into the shared tool environment through uv. Pass `--root <path>` to target a different repository. The setup wrapper runs indexing in subprocesses to keep each pass isolated. Code indexing defaults to source files only and skips tests/generated platform hooks; add `--include-tests` or `--include-generated` when those are useful. Wavefoundry framework internals under `.wavefoundry/framework/scripts/tests/` are never included in the semantic code index.
 
 `--include-code` remains accepted for explicit CI/full-build callers, but it is redundant with the default code-included setup path:
 
@@ -696,6 +708,8 @@ Criteria** in `change-workflow.md`.
 The optional `--with-embedded-models` build adds `wavefoundry-<semver>.<build>.with-models.zip` and implies `--with-models`. It preserves the lean and standalone assets, one VERSION stamp and identical framework bytes. Release modes publish this exact three-asset set when requested. Models are built from warmed cache without downloads.
 
 The combined archive is directly upgradeable. An existing 1.31.0 runner needs its executable entry after host quiescence: `python3 <combined.zip> --root <repo> --confirm-hosts-stopped`. The fresh runner retains the verified outer source for resume. Current discovery collapses equal-build variants with lean preferred, preserving ordering between distinct builds. Explicit selection remains authoritative. Use the returned recovery command rather than deleting retained artifacts.
+
+Setup and upgrade validate the embedded model bytes even when reusing a verified cache. They check the companion hash and validate its contents against the installed model manifest. Invalid payloads stop the operation without a network fallback.
 
 When a new framework version is available, upgrade using this procedure:
 

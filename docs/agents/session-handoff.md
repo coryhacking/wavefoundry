@@ -6,7 +6,9 @@ Last verified: 2026-12-19
 
 ## Current state
 
-No wave is open. On 2026-12-19 the operator approved closure of [26j01](../waves/26j01%20completion-notes-and-approval/wave.md) for completion notes and [26j02](../waves/26j02%20native-windows-work-folder-cleanup/wave.md) for native Windows cleanup. The last wave closed was [266ug](../waves/266ug%20uv-bootstrap-0-13-10/wave.md), which updates the fallback uv installer to 0.13.10. All three release qualification profiles passed without exceptions.
+No wave is open. Last closed on 2026-12-19, [26ii2](../waves/26ii2%20sandbox-aware-setup-and-recovery/wave.md) made setup reuse verified read-only models and explain how to recover from denied writes or downloads. The operator authorized release 1.63.1.
+
+On 2026-12-19 the operator approved closure of [26j01](../waves/26j01%20completion-notes-and-approval/wave.md) for completion notes and [26j02](../waves/26j02%20native-windows-work-folder-cleanup/wave.md) for native Windows cleanup. The last wave closed was [266ug](../waves/266ug%20uv-bootstrap-0-13-10/wave.md), which updates the fallback uv installer to 0.13.10. All three release qualification profiles passed without exceptions.
 
 On 2026-12-19 the operator waived the Stage Gate for the shared arc workflow renderer and regression tests to keep step headings and descriptions visible. The operator extended the waiver to align the wording in seed 171, Plan arc and the architecture reference. The operator also extended it to the shared appearance controls and tests for generated arc pages.
 

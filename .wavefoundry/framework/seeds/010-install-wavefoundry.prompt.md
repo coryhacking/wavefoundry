@@ -19,6 +19,8 @@ The install state machine is the live project file `.wavefoundry/install-log.md`
 
 ## How to enter
 
+For an initialized checkout on a new machine, follow seed 011’s **Setup on a new machine or after a pull** and stop there. Leave the install log intact.
+
 - **Before using a fresh zip:** Follow the independently selected official release’s **Before you install** guidance in the release notes. Compare the private copy to its exact external checksum row before preview and again before apply. Stop on missing, ambiguous or mismatched digests.
 - **From a fresh zip:** Use the same verified private archive for `install-preview` and `install-apply`, with the accepted fingerprint, target and host selection. Preserve the owner’s authorization through Phase 1. The root launcher and `upgrade/` stay in the archive. Resume the live install log after the requested host restart. For historical releases follow the instructions for that tag.
 - **From the shortcut phrase** (`Install Wavefoundry` etc.): if `.wavefoundry/install-log.md` already exists, continue from its first unchecked row. If it does not exist, regenerate it from `.wavefoundry/framework/install/install-log.template.md` and stamp `{{generated_at}}` with today's date.
@@ -26,7 +28,7 @@ The install state machine is the live project file `.wavefoundry/install-log.md`
 
 ## What about Upgrade?
 
-When the repository already has an installed Wave Framework layer, hand off to **`Upgrade Wavefoundry`** (legacy: **`Upgrade wave framework`** / **`Upgrade wave context`**) (`seed-160`) instead of re-running bootstrap as init. Detection runs as part of agent entry — `seed-011` row 1.1's setup script handles the upgrade-detection branch.
+For a requested framework update in an installed project, hand off to **`Upgrade Wavefoundry`** (legacy: **`Upgrade wave framework`** / **`Upgrade wave context`**) (`seed-160`).
 
 ## Authoritative content moved
 

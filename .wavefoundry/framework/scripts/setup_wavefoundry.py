@@ -386,6 +386,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     # Wave 22upa (22ube): `--upgrade-uv` belongs to this entry point. It is removed before
     # reconciliation parses the arguments and is never forwarded to setup_index.
+    original_args = args
     upgrade_uv = "--upgrade-uv" in args
     args = [arg for arg in args if arg != "--upgrade-uv"]
     # Setup writes host settings, hooks and permissions into its root, so it
@@ -408,7 +409,8 @@ def main(argv: list[str] | None = None) -> int:
     selected, args = host_parser.parse_known_args(args)
     advisories: list[str] = []
     try:
-        with setup_reconciliation.session(repo_root, args) as reconciliation:
+        from setup_requirements import setup_request
+        with setup_request(original_args), setup_reconciliation.session(repo_root, args) as reconciliation:
             return _run_setup(repo_root, reconciliation.args, reconciliation,
                               upgrade_uv=upgrade_uv, advisories=advisories, hosts=tuple(selected.install_host))
     except setup_reconciliation.MigrationRequired as exc:
@@ -600,9 +602,9 @@ def _direct_run_default(argv: list[str], script_path: str) -> tuple[list[str], "
     args = list(argv)
     for index, arg in enumerate(args):
         if arg == "--model-bundle" and index + 1 < len(args):
-            args[index + 1] = os.path.abspath(args[index + 1])
+            args[index + 1] = str(Path(args[index + 1]).absolute())
         elif arg.startswith("--model-bundle="):
-            args[index] = "--model-bundle=" + os.path.abspath(arg.split("=", 1)[1])
+            args[index] = "--model-bundle=" + str(Path(arg.split("=", 1)[1]).absolute())
     return args, Path(os.path.abspath(script_path)).parents[3]
 
 
@@ -619,7 +621,7 @@ def _enter_direct_run_root(argv: list[str], script_path: str) -> "list[str] | No
         if root is not None:
             bundle = os.environ.get("WAVEFOUNDRY_MODEL_BUNDLE")
             if bundle:
-                os.environ["WAVEFOUNDRY_MODEL_BUNDLE"] = os.path.abspath(bundle)
+                os.environ["WAVEFOUNDRY_MODEL_BUNDLE"] = str(Path(bundle).absolute())
             os.chdir(root)
     except (IndexError, OSError) as exc:
         print(

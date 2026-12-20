@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import contextvars
 import datetime
+import errno
 import hashlib
 import importlib.util
 import json
@@ -22,7 +23,9 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 from pathlib import Path
+from typing import NamedTuple
 
 # Change 1zyv1: bytecode goes only to the project cache (``bytecode_cache``),
 # never beside the sources; writes stay off until configure() enables the cache.
@@ -62,7 +65,8 @@ cli_stdio.configure_utf8_stdio()
 
 TIMESTAMP_LOGS_ENV = "WAVEFOUNDRY_TIMESTAMP_LOGS"
 from setup_requirements import (APSW_REQUIREMENT, SQLITE_VEC_REQUIREMENT,
-                                REQUIRED_IMPORTS, CUDA_DEPENDENCY_IMPORTS, GPU_ACCEL_IMPORTS, parse_args)
+                                REQUIRED_IMPORTS, CUDA_DEPENDENCY_IMPORTS, GPU_ACCEL_IMPORTS, parse_args,
+                                retry_command, setup_request)
 
 
 class _TimestampedStream:
@@ -193,6 +197,14 @@ def _bootstrap_venv(root: Path | None = None, *, lock=None) -> Path:
                 timeout=venv_timeout,
                 **_lock_passing_kwargs(lock),
             )
+        except subprocess.CalledProcessError as exc:
+            print(
+                f"Could not create the tool environment at {venv_dir} (exit {exc.returncode}). "
+                "Check the Python error above. If access was denied, ask for permission to retry "
+                "or use a terminal outside the sandbox.\n" + retry_command(root),
+                file=sys.stderr,
+            )
+            raise SystemExit(2) from exc
         except subprocess.TimeoutExpired:
             # Wave 1p9it: creating a venv is a LOCAL op, so a stall is almost always antivirus/endpoint
             # security scanning the new files, a slow/overloaded disk, or a filesystem lock — not the
@@ -657,6 +669,8 @@ def _install_pinned_uv(venv_python: Path, root: Path | None = None, *, lock=None
                 os.close(fd)
         except OSError as exc:
             _uv_bootstrap_failed(f"the requirements file could not be written ({exc})", pip_ran=False)
+            if _access_error(exc):
+                print(_access_guidance("Write uv requirements", exc, root), file=sys.stderr)
             return None
         try:
             result = _run_install_step(
@@ -730,6 +744,37 @@ def _lock_passing_kwargs(lock) -> dict:
     return {"pass_fds": (handle.fileno(),)}
 
 
+def _access_error(exc: BaseException) -> OSError | None:
+    """A contended lock can also report EACCES, especially on Windows."""
+    import runtime_lock
+
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        if isinstance(exc, runtime_lock.RuntimeLockBusy):
+            return None
+        if isinstance(exc, PermissionError) or (
+            isinstance(exc, OSError) and exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS)
+        ):
+            return exc
+        exc = exc.__cause__ or exc.__context__
+    return None
+
+
+def _access_guidance(operation, exc, root, path=None):
+    denied = _access_error(exc)
+    location = getattr(denied, "filename", None) or path
+    where = f" at {location}" if location else ""
+    return (
+        f"{operation} failed{where}. {denied}\n"
+        "An agent sandbox or filesystem policy may restrict access. "
+        "Check permissions and ask for approval to retry with the required access. "
+        "Alternatively, run the same command in a terminal outside the sandbox. "
+        "If setup reports pending recovery, follow its instructions first.\n"
+        f"{retry_command(root)}"
+    )
+
+
 @contextlib.contextmanager
 def _held_install_lock(root=None):
     """Hold the shared install lock for an operator-run install (``wf setup``, upgrade).
@@ -762,6 +807,10 @@ def _held_install_lock(root=None):
         # ownership could race another installer or a venv recreation in the
         # shared tool environment.
         where = getattr(lock, "path", None)
+        if _access_error(exc):
+            print("Dependency install lock unavailable. Setup stopped and nothing was installed.", file=sys.stderr)
+            print(_access_guidance("Open dependency install lock", exc, root, where), file=sys.stderr)
+            raise SystemExit(2)
         print(
             (f"Dependency install lock unavailable ({exc}); nothing was installed. Fix the lock path"
             f"{f' ({where})' if where else ''}, then rerun `wf setup`.").replace("wf setup", _setup_command(root)),
@@ -1068,9 +1117,11 @@ def _install_deps(missing: list[str], venv_python: Path, root: Path | None = Non
     if result.returncode != 0:
         print(
             (f"uv install failed (exit {result.returncode}). "
-            "Check uv's output above (usually network, proxy or TLS access to the package index), "
-            "fix the cause, then rerun `wf setup`; do not install the dependencies with pip by hand, "
-            "which bypasses the package-age guard.").replace("wf setup", _setup_command(root)),
+            "Check uv's output above for package index, TLS or local write errors. "
+            "For denied access, ask for approval to retry with the required permissions "
+            "or run in a terminal outside the sandbox. To keep the package-age guard, "
+            "do not install the dependencies with pip by hand. "
+            f"Retry with {retry_command(root)}"),
             file=sys.stderr,
         )
         if SQLITE_VEC_REQUIREMENT in missing:
@@ -2069,9 +2120,7 @@ def report_embedding_provider_decision(*, model_name: str | None = None) -> prov
 
 
 def _fastembed_cache_dir() -> Path:
-    cache_path = Path(os.getenv("FASTEMBED_CACHE_PATH") or str(FASTEMBED_CACHE_DEFAULT))
-    cache_path.mkdir(parents=True, exist_ok=True)
-    return cache_path
+    return Path(os.getenv("FASTEMBED_CACHE_PATH") or str(FASTEMBED_CACHE_DEFAULT))
 
 
 _MODEL_CACHE_DIR_ALIASES: dict[str, tuple[str, ...]] = {
@@ -2095,88 +2144,114 @@ def _model_cache_dir_candidates(model_name: str) -> tuple[Path, ...]:
     return tuple(deduped)
 
 
-def _model_cache_dir(model_name: str) -> Path:
-    for candidate in _model_cache_dir_candidates(model_name):
-        if candidate.exists():
-            return candidate
-    return _model_cache_dir_candidates(model_name)[0]
+def _cache_stat(path: Path) -> os.stat_result | None:
+    # Path predicates can hide permission failures as absence on Python 3.14.
+    try:
+        return path.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
 
 
-def _iter_model_cache_paths(model_dir: Path):
-    if not model_dir.exists():
-        return
-    yield model_dir
-    for path in model_dir.rglob("*"):
-        yield path
+def _iter_model_cache_paths(directory: Path):
+    # rglob suppresses scan errors, which can make a restricted tree look empty.
+    for path in directory.iterdir():
+        mode = path.lstat().st_mode
+        yield path, mode
+        if stat.S_ISDIR(mode):
+            yield from _iter_model_cache_paths(path)
 
 
-def _model_cache_corruption_reason(model_name: str) -> str | None:
+class _CacheDamage(NamedTuple):
+    path: Path
+    identity: os.stat_result
+    reason: str
+
+
+def _find_cache_damage(model_name: str) -> _CacheDamage | None:
     for model_dir in _model_cache_dir_candidates(model_name):
-        if not model_dir.exists():
+        identity = _cache_stat(model_dir)
+        if identity is None:
             continue
-        for path in _iter_model_cache_paths(model_dir):
-            if path.is_symlink():
-                target = path.resolve(strict=False)
-                if target.suffix == ".incomplete":
-                    return f"cache symlink points at incomplete blob: {path.relative_to(model_dir)}"
-                if not path.exists():
-                    return f"cache symlink target missing: {path.relative_to(model_dir)}"
-                try:
-                    if target.is_file() and target.stat().st_size == 0:
-                        return f"cache symlink target is zero-byte file: {path.relative_to(model_dir)}"
-                except OSError:
-                    return f"cache symlink target unreadable: {path.relative_to(model_dir)}"
-            # Suffix first: only an ``.incomplete`` entry needs a stat, so the
-            # snapshot check below is the one that reports an unreadable tree.
-            elif path.suffix == ".incomplete" and path.is_file():
-                try:
-                    if path.stat().st_size == 0:
-                        return f"incomplete zero-byte blob present: {path.relative_to(model_dir)}"
-                except OSError:
-                    return f"incomplete blob unreadable: {path.relative_to(model_dir)}"
-        snapshots_dir = model_dir / "snapshots"
-        if snapshots_dir.is_dir():
-            try:
-                for snapshot_dir in snapshots_dir.iterdir():
-                    onnx_dir = snapshot_dir / "onnx"
-                    # ``os.stat`` rather than ``is_dir()``, which reads any
-                    # ``OSError`` as absent from Python 3.14 (wave 1zrak); an
-                    # unreadable snapshot reports below instead of passing.
-                    try:
-                        if not stat.S_ISDIR(os.stat(onnx_dir).st_mode):
-                            continue
-                    except (FileNotFoundError, NotADirectoryError):
-                        continue
-                    onnx_files = list(onnx_dir.rglob("*.onnx"))
-                    if not onnx_files:
-                        return f"missing onnx model artifact: {snapshot_dir.relative_to(model_dir)}"
-                    # Wave 1p6d6: validate the artifact is non-empty even when it is a PLAIN file,
-                    # not a symlink. HF materializes the cache as symlinks only with Developer Mode /
-                    # admin on Windows; otherwise it COPIES real files, so the symlink-gated zero-byte
-                    # checks above never fire — a truncated/zero-byte .onnx would slip through on a
-                    # typical native-Windows cache.
-                    for onnx_file in onnx_files:
-                        try:
-                            if onnx_file.is_file() and onnx_file.stat().st_size == 0:
-                                return f"zero-byte onnx model artifact: {onnx_file.relative_to(model_dir)}"
-                        except OSError:
-                            return f"onnx model artifact unreadable: {onnx_file.relative_to(model_dir)}"
-            except OSError:
-                return "snapshot onnx directory unreadable"
+        reason = _inspect_model_cache(model_dir)
+        if reason:
+            return _CacheDamage(model_dir, identity, reason)
     return None
 
 
-def _quarantine_model_cache(model_name: str) -> Path | None:
-    model_dir = _model_cache_dir(model_name)
-    if not model_dir.exists():
+def _model_cache_corruption_reason(model_name: str) -> str | None:
+    """Diagnostic only. Failed inspection must never authorize a repair."""
+    try:
+        damage = _find_cache_damage(model_name)
+    except OSError:
+        return "snapshot onnx directory unreadable"
+    return damage.reason if damage else None
+
+
+def _inspect_model_cache(model_dir: Path) -> str | None:
+    for path, mode in _iter_model_cache_paths(model_dir):
+        if stat.S_ISLNK(mode):
+            target = _cache_stat(path)
+            if target is None:
+                return f"cache symlink target missing: {path.relative_to(model_dir)}"
+            if path.resolve(strict=True).suffix == ".incomplete":
+                return f"cache symlink points at incomplete blob: {path.relative_to(model_dir)}"
+            if stat.S_ISREG(target.st_mode) and target.st_size == 0:
+                return f"cache symlink target is zero-byte file: {path.relative_to(model_dir)}"
+        elif path.suffix == ".incomplete" and stat.S_ISREG(mode) and path.stat().st_size == 0:
+            return f"incomplete zero-byte blob present: {path.relative_to(model_dir)}"
+
+    snapshots_dir = model_dir / "snapshots"
+    snapshots = _cache_stat(snapshots_dir)
+    if snapshots is None or not stat.S_ISDIR(snapshots.st_mode):
         return None
+    for snapshot_dir in snapshots_dir.iterdir():
+        onnx_dir = snapshot_dir / "onnx"
+        onnx = _cache_stat(onnx_dir)
+        if onnx is None or not stat.S_ISDIR(onnx.st_mode):
+            continue
+        found = False
+        for path, _ in _iter_model_cache_paths(onnx_dir):
+            if not path.match("*.onnx"):
+                continue
+            # Windows may materialize plain files instead of blob symlinks.
+            artifact = path.stat()
+            if stat.S_ISREG(artifact.st_mode):
+                found = True
+                if artifact.st_size == 0:
+                    return f"zero-byte onnx model artifact: {path.relative_to(model_dir)}"
+        if not found:
+            return f"missing onnx model artifact: {snapshot_dir.relative_to(model_dir)}"
+    return None
+
+
+def _quarantine_model_cache(damage: _CacheDamage) -> Path:
+    import model_bundle
+
+    with model_bundle.cache_writer(damage.path.parent):
+        return _move_damaged_cache(damage)
+
+
+def _move_damaged_cache(damage: _CacheDamage) -> Path:
+    model_dir = damage.path
     stamp = int(time.time())
     target = model_dir.with_name(f"{model_dir.name}.broken.{stamp}")
     suffix = 0
-    while target.exists():
+    while _cache_stat(target) is not None:
         suffix += 1
         target = model_dir.with_name(f"{model_dir.name}.broken.{stamp}.{suffix}")
-    shutil.move(str(model_dir), str(target))
+    # Never reselect an alias. Another setup may have repaired or replaced
+    # the directory since inspection. Stop before moving that replacement.
+    if (_inspect_model_cache(model_dir) != damage.reason
+            or not os.path.samestat(damage.identity, model_dir.stat())):
+        raise OSError(f"Model cache changed during inspection at {model_dir}. Retry setup.")
+    # Both paths share a parent. A denied rename must not fall back to copying.
+    model_dir.rename(target)
+    # A non-cooperating writer can still swap directories in the last
+    # instruction window. Restore a replacement when the slot is vacant.
+    if not os.path.samestat(damage.identity, target.stat()):
+        if _cache_stat(model_dir) is None:
+            target.rename(model_dir)
+        raise OSError(f"Model cache changed during quarantine at {model_dir}. Retry setup.")
     return target
 
 
@@ -2221,20 +2296,31 @@ def _model_failure_message(
     corruption_reason: str | None = None,
     quarantined_to: Path | None = None,
 ) -> str:
-    if _looks_like_network_failure(exc):
+    import runtime_lock
+
+    if isinstance(exc, runtime_lock.RuntimeLockBusy):
+        return (f"Model cache writer is busy ({exc}). Wait for setup to finish, "
+                f"then retry with {retry_command(root)}")
+    if _access_error(exc):
+        cache = os.getenv("FASTEMBED_CACHE_PATH") or FASTEMBED_CACHE_DEFAULT
+        return _access_guidance(f"Prepare {model_kind} model {model_name!r} for {action}", exc, root, cache)
+    if _is_cert_verify_error(exc):
+        cause = "TLS certificate verification failed"
+        remedy = "Check the approved trust store and proxy configuration. Keep TLS verification enabled."
+    elif _looks_like_network_failure(exc):
         cause = "network or download host unavailable"
+        remedy = ("Check connectivity, proxy and VPN settings. If the agent lacks network access, "
+                  "ask for permission to retry with network access or use a terminal outside the sandbox.")
     else:
         cause = "model initialization failed"
+        remedy = "Check the model files and provider configuration before retrying."
     details = [f"Required {model_kind} model '{model_name}' could not be prepared for {action}: {cause}."]
     if corruption_reason:
         details.append(f"Detected corrupted cache state: {corruption_reason}.")
     if quarantined_to is not None:
         details.append(f"Quarantined corrupted cache to: {quarantined_to}.")
     details.append(f"Underlying error: {_exception_chain_messages(exc)}")
-    details.append(
-        "Retry setup when network access is available. If the issue persists, inspect the FastEmbed cache under "
-        f"{_fastembed_cache_dir()}."
-    )
+    details.append(f"{remedy} Offline installation requires a writable model cache.")
     import model_bundle
     details.append(model_bundle.manual_recovery_guidance(root=root))
     return " ".join(details)
@@ -2250,9 +2336,16 @@ def _prewarm_required_model(
 ) -> None:
     quarantined_to: Path | None = None
     repaired = False
-    for attempt in range(2):
+    provision = False
+    while True:
         try:
-            warm_fn(model_name, local_files_only=False)
+            if provision:
+                warm_fn(model_name, local_files_only=False)
+            else:
+                # Hub captures HF_HUB_OFFLINE on import. Do not leave a cold
+                # download stuck offline after the first local-only probe.
+                with contextlib.suppress(ImportError):
+                    import huggingface_hub.constants  # noqa: F401
             with _offline_env():
                 warm_fn(model_name, local_files_only=True)
             return
@@ -2263,28 +2356,43 @@ def _prewarm_required_model(
             # reaps the daemon worker.
             raise
         except Exception as exc:
-            corruption_reason = _model_cache_corruption_reason(model_name)
-            if attempt == 0 and corruption_reason:
-                quarantined_to = _quarantine_model_cache(model_name)
+            failure = exc
+
+        corruption_reason = None
+        denied = _access_error(failure)
+        if denied is not None:
+            failure = denied
+            break
+        try:
+            damage = _find_cache_damage(model_name)
+            corruption_reason = damage.reason if damage else None
+            if damage and not repaired:
+                quarantined_to = _quarantine_model_cache(damage)
                 repaired = True
                 print(
                     f"Detected corrupted {model_kind} cache for {model_name}: {corruption_reason}",
                     flush=True,
                 )
-                if quarantined_to is not None:
-                    print(f"Quarantined cache to {quarantined_to}; retrying once.", flush=True)
-                continue
-            raise ModelPrewarmError(
-                _model_failure_message(
-                    model_name=model_name,
-                    model_kind=model_kind,
-                    action=action,
-                    exc=exc,
-                    root=root,
-                    corruption_reason=corruption_reason if repaired or corruption_reason else None,
-                    quarantined_to=quarantined_to,
-                )
-            ) from exc
+                print(f"Quarantined cache to {quarantined_to}; retrying once.", flush=True)
+            elif provision:
+                # A plain miss gets one download. Only proven corruption earns a repair.
+                break
+        except OSError as cache_error:
+            failure = cache_error
+            break
+        provision = True
+
+    raise ModelPrewarmError(
+        _model_failure_message(
+            model_name=model_name,
+            model_kind=model_kind,
+            action=action,
+            exc=failure,
+            root=root,
+            corruption_reason=corruption_reason,
+            quarantined_to=quarantined_to,
+        )
+    ) from failure
 
 
 _SETUP_SELECTION_REASONS = frozenset({
@@ -2942,6 +3050,24 @@ def main(argv: list[str] | None = None) -> int:
         _enable_timestamped_stdio()
     args = parse_args(argv)
     root = Path(args.root).expanduser().resolve() if args.root else Path.cwd().resolve()
+    with setup_request(sys.argv[1:] if argv is None else argv):
+        try:
+            return _run_setup_index(root, args)
+        except OSError as exc:
+            if not _access_error(exc):
+                raise
+            print(_access_guidance("Setup", exc, root), file=sys.stderr)
+            return 2
+
+
+def _run_setup_index(root: Path, args: argparse.Namespace) -> int:
+    if args.deps_only:
+        # The outer setup calls us again for indexing. Leave model archives and
+        # the cache untouched until then, including on a new machine.
+        ensure_deps(root)
+        _reexec_with_venv_if_needed()
+        print("Done. Wavefoundry dependencies provisioned; indexes were not published.", flush=True)
+        return 0
     import model_bundle
     model_bundle_path = args.model_bundle or (Path(os.environ["WAVEFOUNDRY_MODEL_BUNDLE"]) if os.environ.get("WAVEFOUNDRY_MODEL_BUNDLE") else None)
     bundle_search_dirs = (root, Path.home(), Path("~/.wavefoundry").expanduser(),
@@ -2949,12 +3075,25 @@ def main(argv: list[str] | None = None) -> int:
     if model_bundle_path is None:
         model_bundle_path = model_bundle.find_local_bundle(bundle_search_dirs)
     if model_bundle_path is not None:
-        materialized = model_bundle.materialize_source(
-            model_bundle_path,
-            expected_model_set_version=(args.model_bundle_model_set_version
-                                        or os.environ.get("WAVEFOUNDRY_MODEL_BUNDLE_MODEL_SET_VERSION")
-                                        or model_bundle.MODEL_SET_VERSION),
-        )
+        try:
+            import runtime_lock
+            materialized = model_bundle.materialize_source(
+                model_bundle_path,
+                expected_model_set_version=(args.model_bundle_model_set_version
+                                            or os.environ.get("WAVEFOUNDRY_MODEL_BUNDLE_MODEL_SET_VERSION")
+                                            or model_bundle.MODEL_SET_VERSION),
+            )
+        except runtime_lock.RuntimeLockBusy as exc:
+            print(f"Model cache writer is busy ({exc}). Wait for setup to finish, then retry with "
+                  f"{retry_command(root)}", file=sys.stderr)
+            return 2
+        except (OSError, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
+            if _access_error(exc):
+                print(_access_guidance("Prepare model bundle", exc, root, model_bundle_path), file=sys.stderr)
+            else:
+                print(f"Cannot prepare model bundle {model_bundle_path}: {exc}. "
+                      "Check the selected archive and model set before retrying.", file=sys.stderr)
+            return 2
         print(f"Materialized model bundle {materialized['model_set_version']} ({materialized['published_components']} component(s) updated)", flush=True)
     else:
         hint = model_bundle.unused_bundle_hint(bundle_search_dirs)
@@ -2993,9 +3132,6 @@ def main(argv: list[str] | None = None) -> int:
             pass
     ensure_deps(root)
     _reexec_with_venv_if_needed()
-    if args.deps_only:
-        print("Done. Wavefoundry dependencies provisioned; indexes were not published.", flush=True)
-        return 0
     # Wave 1p9it: establish the in-process model-warm deadline for THIS run from workflow-config (the
     # default applies when unset). Read once here; `_warm_model` reads it when its `deadline_seconds`
     # arg is left default. This keeps the `prewarm_models`/`_prewarm_required_model` warm_fn contract
@@ -3136,7 +3272,7 @@ def main(argv: list[str] | None = None) -> int:
         except ModelPrewarmError as exc:
             print(str(exc), file=sys.stderr)
             return 2
-    if model_bundle_path is None and model_bundle.attest_online_cache():
+    if model_bundle_path is None and model_status != "current" and model_bundle.attest_online_cache():
         print("Verified downloaded model cache matches the declared model set.", flush=True)
     try:
         build_index(

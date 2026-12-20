@@ -118,6 +118,39 @@ class SetupWavefoundryTests(unittest.TestCase):
 
     # --- Step 2: setup_index delegation ----------------------------------
 
+    def test_denied_install_lock_replays_outer_setup_without_internal_flags(self):
+        import errno
+        import setup_commands
+        import setup_requirements
+        import setup_index
+
+        target = Path("operator's checkout").resolve()
+        (target / ".wavefoundry/framework").mkdir(parents=True)
+        original = ["--root", str(target), "--install-host", "claude",
+                    "--model-bundle=offline assets/models.zip", "--background-code"]
+        stderr = io.StringIO()
+        denied = PermissionError(errno.EACCES, "permission denied", "shared-install.lock")
+        with patch.object(self.mod, "_load_setup_index", return_value=setup_index), \
+             patch.object(self.mod, "_run_render_platform_surfaces", return_value=0), \
+             patch.object(self.mod, "_report_setup_preflight"), \
+             patch.object(self.mod, "_run_uv_tls_step", return_value=(0, None)), \
+             patch.object(setup_index, "_satisfied_without_lock", return_value=False), \
+             patch.object(setup_index, "_dependency_install_lock", side_effect=denied), \
+             patch("model_bundle.materialize_source") as materialize, \
+             redirect_stderr(stderr), self.assertRaises(SystemExit) as exit_status:
+            self.mod.main(original)
+        self.assertEqual(exit_status.exception.code, 2)
+        materialize.assert_not_called()
+        self.write_setup_stamp_mock.assert_not_called()
+        message = stderr.getvalue()
+        self.assertIn("shared-install.lock", message)
+        self.assertIn("outside the sandbox", message)
+        self.assertIn(setup_commands.setup_command(
+            target, "--install-host", "claude", "--model-bundle",
+            os.path.abspath("offline assets/models.zip"), "--background-code"), message)
+        self.assertNotIn("--deps-only", message)
+        self.assertEqual(setup_requirements.retry_command(target), setup_commands.setup_command(target))
+
     def test_step_1_delegates_args_to_setup_index_main(self):
         delegated: list[list[str] | None] = []
 

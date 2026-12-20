@@ -840,7 +840,7 @@ class SetupIndexTests(unittest.TestCase):
         self.assertFalse(other.ok, other.reason)
         self.assertIn("did not beat CPU", other.reason)
 
-    def test_prewarm_models_warms_then_verifies_offline(self):
+    def test_prewarm_models_uses_warm_cache_offline_only(self):
         # Wave 1p52p: prewarm_models warms only the embedding models. The reranker is the GPU-only
         # FP16 accel reranker, prewarmed in _prewarm_gpu_accel (not via fastembed _warm_reranker,
         # which was removed) — so it is NOT warmed here.
@@ -852,9 +852,7 @@ class SetupIndexTests(unittest.TestCase):
         self.assertEqual(
             warm.call_args_list,
             [
-                call("model-a", local_files_only=False),
                 call("model-a", local_files_only=True),
-                call("model-b", local_files_only=False),
                 call("model-b", local_files_only=True),
             ],
         )
@@ -867,6 +865,117 @@ class SetupIndexTests(unittest.TestCase):
                     self.mod.prewarm_models(include_code=False)
         self.assertNotIn("HF_HUB_OFFLINE", os.environ)
 
+    def test_prewarm_cold_cache_downloads_then_requires_offline_verification(self):
+        for failure in (None, RuntimeError("verification failed")):
+            calls = []
+
+            def warm(model_name, *, local_files_only):
+                calls.append((local_files_only, os.environ.get("HF_HUB_OFFLINE")))
+                if len(calls) == 1:
+                    raise FileNotFoundError(model_name)
+                if local_files_only and failure:
+                    raise failure
+
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp, patch.dict(
+                os.environ, {"HF_HUB_OFFLINE": "0", "FASTEMBED_CACHE_PATH": tmp}
+            ):
+                expected = self.assertRaises(self.mod.ModelPrewarmError) if failure else contextlib.nullcontext()
+                with expected as raised:
+                    self.mod._prewarm_required_model(
+                        "org/model", model_kind="embedding", action="setup", warm_fn=warm,
+                    )
+                if failure:
+                    self.assertIs(raised.exception.__cause__, failure)
+                self.assertEqual(calls, [(True, "1"), (False, "0"), (True, "1")])
+                self.assertEqual(os.environ["HF_HUB_OFFLINE"], "0")
+
+    def test_prewarm_access_error_stops_before_repair_or_further_download(self):
+        for phase in ("offline", "download", "verify"):
+            denied = PermissionError("cache denied")
+            wrapped = RuntimeError("model unavailable")
+            wrapped.__cause__ = denied
+            attempts = [FileNotFoundError(), None, wrapped]
+            if phase == "offline":
+                attempts = [wrapped]
+            elif phase == "download":
+                attempts = [FileNotFoundError(), wrapped]
+            warm = MagicMock(side_effect=attempts)
+            with self.subTest(phase=phase), patch.object(
+                self.mod, "_find_cache_damage", return_value=None
+            ) as check, patch.object(self.mod, "_quarantine_model_cache") as quarantine:
+                with self.assertRaises(self.mod.ModelPrewarmError) as raised:
+                    self.mod._prewarm_required_model(
+                        "org/model", model_kind="embedding", action="setup", warm_fn=warm,
+                    )
+                self.assertEqual(warm.call_count, len(attempts))
+                self.assertEqual(check.call_count, 0 if phase == "offline" else 1)
+                quarantine.assert_not_called()
+                self.assertIs(raised.exception.__cause__, denied)
+
+    def test_prewarm_denied_cache_stat_or_scan_never_quarantines_or_downloads(self):
+        for operation, entry in (("stat", "model"), ("stat", "onnx"), ("stat", "artifact"), ("iterdir", "onnx")):
+            with self.subTest(operation=operation, entry=entry), tempfile.TemporaryDirectory() as tmp, patch.dict(
+                os.environ, {"FASTEMBED_CACHE_PATH": tmp}
+            ):
+                model = Path(tmp) / "models--org--model"
+                onnx = model / "snapshots" / "rev" / "onnx"
+                onnx.mkdir(parents=True)
+                artifact = onnx / "model.onnx"
+                artifact.write_bytes(b"healthy")
+                blocked = {"model": model, "onnx": onnx, "artifact": artifact}[entry]
+                original = getattr(Path, operation)
+                denied = PermissionError(13, "permission denied", str(blocked))
+
+                def guarded(path, *args, **kwargs):
+                    if path == blocked and kwargs.get("follow_symlinks", True):
+                        raise denied
+                    return original(path, *args, **kwargs)
+
+                warm = MagicMock(side_effect=RuntimeError("local load failed"))
+                with patch.object(Path, operation, guarded):
+                    with self.assertRaises(self.mod.ModelPrewarmError) as raised:
+                        self.mod._prewarm_required_model(
+                            "org/model", model_kind="embedding", action="setup", warm_fn=warm,
+                        )
+                    warm.assert_called_once_with("org/model", local_files_only=True)
+                    self.assertIs(raised.exception.__cause__, denied)
+                self.assertEqual(artifact.read_bytes(), b"healthy")
+
+    def test_prewarm_denied_quarantine_keeps_original_cache_and_stops(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"FASTEMBED_CACHE_PATH": tmp}):
+            model = Path(tmp) / "models--org--model"
+            model.mkdir()
+            (model / "good").write_bytes(b"keep")
+            (model / "partial.incomplete").touch()
+            denied = PermissionError("rename denied")
+            warm = MagicMock(side_effect=RuntimeError("local load failed"))
+            with patch.object(os, "rename", side_effect=denied), self.assertRaises(self.mod.ModelPrewarmError) as raised:
+                self.mod._prewarm_required_model(
+                    "org/model", model_kind="embedding", action="setup", warm_fn=warm,
+                )
+            self.assertIs(raised.exception.__cause__, denied)
+            warm.assert_called_once_with("org/model", local_files_only=True)
+            self.assertEqual({entry.name for entry in Path(tmp).iterdir()},
+                             {model.name, ".wavefoundry-models.lock"})
+            self.assertEqual((model / "good").read_bytes(), b"keep")
+
+    def test_prewarm_cold_timeout_skips_second_inspection_and_quarantine(self):
+        timeout = self.mod.ModelPrewarmTimeout("download timed out")
+        warm = MagicMock(side_effect=[FileNotFoundError(), timeout])
+        with patch.object(self.mod, "_find_cache_damage", return_value=None) as check, patch.object(
+            self.mod, "_quarantine_model_cache"
+        ) as quarantine:
+            with self.assertRaises(self.mod.ModelPrewarmTimeout) as raised:
+                self.mod._prewarm_required_model(
+                    "org/model", model_kind="embedding", action="setup", warm_fn=warm,
+                )
+        self.assertIs(raised.exception, timeout)
+        self.assertEqual(warm.call_args_list, [
+            call("org/model", local_files_only=True), call("org/model", local_files_only=False),
+        ])
+        check.assert_called_once()
+        quarantine.assert_not_called()
+
     def test_prewarm_required_model_quarantines_corrupt_cache_and_retries_once(self):
         calls: list[tuple[str, bool]] = []
 
@@ -875,7 +984,8 @@ class SetupIndexTests(unittest.TestCase):
             if len(calls) == 1:
                 raise RuntimeError("broken cache")
 
-        with patch.object(self.mod, "_model_cache_corruption_reason", side_effect=["broken symlink", None]):
+        damage = self.mod._CacheDamage(Path("damaged"), Path.cwd().stat(), "broken symlink")
+        with patch.object(self.mod, "_find_cache_damage", side_effect=[damage, None]):
             with patch.object(self.mod, "_quarantine_model_cache", return_value=Path("/tmp/cache.broken")) as quarantine:
                 with redirect_stdout(io.StringIO()):
                     self.mod._prewarm_required_model(
@@ -885,21 +995,36 @@ class SetupIndexTests(unittest.TestCase):
                         warm_fn=warm,
                     )
 
-        quarantine.assert_called_once_with("model-a")
+        quarantine.assert_called_once_with(damage)
         self.assertEqual(
             calls,
             [
-                ("model-a", False),
+                ("model-a", True),
                 ("model-a", False),
                 ("model-a", True),
             ],
         )
 
+    def test_prewarm_persistent_corruption_stops_after_one_repair(self):
+        warm = MagicMock(side_effect=RuntimeError("broken cache"))
+        damage = self.mod._CacheDamage(Path("damaged"), Path.cwd().stat(), "broken symlink")
+        with patch.object(self.mod, "_find_cache_damage", return_value=damage), patch.object(
+            self.mod, "_quarantine_model_cache", return_value=Path("cache.broken")
+        ) as quarantine, redirect_stdout(io.StringIO()):
+            with self.assertRaises(self.mod.ModelPrewarmError):
+                self.mod._prewarm_required_model(
+                    "org/model", model_kind="embedding", action="setup", warm_fn=warm,
+                )
+        quarantine.assert_called_once_with(damage)
+        self.assertEqual(warm.call_args_list, [
+            call("org/model", local_files_only=True), call("org/model", local_files_only=False),
+        ])
+
     def test_prewarm_required_model_raises_clean_error_on_network_failure(self):
         def warm(model_name, *, local_files_only):
             raise RuntimeError("httpx.ConnectError: nodename nor servname provided, or not known")
 
-        with patch.object(self.mod, "_model_cache_corruption_reason", return_value=None):
+        with patch.object(self.mod, "_find_cache_damage", return_value=None):
             with self.assertRaises(self.mod.ModelPrewarmError) as raised:
                 self.mod._prewarm_required_model(
                     "model-a",
@@ -950,7 +1075,7 @@ class SetupIndexTests(unittest.TestCase):
                         stack.enter_context(patch.object(self.mod, "_indexer_models", return_value=["fixture-model"]))
                         stack.enter_context(patch.object(self.mod, "_check_setup_precision"))
                         stack.enter_context(patch.object(self.mod, "_warm_model", side_effect=RuntimeError("controlled offline failure")))
-                        stack.enter_context(patch.object(self.mod, "_model_cache_corruption_reason", return_value=None))
+                        stack.enter_context(patch.object(self.mod, "_find_cache_damage", return_value=None))
                         build = stack.enter_context(patch.object(self.mod, "build_index"))
                         stack.enter_context(contextlib.chdir(caller))
                         stack.enter_context(redirect_stdout(io.StringIO()))
@@ -965,7 +1090,8 @@ class SetupIndexTests(unittest.TestCase):
                     else:
                         expected = shlex.join([str(target / ".wavefoundry/bin/wf"), "setup"])
                     # Check failure stderr, not the earlier status preamble.
-                    self.assertIn(expected, stderr.getvalue())
+                    self.assertEqual(stderr.getvalue().count(expected), 1)
+                    self.assertIn(setup_commands.setup_command(target, *argv[2:], windows=windows), stderr.getvalue())
                     self.assertNotIn(str(caller / ".wavefoundry/bin/wf"), stderr.getvalue())
                     self.assertIn("--model-bundle PATH", stderr.getvalue())
                     self.assertIn("WAVEFOUNDRY_MODEL_BUNDLE=PATH", stderr.getvalue())
@@ -1040,15 +1166,74 @@ class SetupIndexTests(unittest.TestCase):
         self.assertIsNotNone(reason)
         self.assertIn("incomplete", reason)
 
+    def test_prewarm_quarantines_only_the_damaged_alias(self):
+        # Distinct names also exercise the two-directory case on macOS.
+        with tempfile.TemporaryDirectory() as tmp:
+            good, bad = Path(tmp) / "canonical", Path(tmp) / "alias"
+            good.mkdir()
+            bad.mkdir()
+            (good / "weights").write_bytes(b"keep")
+            (bad / "partial.incomplete").touch()
+            warm = MagicMock(side_effect=[FileNotFoundError(), PermissionError("denied")])
+            with patch.object(self.mod, "_model_cache_dir_candidates", return_value=(good, bad)), self.assertRaises(
+                self.mod.ModelPrewarmError
+            ):
+                self.mod._prewarm_required_model("Snowflake/snowflake-arctic-embed-s",
+                                                model_kind="embedding", action="setup", warm_fn=warm)
+            self.assertEqual((good / "weights").read_bytes(), b"keep")
+            self.assertFalse(bad.exists())
+            self.assertEqual(len(list(Path(tmp).glob("alias.broken.*"))), 1)
+
+    def test_quarantine_restores_uncooperative_replacement_at_rename(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"FASTEMBED_CACHE_PATH": tmp}):
+            model = Path(tmp) / "models--org--model"
+            model.mkdir()
+            (model / "partial.incomplete").touch()
+            damage = self.mod._find_cache_damage("org/model")
+            original = Path.rename
+
+            def swap(path, target):
+                if path == model:
+                    original(path, Path(tmp) / "old")
+                    model.mkdir()
+                    (model / "weights").write_bytes(b"healthy")
+                return original(path, target)
+
+            with patch.object(Path, "rename", swap), self.assertRaisesRegex(OSError, "changed during quarantine"):
+                self.mod._quarantine_model_cache(damage)
+            self.assertEqual((model / "weights").read_bytes(), b"healthy")
+
+    def test_quarantine_refuses_repaired_or_replaced_model_cache(self):
+        for replace in (False, True):
+            with self.subTest(replace=replace), tempfile.TemporaryDirectory() as tmp, patch.dict(
+                os.environ, {"FASTEMBED_CACHE_PATH": tmp}
+            ):
+                model = Path(tmp) / "models--org--model"
+                model.mkdir()
+                (model / "partial.incomplete").touch()
+                damage = self.mod._find_cache_damage("org/model")
+                if replace:
+                    model.rename(Path(tmp) / "old")
+                    model.mkdir()
+                    (model / "partial.incomplete").touch()
+                else:
+                    (model / "partial.incomplete").unlink()
+                with self.assertRaisesRegex(OSError, "changed during inspection"):
+                    self.mod._quarantine_model_cache(damage)
+                self.assertTrue(model.is_dir())
+                self.assertEqual(list(Path(tmp).glob("*.broken.*")), [])
+
     def test_quarantine_model_cache_uses_existing_embedding_alias_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
             cache_root = Path(tmp)
             model_dir = cache_root / "models--snowflake--snowflake-arctic-embed-s"
             model_dir.mkdir(parents=True, exist_ok=True)
-            (model_dir / "marker.txt").write_text("ok", encoding="utf-8")
+            (model_dir / "partial.incomplete").touch()
 
             with patch.dict(os.environ, {"FASTEMBED_CACHE_PATH": str(cache_root)}):
-                quarantined = self.mod._quarantine_model_cache("Snowflake/snowflake-arctic-embed-s")
+                damage = self.mod._find_cache_damage("Snowflake/snowflake-arctic-embed-s")
+                self.assertTrue(damage.path.samefile(model_dir))
+                quarantined = self.mod._quarantine_model_cache(damage)
                 self.assertIsNotNone(quarantined)
                 self.assertFalse(model_dir.exists())
                 assert quarantined is not None
@@ -1061,8 +1246,10 @@ class SetupIndexTests(unittest.TestCase):
 
     def test_model_cache_corruption_reason_ignores_missing_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with patch.dict(os.environ, {"FASTEMBED_CACHE_PATH": tmp}):
+            cache = Path(tmp) / "absent"
+            with patch.dict(os.environ, {"FASTEMBED_CACHE_PATH": str(cache)}):
                 reason = self.mod._model_cache_corruption_reason("org/model")
+            self.assertFalse(cache.exists())
         self.assertIsNone(reason)
 
     def test_model_cache_corruption_reason_detects_missing_onnx_artifact(self):
@@ -1105,10 +1292,13 @@ class SetupIndexTests(unittest.TestCase):
 
         def warm_fn(model_name, local_files_only):
             calls["count"] += 1
-            if calls["count"] == 1 and not local_files_only:
+            if calls["count"] == 1:
+                raise FileNotFoundError(model_name)
+            if calls["count"] == 2 and not local_files_only:
                 raise RuntimeError("missing onnx model.onnx")
 
-        with patch.object(self.mod, "_model_cache_corruption_reason", return_value="missing onnx model artifact"):
+        damage = self.mod._CacheDamage(Path("damaged"), Path.cwd().stat(), "missing onnx model artifact")
+        with patch.object(self.mod, "_find_cache_damage", side_effect=[None, damage]):
             with patch.object(self.mod, "_quarantine_model_cache", return_value=Path("/tmp/quarantine")) as quarantine:
                 self.mod._prewarm_required_model(
                     "Snowflake/snowflake-arctic-embed-s",
@@ -1117,8 +1307,8 @@ class SetupIndexTests(unittest.TestCase):
                     warm_fn=warm_fn,
                 )
 
-        quarantine.assert_called_once_with("Snowflake/snowflake-arctic-embed-s")
-        self.assertEqual(calls["count"], 3)
+        quarantine.assert_called_once_with(damage)
+        self.assertEqual(calls["count"], 4)
 
     def test_main_prewarms_before_building_index(self):
         with patch.object(self.mod, "_reexec_with_venv_if_needed"):
@@ -2721,7 +2911,7 @@ class SetupPhase1DeadlineTests(unittest.TestCase):
             calls["warm"] += 1
             raise timeout_exc
 
-        with patch.object(self.mod, "_model_cache_corruption_reason") as corruption:
+        with patch.object(self.mod, "_find_cache_damage") as corruption:
             with patch.object(self.mod, "_quarantine_model_cache") as quarantine:
                 with self.assertRaises(self.mod.ModelPrewarmTimeout) as raised:
                     self.mod._prewarm_required_model(

@@ -48,7 +48,7 @@ Check once after a related sequence of operations, rather than after every comma
 Read-only commands (status, diff, log), fetch alone, and push do not require this check.
 
 Inspect both index freshness and `data.setup_readiness`, including its reasons
-and recommended actions. If MCP is unavailable, run `wf setup --check --json`
+and recommended actions. If MCP is unavailable, run `./.wavefoundry/bin/wf setup --check --json`
 from the affected repository (native Windows: `.\.wavefoundry\bin\wf.cmd setup --check --json`).
 That fallback checks setup readiness only; it does not establish source freshness.
 Return the status and recommended action to the local agent's workflow; the check
@@ -69,6 +69,16 @@ missing or version-incompatible declared dependencies are the only thing blockin
 it installs them into the tool environment through uv (in the background when it can
 run without them) and reports the install in `wf_server_info`; if it still cannot
 start, run `wf setup`. No Git hooks are installed by this guidance.
+
+**Setup on a new machine or after a pull**
+
+- A new laptop may lack dependencies or models for an already initialized project. Check readiness first with the repository launcher and `setup --check --json`. If ready, reuse the installation and refresh only stale indexes. For missing dependencies or models, run normal setup when authorized. Do not repeat project initialization.
+- For a pending upgrade, use only its recorded continuation and retain the original archive. For a setup-owned handoff, stop the specified hosts and run the exact continuation in an external terminal with explicit host confirmation. Never retry while a worker is active or its status is unknown.
+- For ordinary setup, use the printed repository command. From the root use `./.wavefoundry/bin/wf setup` (POSIX) or `.\.wavefoundry\bin\wf.cmd setup` (native Windows PowerShell). Preserve all arguments, including `--root`, `--full`, `--background-code` or `--background-docs`, `--install-host` and bundle paths.
+- For a blocked write, report the operation and path needing access (tool environment, lock or cache). Setup can reuse verified read-only models. Request network access only for connectivity failures. Resolve TLS errors, invalid archives and busy locks separately.
+- If the host supports escalation, ask for operator permission for the specific write or network access needed. Retry the same command once only after approval. If escalation is unavailable or declined, give the operator the exact command for an external terminal outside the sandbox. Never change sandbox policy or grant access automatically.
+- For offline models, keep the verified matching model ZIP or combined release ZIP intact and use `--model-bundle PATH` with authorized setup. Installing missing models still needs a writable destination. The ZIP supplies no Python dependencies.
+- After setup succeeds, run `setup --check --json` through the same launcher, retaining only `--root` and its value if supplied. Report any remaining action. Once MCP is configured, restart the host and verify readiness and freshness with `index_health()`. Verify background work separately.
 
 Also put a short native-Windows pre-MCP prerequisite instruction in root `AGENTS.md`: for a fresh install or an already-seeded checkout on a new workstation, run `powershell -NoProfile -File ".\.wavefoundry\framework\scripts\diagnose_python.ps1"` before treating `wf.cmd`, MCP or completed install rows as proof of local readiness. A failed or policy-blocked diagnostic must route to `.wavefoundry/framework/seeds/011-install-wavefoundry-phase-1.prompt.md` **Python prerequisite**; the required host command remains `python3` 3.11 or newer. Do not rerender, reseed or rebuild merely to diagnose missing local Python.
 

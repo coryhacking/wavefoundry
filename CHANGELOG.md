@@ -8,6 +8,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.63.1] - 2026-12-19
+
+### Fixed
+
+- After a pull, a change to the framework version alone no longer requires setup when live checks pass. Missing dependencies, changed setup inputs and pending recovery still surface. Wave 26ii2 / 26ii3.
+- Setup reuses verified models in a read-only cache, even without marker files. It checks the local model before attempting a download and still verifies any selected model ZIP. Wave 26ii2 / 26il8.
+- Concurrent setup runs protect healthy models during repairs and preserve newer model versions when the files match. Wave 26ii2 / 26il8.
+- When a sandbox blocks setup, the error identifies the affected operation and suggests an approved retry or an external terminal. The retry preserves the checkout, model bundle and custom cache locations. Wave 26ii2 / 26il9.
+- On a new machine, run setup for an already initialized checkout. An offline model ZIP can replace a download, but installing missing models still requires a writable cache. Wave 26ii2 / 26ila.
+
 ## [1.63.0] - 2026-12-19
 
 ### Added

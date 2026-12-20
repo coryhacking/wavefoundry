@@ -46,7 +46,8 @@ SOURCE_FILES = (
     'inference_profile.py', 'inference_provider.py',
     'provider_policy.py', 'review_plan_prompt_check.py', 'render_platform_surfaces.py', 'render_agent_surfaces.py', 'process_info.py',
 )
-CONFIG_FILES = ('docs/workflow-config.json', '.wavefoundry/framework/VERSION',
+VERSION_FILE = '.wavefoundry/framework/VERSION'
+CONFIG_FILES = ('docs/workflow-config.json', VERSION_FILE,
                 '.wavefoundry/framework/install/workflow-config.defaults.json')
 SURFACE_FILES = ('.mcp.json', '.codex/config.toml', '.cursor/mcp.json',
                  '.junie/mcp/mcp.json', '.agents/mcp_config.json',
@@ -60,6 +61,7 @@ SPEC_TOOL_POLICY_FILES = ('.claude/settings.json', '.claude/settings.local.json'
                           '.wavefoundry/install-log.md')
 SOURCE_ONLY_STAMP_LIMITATION = ('Framework sources differ from the setup stamp at the same framework version; '
                                 'live checks decided readiness.')
+VERSION_ONLY_STAMP_LIMITATION = 'Only framework VERSION differs from the setup stamp. Live checks decided readiness.'
 ENV_KEYS = (REQUESTED_PROVIDER_ENV, SETUP_SELECTED_ENV,
             'WAVEFOUNDRY_DISABLE_RERANKER', 'PYTHONPATH', 'VIRTUAL_ENV')
 # Stamp comparison projects the recorded environment to the operator-controlled
@@ -653,12 +655,17 @@ def assess_setup(root: Path, *, loaded_identity: dict | None = None,
             try:
                 stamp = _json(stamp_path)
                 if stamp.get('schema_version') == SCHEMA_VERSION and isinstance(stamp.get('sources'), dict):
-                    changed = _changed_stamp_fields(stamp, root)
-                    if changed:
+                    current = _configuration_identity(root)
+                    changed = _changed_stamp_fields(stamp, current)
+                    sources_changed = stamp['sources'] != identity['sources']
+                    if (changed == [VERSION_FILE] and not sources_changed
+                            and _version_replaced(stamp['configuration'], current)):
+                        result['limitations'].append(VERSION_ONLY_STAMP_LIMITATION)
+                    elif changed:
                         needs_setup = True
                         reason('setup_inputs_changed', 'Installed setup inputs changed since successful setup: '
                                + ', '.join(changed) + '.', changed_fields=changed)
-                    elif stamp['sources'] != identity['sources']:
+                    elif sources_changed:
                         # Wave 212yk: script edits at an unchanged framework VERSION
                         # (which the configuration identity hashes) leave setup nothing
                         # the live checks above would not report.
@@ -857,11 +864,17 @@ def projected_environment(environment) -> dict | None:
             'variables': {key: variables.get(key) for key in COMPARED_ENV_KEYS}}
 
 
-def _changed_stamp_fields(stamp: dict, root: Path) -> list[str]:
+def _version_replaced(previous: dict, current: dict) -> bool:
+    """Require both version hashes and rule out unreported, stamp-only keys."""
+    saved = previous.get(VERSION_FILE)
+    return (previous.keys() == current.keys() and current[VERSION_FILE] is not None
+            and isinstance(saved, str) and re.fullmatch(r'[0-9a-f]{64}', saved) is not None)
+
+
+def _changed_stamp_fields(stamp: dict, current: dict) -> list[str]:
     """Compare only the existing stamp projections. Never display stored values or keys."""
     changed = []
     previous = stamp.get('configuration')
-    current = _configuration_identity(root)
     if previous != current:
         if isinstance(previous, dict):
             changed.extend(path for path in current if path not in previous or previous[path] != current[path])

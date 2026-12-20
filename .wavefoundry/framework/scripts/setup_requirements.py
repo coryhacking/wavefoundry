@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import contextvars
+import os
 from pathlib import Path
 
 # Qualified shared semantic runtime; migration owns the retired Lance reader.
@@ -92,3 +95,66 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--verbose", "-v", action="store_true")
     return p.parse_args(argv)
 
+
+# The harness calls the index entry point with private flags and sometimes
+# adjusted indexing options. A retry must replay the outer, user-owned request.
+_request = contextvars.ContextVar("setup_request", default=None)
+
+
+@contextlib.contextmanager
+def setup_request(argv):
+    if _request.get() is not None:
+        yield
+        return
+    token = _request.set(tuple(argv))
+    try:
+        yield
+    finally:
+        _request.reset(token)
+
+
+def retry_command(root, *, windows=None):
+    """Render the selected checkout and options, independent of the next shell's cwd."""
+    from setup_commands import format_command, powershell_quote, setup_command
+
+    # Path.absolute keeps ".." after a symlink. Normalizing it lexically
+    # can point the external retry at a different archive or model cache.
+    options = []
+    args = iter(_request.get() or ())
+    for arg in args:
+        name, equals, value = arg.partition("=")
+        if name == "--root":
+            if not equals:
+                next(args, None)
+        elif name == "--model-bundle":
+            path = value if equals else next(args, None)
+            if path is None:
+                return "Check the missing --model-bundle argument before retrying setup."
+            options.extend((name, str(Path(path).absolute())))
+        else:
+            options.append(arg)
+    # A separate terminal may not inherit the agent's bundle selection.
+    for flag, variable in (("--model-bundle", "WAVEFOUNDRY_MODEL_BUNDLE"),
+                           ("--model-bundle-model-set-version", "WAVEFOUNDRY_MODEL_BUNDLE_MODEL_SET_VERSION")):
+        value = os.environ.get(variable)
+        if value and not any(arg.partition("=")[0] == flag for arg in options):
+            options.extend((flag, str(Path(value).absolute()) if flag == "--model-bundle" else value))
+    command = setup_command(root, *options, windows=windows)
+    # Replay only the two cache locations, never the surrounding environment.
+    # Do not persist changes in the operator's shell.
+    locations = {}
+    for key, leaf in (("FASTEMBED_CACHE_PATH", "fastembed"), ("WAVEFOUNDRY_ONNX_SRC_CACHE", "onnx-src")):
+        value = os.environ.get(key)
+        if value and value != str(Path.home() / ".wavefoundry" / "cache" / leaf):
+            locations[key] = str(Path(value).absolute())
+    if not locations or root is None:
+        return command
+    if windows is None:
+        windows = os.name == "nt"
+    if not windows:
+        env = ["env", *(f"{key}={value}" for key, value in locations.items())]
+        return format_command(env, windows=False) + " " + command
+    save = "".join(f"${key}Before=$env:{key}; " for key in locations)
+    apply = "".join(f"$env:{key}={powershell_quote(value)}; " for key, value in locations.items())
+    restore = "".join(f"$env:{key}=${key}Before; " for key in locations)
+    return f"& {{ {save}try {{ {apply}{command} }} finally {{ {restore}}} }}"

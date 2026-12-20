@@ -299,30 +299,35 @@ class ModelDownloadDeadlineTests(unittest.TestCase):
                 def inner(model_name, *, local_files_only):
                     calls.append(local_files_only)
                     if local_files_only:
+                        if len(calls) == 1:
+                            raise FileNotFoundError('cold cache')
                         return
                     try:
                         if not release.wait(2):
                             raise AssertionError('prewarm worker was not released')
                     finally:
                         exited.set()
-                timer = threading.Timer(.05, release.set)
+                # Hold the cold download until timeout in the short-budget
+                # case, even if the initial offline lookup took a while.
+                timer = threading.Timer(2 if label == 'normal' else .05, release.set)
                 timer.start()
                 try:
                     with patch.object(setup, '_ACTIVE_MODEL_WARM_DEADLINE_SECONDS', duration), patch.object(
                             setup, '_warm_model_inner', side_effect=inner), patch.object(
                             setup, '_indexer_models', return_value=['local/model']), patch.object(
-                            setup, '_model_cache_corruption_reason', return_value=None):
+                            setup, '_find_cache_damage', return_value=None):
                         started = time.monotonic()
                         if label == 'normal':
                             with self.assertRaises(setup.ModelPrewarmTimeout):
                                 setup.prewarm_models(include_code=False)
-                            self.assertEqual(calls, [False])
+                            self.assertEqual(calls, [True, False])
                         else:
                             self.assertIsNone(setup.prewarm_models(include_code=False))
-                            self.assertEqual(calls, [False, True])
+                            self.assertEqual(calls, [True, False, True])
                         self.assertLess(time.monotonic()-started, 1)
                 finally:
                     release.set()
+                    timer.cancel()
                     timer.join(2)
                     self.assertTrue(exited.wait(2))
                     for thread in threading.enumerate():

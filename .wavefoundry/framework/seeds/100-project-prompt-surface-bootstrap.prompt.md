@@ -4,6 +4,8 @@ Intent:
 
 - Generate the repo-local prompt surface that other agents and users interact with after the seed pack is planted.
 
+Include seed 011’s **Setup on a new machine or after a pull** in the install and upgrade prompts. Preserve the setup and upgrade recovery boundaries from seed 160.
+
 Canonical public prompt docs to generate in the target repository:
 
 - `docs/prompts/index.md`

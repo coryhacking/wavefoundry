@@ -2,20 +2,20 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-18
+Last verified: 2026-12-19
 
 Shortcut: **`Init Wavefoundry`** | Legacy: **`Install Wavefoundry`** / **`Init wave framework`** / **`Install wave framework`** / **`Init wave context`** / **`Install wave context`**
 
 ## Purpose
 
-Initialize a target repository with the Wave Framework operating surface. Detects existing state first: if the repository is already seeded, hands off to **Upgrade Wavefoundry** instead of re-running init.
+Initialize a target repository with the Wave Framework operating surface. For an existing checkout on a new machine, go directly to local readiness checks below. Leave the project's install log and configuration in place.
 
 For a fresh release archive, follow the official release’s **Before you install** steps with the verified private copy, named target, selected hosts and approved fingerprint. Keep that authorization through Phase 1 and retain the host restart before Phase 2.
 
 ## What Init Does
 
 1. Reads the run contract (seed-020) and builds an evidence base (seed-030): `docs/repo-index.md`, `docs/repo-profile.json`.
-2. Detects existing Wave Framework state. If already installed, routes to **Upgrade Wavefoundry**.
+2. Detects existing Wave Framework state. For a requested framework update in an installed project, routes to **Upgrade Wavefoundry**.
 3. For greenfield repos (no prior context): skips baseline wave; proceeds directly to bootstrap.
    A fresh project keeps standing behavior contracts in `docs/architecture/contracts/`. Link the collection's index from the architecture hub. A spec for a proposed change starts in the configured plans root and moves into its wave on admission.
 4. For repos with legacy corpus (pre-wave plans/specs): captures and closes a `00000 wave-zero-plans-and-specs` baseline wave before bootstrapping.
@@ -63,11 +63,16 @@ It is a bounded readiness check, not a complete integrity, freshness or search-q
 
 **Step 1 — Make the installed checkout ready:**
 
-```bash
-wf setup
-```
+**Setup on a new machine or after a pull**
 
-Use the same command after a fresh clone or a teammate's framework update.
+- A new laptop may lack dependencies or models for an already initialized project. Check readiness first with the repository launcher and `setup --check --json`. If ready, reuse the installation and refresh only stale indexes. For missing dependencies or models, run normal setup when authorized. Do not repeat project initialization.
+- For a pending upgrade, use only its recorded continuation and retain the original archive. For a setup-owned handoff, stop the specified hosts and run the exact continuation in an external terminal with explicit host confirmation. Never retry while a worker is active or its status is unknown.
+- For ordinary setup, use the printed repository command. From the root use `./.wavefoundry/bin/wf setup` (POSIX) or `.\.wavefoundry\bin\wf.cmd setup` (native Windows PowerShell). Preserve all arguments, including `--root`, `--full`, `--background-code` or `--background-docs`, `--install-host` and bundle paths.
+- For a blocked write, report the operation and path needing access (tool environment, lock or cache). Setup can reuse verified read-only models. Request network access only for connectivity failures. Resolve TLS errors, invalid archives and busy locks separately.
+- If the host supports escalation, ask for operator permission for the specific write or network access needed. Retry the same command once only after approval. If escalation is unavailable or declined, give the operator the exact command for an external terminal outside the sandbox. Never change sandbox policy or grant access automatically.
+- For offline models, keep the verified matching model ZIP or combined release ZIP intact and use `--model-bundle PATH` with authorized setup. Installing missing models still needs a writable destination. The ZIP supplies no Python dependencies.
+- After setup succeeds, run `setup --check --json` through the same launcher, retaining only `--root` and its value if supplied. Report any remaining action. Once MCP is configured, restart the host and verify readiness and freshness with `index_health()`. Verify background work separately.
+
 Setup provisions dependencies and surfaces, updates compatible indexes, and
 reconciles supported obsolete storage without selecting a ZIP. Pending
 archive-owned recovery stays with its original upgrade continuation. For a
@@ -76,8 +81,6 @@ and continue in an external terminal with explicit host confirmation. Never
 purge local stores or recovery files to bypass a refusal.
 
 Setup and upgrade synchronize one advisory inventory pass and report distinct closed waves without memory plus candidates awaiting validation. Reporting reads those rows without a second inventory walk; it has no fixed time or byte bound. Inventory or memory-state errors report unavailable by exception type and never pause installation or index publication. Run **Review memories** (`memory_backfill(mode="create")`, then `memory_validate`) when you choose to curate history; ordinary incremental indexing refreshes candidates and judgments.
-
-If this setup step fails specifically because a required model cannot be downloaded, keep recovery on the canonical setup path. In agent-driven sessions, the agent should ask the operator for permission to rerun the same setup command with network access or host escalation enabled instead of switching to an out-of-band manual model download.
 
 After setup, MCP host configs should launch the PATH `python3` command on Wavefoundry's `server.py`. Do not point MCP config at `.wavefoundry/venv/Scripts/python.exe`, `.wavefoundry/venv/bin/python`, or another project-local venv interpreter as a workaround for a missing or too-old `python3`; fix `python3 --version` first. The server activates the shared tool environment itself.
 
@@ -149,7 +152,7 @@ If you launched a detached background setup build, poll `index_build_status(laye
 
 ## Aliases
 
-- **Install Wavefoundry** / **Install wave framework** / **Install wave context** — accepted; routes to init (greenfield) or upgrade (already seeded)
+- **Install Wavefoundry** / **Install wave framework** / **Install wave context** — accepted; routes to init (greenfield) or the installed checkout’s readiness check (already seeded)
 - **Init wave framework** / **Init wave context** — legacy alias; identical behavior
 
 ## Local index storage

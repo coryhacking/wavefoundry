@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-15
+Last verified: 2026-12-19
 
 ## Configuration
 
@@ -299,4 +299,4 @@ binding. See [the decision](decisions/1yja8-adr%20persisted-storage-continuity.m
 
 ## Embedded model transport
 
-The optional combined package keeps model payloads outside installed source. A bounded stdlib envelope helper validates the exact descriptor/member contract; canonical model identity and cache publication remain owned by the existing model installer. Cache reuse compares the full canonical component map, revisions and hashes without model loading or embedded extraction. Unconsumed embedded bytes are not claimed verified. Invalid declared or consumed payloads refuse rather than becoming a network fallback. Retained outer archives and staging have explicit ownership; cleanup must preserve unrelated files.
+The optional combined package keeps model payloads outside installed source. A bounded stdlib envelope helper validates the exact descriptor/member contract; canonical model identity and cache publication remain owned by the existing model installer. Cache reuse compares the full canonical component map, revisions and hashes without model loading or embedded extraction. Setup validates the embedded companion even on a cache hit. It verifies the ZIP digest and payload against the installed manifest, then checks that the local cache still matches. Invalid declared or consumed payloads refuse rather than becoming a network fallback. Retained outer archives and staging have explicit ownership; cleanup must preserve unrelated files.

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-12-19
 
 ## Domains
 
@@ -54,9 +54,15 @@ assessment when no readable stamp exists (never replacing a readable one). The s
 compares framework source hashes, the configuration identity (which includes the
 framework `VERSION` and the setup-owned launch entries) and only setup-relevant
 environment fields (tool environment, Python `major.minor`, provider and reranker
-selection). A difference confined to source hashes, with the rest equal, is a
-limitation note rather than a setup request (wave `212yk`). Recovery continuations
-remain owned and fully revalidated by setup or upgrade, never by the check.
+selection).
+
+When only the source hashes change (wave `212yk`) or only the framework `VERSION`
+changes (wave `26ii2`), the assessor records a note in `limitations` and lets live
+checks decide readiness. The version exception requires a saved version hash, a
+present `VERSION` file and matching setup sources. A change to both sources and
+version, removal of `VERSION` or drift in any other compared input still calls for
+setup. The check leaves the stamp untouched. Setup or upgrade owns and revalidates
+any recovery continuation.
 
 MCP startup is the one caller that acts on an assessment (wave `1zfd9`): when
 missing or version-incompatible dependencies are the only blocking reason,

@@ -9,6 +9,7 @@ from __future__ import annotations
 import index_compatibility
 index_compatibility.register_loaded_source()
 
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -154,6 +155,26 @@ def _target_root(target: str) -> Path:
         return Path(os.getenv("WAVEFOUNDRY_ONNX_SRC_CACHE") or str(_ONNX_DEFAULT))
     raise ValueError(f"unsupported model-bundle target: {target}")
 
+def cache_writer(root: Path):
+    """Coordinate cooperating publishers and quarantine, including linked cache roots."""
+    from runtime_lock import RuntimeFileLock
+
+    return RuntimeFileLock(Path(os.path.realpath(root)) / ".wavefoundry-models.lock")
+
+
+def _cache_observation(destination: Path, files: dict[str, str]) -> tuple:
+    """Detect ordinary replacement or modification while hashing other components."""
+    observations = []
+    for name in (".", _MARKER_NAME, *files):
+        try:
+            info = (destination / name).stat()
+        except (FileNotFoundError, NotADirectoryError):
+            observations.append(None)
+        else:
+            observations.append((info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+    return tuple(observations)
+
+
 def bundle_name(model_set_version: str = MODEL_SET_VERSION) -> str:
     """Return the independently versioned public model-set asset name."""
     _version_key(model_set_version)
@@ -163,15 +184,15 @@ def bundle_name(model_set_version: str = MODEL_SET_VERSION) -> str:
 def manual_recovery_guidance(model_set_version: str = MODEL_SET_VERSION, *, root: Path | None = None) -> str:
     """Return the operator recovery path when an online model warm cannot complete."""
     asset = bundle_name(model_set_version)
-    from setup_readiness import format_command, repository_launcher_argv
+    from setup_requirements import retry_command
 
-    command = format_command(repository_launcher_argv(root or Path.cwd(), 'setup'))
+    command = retry_command(root or Path.cwd())
     return (
         f"To recover without an automatic model download, obtain '{asset}' from a Wavefoundry release "
         f"or approved internal distribution carrying compatible model-set {model_set_version}, leave it zipped, "
         "and place it in the target repository root, "
         "~/, ~/.wavefoundry/, ~/.wavefoundry/dist/, or ~/Downloads/. A bundle under any name can be selected "
-        "with --model-bundle PATH or WAVEFOUNDRY_MODEL_BUNDLE=PATH when rerunning "
+        "with --model-bundle PATH or WAVEFOUNDRY_MODEL_BUNDLE=PATH. Retry with "
         f"{command}. Framework releases may reuse the same model set. Setup validates the "
         "model set, component hashes, and licenses before replacing the cache; an invalid bundle leaves the verified "
         "cache unchanged."
@@ -424,16 +445,38 @@ def _validate_manifest_contract(manifest: dict[str, Any]) -> list[dict[str, Any]
 
 def _cached_component_file_map(destination: Path) -> dict[str, str] | None:
     """Hash the snapshot and ref files that define a cache component identity."""
+    def unreadable(exc: OSError) -> None:
+        raise exc
+
     files: dict[str, str] = {}
     for root_name in ("refs", "snapshots"):
         root = destination / root_name
-        if not root.is_dir():
+        # Predicates and rglob can swallow access denials. An incomplete scan
+        # must never authorize replacing an installed model.
+        try:
+            if not stat.S_ISDIR(root.stat().st_mode):
+                return None
+        except (FileNotFoundError, NotADirectoryError):
             return None
-        for candidate in sorted(root.rglob("*")):
-            if candidate.is_file():
-                relative = candidate.relative_to(destination).as_posix()
-                files[relative] = _cache_member_sha256(candidate, relative)
+        for directory, _, names in os.walk(root, onerror=unreadable):
+            for name in names:
+                candidate = Path(directory) / name
+                try:
+                    if not stat.S_ISREG(candidate.stat().st_mode):
+                        return None
+                    relative = candidate.relative_to(destination).as_posix()
+                    files[relative] = _cache_member_sha256(candidate, relative)
+                except FileNotFoundError:
+                    return None
     return files
+
+
+def _component_marker(manifest: dict[str, Any], files: dict[str, str]) -> dict[str, Any]:
+    return {
+        "model_set_version": manifest["model_set_version"],
+        "fingerprint": manifest["embedding_compatibility_fingerprint"],
+        "files": files,
+    }
 
 
 def attest_online_cache(manifest_path: Path | None = None) -> bool:
@@ -461,23 +504,26 @@ def attest_online_cache(manifest_path: Path | None = None) -> bool:
                 return False
         except OSError:
             return False
-        expected = {
-            "model_set_version": manifest["model_set_version"],
-            "fingerprint": manifest["embedding_compatibility_fingerprint"],
-            "files": files,
-        }
+        expected = _component_marker(manifest, files)
         marker = destination / _MARKER_NAME
-        installed = _verified_marker(destination, marker) if marker.is_file() else None
-        if installed is not None:
-            installed_version = _version_key(installed["model_set_version"])
-            if installed_version > incoming_version:
-                return False
-            if installed_version == incoming_version and installed != expected:
-                return False
         pending.append((marker, expected))
 
     written: list[tuple[Path, bytes | None]] = []
+    writers = ExitStack()
     try:
+        for target in {marker.parent.parent.resolve() for marker, _ in pending}:
+            writers.enter_context(cache_writer(target))
+        for marker, expected in pending:
+            if _cached_component_file_map(marker.parent) != expected["files"]:
+                return False
+            # An overlapping checkout can publish a newer or conflicting
+            # identity for identical model bytes. Decide under ownership,
+            # before changing even one ref or marker.
+            installed = _verified_marker(marker.parent, marker, for_install=True)
+            if installed is not None:
+                version = _version_key(installed["model_set_version"])
+                if version > incoming_version or (version == incoming_version and installed != expected):
+                    return False
         for marker, expected in pending:
             written.extend(_normalize_refs_in_place(marker.parent))
             if marker.is_file() and _verified_marker(marker.parent, marker) == expected:
@@ -504,12 +550,16 @@ def attest_online_cache(manifest_path: Path | None = None) -> bool:
             except OSError:
                 pass
         return False
+    finally:
+        writers.close()
     return True
 
 
-def _verified_marker(destination: Path, marker: Path) -> dict[str, Any] | None:
+def _verified_marker(destination: Path, marker: Path, *, for_install: bool = False) -> dict[str, Any] | None:
     try:
         value = json.loads(marker.read_text(encoding="utf-8"))
+        if not isinstance(value, dict):
+            return None
         files = value.get("files")
         if not isinstance(files, dict) or not files:
             return None
@@ -517,7 +567,7 @@ def _verified_marker(destination: Path, marker: Path) -> dict[str, Any] | None:
             if not isinstance(relative, str) or not isinstance(digest, str):
                 return None
             candidate = destination / relative
-            if not candidate.is_file():
+            if not stat.S_ISREG(candidate.stat().st_mode):
                 return None
             if _cache_member_sha256(candidate, relative) != digest:
                 # Markers written before wave 1vglb pinned a ref's VERBATIM digest (model set 2
@@ -529,12 +579,21 @@ def _verified_marker(destination: Path, marker: Path) -> dict[str, Any] | None:
         if not isinstance(value.get("fingerprint"), str):
             return None
         return value
-    except (OSError, ValueError, RuntimeError):
+    except (FileNotFoundError, NotADirectoryError, ValueError, RuntimeError):
+        return None
+    except OSError:
+        if for_install:
+            raise
         return None
 
 
 def local_model_set_status() -> str:
-    """Classify the installed managed model set without changing an upstream cache."""
+    """Only exact release bytes and usable on-disk refs qualify for read-only reuse."""
+    if canonical_cache_matches():
+        return "current"
+
+    # Retain managed-version diagnostics on misses. A marker alone cannot
+    # prove the release identity or that a legacy ref resolves offline.
     statuses: list[str] = []
     expected_version = _version_key(MODEL_SET_VERSION)
     for _component_id, target, directory, _license_id, _upstream in COMPONENTS:
@@ -551,8 +610,10 @@ def local_model_set_status() -> str:
         elif marker["fingerprint"] != EMBEDDING_COMPATIBILITY_FINGERPRINT:
             statuses.append("incompatible")
         else:
-            statuses.append("current")
-    return statuses[0] if len(set(statuses)) == 1 else "mixed"
+            statuses.append("unverified")
+    if len(set(statuses)) != 1:
+        return "mixed"
+    return "unmanaged" if statuses[0] == "unverified" else statuses[0]
 
 
 def _validate_manifest(manifest: dict[str, Any], infos: dict[str, zipfile.ZipInfo]) -> list[dict[str, Any]]:
@@ -576,8 +637,22 @@ def canonical_cache_matches() -> bool:
     """Read-only comparison with the release authority, never marker-only trust."""
     try:
         manifest = load_canonical_verification_manifest()
+        if manifest["model_set_version"] != MODEL_SET_VERSION:
+            return False
+        observed = []
         for component in manifest["components"]:
             destination = _target_root(component["target"]) / component["directory"]
+            files = _component_file_map(component)
+            observed.append((destination, files, _cache_observation(destination, files)))
+            # Missing markers are fine. An existing marker must agree with
+            # the authority, including its version, before we skip repair.
+            try:
+                marker = json.loads((destination / _MARKER_NAME).read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                pass
+            else:
+                if marker != _component_marker(manifest, files):
+                    return False
             reference = destination / "refs/main"
             descriptor = os.open(reference, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
             with os.fdopen(descriptor, "rb") as stream:
@@ -586,9 +661,9 @@ def canonical_cache_matches() -> bool:
                 revision = stream.read(4097)
             if len(revision) > 4096 or revision != component["revision"].encode("utf-8"):
                 return False
-            if _cached_component_file_map(destination) != _component_file_map(component):
+            if _cached_component_file_map(destination) != files:
                 return False
-        return True
+        return all(_cache_observation(path, files) == before for path, files, before in observed)
     except (OSError, ValueError, RuntimeError, UnicodeError):
         return False
 
@@ -602,14 +677,24 @@ def materialize_source(bundle: Path, *, expected_model_set_version: str | None =
         declaration = envelope.inspect(archive, expected)
         if declaration is None:
             return materialize_bundle(bundle, expected_model_set_version=expected)
+        member = archive.getinfo(declaration["member"])
         if canonical_cache_matches():
+            # The descriptor pins the companion ZIP, but only the installed
+            # manifest pins its contents. Verify both without extracting it.
+            if envelope.copy_member(archive, member, limit=envelope.MAX_BUNDLE_BYTES) != declaration["sha256"]:
+                raise RuntimeError("embedded model companion hash mismatch")
+            with archive.open(member) as source, zipfile.ZipFile(source) as companion:
+                verify_bundle_archive(companion, expected)
+            # Reading the companion may take long enough for another setup
+            # to publish a different cache. Never report that as verified.
+            if not canonical_cache_matches():
+                raise RuntimeError("model cache changed during bundle verification. Retry setup.")
             return {"model_set_version": expected, "published_components": 0,
                     "embedding_compatibility_fingerprint": EMBEDDING_COMPATIBILITY_FINGERPRINT}
         with tempfile.TemporaryDirectory(prefix="wf-embedded-models-") as temporary:
             staged = Path(temporary) / "models.zip"
             with staged.open("xb") as output:
-                digest = envelope.copy_member(archive, archive.getinfo(declaration["member"]), output,
-                                              limit=envelope.MAX_BUNDLE_BYTES)
+                digest = envelope.copy_member(archive, member, output, limit=envelope.MAX_BUNDLE_BYTES)
             if digest != declaration["sha256"]:
                 raise RuntimeError("embedded model companion hash mismatch")
             return materialize_bundle(staged, expected_model_set_version=expected)
@@ -646,8 +731,20 @@ def materialize_bundle(
     expected_model_set_version: str | None = None,
 ) -> dict[str, Any]:
     """Validate a bundle and atomically publish its declared cache directories."""
-    with zipfile.ZipFile(bundle) as archive:
+    with zipfile.ZipFile(bundle) as archive, ExitStack() as writers:
         manifest, components = verify_bundle_archive(archive, expected_model_set_version)
+        # Readers need no writable lock file. Observe all components until
+        # the final check. Writers hold each target through publish/rollback.
+        observed = []
+        locked = set()
+
+        def lock_target(target: Path) -> None:
+            actual = target.resolve()
+            if actual not in locked:
+                writers.enter_context(cache_writer(actual))
+                locked.add(actual)
+
+        normalize = []
         infos = {item.filename: item for item in archive.infolist()}
         pending: list[tuple[dict[str, Any], Path, Path, Path]] = []
         for component in components:
@@ -655,8 +752,23 @@ def materialize_bundle(
             destination = target / component["directory"]
             marker = destination / _MARKER_NAME
             files = _component_file_map(component)
-            expected = {"model_set_version": manifest["model_set_version"], "fingerprint": manifest["embedding_compatibility_fingerprint"], "files": files}
-            installed = _verified_marker(destination, marker) if marker.is_file() else None
+            observed.append((destination, files, _cache_observation(destination, files)))
+            expected = _component_marker(manifest, files)
+            installed = None
+            try:
+                marker.stat()
+            except FileNotFoundError:
+                # A malformed ref needs replacement. Let access errors escape
+                # so a denied read cannot authorize replacing a healthy cache.
+                try:
+                    cached_files = _cached_component_file_map(destination)
+                except RuntimeError:
+                    cached_files = None
+                if cached_files == files:
+                    normalize.append((destination, files))
+                    continue
+            else:
+                installed = _verified_marker(destination, marker, for_install=True)
             if installed is not None:
                 installed_version = _version_key(installed["model_set_version"])
                 incoming_version = _version_key(manifest["model_set_version"])
@@ -666,10 +778,12 @@ def materialize_bundle(
                     if installed["fingerprint"] != expected["fingerprint"]:
                         raise RuntimeError("model bundle conflicts with the installed model-set identity")
                     if installed["files"] == files:
-                        _normalize_refs_in_place(destination)
+                        normalize.append((destination, files))
                         continue
+            lock_target(target)
             target.mkdir(parents=True, exist_ok=True)
             staging_parent = Path(tempfile.mkdtemp(prefix=".wf-model-", dir=target))
+            writers.callback(shutil.rmtree, staging_parent, ignore_errors=True)
             staging = staging_parent / component["directory"]
             for item in component["files"]:
                 path = item["path"]
@@ -695,6 +809,22 @@ def materialize_bundle(
 
         published: list[tuple[Path, Path, Path]] = []
         try:
+            # A revision can match after normalization while its stored bytes
+            # still need repair. Only those repairs need a writer lock.
+            repair_refs = []
+            for destination, files in normalize:
+                for name in files:
+                    if _is_ref_member(name):
+                        raw = (destination / name).read_bytes()
+                        if raw != _normalized_ref_bytes(raw):
+                            lock_target(destination.parent)
+                            repair_refs.append(destination)
+                            break
+            for destination, files, before in observed:
+                if _cache_observation(destination, files) != before:
+                    raise RuntimeError("model cache changed during bundle verification. Retry setup.")
+            for destination in repair_refs:
+                _normalize_refs_in_place(destination)
             for _component, destination, staging_parent, staging in pending:
                 backup = destination.with_name(destination.name + ".wf-replaced")
                 if backup.exists():
@@ -718,9 +848,6 @@ def materialize_bundle(
                 except OSError:
                     pass
             raise
-        finally:
-            for _component, _destination, staging_parent, _staging in pending:
-                shutil.rmtree(staging_parent, ignore_errors=True)
 
         for _destination, backup, _staging_parent in published:
             shutil.rmtree(backup, ignore_errors=True)

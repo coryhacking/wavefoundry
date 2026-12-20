@@ -667,10 +667,23 @@ setup, by successful upgrade cleanup after a live `ready` assessment, and by MCP
 startup when no readable stamp exists and startup assessed `ready`. Its comparison
 uses only setup-relevant environment fields, so a checker launched differently from
 setup does not report changed inputs, and a difference confined to framework source
-hashes at an unchanged `VERSION` is a limitation note, not a setup request. The stamp is not recovery or publication authority. MCP startup and the existing
+hashes at an unchanged `VERSION` adds a limitation note. A version change alone
+also adds a note when both versions are present and setup source hashes and
+other inputs agree. A version change together with source drift still requests
+setup. Live dependency, storage and recovery checks apply in every case.
+The stamp grants no recovery or publication authority. MCP startup and the existing
 monitor share the assessment, invalidate it for relevant changes, and coalesce
 repeated stderr notices. Changed loaded assessment code requests a fresh host;
 ordinary product-source edits do not request setup.
+
+The dependency pass leaves model archives and cache files alone. The indexing
+pass validates a supplied bundle and reuses verified model files. A denied
+write can mean a sandbox restriction or ordinary filesystem permissions.
+Setup identifies the operation and offers an approved retry or an external
+terminal command. It keeps the original checkout and setup options, excluding
+private flags added by internal passes. A busy lock calls for waiting.
+For a blocked download, setup also identifies the matching offline ZIP.
+Installing it still needs a writable destination.
 
 Plain setup inspects local recovery ownership before configuration or surface writes.
 Its storage coordinator reuses the migration receipt and shared lifecycle/publication
@@ -1194,7 +1207,7 @@ replacement rows. No new transaction, writer or persisted digest format is added
 
 ## Combined upgrade input
 
-The builder creates lean output once, then adds one byte-exact model companion and descriptor to a separate combined ZIP. An incoming executable on protocol 2 retains the verified outer archive and stages a fresh runner outside installed source, releasing parent locks before the runner acquires its transaction. The protocol-1 bridge remains separate. The upgrade passes its retained combined source to canonical setup; setup verifies the cache first and streams the embedded companion only on a miss. A paused run retains its source after transient downloads disappear. Dry run publishes no target/cache state, and cleanup removes only recorded owned artifacts.
+The builder creates lean output once, then adds one byte-exact model companion and descriptor to a separate combined ZIP. An incoming executable on protocol 2 retains the verified outer archive and stages a fresh runner outside installed source, releasing parent locks before the runner acquires its transaction. The protocol-1 bridge remains separate. The upgrade passes its retained combined ZIP to setup. Setup validates the embedded companion even on a cache hit. It rechecks the local cache before reporting reuse and stages the companion only on a miss. A paused run retains its source after transient downloads disappear. Dry run publishes no target/cache state, and cleanup removes only recorded owned artifacts.
 
 ## Distribution activation and preview boundaries
 
