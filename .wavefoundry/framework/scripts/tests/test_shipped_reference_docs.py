@@ -616,6 +616,27 @@ if __name__ == "__main__":
 class ImplementationNarrationGuidanceTests(unittest.TestCase):
     """20bw2: source and existing managed carriers state the same routing rule."""
 
+    def test_completion_routes_to_progress_log_in_all_live_guidance(self):
+        import review_policy
+        import vocabulary_profile
+        sources = {
+            path: (REPO_ROOT / path).read_text("utf-8")
+            for path in (".wavefoundry/framework/seeds/180-implement-spec.prompt.md",
+                         "docs/contributing/change-workflow.md",
+                         "docs/architecture/data-and-control-flow.md")
+        }
+        for name in ("implement-wave", "review-wave"):
+            path = vocabulary_profile.prompt_doc(name)
+            sources[name] = review_policy.REVIEW_POLICY_SURFACE_BLOCKS[path]
+            sources[path] = (REPO_ROOT / path).read_text("utf-8")
+        for path, text in sources.items():
+            with self.subTest(path=path):
+                guidance = " ".join(text.split())
+                self.assertNotIn("or existing session handoff", guidance)
+                self.assertIn("completion notes in the canonical `## Progress Log`", guidance)
+                self.assertIn("standalone `docs/agents/session-handoff.md`", guidance)
+                self.assertIn("Leave the spec's `## Session Handoff` unchanged", guidance)
+
     def test_participant_instruction_keeps_narration_and_material_decisions_distinct(self):
         seed = (REPO_ROOT / ".wavefoundry/framework/seeds/180-implement-spec.prompt.md").read_text("utf-8")
         participant = seed.split("Participant responsibilities inside an active wave:")[1].split("Required tasks:")[0]

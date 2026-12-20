@@ -337,7 +337,16 @@ class ReceiptTests(unittest.TestCase):
             # Change 25h7u: the close dry run's read-only listing does not
             # enter a directory on another device; both stats are taken
             # within the one call.
-            ('wave_work', 'work_folder_contents', 'full.st_dev != folder_info.st_dev'),
+            ('wave_work', '_folder_contents', 'full.st_dev != folder_info.st_dev'),
+            # Windows compares live handle volumes and pins a preview to
+            # the just-listed file. The nested owner recheck appears under
+            # both enclosing functions in the AST walk.
+            ('wave_work', '_windows_folder', 'child.identity[0] != repo.identity[0]'),
+            ('wave_work', '_windows_empty', 'item.identity[0] != folder.identity[0]'),
+            ('wave_work', '_windows_measure', 'item.identity[0] != folder.identity[0]'),
+            ('wave_work', '_measure', 'pinned.identity[1] != folder_info.st_ino'),
+            ('wave_work', '_windows_cleanup', 'current != (handle.identity if handle else None)'),
+            ('wave_work', 'verify', 'current != (handle.identity if handle else None)'),
         })
         observed = set().union(*(scan(name, source) for name, source in sources.items()))
         self.assertEqual(observed, allowed)

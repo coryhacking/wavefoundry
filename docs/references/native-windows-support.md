@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: supported
-Last verified: 2026-12-18
+Last verified: 2026-12-19
 
 ## Choose Python on Windows
 
@@ -11,6 +11,14 @@ If WindowsApps starts Python 3.12, you can keep it. Installing 3.14 does not est
 The legacy installer’s PATH option helps only if the directory provides `python3.exe`. With the Python install manager, check `pymanager list`, the app execution alias provider and the user default. If policy blocks the switch, keep the supported runtime or use the [IT handoff](#diagnose-a-new-native-windows-workstation-before-mcp). Verify the CLI and setup separately, then fully restart the host and trace MCP and a generated hook. Compare the initial runtime with the intended candidate before interpreting any managed environment paths.
 
 The [selection simulations](../waves/25hio%20windows-upgrade-recovery-and-guidance/25him-enh%20guide-windows-python-command-selection.md#qualification-evidence) await native confirmation of Windows command search, installer behavior and host inheritance.
+
+## Wave work cleanup
+
+Native Windows supports cleanup when the `ctypes` API and ABI checks pass at startup and each operation verifies its handles. If the backend is unavailable, close preserves work, preview issues no token and apply refuses with `safe_work_io_unsupported`. On native Windows, creation, inspection and reopen generation rotation use verified handles. Close checks the owner and generation before removal. If final directory removal fails after owner deletion, close restores the owner or reports restoration failure.
+
+Review `work_folder_will_be_removed` on close dry run and preserve cited evidence before authorizing close. Cleanup removes nested links and junctions by handle without entering their targets. If an open file blocks cleanup, inspect `work_retained`. Partial removal reports the removed count, failing entry, operation, `failed_errno` and numeric `failed_winerror` when available. Release the lock and stop writers. Preview `wf_cleanup_work` for the exact leftover key. Apply with the fresh token only on explicit operator direction. Receipt snapshots still require POSIX descriptor operations. Native Windows uses full review when snapshots are unavailable.
+
+The [native probe](https://github.com/coryhacking/wavefoundry/actions/runs/50558212203) ran on Windows Server 2025 build 26100 with CPython 3.12.10 AMD64. It checked handle enumeration, identity and deletion, preserved a junction target and observed error 32 for rename and locked-file attempts. The [integrated run](https://github.com/coryhacking/wavefoundry/actions/runs/50560245697) on the same host configuration verified close, preview, explicit cleanup, containment and partial failure recovery.
 
 ## Upgrade from 1.35.0+py0a
 

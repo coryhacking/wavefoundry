@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-13
+Last verified: 2026-12-19
 
 Shortcut: **`Review wave`**
 
@@ -123,10 +123,11 @@ review-policy receipt. After a repair, search the same root cause and adjacent
 repair class before focused reverification; broaden review only when a
 load-bearing boundary changed.
 
-Check authoring routes: test observations, repair progress, evidence locations
-and continuation notes belong in the canonical `## Progress Log` or existing
-session handoff; weighed plan choices and material decisions stay in
-`## Decision Log`. A change to scope, requirements, acceptance, task meaning,
+Record test observations, repair progress, evidence locations, retries and
+completion notes in the canonical `## Progress Log`. For session continuity,
+use the standalone `docs/agents/session-handoff.md`. Leave the spec's `## Session Handoff` unchanged
+during routine updates. Editing that section can invalidate readiness approval.
+Keep weighed plan choices and material decisions in `## Decision Log`. A change to scope, requirements, acceptance, task meaning,
 priority, review targets or authority must amend its owning digested section
 before or with narration. The log may link or summarize that edit, never
 substitute for it; material edits require the existing re-Prepare and affected

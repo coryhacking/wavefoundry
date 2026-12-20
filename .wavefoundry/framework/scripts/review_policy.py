@@ -336,6 +336,12 @@ seed 180 (`.wavefoundry/framework/seeds/180-*.prompt.md`) only if
 Otherwise skip the pilot without a note or question."""
 
 
+_COMPLETION_GUIDANCE = """Record test observations, repair progress, evidence locations, retries and
+completion notes in the canonical `## Progress Log`. For session continuity,
+use the standalone `docs/agents/session-handoff.md`. Leave the spec's `## Session Handoff` unchanged
+during routine updates. Editing that section can invalidate readiness approval.
+Keep weighed plan choices and material decisions in `## Decision Log`."""
+
 REVIEW_POLICY_SURFACE_BLOCKS = {
     _prepare_doc: f"""## Review-policy readiness
 
@@ -361,10 +367,7 @@ review-policy receipt. After a repair, search the same root cause and adjacent
 repair class before focused reverification; broaden review only when a
 load-bearing boundary changed.
 
-Check authoring routes: test observations, repair progress, evidence locations
-and continuation notes belong in the canonical `## Progress Log` or existing
-session handoff; weighed plan choices and material decisions stay in
-`## Decision Log`. A change to scope, requirements, acceptance, task meaning,
+{_COMPLETION_GUIDANCE} A change to scope, requirements, acceptance, task meaning,
 priority, review targets or authority must amend its owning digested section
 before or with narration. The log may link or summarize that edit, never
 substitute for it; material edits require the existing re-Prepare and affected
@@ -393,9 +396,7 @@ recompute a parallel review policy.""",
 current shared delivery evaluator and never recreates a separate readiness
 review gate.
 
-Put test observations, repair progress, evidence locations and continuation
-notes in the canonical `## Progress Log` or existing session handoff. Keep
-weighed plan choices and material decisions in `## Decision Log`. Before or with
+{_COMPLETION_GUIDANCE} Before or with
 narration, amend the owning digested section for a change to scope, requirements,
 acceptance, task meaning, priority, review targets or authority; the log may link
 or summarize that edit, never substitute for it. Follow the existing re-Prepare

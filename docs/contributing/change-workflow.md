@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-29
+Last verified: 2026-12-19
 
 ## Default Change Path
 
@@ -22,9 +22,11 @@ New specs use Product Intent for who benefits, the observable before/after outco
 
 For example, operators need reliable answers without extra waiting: an implementation may replace a planned cache with a simpler bounded lookup while preserving that intent, provided it stays within existing scope and amendment, re-Prepare and authorization rules. Conversely, all renderer checks may pass for new agent instructions while improved agent adherence remains unestablished. Delivery proves the instructions arrived; observing behavior requires separate evidence. Intent grants no broader authority.
 
-Put ordinary test observations, repair progress, evidence locations and continuation
-notes in the canonical `## Progress Log` or existing session handoff. Keep weighed
-plan choices and material decisions in `## Decision Log`. For example, "Reran tests
+Record test observations, repair progress, evidence locations, retries and
+completion notes in the canonical `## Progress Log`. For session continuity,
+use the standalone `docs/agents/session-handoff.md`. Leave the spec's `## Session Handoff` unchanged
+during routine updates. Editing that section can invalidate readiness approval.
+Keep weighed plan choices and material decisions in `## Decision Log`. For example, "Reran tests
 on Windows; repair passed" is narration; changing who may approve a release artifact
 is a material amendment to Requirements and any owning review targets or authority
 section, with a weighed design choice in Decision Log when needed.

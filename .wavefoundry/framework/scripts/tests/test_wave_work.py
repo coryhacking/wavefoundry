@@ -1930,7 +1930,7 @@ class NextActionTests(unittest.TestCase):
                 self.assertNotIn(work.CLEANUP_TOOL, work.retained_work_next_action("abc12"))
                 mcp_tool_roster.TOOL_TIERS[work.CLEANUP_TOOL] = "write"
                 self.assertIn(f"{work.CLEANUP_TOOL}(work_key='abc12')", work.retained_work_next_action("abc12"))
-        with mock.patch.object(work, "_SAFE_DELETE", False):
+        with mock.patch.multiple(work, _SAFE_DELETE=False, _WINDOWS_IO=None):
             text = work.retained_work_next_action("abc12")
             self.assertNotIn(work.CLEANUP_TOOL, text)
             self.assertIn("remove it yourself", text)

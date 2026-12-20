@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-13
+Last verified: 2026-12-19
 
 Shortcut: **`Implement wave`**
 
@@ -87,9 +87,11 @@ Prepare Wave is the single readiness authority. Implementation consumes the
 current shared delivery evaluator and never recreates a separate readiness
 review gate.
 
-Put test observations, repair progress, evidence locations and continuation
-notes in the canonical `## Progress Log` or existing session handoff. Keep
-weighed plan choices and material decisions in `## Decision Log`. Before or with
+Record test observations, repair progress, evidence locations, retries and
+completion notes in the canonical `## Progress Log`. For session continuity,
+use the standalone `docs/agents/session-handoff.md`. Leave the spec's `## Session Handoff` unchanged
+during routine updates. Editing that section can invalidate readiness approval.
+Keep weighed plan choices and material decisions in `## Decision Log`. Before or with
 narration, amend the owning digested section for a change to scope, requirements,
 acceptance, task meaning, priority, review targets or authority; the log may link
 or summarize that edit, never substitute for it. Follow the existing re-Prepare

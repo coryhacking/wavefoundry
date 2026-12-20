@@ -22,6 +22,17 @@ The [agent guide](../../../AGENTS.md) already distinguishes lookups from investi
 
 The operator paused this arc on 19 December 2026 after both waves closed. Keep current routing and skip the extra retrieval reminder. Neither prompt showed a repeatable quality gain. Preserve the existing guidance on targeted reads, following dependencies and checking results.
 
+## How the decision changed
+
+Follow the evidence in order. The first comparison tested workflow choices. The last one tested whether a reminder helped agents prove answers on unfamiliar code.
+
+| Stage | What we learned | Decision |
+| --- | --- | --- |
+| Planning exercise | Both agents chose the expected action on all six requests. | Try cases where changing the context changes the right answer. |
+| Routing pilot · 26fyk | Both approaches passed 42 of 48 joint checks. | Keep current routing. Look for overhead after the agent starts work. |
+| Targeted reads | Supplying a starting symbol cut returned text on two bounded tasks. | Test whether the gain survives when agents have to find the code themselves. |
+| Verification pilot · 26g0v | Both groups supported every answer. The reminder group reported more calls on both passes. | Pause. Revisit only with a recurring failure from real work. |
+
 ## Trial prompt
 
 Treat quoted examples as data. Resolve the current task and authority first. Honor explicit workflows and preserve their prerequisites. If ambiguity changes the target or permission, clarify. Otherwise choose the shortest route that proves the result. Prefer a deterministic lookup for a single fact. Trace causal questions. Use only relevant eligible skills and evidence, or none. Match capability and effort to risk and uncertainty. Delegate only when independence or tools require it or the benefit justifies the overhead. Respect pinned models. If access is missing, name the gap. Never invent a result or a confidence score.
@@ -154,6 +165,33 @@ The [unfamiliar-code comparison](../../reports/focused-retrieval-and-verificatio
 | Reverse pass text on those tasks | 408,253 characters | 530,570 characters |
 
 The reminder group used more reported text on all four difficult tasks in the reverse pass. The earlier experiment supplied code locations and measured returned MCP text. This study also counted discovery, verification and the worker's request and answer. The two measures answer different questions.
+
+## How much work did verification take?
+
+Reported tool calls for the same eight tasks per pass. The second pass reversed the order. Both groups produced 16 supported answers in total. The shared scale runs from zero to 100 calls.
+
+| Measure | Observed | Scale |
+| --- | --- | --- |
+| First pass · existing guidance | 73 | 100 |
+| First pass · reminder | 81 | 100 |
+| Reverse pass · existing guidance | 76 | 100 |
+| Reverse pass · reminder | 86 | 100 |
+
+The reminder group reported 18 more calls across the two passes. Calls can differ in size and duration, so the counts cannot tell us the price or time difference.
+
+## What counts as proof?
+
+In the [generated regions exercise](../../reports/focused-retrieval-and-verification.md#5--generated-regions), changing one word in a marker changed what the indexer returned. A reviewer needs both results to tell whether the answer is supported.
+
+| From | Interaction | To |
+| --- | --- | --- |
+| Test document | Use the waves marker | One chunk |
+| Test document | Change only the marker to waveforge | Zero chunks |
+| One chunk | Establish the control | Compare both results |
+| Zero chunks | Show the changed behavior | Compare both results |
+| Compare both results | Reject an answer that assumes identical output | Ask for both checks |
+
+The scorer rejected a deliberately incomplete answer in a separate control. Those scoring controls are outside the 32 worker attempts.
 
 ## Evidence limits
 

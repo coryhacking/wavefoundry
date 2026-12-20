@@ -16,7 +16,7 @@ import os
 import re
 import stat
 import uuid
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Mapping
 
@@ -35,9 +35,24 @@ _SAFE_DELETE = (
 _FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 
 
+def _load_windows_io():
+    if os.name != "nt":
+        return None
+    try:
+        import windows_work_io
+        if windows_work_io.self_check():
+            return windows_work_io
+    except (ImportError, AttributeError, OSError, ValueError, RuntimeError):
+        pass
+    return None
+
+
+_WINDOWS_IO = _load_windows_io()
+
+
 def can_remove_work() -> bool:
-    """Whether close on this host removes an owned work folder (descriptor-relative deletion)."""
-    return _SAFE_DELETE
+    """Cleanup needs either descriptor-relative I/O or native Windows handles."""
+    return _SAFE_DELETE or _WINDOWS_IO is not None
 
 
 class _Refused(Exception):
@@ -198,11 +213,239 @@ def _write_owner(fd: int, owner: dict, *, replace=False) -> None:
                 pass
 
 
+# Windows cannot use the POSIX dir_fd walk. Keep every ancestor open without
+# delete sharing until the last operation; never delete a name by path.
+@contextmanager
+def _windows_folder(root, key, *, create=False, delete=False):
+    io = _WINDOWS_IO
+    with ExitStack() as stack:
+        repo = parent = stack.enter_context(io.root_handle(root))
+        for name in (*WORK_ROOT.parts, key):
+            created = False
+            options = dict(directory=True, delete=delete and name == key)
+            if create:
+                try:
+                    child = stack.enter_context(io.child(parent, name, create=True, **options))
+                    created = True
+                except FileExistsError:
+                    pass
+            if not created:
+                if name == key and name not in parent.names():
+                    raise FileNotFoundError(name)
+                child = stack.enter_context(io.child(parent, name, **options))
+            if child.reparse or not child.is_dir:
+                raise _Refused("work_entry_not_directory")
+            if child.identity[0] != repo.identity[0]:
+                raise _Refused("work_filesystem_changed")
+            parent = child
+        yield repo, child, created
+
+
+def _windows_bytes(handle):
+    if handle.reparse or handle.is_dir or handle.links != 1 or handle.size > _OWNER_MAX_BYTES:
+        raise _Refused("unsafe_owner_entry")
+    raw = handle.read()
+    if len(raw) > _OWNER_MAX_BYTES:
+        raise _Refused("unsafe_owner_entry")
+    return raw
+
+
+def _windows_verify_owner(raw, repo, folder, wave):
+    try:
+        owner = json.loads(raw)
+    except (ValueError, UnicodeError):
+        raise _Refused("work_ownership_unproven") from None
+    if (not isinstance(owner, dict) or type(owner.get("schema")) is not int
+            or owner["schema"] != 2 or owner.get("wave") != wave
+            or not isinstance(owner.get("generation"), str)
+            or not re.fullmatch(r"[0-9a-f]{32}", owner["generation"])
+            or not isinstance(owner.get("repository"), str)
+            or not Path(owner["repository"]).is_absolute()):
+        raise _Refused("work_ownership_unproven")
+    for field, handle in (("repository_directory", repo), ("directory", folder)):
+        pair = owner.get(field)
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise _Refused("work_ownership_unproven")
+        volume, file_id = handle.identity
+        comparison = compare_identity(
+            {"device": pair[0], "inode": pair[1]},
+            {"device": volume, "inode": file_id},
+        )
+        # FILE_ID_INFO supplies a volume serial, unlike a transient POSIX
+        # device number. A matching file ID on another volume is unsafe.
+        if (not comparison["matches"] or comparison["basis"] != "path+inode"
+                or comparison["device_drift"]):
+            raise _Refused("work_ownership_unproven")
+    return owner
+
+
+def _windows_establish(root, wave, key, *, create=False, reopen=False):
+    with _windows_folder(root, key, create=create) as (repo, folder, created):
+        try:
+            with _WINDOWS_IO.child(folder, OWNER_FILE, directory=False, owner=True,
+                                   create=created, write=created or reopen) as handle:
+                if created:
+                    owner = {"schema": 2, "repository": str(root), "wave": wave,
+                             "repository_directory": list(repo.identity),
+                             "directory": list(folder.identity)}
+                else:
+                    owner = _windows_verify_owner(_windows_bytes(handle), repo, folder, wave)
+                if created or reopen:
+                    owner["generation"] = uuid.uuid4().hex
+                    payload = json.dumps(owner, sort_keys=True).encode("utf-8")
+                    if len(payload) > _OWNER_MAX_BYTES:
+                        raise _Refused("unsafe_owner_entry")
+                    handle.write(payload)
+                return _result(key, available=True, generation=owner["generation"],
+                               **({"notice": "reopened_generation; retained work preserved"}
+                                  if reopen and not created else {}))
+        except FileNotFoundError:
+            return _result(key, notice="work_ownership_unproven; work preserved")
+
+
+def _windows_empty(folder, verify, progress, prefix=""):
+    for name in sorted(folder.names()):
+        if not prefix and name == OWNER_FILE:
+            continue
+        entry = prefix + name
+        progress.at(entry, "open")
+        with _WINDOWS_IO.child(folder, name, delete=True) as item:
+            if item.identity[0] != folder.identity[0]:
+                raise _Refused("work_filesystem_changed")
+            if item.is_dir and not item.reparse:
+                _windows_empty(item, verify, progress, entry + "/")
+            progress.at(entry, "rmdir" if item.is_dir else "unlink")
+            verify()
+            item.delete()
+        progress.done()
+
+
+def _windows_cleanup(root, key, *, wave=None, expected_generation=None,
+                     apply=True, confirmation=""):
+    """Close uses verified ownership. Explicit cleanup binds the raw preview instead."""
+    explicit = wave is None
+    io = _WINDOWS_IO
+    progress = _Progress()
+    restore = {}
+    with ExitStack() as stack:
+        try:
+            repo, folder, _ = stack.enter_context(_windows_folder(root, key, delete=apply))
+        except FileNotFoundError:
+            if explicit:
+                return _explicit_result(key, "absent" if apply else "refused",
+                                        None if apply else "work_folder_not_found")
+            return _result(key, outcome="absent")
+        unsafe = False
+        with ExitStack() as owner_stack:
+            try:
+                handle = owner_stack.enter_context(io.child(
+                    folder, OWNER_FILE, directory=False, owner=True, delete=apply))
+                raw = _windows_bytes(handle)
+            except FileNotFoundError:
+                handle = raw = None
+            except (OSError, _Refused) as exc:
+                if apply:
+                    progress.at(OWNER_FILE, "open")
+                    detail = _removal_failure(key, exc, progress)
+                    if not explicit:
+                        return detail
+                    detail.pop("available")
+                    detail.pop("path")
+                    detail.pop("outcome")
+                    return _explicit_result(key, "refused", "unsafe_owner_entry", **detail)
+                handle = raw = None
+                unsafe = True
+            if explicit:
+                state = classify_work_keys(root, [key])[key]
+                blockers = []
+                if state["state"] not in LEFTOVER_STATES:
+                    blockers.append("work_state_not_cleanable")
+                if unsafe:
+                    blockers.append("unsafe_owner_entry")
+                fingerprint = "absent" if raw is None else hashlib.sha256(raw).hexdigest()
+                token = cleanup_token(str(root), key, list(folder.identity), fingerprint,
+                                      state["state"], state["record"])
+                if not apply:
+                    with os.scandir(root / WORK_ROOT / key) as listing:
+                        children, truncated = _children(listing)
+                    return _preview(root, key, state, apply_possible=not blockers, blockers=blockers,
+                                    token=None if blockers else token, children=children,
+                                    truncated=truncated, owner_entry="unsafe" if unsafe else "safe")
+                if blockers or confirmation != token:
+                    return _explicit_result(key, "refused", blockers[0] if blockers else "preview_stale",
+                                            state=state["state"])
+            else:
+                if raw is None:
+                    raise _Refused("work_ownership_unproven")
+                owner = _windows_verify_owner(raw, repo, folder, wave)
+                if expected_generation != owner["generation"]:
+                    raise _Refused("cleanup_generation_unproven")
+
+            def verify_state():
+                # External checkout changes need not take the lifecycle lock.
+                # Even a missing or archived record can become live mid-apply.
+                if explicit and classify_work_keys(root, [key])[key] != state:
+                    raise _Refused("preview_stale")
+
+            def verify():
+                verify_state()
+                try:
+                    current = io.identity_at(folder, OWNER_FILE)
+                except FileNotFoundError:
+                    current = None
+                if current != (handle.identity if handle else None):
+                    raise _Refused("work_owner_changed")
+                if handle and _windows_bytes(handle) != raw:
+                    raise _Refused("work_owner_changed")
+
+            try:
+                _checkpoint("explicit_cleanup" if explicit else "cleanup")
+                verify()
+                _windows_empty(folder, verify, progress)
+                progress.at(OWNER_FILE, "unlink")
+                _checkpoint("unlink_owner")
+                verify()
+                if handle:
+                    handle.delete()
+                    owner_stack.close()
+                    if explicit:
+                        progress.done()
+                progress.at(".", "rmdir")
+                try:
+                    _checkpoint("rmdir")
+                    verify_state()
+                    folder.delete()
+                except (OSError, _Refused):
+                    if not explicit:
+                        try:
+                            with io.child(folder, OWNER_FILE, directory=False, owner=True,
+                                          create=True, write=True) as replacement:
+                                replacement.write(raw)
+                        except OSError as exc:
+                            restore["owner_restore"] = "failed:" + _errno_name(exc)
+                    raise
+            except (OSError, ValueError, RuntimeError, _Refused) as exc:
+                result = _removal_failure(key, exc, progress, **restore)
+                if not explicit:
+                    return result
+                result.pop("available")
+                result.pop("path")
+                outcome = result.pop("outcome")
+                return _explicit_result(key, "refused" if outcome == "preserved" else outcome,
+                                        notice_reason(result.get("notice")), **result)
+            if explicit:
+                return _explicit_result(key, "removed", removed_entries=progress.removed)
+            return _result(key, outcome="removed")
+
+
+
 def describe_work(root, wave_md) -> dict:
     """Return a verified shared path/generation, without creating anything."""
     key = None
     try:
         root, wave, key = _target(root, wave_md)
+        if _WINDOWS_IO is not None:
+            return _windows_establish(root, wave, key)
         with _parent(root) as (parent, identities):
             fd = os.open(key, _FLAGS, dir_fd=parent)
             try:
@@ -228,6 +471,8 @@ def ensure_work(root, wave_md, *, reopen=False) -> dict:
     key = None
     try:
         root, wave, key = _target(root, wave_md)
+        if _WINDOWS_IO is not None:
+            return _windows_establish(root, wave, key, create=True, reopen=reopen)
         with _parent(root, create=True) as (parent, identities):
             created = False
             try:
@@ -308,6 +553,8 @@ def _removal_failure(key, exc, progress: _Progress, **extra) -> dict:
         result["failed_operation"] = progress.operation
     if isinstance(exc, OSError) and exc.errno:
         result["failed_errno"] = _errno_name(exc)
+    if getattr(exc, "winerror", None) is not None:
+        result["failed_winerror"] = exc.winerror
     return {**result, **extra}
 
 
@@ -362,6 +609,8 @@ def cleanup_work(root, wave_md, *, expected_generation: str | None) -> dict:
     key = None
     try:
         root, wave, key = _target(root, wave_md)
+        if _WINDOWS_IO is not None:
+            return _windows_cleanup(root, key, wave=wave, expected_generation=expected_generation)
         if not _SAFE_DELETE:
             # Absence needs no destructive host capability. Inspect lexical
             # parents only; never resolve a symlink to decide it is absent.
@@ -665,10 +914,46 @@ def _stat_dir(path: Path, entry_info):
     return os.lstat(path) if os.name == "nt" else entry_info
 
 
+def _windows_measure(folder, budget):
+    """Walk from the pinned directory. Never reopen a queued path by name."""
+    entries = size = 0
+    reason = None
+    for name in folder.names(limit=budget.limit - budget.visited + 1):
+        if not budget.take():
+            return entries, size, "entry_limit"
+        entries += 1
+        try:
+            with _WINDOWS_IO.child(folder, name) as item:
+                if item.reparse:
+                    continue
+                if item.identity[0] != folder.identity[0]:
+                    reason = reason or "other_filesystem"
+                elif item.is_dir:
+                    count, subtotal, stopped = _windows_measure(item, budget)
+                    entries += count
+                    size += subtotal
+                    if stopped == "entry_limit":
+                        return entries, size, stopped
+                    reason = reason or stopped
+                else:
+                    size += item.size
+        except (OSError, RecursionError) as exc:
+            reason = reason or "unreadable:" + _errno_name(exc)
+    return entries, size, reason
+
+
 def _measure(folder: Path, folder_info, budget: _Budget) -> tuple[int, int, str | None]:
     """``(entries, logical bytes, reason)``; ``reason`` is ``None`` when complete."""
     entries = size = 0
     reason: str | None = None
+    if _WINDOWS_IO is not None:
+        try:
+            with _WINDOWS_IO.root_handle(folder) as pinned:
+                if pinned.identity[1] != folder_info.st_ino:
+                    return 0, 0, "unreadable:identity_changed"
+                return _windows_measure(pinned, budget)
+        except OSError as exc:
+            return 0, 0, "unreadable:" + _errno_name(exc)
     stack = [(folder, folder_info.st_dev)]
     while stack:
         directory, device = stack.pop()
@@ -781,7 +1066,16 @@ def work_folder_contents(root, key: str, *, cap: int = REMOVAL_ENTRY_LIST_CAP,
     present, refusal = _work_root_state(root)
     if refusal is not None or not present or not WORK_KEY_PATTERN.fullmatch(str(key or "")):
         return None
-    folder = root / WORK_ROOT / key
+    if _WINDOWS_IO is not None:
+        try:
+            with _windows_folder(root.resolve(strict=True), key):
+                return _folder_contents(root / WORK_ROOT / key, key, cap, entry_limit)
+        except (OSError, _Refused):
+            return None
+    return _folder_contents(root / WORK_ROOT / key, key, cap, entry_limit)
+
+
+def _folder_contents(folder, key, cap, entry_limit):
     try:
         folder_info = os.lstat(folder)
     except OSError:
@@ -993,8 +1287,8 @@ def cleanup_tool_registered() -> bool:
 
 def retained_work_next_action(key: str | None = None) -> str:
     """The recovery step for retained or leftover work on this host."""
-    if not _SAFE_DELETE:
-        return ("This host cannot remove work safely (no descriptor-relative deletion); review the "
+    if not can_remove_work():
+        return ("This host cannot remove work safely (safe deletion unavailable); review the "
                 "folder and remove it yourself once nothing in it is needed. wf_audit() lists it again.")
     if cleanup_tool_registered():
         target = key if key and WORK_KEY_PATTERN.fullmatch(key) else "<key>"
@@ -1406,7 +1700,7 @@ def _preview(root: Path, key: str, classified: dict, *, apply_possible: bool, bl
 
 
 def _unsupported_preview(root: Path, key: str) -> dict:
-    """Preview where descriptor-relative deletion is unavailable (native Windows).
+    """Preview when neither deletion backend is available.
 
     Identity and type come from a lexical no-follow ``lstat`` of each
     component, as ``cleanup_work``'s unsupported branch reads them. Ownership
@@ -1454,6 +1748,8 @@ def explicit_cleanup(root, work_key, *, apply: bool = False, confirmation: str =
         return _explicit_result(None, "refused", "work_key_invalid")
     try:
         root = Path(root).resolve(strict=True)
+        if _WINDOWS_IO is not None:
+            return _windows_cleanup(root, key, apply=apply, confirmation=confirmation)
         if not _SAFE_DELETE:
             if apply:
                 return _explicit_result(key, "refused", "safe_work_io_unsupported")
@@ -1557,7 +1853,7 @@ def _delete_explicit(root: Path, key: str, parent: int, identities: list, fd: in
         outcome = "partially_removed" if progress.removed else "refused"
         return _explicit_result(key, outcome, reason, **{
             field: result[field] for field in ("notice", "removed_entries", "failed_entry",
-                                               "failed_operation", "failed_errno") if field in result})
+                                               "failed_operation", "failed_errno", "failed_winerror") if field in result})
     return _explicit_result(key, "removed", None, removed_entries=progress.removed)
 
 

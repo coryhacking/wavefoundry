@@ -6,17 +6,19 @@ Last verified: 2026-12-19
 
 ## Current state
 
+No wave is open. On 2026-12-19 the operator approved closure of [26j01](../waves/26j01%20completion-notes-and-approval/wave.md) for completion notes and [26j02](../waves/26j02%20native-windows-work-folder-cleanup/wave.md) for native Windows cleanup. The last wave closed was [266ug](../waves/266ug%20uv-bootstrap-0-13-10/wave.md), which updates the fallback uv installer to 0.13.10. All three release qualification profiles passed without exceptions.
+
 On 2026-12-19 the operator waived the Stage Gate for the shared arc workflow renderer and regression tests to keep step headings and descriptions visible. The operator extended the waiver to align the wording in seed 171, Plan arc and the architecture reference. The operator also extended it to the shared appearance controls and tests for generated arc pages.
 
 The operator paused [arc 26f8x](../arcs/26f8x%20visual-architecture-and-delivery-guides/arc.md) on 2026-12-19. Wave 26fpu closed with reusable concept and evidence views, followed by 26dwd with the offline arc overview standard. Delivery review caught private heading leaks and shifted table cells. The repaired tree passed the full suite of 14,312 tests with 17 skips. Both closes verified the receipt.
 
-Last closed wave [26g0v](../waves/26g0v%20focused-retrieval-and-verification/wave.md). Both waves in [arc 26f2c](../arcs/26f2c%20prompt-first-orchestration/arc.md) are closed and the operator paused the arc on 2026-12-19. The [routing pilot](../reports/workflow-decision-pilot.md) tied at 42/48. Both groups in the [retrieval study](../reports/focused-retrieval-and-verification.md) gave 16 of 16 supported answers. Keep current guidance. No follow-up is scheduled.
+With [26g0v](../waves/26g0v%20focused-retrieval-and-verification/wave.md) complete, both waves in [arc 26f2c](../arcs/26f2c%20prompt-first-orchestration/arc.md) are closed and the operator paused the arc on 2026-12-19. The [routing pilot](../reports/workflow-decision-pilot.md) tied at 42/48. Both groups in the [retrieval study](../reports/focused-retrieval-and-verification.md) gave 16 of 16 supported answers. Keep current guidance. No follow-up is scheduled.
 
 On 2026-12-18 the operator waived the wave requirement for walkthrough naming, guidance and tests. The shareable filename is `arc-<arc-slug>.html`. The source stays at `arc.md`.
 
 On 2026-12-18 the operator waived the wave requirement for the release-note cleanup and its tests. Keep all three release qualification checks, omit routine passing counts from public notes and disclose accepted exceptions.
 
-Wave 26cj6 closed and shipped to main in `85fdba89`. Waves 25hio and 25dol closed with operator approval on 2026-12-18. The operator retained the tested uv 0.13.7 bootstrap pin for 1.62.0. Wave 266ug remains paused. Native Windows validation is still pending.
+Wave 26cj6 closed and shipped to main in `85fdba89`. Waves 25hio and 25dol closed with operator approval on 2026-12-18. The operator retained the tested uv 0.13.7 bootstrap pin for 1.62.0.
 
 ### Previous work
 
@@ -30,7 +32,7 @@ Revisit arc 26f2c only if a recurring implementation defect, missed dependency o
 
 Human comprehension of offline guides remains unmeasured. Resume 26f8x if a product owner or engineer using the [installation overview](../arcs/26916%20install-once-initialize-anywhere/arc-install-once-initialize-anywhere.html) needs help identifying a dependency, recovery step or decision.
 
-The operator chose the field-tested uv 0.13.7 bootstrap pin for 1.60.0. Wave 266ug is paused. Recheck the eligible version before resuming after this release.
+Cleanup passed on Windows Server 2025. Windows 11 and WSL were outside that verification. Fresh installation and complete upgrade recovery on native Windows remain separate checks.
 
 The [pilot](../reports/concurrent-initialization.md) showed earlier documentation access. Its endpoint gain fell within baseline variation. Keep the arc active for [field trials](../reports/concurrent-initialization-replay.md#field-checks) through the final audit, including Windows recovery and downstream SQL. Explicit health caught stale results and incremental retry restored current text on a local fixture. The original Windows stall remains unexplained. Machine-wide installation belongs in a separate successor arc.
 
@@ -720,21 +722,47 @@ Operator selected version **1.44.0** for the next local test package. Operator s
 
 **Active wave:** *(none)*
 
-The concept renderer and installation example are implemented. The combined suite passed with 14,310 tests and 17 skips. Delivery review remains pending.
+### Closed wave 266ug — uv bootstrap refresh
 
-### Paused wave 26dwd — Arc overview standard
+**Done.** The operator resumed the update. The bootstrap pin is 0.13.10. All 18 hashes match both PyPI APIs. Existing uv installations stay in place on ordinary setup.
+
+**Release evidence.** The three reports are in `.wavefoundry/cache/qualification/`.
+
+**Files touched.** Setup constants, changelog, spec, wave and review records.
+
+**Test state.** The managed setup checks passed 220 tests. All three qualification reports passed for framework inputs `337ce3cd63c3` across 278 worker files each. The default report reused the matching executed run of 14,338 tests including 37 skips. The second profile ran 14,302 including 72 skips, with 35 additional default-only skips. The declared profile ran 14,338 including 37 skips. Both comparisons passed without exceptions. The vendored React, React DOM and ELK scripts matched their registry packages.
+
+**Blockers.** No open readiness finding.
+
+### Closed wave 26j02 — Native Windows work-folder cleanup
+
+**Done.** The repair passed independent review, including both native status races. Windows Server 2025 passed 29 tests. The initial docs recheck removed disposable scratch, including the optional receipt snapshot. Native logs were recovered from GitHub and the replacement reviewer independently verified the contract.
+
+**Files touched.** Windows handle backend, lifecycle integration, prompts, support guidance and regression tests.
+
+**Test state.** All 278 workers passed after repair. Concurrent documentation edits invalidated the first post-repair report. The combined default run with 266ug passed.
+
+**Blockers.** No open review finding.
+
+### Closed wave 26j01 — Completion notes and approval
+
+**Done.** The repaired plan covers all seven routing sites. Readiness is recorded in the 26j01 ledger. The prompts now route routine completion to Progress Log.
+
+**Files touched.** Seed 180, the policy renderer, both managed prompts, the workflow and control-flow guides and two test modules changed.
+
+**Test state.** Eight focused checks and full docs validation passed. The full framework suite passed before review.
+
+**Blockers.** No implementation blocker.
+
+### Closed wave 26dwd — Arc overview standard
 
 **Done.** The overview renderer and reader checks are in place.
-
-**Next.** Resume for delivery review after 26fpu releases the active slot.
 
 **Files touched.** The arc parser, page, walkthrough, tests, seed 171, local guidance and reference overview changed.
 
 **Test state.** Forty arc tests passed. The first suite caught the missing Alternatives heading. Its focused test passed after repair.
 
 **Open questions / Deferred decisions.** Human reader testing remains outstanding.
-
-**Blockers.** Delivery approval and closure remain pending.
 
 ### Closed wave 25dol — Runtime and install compatibility
 
@@ -769,15 +797,3 @@ The concept renderer and installation example are implemented. The combined suit
 Wave 268xe closed against the current 14,233-test receipt. All 239 historical replay decisions stayed unchanged. The wrapped run matched in isolation. Compaction prevented whole-turn attribution through the new matcher.
 
 The December 17 interim assessment found 12 unclassified asks across 131 logged decisions, concentrated in two sessions. Keep the pilot opt-in. Agree on the 25ufg study protocol and cost limits before scoring new outcomes. The exploratory snapshot does not establish 21 days of verified use.
-
-### Paused wave 266ug — uv bootstrap refresh
-
-**Done.** Readiness review approved the 0.13.10 candidate. The operator deferred the update for 1.60.0. All trial runtime and changelog edits were reverted.
-
-**Next.** Reassess PyPI eligibility, verify every wheel digest, then repeat setup and release qualification on the chosen version.
-
-**Files touched.** Only the plan, review record and handoff remain. The bootstrap constants in `.wavefoundry/framework/scripts/setup_index.py` match the tested release source.
-
-**Test state.** Direct unittest discovery on the trial reported 6 failures and 5 errors. The managed runner passed 220 focused tests. The restored source matches the existing 14,219-test receipt.
-
-**Blockers.** None for 1.60.0. The operator deferred the bootstrap change until a later release.

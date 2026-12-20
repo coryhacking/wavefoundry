@@ -3421,6 +3421,16 @@ class ImplementationNarrationRoutingTests(unittest.TestCase):
         )
         return digest, lanes, triggers, council
 
+    def test_completion_preserves_approval_only_in_progress_log(self):
+        note = "Implementation complete. Verification passed."
+        handoff = "\n## Session Handoff\n\nSee `docs/agents/session-handoff.md` for current session state.\n"
+        base = self._doc() + handoff
+        before = self._outputs(base)
+        self.assertEqual(self._outputs(self._doc(narration=note) + handoff), before)
+        for amendment in (base + note, base + "Operator approval required.",
+                          base.replace("Preserve worker behavior.", "Replace the worker.")):
+            self.assertNotEqual(self._outputs(amendment)[0], before[0])
+
     def test_platform_observation_is_inert_only_in_canonical_progress_log(self):
         for declared in (True, False):
             with self.subTest(declared=declared):

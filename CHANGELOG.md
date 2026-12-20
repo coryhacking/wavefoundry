@@ -8,6 +8,26 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.63.0] - 2026-12-19
+
+### Added
+
+- Share a self-contained `arc-<slug>.html` overview with workflow steps, dependency diagrams, measured comparisons and delivery evidence. Refreshing an older generated overview preserves the previous file for existing links. Wave 26dwd / 26f0o.
+- Show proposed screens and their open questions alongside research findings, sources, limits and next checks. Wave 26fpu / 26fpt.
+- On native Windows, closing a wave can remove its owned work folder. Preview other cleanup with `wf_cleanup_work` before applying it. If safe cleanup is unavailable, the files stay in place. Verified on Windows Server 2025 with Python 3.12.10. Wave 26j02 / 25lsf.
+
+### Changed
+
+- Installation and upgrade instructions now focus on verifying the ZIP, reviewing the preview and resuming after a restart. Release notes show accepted qualification exceptions only. Change `0ad41cb0`.
+
+### Fixed
+
+- Implementation and review instructions direct routine completion notes to the spec’s Progress Log to preserve readiness approval. Edits to the spec’s Session Handoff still change the approved plan. Wave 26j01 / 26j00.
+
+### Security
+
+- Setup now bootstraps uv 0.13.10 with pinned wheel hashes when neither the tool environment nor PATH provides uv. This includes the [ZIP size validation fix](https://github.com/astral-sh/uv/security/advisories/GHSA-vjvj-3m3f-fgmm). Ordinary setup keeps an existing uv. Use `wf setup --upgrade-uv` to request an upgrade. Wave 266ug / 265lh.
+
 ## [1.62.0] - 2026-12-18
 
 ### Added

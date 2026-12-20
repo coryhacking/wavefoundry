@@ -577,7 +577,7 @@ class WaveWorkLifecycleTests(unittest.TestCase):
         wid, wave_md, cid = self.wave(slug="unsupported")
         self.finish(wid, cid)
         scratch = self.scratch(wid, "kept on this host")
-        with patch.object(wave_work, "_SAFE_DELETE", False):
+        with patch.multiple(wave_work, _SAFE_DELETE=False, _WINDOWS_IO=None):
             result = close_container(self.call, self.root, wid, mode="create")
         self.ok(result)
         retained = self.diagnostic(result, "work_retained")
@@ -729,7 +729,8 @@ class WaveWorkLifecycleTests(unittest.TestCase):
             self.assertEqual(capped["bytes"], self.walked_bytes(wid))
             self.assertIn(f"and {capped['more']} more", self.removal(
                 close_container(self.call, self.root, wid, mode="dry_run"))[0]["message"])
-        with self.subTest(case="unsupported host"), patch.object(wave_work, "_SAFE_DELETE", False):
+        with self.subTest(case="unsupported host"), patch.multiple(
+                wave_work, _SAFE_DELETE=False, _WINDOWS_IO=None):
             self.assertEqual(self.removal(close_container(self.call, self.root, wid, mode="dry_run")), [])
         with self.subTest(case="absent"):
             aside = self.root / "moved-aside"

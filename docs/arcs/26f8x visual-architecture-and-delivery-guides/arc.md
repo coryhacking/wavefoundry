@@ -89,6 +89,24 @@ Choose the diagram that answers a reader’s question. Use only the views that c
 
 Prefer local, deterministic rendering. Evaluate embedded SVG from a constrained diagram format against structured relationships rendered with the existing graph layout tools. Compare readability, accessibility, maintenance, offline size and safety before selecting an engine.
 
+## Visual storytelling
+
+Follow one decision through several views. In [Checked agent work](../../reports/checked-agent-work.html#demo), the reader can ask whether a report of a test run deserves a follow-up. The map, example, timeline and measurements each answer a different part of that question.
+
+| Reader question | View | What the reader can check |
+| --- | --- | --- |
+| Where does the decision happen? | Lifecycle or architecture diagram | Show actors, their responsibilities and the evidence that crosses a boundary. |
+| What changes the result? | Paired walkthrough | Keep the claim fixed. Change one input and show both the normal path and the exception. |
+| What happened when? | Timeline or parallel tracks | Identify what changed and what stayed available. Mark simulations and proposed steps. Use real dates only when recorded. |
+| Does it help? | Measured chart and accessible values | State the source, unit, period and denominator. Explain what the comparison cannot prove. |
+| What do we decide now? | Decision table or short conclusion | Connect the observation to the next action and say what would reverse it. |
+
+The 17 December 2026 field guide counted 13 prompts in 136 decisions and replies to all 13. At that point nobody had independently judged whether the prompts helped. The operational question was how often the hook interrupted work. The product decision still required evidence of corrections.
+
+In the [installation walkthrough](../26916%20install-once-initialize-anywhere/arc-install-once-initialize-anywhere.html#cutover), trace two projects on one timeline. The failed upgrade touches only one checkout. Then follow the parallel pilot dependencies and compare the measured package contents. The simulation tests a reader’s understanding. Only a real isolation trial can establish whether the implementation protects the other project.
+
+Show the main explanation on first read. Give each roadmap item, workflow step and concept screen a visible heading and description. Keep the order and dependencies readable without opening individual sections. Use interaction to compare outcomes or replay a decision. Keep exact values, alternatives and limits available without animation, color or a network connection. Omit a chart when no comparable values exist. State the missing observation and how to collect it.
+
 ## Example
 
 Illustration. A team moves several projects to one shared service. A product owner sees the goal and expected reduction in repeated setup. An engineer follows a request to the correct project and sees what prevents unauthorized access. A reviewer rehearses a failed upgrade and checks whether the unaffected project stays available. A successful simulation supplies no evidence that the migration has shipped.
@@ -171,7 +189,7 @@ If a wave record disappears, show unknown status and retain the warning until th
 
 ## Evidence limits
 
-This is a hand-maintained reference. The generator now renders public tables, directed connections, expandable steps and measured bars. It cannot update custom simulations. Two independent agent readers answered six questions each using the HTML alone. Human comprehension and operating costs remain unmeasured.
+This is a hand-maintained reference. The generator now renders public tables, directed connections, visible workflow steps and measured bars. It cannot update custom simulations. Two independent agent readers answered six questions each using the HTML alone. Human comprehension and operating costs remain unmeasured.
 
 ## Next step
 

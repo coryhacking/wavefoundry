@@ -112,6 +112,7 @@ for _wll_key in list(sys.modules):
             "contained_files",  # wave 200ey: contained repository reads and writes
             "line_endings",  # wave 244in: the in-place line-ending rule
             "wave_work",  # disposable work/snapshot helpers follow the loaded framework
+            "windows_work_io",  # reload the handle backend with its consumer
             "child_tee",  # wave 20b3a: current canonical child-output sanitization
             "setup_commands",  # stateless recovery formatting follows loaded source
             "advisory_lint_identity",
@@ -15635,7 +15636,7 @@ def _work_folder_removal_diagnostics(root: Path, key: str) -> list[dict[str, Any
     (capped, with a count of the rest and a total) and what to keep. Emitted
     only when the folder holds something besides its owner file and this host
     can remove work: on a host
-    without descriptor-relative deletion close preserves the folder and
+    without a safe deletion backend close preserves the folder and
     reports ``work_retained`` instead. Advisory; never raises.
     """
     import wave_work
@@ -15715,7 +15716,7 @@ def _cleanup_work_reason_message(reason: str, result: dict[str, Any]) -> str:
         "preview_stale": ("The confirmation is empty or does not match the folder as it is now (identity, owner "
                           f"file or {container} state changed, or the device number changed after a reboot). "
                           "Run a fresh preview and show it to the operator."),
-        "safe_work_io_unsupported": ("This host has no descriptor-relative deletion (native Windows), so the "
+        "safe_work_io_unsupported": ("This host has no safe deletion backend, so the "
                                      "framework will not remove work here; removing the folder is the operator's own action."),
         "work_owner_changed": f"{path}/.owner.json changed during deletion.",
         "work_identity_changed": f"{path} was replaced by another directory.",
@@ -15726,6 +15727,7 @@ def _cleanup_work_reason_message(reason: str, result: dict[str, Any]) -> str:
         text += (f" {result.get('removed_entries')} entries were removed before it stopped at "
                  f"{result.get('failed_entry')} ({result.get('failed_operation')}"
                  + (f", {result['failed_errno']}" if result.get("failed_errno") else "")
+                 + (f", Windows error {result['failed_winerror']}" if "failed_winerror" in result else "")
                  + "). Nothing was restored; repair the cause, then run a fresh preview and apply.")
     elif result.get("outcome") == "refused":
         text += " Nothing was removed."
@@ -27204,7 +27206,7 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
         exist on another branch or checkout), `work_path_cited` hits from
         the handoff and the record and its change documents, whether apply
         is possible here and a confirmation token. No token is returned when
-        apply is not possible (for example on native Windows).
+        apply is not possible (for example when safe deletion is unavailable).
 
         apply removes the folder only when its state is closed, completed,
         archived or not_found_in_checkout, its `.owner.json` is absent or one
@@ -27218,7 +27220,8 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
         and owner bytes; links are removed, never followed. Outcomes:
         removed, absent, refused (reason, nothing removed) or
         partially_removed (count, failing entry, operation, errno; nothing is
-        restored). Native Windows refuses apply (`safe_work_io_unsupported`).
+        restored). Windows uses pinned handles and reports failed_winerror.
+        Hosts without a safe backend refuse apply (`safe_work_io_unsupported`).
         Call apply only when the operator directs cleanup of that key in the
         current request, after showing the preview. Refused, preview
         included, while an upgrade is in progress.
