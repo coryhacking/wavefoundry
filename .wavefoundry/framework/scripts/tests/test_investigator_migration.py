@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -216,15 +218,82 @@ class InvestigatorMigrationTests(unittest.TestCase):
 
     def test_windows_inheritance_requires_intact_inherited_entries(self):
         import struct
-        header = struct.pack("<BBHIIII", 1, 0, 0x8004, 0, 0, 0, 20)
+        sid = bytes.fromhex("010100000000000100000000")
+        header = struct.pack("<BBHIIII", 1, 0, 0x8004, 20, 32, 0, 44)
         dacl = struct.pack("<BBHHH", 2, 0, 28, 1, 0)
-        ace = struct.pack("<BBHI", 0, 0x10, 20, 1) + bytes.fromhex("010100000000000100000000")
-        data = header + dacl + ace
+        ace = struct.pack("<BBHI", 0, 0x10, 20, 1) + sid
+        prefix = header + sid + sid
+        data = prefix + dacl + ace
         migration._check_inherited_acl(data)
-        for bad in (data[:4], data[:-1], header + dacl + ace[:1] + b"\0" + ace[2:],
-                    header[:3] + b"\x90" + data[4:]):
-            with self.assertRaises(OSError):
+        # Both SID starts decode independently, but the second sits inside
+        # the first SID's sub-authority array.
+        overlap = header[:8] + struct.pack("<I", 28) + header[12:] + sid[:8] + sid + bytes(4)
+        unaligned = prefix + struct.pack("<BBHHH", 2, 0, 29, 1, 0) + ace + b"\0"
+        for bad in (data[:4], data[:-1], prefix + dacl + ace[:1] + b"\0" + ace[2:],
+                    overlap + dacl + ace, unaligned,
+                    prefix + dacl + b"\x05\x10\x04\x00" + ace[4:],
+                    header[:3] + b"\x90" + data[4:], prefix + dacl + b"\x00\x10\x04\x00" + ace[4:],
+                    data[:4] + bytes(4) + data[8:], data[:8] + bytes(4) + data[12:],
+                    data[:4] + struct.pack("<I", 80) + data[8:],
+                    data[:8] + struct.pack("<I", 44) + data[12:]):
+            with self.subTest(descriptor=bad), self.assertRaises(OSError):
                 migration._check_inherited_acl(bad)
+
+    def test_windows_reader_releases_owned_buffers_and_propagates_failures(self):
+        import ctypes
+        from unittest.mock import Mock
+
+        api = Mock()
+        buffer = ctypes.create_string_buffer(b"broken descriptor")
+        address = ctypes.addressof(buffer)
+
+        def supply(path, kind, flags, owner, group, dacl, sacl, output):
+            self.assertEqual((kind, flags), (1, 7))
+            ctypes.cast(output, ctypes.POINTER(ctypes.c_void_p))[0] = address
+            return 0
+
+        api.GetNamedSecurityInfoW.side_effect = supply
+        api.GetSecurityDescriptorLength.return_value = len(buffer)
+        api.LocalFree.return_value = None
+        path = self.root / ROLE
+        with (patch.object(sys, "platform", "win32"),
+              patch.object(ctypes, "WinDLL", return_value=api, create=True),
+              patch.object(ctypes, "WinError", side_effect=OSError("denied"), create=True)):
+            for valid in (False, True):
+                api.IsValidSecurityDescriptor.return_value = valid
+                api.LocalFree.reset_mock()
+                api.GetSecurityDescriptorLength.reset_mock()
+                with self.assertRaises(OSError):
+                    migration._acl(path)
+                # Never size or copy an invalid native descriptor, even if
+                # the subsequent validator would reject the bytes too.
+                self.assertEqual(api.GetSecurityDescriptorLength.call_count, int(valid))
+                api.LocalFree.assert_called_once()
+                self.assertEqual(api.LocalFree.call_args.args[0].value, address)
+            api.LocalFree.reset_mock()
+            api.GetNamedSecurityInfoW.side_effect = None
+            api.GetNamedSecurityInfoW.return_value = 5
+            with self.assertRaisesRegex(OSError, "denied"):
+                migration._acl(path)
+            api.LocalFree.assert_not_called()
+
+    def test_replacement_during_permission_read_blocks_retirement(self):
+        path = self.root / ROLE
+        original = migration._acl
+
+        def replace(file):
+            result = original(file)
+            if file == path:
+                backup = path.with_suffix(".original")
+                file.rename(backup)
+                file.write_bytes(backup.read_bytes())
+            return result
+
+        with patch.object(migration, "_acl", replace), self.assertRaises(RuntimeError) as failure:
+            migration.migrate_investigator(self.root)
+        self.assertIn("file changed", str(failure.exception.__cause__))
+        self.assertEqual(path.read_bytes(), FILES[ROLE])
+        self.assertFalse((self.root / TARGET).exists())
 
     def test_fresh_and_already_migrated_render(self):
         for rel in FILES:
@@ -575,3 +644,140 @@ class InvestigatorMigrationTests(unittest.TestCase):
         self.assertEqual([ROLE], migration.migrate_investigator(self.root))
         self.assertEqual(published, (self.root / TARGET).read_bytes())
         self.assertEqual([], migration.migrate_investigator(self.root))
+
+
+# Inspect actual OS data independently of the product's ctypes reader.
+def windows_permissions(path, change=""):
+    ps = r"""
+$ErrorActionPreference = 'Stop'
+$p = $env:FIXTURE_PATH
+$sd = Get-Acl -LiteralPath $p
+$sid = [System.Security.Principal.SecurityIdentifier]
+""" + change + r"""
+$sd = Get-Acl -LiteralPath $p
+$rules = @($sd.GetAccessRules($true,$true,$sid))
+[ordered]@{
+    owner = $sd.GetOwner($sid).Value
+    group = $sd.GetGroup($sid).Value
+    protected = $sd.AreAccessRulesProtected
+    explicit = @($rules | Where-Object { !$_.IsInherited }).Count
+    inherited = @($rules | Where-Object { $_.IsInherited }).Count
+    extra = @($rules | Where-Object { $_.IdentityReference.Value -eq 'S-1-5-19' -and !$_.IsInherited -and $_.AccessControlType -eq 'Allow' }).Count
+    sddl = $sd.Sddl
+} | ConvertTo-Json -Compress
+"""
+    # Let the child load the security module for its own PowerShell edition.
+    env = dict(os.environ, FIXTURE_PATH=str(path))
+    env.pop("PSMODULEPATH", None)
+    shell = shutil.which("pwsh") or "powershell.exe"
+    result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", ps],
+                            env=env, check=True,
+                            stdout=subprocess.PIPE, text=True, timeout=30)
+    return json.loads(result.stdout)
+
+PROTECT = """$sd.SetAccessRuleProtection($true,$true)
+Set-Acl -LiteralPath $p -AclObject $sd
+"""
+EXPLICIT = """$service = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-19')
+$rule = [System.Security.AccessControl.FileSystemAccessRule]::new($service,'Modify','Allow')
+$sd.AddAccessRule($rule)
+Set-Acl -LiteralPath $p -AclObject $sd
+"""
+OWNER = """$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$admins = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+$sd.SetOwner($(if ($sd.GetOwner($sid).Value -eq $me.Value) { $admins } else { $me }))
+Set-Acl -LiteralPath $p -AclObject $sd
+"""
+
+
+@unittest.skipUnless(sys.platform == "win32", "native Windows DACLs")
+class NativeRolePermissions(unittest.TestCase):
+    source = (b"# Guru\r\n\r\nOwner: Example team\r\nStatus: active\r\nRole: guru\r\nCategory: specialist\r\n"
+              b"Last verified: 2026-12-20\r\n\r\nShortcut: **`Guru`** | MCP tool: **`code_ask`**\r\n\r\n"
+              b"## Local\r\nKeep docs/contracts/GuruService.md intact.\r\n")
+    expected = (source.replace(b"# Guru", b"# Investigator").replace(b"Role: guru", b"Role: investigator")
+                .replace(b"`Guru`", b"`Investigate`"))
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.src, self.dst = self.root / ROLE, self.root / TARGET
+        self.src.parent.mkdir(parents=True)
+        self.src.write_bytes(self.source)
+        self.base = windows_permissions(self.src)
+        self.assertFalse(self.base["protected"])
+        self.assertEqual(self.base["explicit"], 0)
+        self.assertGreater(self.base["inherited"], 0)
+
+    def assert_blocked(self, problem, reason):
+        def state():
+            return {p: (p.stat().st_ino, p.read_bytes(), windows_permissions(p)) for p in (self.src, self.dst) if p.exists()}
+        before = state()
+        for call in (renderer.check_investigator_surfaces, renderer.render_agent_surfaces):
+            with self.assertRaises(RuntimeError) as failure:
+                call(self.root)
+            self.assertEqual(before, state())
+            message = str(failure.exception)
+            self.assertIn(problem, message)
+            self.assertIn(reason, message)
+
+    def test_inherited_preview_apply_and_rerender(self):
+        self.assertIn(ROLE, renderer.check_investigator_surfaces(self.root))
+        self.assertFalse(self.dst.exists())
+        self.assertEqual(self.src.read_bytes(), self.source)
+        self.assertEqual(self.base, windows_permissions(self.src))
+        original = migration._acl(self.src)
+        renderer.render_agent_surfaces(self.root)
+        self.assertFalse(self.src.exists())
+        content = self.dst.read_bytes()
+        self.assertEqual(content.partition(b"\r\n<!-- wave:executable-review-evidence begin")[0], self.expected)
+        self.assertEqual(self.base, windows_permissions(self.dst))
+        self.assertEqual(original, migration._acl(self.dst))
+        renderer.render_agent_surfaces(self.root)
+        self.assertEqual(content, self.dst.read_bytes())
+        self.assertEqual(self.base, windows_permissions(self.dst))
+
+    def test_identical_retry_converges(self):
+        self.dst.write_bytes(self.expected)
+        inode = self.dst.stat().st_ino
+        self.assertEqual(self.base, windows_permissions(self.dst))
+        self.assertIn(ROLE, renderer.check_investigator_surfaces(self.root))
+        self.assertEqual([ROLE], migration.migrate_investigator(self.root))
+        self.assertFalse(self.src.exists())
+        self.assertEqual(inode, self.dst.stat().st_ino)
+        self.assertEqual(self.expected, self.dst.read_bytes())
+        self.assertEqual(self.base, windows_permissions(self.dst))
+        self.assertEqual([], migration.migrate_investigator(self.root))
+
+    def test_explicit_source_refuses(self):
+        actual = windows_permissions(self.src, EXPLICIT)
+        self.assertGreater(actual["extra"], 0)
+        self.assertFalse(actual["protected"])
+        self.assert_blocked(ROLE, "cannot verify ownership or ACLs")
+
+    def test_protected_source_refuses(self):
+        self.assertTrue(windows_permissions(self.src, PROTECT)["protected"])
+        self.assert_blocked(ROLE, "cannot verify ownership or ACLs")
+
+    def test_retry_broader_access_preserves_both(self):
+        self.dst.write_bytes(self.expected)
+        self.assertEqual(self.base, windows_permissions(self.dst))
+        extra = windows_permissions(self.dst, EXPLICIT)
+        self.assertGreater(extra["extra"], 0)
+        self.assertNotEqual(extra["sddl"], self.base["sddl"])
+        self.assert_blocked(TARGET, "cannot verify ownership or ACLs")
+
+    def test_retry_protected_destination_preserves_both(self):
+        self.dst.write_bytes(self.expected)
+        self.assertTrue(windows_permissions(self.dst, PROTECT)["protected"])
+        self.assert_blocked(TARGET, "cannot verify ownership or ACLs")
+
+    def test_retry_owner_change_preserves_both(self):
+        import ctypes
+        if not ctypes.windll.shell32.IsUserAnAdmin():
+            self.skipTest("setting another owner requires an elevated test account")
+        self.dst.write_bytes(self.expected)
+        changed = windows_permissions(self.dst, OWNER)
+        self.assertNotEqual(self.base["owner"], changed["owner"])
+        self.assertEqual(changed["explicit"], 0)
+        self.assertFalse(changed["protected"])
+        self.assert_blocked(TARGET, "changed identity, ownership or broader permissions")

@@ -2,11 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-20
+Last verified: 2026-12-21
 
 ## Current state
 
-No wave is open. On 2026-12-20 the operator approved closure of [26kru](../waves/26kru%20automatic-delivery-review-and-walkthroughs/wave.md) for automatic delivery review and both walkthroughs, then [26lyg](../waves/26lyg%20preserve-edited-guru-surfaces/wave.md) for preserving edited Guru roles. All three 1.64.0 qualification profiles passed without exceptions.
+No wave is open. On 2026-12-21 the operator approved closure of [26mji](../waves/26mji%20windows-role-permissions/wave.md). The Windows Investigator migration preserves inherited access and edited role content. Both native runners reproduced the 1.64.0 failure and passed the candidate checks. The operator requested a push before release qualification of the two compatibility profiles for 1.64.1.
+
+On 2026-12-20 the operator approved closure of [26kru](../waves/26kru%20automatic-delivery-review-and-walkthroughs/wave.md) for automatic delivery review and both walkthroughs, then [26lyg](../waves/26lyg%20preserve-edited-guru-surfaces/wave.md) for preserving edited Guru roles. All three 1.64.0 qualification profiles passed without exceptions.
 
 On 2026-12-19, [26ii2](../waves/26ii2%20sandbox-aware-setup-and-recovery/wave.md) made setup reuse verified read-only models and explain how to recover from denied writes or downloads. The operator authorized release 1.63.1.
 

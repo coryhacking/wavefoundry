@@ -358,25 +358,45 @@ def legacy_codex_bytes(root: Path) -> bytes | None:
 def _check_inherited_acl(descriptor: bytes) -> None:
     """Refuse explicit Windows rules a new sibling would not inherit.
 
-    GetFileSecurityW returns SECURITY_DESCRIPTOR_RELATIVE, whose DACL offset
-    and ACL / ACE_HEADER sizes are independent of pointer width.
+    SECURITY_DESCRIPTOR_RELATIVE uses offsets independent of pointer width.
     """
     import struct
-    if len(descriptor) < 20:
-        raise OSError("short security descriptor")
-    control, dacl = struct.unpack_from("<H12xI", descriptor, 2)
+    if len(descriptor) < 20 or descriptor[0] != 1:
+        raise OSError("invalid security descriptor")
+    control, owner, group, dacl = struct.unpack_from("<HII4xI", descriptor, 2)
+    if not control & 0x8000 or any(pos % 4 for pos in (owner, group, dacl)):
+        raise OSError("invalid relative security descriptor")
     if control & 0x1000 or not control & 4 or dacl < 20 or dacl + 8 > len(descriptor):
         raise OSError("protected or missing DACL")
     size, count = struct.unpack_from("<HH", descriptor, dacl + 2)
-    if not count or size < 8 or dacl + size > len(descriptor):
+    if not count or size < 8 or size % 4 or dacl + size > len(descriptor):
         raise OSError("empty or invalid DACL")
+
+    def sid_end(start, limit):
+        if start < 20 or start + 8 > limit or descriptor[start] != 1:
+            raise OSError("missing or invalid SID")
+        parts = descriptor[start + 1]
+        end = start + 8 + 4 * parts
+        if parts > 15 or end > limit:
+            raise OSError("invalid SID length")
+        return end
+
+    # Native validation permits absent components. Both are required for a move.
+    for start in (owner, group):
+        end = sid_end(start, len(descriptor))
+        if start < dacl + size and end > dacl:
+            raise OSError("SID overlaps DACL")
+        if start < max(owner, group) < end:
+            raise OSError("overlapping owner and group")
     offset = dacl + 8
     for _ in range(count):
         if offset + 4 > dacl + size:
             raise OSError("truncated access rule")
         flags, length = struct.unpack_from("<BH", descriptor, offset + 1)
-        if not (flags & 0x10) or length < 4 or offset + length > dacl + size:
+        if not (flags & 0x10) or length < 16 or length % 4 or offset + length > dacl + size:
             raise OSError("explicit or invalid access rule")
+        if descriptor[offset] in (0, 1):  # Ordinary allow/deny ACE: header, mask, SID
+            sid_end(offset + 8, offset + length)
         offset += length
 
 
@@ -386,19 +406,34 @@ def _acl(path: Path) -> bytes:
     if sys.platform == "win32":
         import ctypes
         from ctypes import wintypes
-        security = ctypes.WinDLL("advapi32", use_last_error=True).GetFileSecurityW
-        security.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPVOID,
-                             wintypes.DWORD, ctypes.POINTER(wintypes.DWORD))
-        size = wintypes.DWORD()
+        # GetFileSecurityW can omit INHERITED_ACE on ordinary NTFS files.
+        api = ctypes.WinDLL("advapi32")
+        query = api.GetNamedSecurityInfoW
+        ptr = wintypes.LPVOID
+        query.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD) + (ctypes.POINTER(ptr),) * 5
+        query.restype = wintypes.DWORD
+        valid = api.IsValidSecurityDescriptor
+        valid.argtypes, valid.restype = (ptr,), wintypes.BOOL
+        length = api.GetSecurityDescriptorLength
+        length.argtypes, length.restype = (ptr,), wintypes.DWORD
+        free = ctypes.WinDLL("kernel32").LocalFree
+        free.argtypes, free.restype = (ptr,), ptr
+        descriptor = ptr()
         flags = 1 | 2 | 4  # OWNER | GROUP | DACL_SECURITY_INFORMATION
-        security(str(path), flags, None, 0, ctypes.byref(size))
-        if not size.value or ctypes.get_last_error() != 122:  # ERROR_INSUFFICIENT_BUFFER
-            raise ctypes.WinError(ctypes.get_last_error())
-        data = ctypes.create_string_buffer(size.value)
-        if not security(str(path), flags, data, len(data), ctypes.byref(size)):
-            raise ctypes.WinError(ctypes.get_last_error())
-        _check_inherited_acl(data.raw)
-        return data.raw
+        status = query(str(path), 1, flags, None, None, None, None, ctypes.byref(descriptor))
+        if status:
+            raise ctypes.WinError(status)
+        if not descriptor:
+            raise OSError("missing security descriptor")
+        try:
+            if not valid(descriptor):
+                raise OSError("invalid security descriptor")
+            data = ctypes.string_at(descriptor, length(descriptor))
+        finally:
+            if free(descriptor):
+                raise OSError("could not release security descriptor")
+        _check_inherited_acl(data)
+        return data
     if sys.platform == "darwin":
         import ctypes
         libc = ctypes.CDLL(None, use_errno=True)
@@ -429,7 +464,17 @@ def _protection(root, rel, info):
                      else os.getegid())
             if (info.st_uid, info.st_gid) != (os.geteuid(), group):
                 raise OSError("different owner or group")
-        current = path.lstat()
+        if sys.platform == "win32":
+            # The original stat came from an open handle. Windows path and
+            # handle ctimes can disagree after a permission change.
+            reread = _read(root, rel)
+            if reread is None:
+                raise OSError("file disappeared")
+            current = reread[1]
+            if (current.st_size, current.st_mtime_ns) != (info.st_size, info.st_mtime_ns):
+                raise OSError("file changed")
+        else:
+            current = path.lstat()
         if (current.st_dev, current.st_ino, current.st_ctime_ns) != (
                 info.st_dev, info.st_ino, info.st_ctime_ns):
             raise OSError("file changed")

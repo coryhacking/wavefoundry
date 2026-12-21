@@ -8,6 +8,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.64.1] - 2026-12-21
+
+### Fixed
+
+- Windows upgrades can migrate an edited Guru role whose permissions come from its parent folder. The migration preserves local instructions and checks ownership and access before removing the original. Explicit permissions, protected access lists and conflicting copies still stop the upgrade. Wave 26mji / 26mjh.
+- If the installed 1.64.0 runner rejects an inherited role before opening the new ZIP, keep both role files and their permissions intact. With no pending upgrade, back up the project, stop its dashboard and attached hosts, and preview the verified 1.64.1 ZIP from the project root with `python -I "<path-to-zip>" --root . --confirm-hosts-stopped --dry-run`. If the preview succeeds, repeat without `--dry-run`. For a pending upgrade, follow its recorded recovery instructions.
+
 ## [1.64.0] - 2026-12-20
 
 ### Added
