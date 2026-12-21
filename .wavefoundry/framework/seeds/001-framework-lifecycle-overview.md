@@ -117,6 +117,8 @@ flowchart TD
 
 ## 3a. Implement Loop Execution Model
 
+Prepare explains the final reviewed plan before editing. An implementation request includes automatic continuation into independent delivery review after verification, unless the operator limits the request or an existing hold applies. Explain the actual result with the verdict. Leave closure to the operator.
+
 The coordinator's implement loop is structured as a **ReAct-derived execution model** — a repeating cycle of explicit Reasoning, Action, and Observation that makes the coordinator's decisions auditable, the loop resumable, and findings classified at the right escalation level before looping back.
 
 ### Loop Structure

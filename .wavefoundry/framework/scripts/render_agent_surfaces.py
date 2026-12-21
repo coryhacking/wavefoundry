@@ -288,7 +288,7 @@ REVIEW_PROTOCOL_CARRIER_BLOCK = dedent(
     honest limitations; and never broaden task authority to run destructive,
     external, credential-bearing, or cost-bearing probes.
 
-    Start delivery review with `wf_review_wave(phase='implementation')` and
+    Start delivery review with `wf_review_wave(wave_id=wave_id, phase='implementation')` and
     record findings and approvals through `wf_review_event`; never hand-edit
     `events.jsonl`. Reviewers supply the load-bearing judgment facts to the
     coordinator; a role without lifecycle mutation authority returns those
@@ -913,6 +913,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                 (
                     "Prefer the `wf_prepare_wave` MCP tool: `dry_run` to validate, `ready` to record readiness without opening, `create` to prepare and open.",
                     f"The prepare-phase council review runs as the last prepare step; `council-readiness` must be recorded before the {_vp_wave()} readies.",
+                    "Use `wf-explain` for the final reviewed plan before editing. Prepare alone ends at readiness.",
                     f"Gate reminder: only one {_vp_wave()} may be OPEN at a time; readiness alone never takes that slot.",
                 ),
             ),
@@ -926,6 +927,9 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                 _vp_doc("implement-wave"),
                 (
                     f"Prefer the `wf_implement_wave` MCP tool to open the readied {_vp_wave()} and receive the ordered {_vp_change()} list and watchpoints.",
+                    "Show the final reviewed plan with `wf-explain` before editing, reusing visible coverage. "
+                    f"After verification passes, automatically continue to {_vp_shortcut('review-wave')} unless "
+                    "an explicit handoff, implementation-only request, hold or review policy prevents it.",
                     f"Gate reminder: the stage gate applies before any code edit ({_vp_planning()}, {_vp_wave()} admission, recorded readiness); mark ACs and tasks as work completes, not at {_vp_wave()} end.",
                     f"Single-{_vp_change()} variant: {_vp_shortcut('implement-change')} (`{_vp_doc('implement-change')}`).",
                 ),
@@ -942,6 +946,7 @@ def _build_skill_registry() -> tuple[Skill, ...]:
                     "Start from the `wf_review_wave` MCP tool for guided actions; record evidence with `wf_review_event` (dry-run first, then create).",
                     "Reminder: review evidence is typed and executable; approvals bind to the current receipt and lapse when the reviewed surface changes.",
                     "Include the delivery walkthrough from `wf-explain` in the review report.",
+                    "Compare the actual result with the reviewed plan. Explain repairs, evidence and remaining decisions with the verdict. Leave closure to the operator.",
                 ),
             ),
             scripted_orchestration=True,
@@ -3021,10 +3026,15 @@ def _exclusive_parent(root: Path, path: Path) -> "tuple[Path, int | None, str]":
     return parent, dir_fd, parts[-1]
 
 
-def _exclusive_open(parent: Path, dir_fd: "int | None", name: str, flags: int) -> int:
+def _exclusive_open(parent: Path, dir_fd: "int | None", name: str, flags: int,
+                    mode: "int | None" = None) -> int:
+    # A crash before fchmod must never leave a more accessible copy.
+    # Windows uses the destination ACL and interprets a read-only mode as
+    # a file attribute, which would interfere with rename and cleanup.
+    create_mode = 0o666 if mode is None or contained_files._windows() else mode & 0o666
     if dir_fd is not None:
-        return os.open(name, flags, 0o666, dir_fd=dir_fd)
-    return os.open(parent / name, flags, 0o666)
+        return os.open(name, flags, create_mode, dir_fd=dir_fd)
+    return os.open(parent / name, flags, create_mode)
 
 
 def _write_text_exclusive(path: Path, content: str, *, root: Path, mode: "int | None" = None) -> None:
@@ -3041,7 +3051,7 @@ def _write_text_exclusive_identity(path: Path, content: str, *, root: Path,
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     try:
         try:
-            fd = _exclusive_open(parent, dir_fd, name, flags)
+            fd = _exclusive_open(parent, dir_fd, name, flags, mode=mode)
         except OSError as exc:
             raise RuntimeError(
                 f"review carrier write refused for {_rel_label(root, path)}: {type(exc).__name__}"
@@ -3094,7 +3104,7 @@ def _write_bytes_atomic_exclusive_identity(path: Path, content: bytes, *, root: 
         for _attempt in range(8):
             candidate = f".{name}.{secrets.token_hex(6)}.tmp"
             try:
-                fd = _exclusive_open(parent, dir_fd, candidate, flags)
+                fd = _exclusive_open(parent, dir_fd, candidate, flags, mode=mode)
             except FileExistsError:
                 continue
             except OSError as exc:
@@ -3129,7 +3139,7 @@ def _write_bytes_atomic_exclusive_identity(path: Path, content: bytes, *, root: 
                     if hasattr(os, "O_NOFOLLOW"):
                         exclusive_flags |= os.O_NOFOLLOW
                     try:
-                        out = _exclusive_open(parent, dir_fd, name, exclusive_flags)
+                        out = _exclusive_open(parent, dir_fd, name, exclusive_flags, mode=mode)
                     except OSError as exc:
                         raise RuntimeError(f"review carrier write refused for {label}: {type(exc).__name__}") from None
                     created = os.fstat(out)
@@ -5924,7 +5934,8 @@ def reconcile_context_efficiency_surface(
 
 
 @_repository_prompt_scope
-def check_investigator_surfaces(repo_root: Path, *, dry_run: bool = True) -> list[str]:
+def check_investigator_surfaces(repo_root: Path, *, dry_run: bool = True,
+                                notices: list[str] | None = None) -> list[str]:
     from investigator_migration import migrate_investigator
 
     # A hand-written routing section has no trustworthy end boundary.
@@ -5944,7 +5955,7 @@ def check_investigator_surfaces(repo_root: Path, *, dry_run: bool = True) -> lis
                     f"Ambiguous routing guidance in {rel}. Preserve local rules in AGENTS.md, "
                     "resolve unmarked sections or duplicate delimiters and rerun the render."
                 )
-    return migrate_investigator(repo_root, dry_run=dry_run)
+    return migrate_investigator(repo_root, dry_run=dry_run, notices=notices)
 
 
 @_repository_prompt_scope
@@ -5957,7 +5968,10 @@ def render_agent_surfaces(repo_root: Path, *, upgrade_baselines: bool = False) -
     # Wave 1w047: this fresh-code migration is the first mutating step. It must
     # resolve the project-owned old/new prompt state before a renamed skill can
     # point at it and before missing-only baselines can materialize beside it.
-    investigation_paths = check_investigator_surfaces(repo_root, dry_run=False)
+    notices = []
+    investigation_paths = check_investigator_surfaces(repo_root, dry_run=False, notices=notices)
+    for notice in notices:
+        print(f"Investigator migration: {notice}", file=sys.stderr)
     replaced, protected = replace_upgrade_baselines(repo_root) if upgrade_baselines else ([], set())
     migration_written = [*investigation_paths, *replaced, *migrate_review_plan_prompt(repo_root)]
     # Wave 1zyc5: same fresh-code position. Preflights every feature-to-change

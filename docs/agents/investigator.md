@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: investigator
 Category: specialist
-Last verified: 2026-11-30
+Last verified: 2026-12-20
 
 Shortcut: **`Investigate`** | MCP tool: **`code_ask`**
 
@@ -847,7 +847,7 @@ finite risk-selected budget; record expected versus observed evidence and
 honest limitations; and never broaden task authority to run destructive,
 external, credential-bearing, or cost-bearing probes.
 
-Start delivery review with `wf_review_wave(phase='implementation')` and
+Start delivery review with `wf_review_wave(wave_id=wave_id, phase='implementation')` and
 record findings and approvals through `wf_review_event`; never hand-edit
 `events.jsonl`. Reviewers supply the load-bearing judgment facts to the
 coordinator; a role without lifecycle mutation authority returns those

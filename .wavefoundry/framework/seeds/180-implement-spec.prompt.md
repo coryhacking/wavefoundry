@@ -310,6 +310,8 @@ This samples one configuration and the values its reviewer reports. It cannot es
 
 Wave orchestration contract:
 
+- **Automatic continuation for Implement wave.** Show the final reviewed plan with `wf-explain` before editing. Reuse a visible walkthrough of the same revision. After required verification, the coordinator starts or resumes Review wave without another request. Honor explicit implementation-only instructions, host handoffs, review policy and holds. Use independent reviewers and the existing repair cycle. Give one delivery walkthrough with the verdict, including what changed from the plan and what remains unverified. A withheld verdict identifies the next action and owner. Neither walkthrough grants authority.
+
 - **Admission:** the coordinator confirms which changes, feature slices, review lanes, and integration lanes are admitted into the current wave
 - **Allocation:** the coordinator assigns ownership, start order, dependency constraints, and parallel lanes for the admitted changes or tasks. Implementation lanes are allocated from repository evidence and admitted scope — not by habit. When the admitted change primarily involves backend/API/service code, allocate `software-engineer`; for UI/interaction/accessibility surfaces, allocate `frontend-developer`; for SQL/schema/migration/ETL/data-contract work, allocate `data-engineer`. Use the generic `implementer` when the change is cross-cutting, narrow in scope, or when domain depth is not required. Record the selected lanes in the wave record or Review checkpoints so readiness and review passes have explicit inputs.
 - **Synchronization:** participants report outputs, blockers, invalidated assumptions, and review findings often enough for the coordinator to keep the wave coherent

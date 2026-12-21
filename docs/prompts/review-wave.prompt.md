@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-19
+Last verified: 2026-12-20
 
 Shortcut: **`Review wave`**
 
@@ -86,7 +86,7 @@ finite risk-selected budget; record expected versus observed evidence and
 honest limitations; and never broaden task authority to run destructive,
 external, credential-bearing, or cost-bearing probes.
 
-Start delivery review with `wf_review_wave(phase='implementation')` and
+Start delivery review with `wf_review_wave(wave_id=wave_id, phase='implementation')` and
 record findings and approvals through `wf_review_event`; never hand-edit
 `events.jsonl`. Reviewers supply the load-bearing judgment facts to the
 coordinator; a role without lifecycle mutation authority returns those
@@ -145,7 +145,9 @@ unsupported or ambiguous Progress Log headings may remain digested.
 
 ## Explain the implementation in the review report
 
-Include the delivery walkthrough from [Explain](explain.prompt.md#walk-through-the-change) with the current review result and for the reviewed scope. Describe how the delivered path works, what the evidence establishes, what remains unverified, and any material deviation from the plan. For an operator-authorized batch, report each wave's walkthrough inline or at the agreed handoff. If another authorized delivery remains in the batch and existing holds permit continuation, pause the reviewed wave by ID and continue authorized work in the next prepared wave. Offer more depth or teach-back when requested. The walkthrough leaves existing holds, approvals, and closure authority in force.
+Whether entered automatically or by request, give one integrated [`wf-explain`](explain.prompt.md#walk-through-the-change) account with the delivery verdict. Revisit the plan’s example through the actual files and symbols. Explain consequential choices, deviations and repairs, cite the checks that ran and their results, and identify unverified claims and remaining decisions. For a withheld verdict, give partial evidence and the next action. Update the account after independent reverification. A walkthrough never records approval or authorizes closure, commit, push or release.
+
+For an operator-authorized batch, report each wave's walkthrough inline or at the agreed handoff. If another authorized delivery remains in the batch and existing holds permit continuation, pause the reviewed wave by ID and continue authorized work in the next prepared wave. Offer more depth or teach-back when requested. The walkthrough leaves existing holds, approvals, and closure authority in force.
 
 ## Focused readiness re-review
 

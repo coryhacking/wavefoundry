@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-14
+Last verified: 2026-12-20
 
 Include delivery Explain with the result using the [public review handoff](../review-wave.prompt.md#explain-the-implementation-in-the-review-report).
 
@@ -68,7 +68,7 @@ finite risk-selected budget; record expected versus observed evidence and
 honest limitations; and never broaden task authority to run destructive,
 external, credential-bearing, or cost-bearing probes.
 
-Start delivery review with `wf_review_wave(phase='implementation')` and
+Start delivery review with `wf_review_wave(wave_id=wave_id, phase='implementation')` and
 record findings and approvals through `wf_review_event`; never hand-edit
 `events.jsonl`. Reviewers supply the load-bearing judgment facts to the
 coordinator; a role without lifecycle mutation authority returns those

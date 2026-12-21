@@ -1,6 +1,7 @@
 """Upgrade safety and full-render coverage for the Investigator rename."""
 
 import hashlib
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -84,6 +85,241 @@ class InvestigatorMigrationTests(unittest.TestCase):
         renderer.render_agent_surfaces(self.root, upgrade_baselines=True)
         self.assertEqual(stable, self.snapshot())
 
+    def test_no_stock_prose_and_reordered_header(self):
+        role = (
+            "# Guru\n\nRole :   guru\nOwner: Guru Team\n\nCategory: specialist\n"
+            "Last verified: 2026-12-15\nStatus: active\nShortcut: **`Guru`**  | MCP tool: **`code_ask`**\n\n"
+            "## Project notes\nConsultez docs/contracts/GuruService.md. Guru is a product.\n"
+            "~~~md\nRole: guru\nUse wf-guru\n~~~\n> Role: guru\n<!--\n# Guru\n-->\n"
+            "Use wf-guru to inspect logs.\n"
+        ).replace("\n", "\r\n").encode()
+        expected = (role.replace(b"# Guru", b"# Investigator", 1)
+                    .replace(b"Role :   guru", b"Role: investigator", 1)
+                    .replace(b"`Guru`", b"`Investigate`", 1))
+        (self.root / ROLE).write_bytes(role)
+        before = self.snapshot()
+        notices = []
+        self.assertIn(ROLE, renderer.check_investigator_surfaces(self.root, notices=notices))
+        self.assertEqual(before, self.snapshot())
+        self.assertIn("preserv", notices[0].lower())
+        self.assertEqual(notices[-1], "Review possible live references at " + TARGET + ":21")
+        self.assertNotIn("logs", str(notices))
+        migration.migrate_investigator(self.root)
+        self.assertEqual(expected, (self.root / TARGET).read_bytes())
+        self.assertFalse((self.root / ROLE).exists())
+        renderer.render_agent_surfaces(self.root)
+        from wave_lint_lib.wave_validators import _check_agent_role_metadata
+        self.assertEqual(_check_agent_role_metadata(self.root, only={self.root / TARGET}), [])
+
+    def test_renamed_section_preserves_unrecognized_lines(self):
+        role = self.custom_role().replace(b"## Purpose", b"## Other")
+        self.assertEqual(migration._custom_role(role).count(b"question, Guru:"), 3)
+
+    def test_host_presentation_only_changes(self):
+        for rel in migration._NATIVE:
+            (self.root / rel).write_bytes(FILES[rel].replace(b"\n", b"\r\n") + b" \t\r\n\r\n")
+        folder = self.root / migration.LEGACY_CODEX
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        folder.write_bytes(b"old skill\n\n")
+        with patch.dict(migration._SHIPPED, {
+            migration.LEGACY_CODEX: {hashlib.sha256(b"old skill\n").hexdigest()}
+        }):
+            self.assertEqual(migration.legacy_codex_bytes(self.root), folder.read_bytes())
+            folder.write_bytes(b"old skill\nlocal rules\n")
+            self.assert_blocked(migration.LEGACY_CODEX)
+            folder.unlink()
+        renderer.render_agent_surfaces(self.root, upgrade_baselines=True)
+        for old, new in migration._NATIVE.items():
+            self.assertFalse((self.root / old).exists())
+            self.assertTrue((self.root / new).is_file(), new)
+        agent = self.root / migration._NATIVE[CLAUDE]
+        self.assertEqual(next(line for line in agent.read_bytes().splitlines() if line.startswith(b"tools:")),
+                         next(line for line in renderer._CLAUDE_INVESTIGATOR_TEMPLATE.encode().splitlines()
+                              if line.startswith(b"tools:")))
+        before = self.snapshot()
+        renderer.render_agent_surfaces(self.root, upgrade_baselines=True)
+        self.assertEqual(before, self.snapshot())
+
+    def test_modified_host_fails_before_publication(self):
+        for rel in migration._NATIVE:
+            with self.subTest(path=rel):
+                original = FILES[rel]
+                (self.root / rel).write_bytes(original + b"\nmodel: local\n")
+                self.assert_blocked(rel)
+                (self.root / rel).write_bytes(original)
+
+    def test_private_retry_and_revalidation(self):
+        if sys.platform == "win32":
+            self.skipTest("POSIX permissions")
+        source, dest = self.root / ROLE, self.root / TARGET
+        source.chmod(0o600)
+        dest.write_bytes(migration._rewrite(FILES[ROLE]))
+        dest.chmod(0o600)
+        self.assertTrue(upgrade._check_investigator_upgrade(self.root))
+        for mode in (0o640, 0o602, 0o700):
+            dest.chmod(mode)
+            self.assertFalse(upgrade._check_investigator_upgrade(self.root))
+            self.assert_blocked(TARGET)
+            self.assertEqual(dest.stat().st_mode & 0o777, mode)
+        dest.chmod(0o600)
+        renderer.render_agent_surfaces(self.root, upgrade_baselines=True)
+        first = self.snapshot()
+        renderer.render_agent_surfaces(self.root, upgrade_baselines=True)
+        self.assertEqual(first, self.snapshot())
+        self.assertEqual(dest.stat().st_mode & 0o777, 0o600)
+
+    def test_changed_publication_keeps_original(self):
+        write = renderer._write_move_target
+
+        def replace(path, *args, **kwargs):
+            result = write(path, *args, **kwargs)
+            path.write_bytes(b"changed")
+            return result
+
+        with patch.object(renderer, "_write_move_target", replace):
+            with self.assertRaisesRegex(RuntimeError, TARGET):
+                migration.migrate_investigator(self.root)
+        self.assertEqual((self.root / ROLE).read_bytes(), FILES[ROLE])
+        self.assertEqual((self.root / TARGET).read_bytes(), b"changed")
+
+    def test_unverified_or_different_protection_refuses_retry(self):
+        dest = self.root / TARGET
+        dest.write_bytes(migration._rewrite(FILES[ROLE]))
+        original = migration._acl
+        for result in (b"unexpected ACL", OSError("protection unavailable")):
+            def access(path):
+                if path != dest:
+                    return original(path)
+                if isinstance(result, OSError):
+                    raise result
+                return result
+
+            with patch.object(migration, "_acl", access):
+                self.assert_blocked(TARGET)
+
+    def test_owner_mismatch_refuses_retry(self):
+        dest = self.root / TARGET
+        dest.write_bytes(migration._rewrite(FILES[ROLE]))
+        original = migration._protection
+
+        def access(root, rel, info):
+            user, group, acl = original(root, rel, info)
+            return (user + 1 if rel == TARGET else user, group, acl)
+
+        with patch.object(migration, "_protection", access):
+            self.assert_blocked(TARGET)
+
+    def test_source_edit_after_preview_cannot_retire_an_unrelated_file(self):
+        self.assertIn(ROLE, renderer.check_investigator_surfaces(self.root))
+        (self.root / ROLE).write_bytes(b"# Guru\nRole: owner\n")
+        self.assert_blocked(ROLE)
+
+    def test_windows_inheritance_requires_intact_inherited_entries(self):
+        import struct
+        header = struct.pack("<BBHIIII", 1, 0, 0x8004, 0, 0, 0, 20)
+        dacl = struct.pack("<BBHHH", 2, 0, 28, 1, 0)
+        ace = struct.pack("<BBHI", 0, 0x10, 20, 1) + bytes.fromhex("010100000000000100000000")
+        data = header + dacl + ace
+        migration._check_inherited_acl(data)
+        for bad in (data[:4], data[:-1], header + dacl + ace[:1] + b"\0" + ace[2:],
+                    header[:3] + b"\x90" + data[4:]):
+            with self.assertRaises(OSError):
+                migration._check_inherited_acl(bad)
+
+    def test_fresh_and_already_migrated_render(self):
+        for rel in FILES:
+            (self.root / rel).unlink()
+        self.assertEqual(renderer.check_investigator_surfaces(self.root), [])
+        (self.root / TARGET).write_bytes(b"# Investigator\nProject investigation policy.\n")
+        renderer.render_agent_surfaces(self.root)
+        state = self.snapshot()
+        self.assertEqual(renderer.check_investigator_surfaces(self.root), [])
+        renderer.render_agent_surfaces(self.root)
+        self.assertEqual(self.snapshot(), state)
+        self.assertTrue((self.root / TARGET).read_bytes().startswith(b"# Investigator\nProject investigation policy."))
+        self.assertFalse((self.root / ROLE).exists())
+
+    def test_comments_and_fences_preserve_examples_and_report_live_callers(self):
+        head = self.custom_role().split(b"## Purpose")[0]
+        path = self.root / ROLE
+        path.write_bytes(head + b"Literal `<!--`\nRole: other\n")
+        self.assert_blocked(ROLE)
+        body = (b"## Purpose\n```md\n    ```\nWhen asked a question, Guru:\n```\n"
+                b"For logs, <!-- local --> use wf-guru.\n"
+                b"<!-- use wf-guru -->\n<!--\nRole: other\n--> Call wf-guru.\n")
+        path.write_bytes(head + body)
+        notes = []
+        renderer.check_investigator_surfaces(self.root, notices=notes)
+        self.assertEqual(notes[-1], f"Review possible live references at {TARGET}:16, {TARGET}:20")
+        renderer.render_agent_surfaces(self.root)
+        self.assertIn(body, (self.root / TARGET).read_bytes())
+
+    def test_literal_examples_do_not_hide_later_role_or_caller(self):
+        head = self.custom_role().split(b"## Purpose")[0]
+        for example in (b"    <!--", b"\t<!--", b"- ```md\n  <!--\n  ```",
+                        b"Use `literal <!--\nexample` here.", b"Use ``a\nb <!--``.",
+                        b"<!-- example\n    -->", b"~~~md\n- ~~~\n  ~~~",
+                        b"- Example\n\n  ```md\n  <!--\n    ```",
+                        b"1. Outer\n   - Nested\n\n     ~~~\n     <!--\n      ~~~",
+                        b"1. ~~~\n   Role: other\n   ~~~", b"* ```\n  Role: other"):
+            with self.subTest(example=example):
+                prefix = head + example + b"\n\n"
+                path = self.root / ROLE
+                path.write_bytes(prefix + b"Role: other\n")
+                self.assert_blocked(ROLE)
+                path.write_bytes(prefix + b"Use wf-guru.\n")
+                notices = []
+                renderer.check_investigator_surfaces(self.root, notices=notices)
+                self.assertIn(f"{TARGET}:{len(prefix.splitlines()) + 1}", notices[-1])
+                self.assertIn(example, migration._custom_role(path.read_bytes()))
+
+    def test_multiline_literal_preserves_stock_wording_and_reports_live_suffix(self):
+        head = self.custom_role().split(b"## Purpose")[0]
+        body = (b"## Purpose\nExample: `<!--\nWhen asked a question, Guru:\nend` here.\n\n"
+                b"Double ``tick\nRole: other\nUse wf-guru.\nend`` Use wf-guru.\n")
+        (self.root / ROLE).write_bytes(head + body)
+        notes = []
+        renderer.check_investigator_surfaces(self.root, notices=notes)
+        self.assertEqual(notes[-1], f"Review possible live references at {TARGET}:{len((head + body).splitlines())}")
+        renderer.render_agent_surfaces(self.root)
+        self.assertIn(body, (self.root / TARGET).read_bytes())
+
+    def test_list_continuations_keep_live_callers_at_each_indent(self):
+        head = self.custom_role().split(b"## Purpose")[0]
+        for item, indent in ((b"9. Example", 3), (b"10. Example", 4), (b"1. Outer\n   - Nested", 5)):
+            pad = b" " * indent
+            prefix = head + item + b"\n\n" + pad + b"```\n" + pad + b"Use wf-guru\n" + pad + b"```\n\n"
+            (self.root / ROLE).write_bytes(prefix + pad + b"Use wf-guru.\n")
+            notes = []
+            renderer.check_investigator_surfaces(self.root, notices=notes)
+            self.assertEqual(notes[-1], f"Review possible live references at {TARGET}:{len(prefix.splitlines()) + 1}")
+
+    def test_private_bytes_are_private_before_first_write(self):
+        import os
+        if os.name != "posix":
+            self.skipTest("POSIX file creation mode")
+        source = self.root / ROLE
+        source.write_bytes(self.custom_role())
+        source.chmod(0o600)
+        observed = []
+        original = renderer._exclusive_open
+
+        def inspect(*args, **kwargs):
+            fd = original(*args, **kwargs)
+            observed.append(os.fstat(fd).st_mode & 0o777)
+            return fd
+
+        old = os.umask(0o022)
+        try:
+            with patch.object(renderer, "_exclusive_open", inspect), patch.object(
+                renderer.os, "link", side_effect=OSError("force direct publication")
+            ):
+                migration.migrate_investigator(self.root)
+        finally:
+            os.umask(old)
+        self.assertEqual(observed, [0o600, 0o600])
+        self.assertIn(b"GuruService", (self.root / TARGET).read_bytes())
+
     def test_upgrade_refuses_before_mutation(self):
         role = self.custom_role()
         (self.root / ROLE).write_bytes(role)
@@ -91,7 +327,12 @@ class InvestigatorMigrationTests(unittest.TestCase):
             (ROLE, role + b"## Purpose\n"),
             (ROLE, role.replace(b"2026-12-15", b"2026-02-31")),
             (ROLE, role.replace(b"Role: guru", b"Role: other")),
-            (ROLE, role.replace(b"## Purpose", b"## Other")),
+            (ROLE, role + b"  role : project\n"),
+            (ROLE, role + b"Owner: two\n"),
+            (ROLE, role.replace(b"Role: guru", b"<!--\nRole: guru\n-->")),
+            (ROLE, role.replace(b"Role: guru", b"~~~\nRole: guru\n~~~")),
+            (ROLE, role.replace(b"Role: guru", b"    Role: guru")),
+            (ROLE, role.replace(b"code_ask", b"other")),
             (ROLE, role.replace(b"## Purpose", b"## Purpose\nWhen asked a question, Guru:")),
             (ROLE, role + b"\x00"),
             (ROLE, role + b"\xff"),
@@ -124,7 +365,8 @@ class InvestigatorMigrationTests(unittest.TestCase):
         for rel in FILES:
             if rel != ROLE:
                 (self.root / rel).unlink()
-        (self.root / ROLE).write_bytes(self.custom_role())
+        (self.root / ROLE).write_bytes(self.custom_role().replace(b"## Purpose", b"## Notes")
+                                       + b"Use wf-guru for private logs.\r\n")
         scripts = Path(__file__).resolve().parents[1]
         pack = self.root / "incoming pack.zip"
         with zipfile.ZipFile(pack, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -133,7 +375,14 @@ class InvestigatorMigrationTests(unittest.TestCase):
                 if not {"tests", "benchmarks"}.intersection(relative.parts):
                     archive.write(path, ".wavefoundry/framework/scripts/" + relative.as_posix())
         ctx = upgrade.UpgradeContext(self.root, "1.59.0", "1.60.0", pack, True, dry_run=True)
-        self.assertIsNone(extension._investigator_preflight(self.root, pack))
+        before = self.snapshot()
+        with patch("builtins.print") as messages:
+            self.assertIsNone(extension._investigator_preflight(self.root, pack))
+        output = str(messages.call_args_list)
+        self.assertIn("Preserve project edits", output)
+        self.assertIn(TARGET + ":", output)
+        self.assertNotIn("private logs", output)
+        self.assertEqual(before, self.snapshot())
         (self.root / TARGET).write_bytes(b"project role")
         before = self.snapshot()
         ctx.dry_run = False
@@ -144,6 +393,23 @@ class InvestigatorMigrationTests(unittest.TestCase):
         self.assertEqual(ctx.docs_preflight["verdict"], "would_be_refused")
         self.assertIn(TARGET, ctx.docs_preflight["findings"][0])
         self.assertEqual(before, self.snapshot())
+
+    def test_legacy_lint_defers_only_proven_role_normalization(self):
+        scripts = self.root / ".wavefoundry/framework/scripts"
+        scripts.mkdir(parents=True)
+        (scripts / "docs_lint.py").touch()
+        ctx = upgrade.UpgradeContext(self.root, "1.59.0", "1.64.0", self.root / "pack.zip", True, dry_run=True)
+        layout = subprocess.CompletedProcess([], 0, stdout='{"roots":[]}')
+        metadata = f"ERROR: {ROLE}: missing required `Role:` metadata"
+        unrelated = f"ERROR: {ROLE}: broken link"
+        for checked in ([ROLE], []):
+            reply = subprocess.CompletedProcess([], 0, stdout=json.dumps({"checked": checked, "notices": []}))
+            lint = subprocess.CompletedProcess([], 1, stdout=metadata + "\n" + unrelated, stderr="")
+            with patch.object(extension, "_preflight_child", side_effect=[reply, layout, lint]), patch.object(
+                extension, "_preflight_error_path", return_value=ROLE
+            ), patch.object(extension, "_preflight_member_status", return_value="live"):
+                extension._docs_preflight(ctx)
+            self.assertEqual(ctx.docs_preflight["findings"], [unrelated] if checked else [metadata, unrelated])
 
     def test_legacy_preview_reports_checker_failure_and_keeps_lint_findings(self):
         scripts = self.root / ".wavefoundry/framework/scripts"

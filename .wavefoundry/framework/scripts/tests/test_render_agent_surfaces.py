@@ -1443,7 +1443,7 @@ class ReviewProtocolCarrierRegistryTests(unittest.TestCase):
         enforced rejection codes and the honest declaration limit, so every
         rendered carrier propagates the enforced-versus-declared split."""
         block = ras.REVIEW_PROTOCOL_CARRIER_BLOCK
-        self.assertIn("wf_review_wave(phase='implementation')", block)
+        self.assertIn("wf_review_wave(wave_id=wave_id, phase='implementation')", block)
         self.assertIn("`wf_review_event`", block)
         self.assertIn("never hand-edit", block)
         self.assertIn("role without lifecycle mutation authority", block)
@@ -1637,7 +1637,7 @@ class ReviewProtocolCarrierRegistryTests(unittest.TestCase):
             text = first.decode("utf-8")
             self.assertIn(operator_extension, text)
             self.assertIn(ras.REVIEW_PROTOCOL_MARKER_BEGIN, text)
-            self.assertIn("wf_review_wave(phase='implementation')", text)
+            self.assertIn("wf_review_wave(wave_id=wave_id, phase='implementation')", text)
             self.assertIn("Independent-reference verification", text)
             qa_text = (repo_root / "docs" / "agents" / "qa-reviewer.md").read_text(
                 encoding="utf-8"
@@ -3502,6 +3502,44 @@ class SkillRegistryTests(unittest.TestCase):
                 prompt.write_bytes(custom)
                 self.assertEqual(ras.render_agent_surfaces(root), [])
                 self.assertEqual(prompt.read_bytes(), custom)
+
+    def test_review_continuation_reaches_new_upgraded_and_local_projects(self):
+        hosts = (".codex", ".claude", ".agents")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._repo(root, investigator=False, gate_docs=False, hosts=hosts)
+            prime_profile_render(root)
+            for source, upgrade in ((root, False), (root, True), (PROJECT_ROOT.parent, False)):
+                if source == root:
+                    ras.render_agent_surfaces(root, upgrade_baselines=upgrade)
+                with self.subTest(source=source, upgrade=upgrade):
+                    def prompt(step):
+                        return (source / vp.prompt_doc(step)).read_text(encoding="utf-8")
+
+                    prepare = prompt("prepare-wave")
+                    self.assertIn("final reviewed plan", prepare)
+                    self.assertIn("Prepare alone ends at readiness", prepare)
+                    implement = prompt("implement-wave")
+                    self.assertLess(implement.index("this reviewed revision"),
+                                    implement.index("Readback before editing"))
+                    self.assertIn("automatically start or resume", implement)
+                    self.assertIn('wf_review_wave(wave_id="<full wave ID>", phase="implementation")', implement)
+                    self.assertIn("review is disabled", implement)
+                    self.assertIn("handoff to another host", implement)
+                    self.assertIn("independent reverification", implement)
+                    review = prompt("review-wave")
+                    self.assertIn("one integrated", review)
+                    self.assertIn("unverified claims", review)
+                    self.assertIn("withheld verdict", review)
+                    for host in hosts:
+                        for step, cue in (("prepare-wave", "final reviewed plan"),
+                                          ("implement-wave", "automatically continue"),
+                                          ("review-wave", "with the verdict")):
+                            skill = source / host / "skills" / vp.skill_name(step) / "SKILL.md"
+                            if source == root or skill.exists():
+                                body = skill.read_text(encoding="utf-8")
+                                self.assertIn(vp.prompt_doc(step), body)
+                                self.assertIn(cue, body)
 
     def test_stock_plan_arc_teaches_the_spec_tier(self) -> None:
         root = PROJECT_ROOT.parent
@@ -6730,10 +6768,10 @@ class RenderMessageHygieneTests(unittest.TestCase):
                 target = root / "docs" / "prompts" / "x.prompt.md"
                 real_open = ras._exclusive_open
 
-                def _open(parent, dir_fd, name, flags, _fails=fails):
+                def _open(parent, dir_fd, name, flags, mode=None, _fails=fails):
                     if _fails(name):
                         raise _sentinel_error(path=str(parent / name))
-                    return real_open(parent, dir_fd, name, flags)
+                    return real_open(parent, dir_fd, name, flags, mode=mode)
 
                 content = "text\n" if kind == "text" else b"bytes\n"
                 link_patch = (patch.object(os, "link", side_effect=_sentinel_error(OSError, 1))
@@ -6847,8 +6885,8 @@ class MovePublicationIdentityTests(unittest.TestCase):
                 real_open = ras._exclusive_open
                 real_link = os.link
 
-                def track_open(parent, fd, name, flags):
-                    opened = real_open(parent, fd, name, flags)
+                def track_open(parent, fd, name, flags, mode=None):
+                    opened = real_open(parent, fd, name, flags, mode=mode)
                     entry = os.fstat(opened)
                     captured["target" if name == target.name else "temporary"] = (entry.st_dev, entry.st_ino)
                     return opened

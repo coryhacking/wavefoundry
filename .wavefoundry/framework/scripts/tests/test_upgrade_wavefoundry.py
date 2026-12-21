@@ -6199,7 +6199,7 @@ class PublicUpgradeReviewProtocolIntegrationTests(unittest.TestCase):
             self.assertTrue(text.startswith(prefix))
             self.assertTrue(text.endswith(suffix))
             self.assertNotIn("old protocol revision", text)
-            self.assertIn("wf_review_wave(phase='implementation')", text)
+            self.assertIn("wf_review_wave(wave_id=wave_id, phase='implementation')", text)
             for rel in (
                 "docs/agents/qa-reviewer.md",
                 vocabulary_profile.prompt_doc("review-wave"),
@@ -7737,7 +7737,7 @@ class PostExtractStaleLeafRefreshTests(unittest.TestCase):
     """
 
     LEAVES = ("vocabulary_profile", "path_containment", "record_paths")
-    TRACKED = LEAVES + ("lifecycle_id",)
+    TRACKED = LEAVES + ("lifecycle_id", "setup_requirements")
     FIXTURES = Path(__file__).resolve().parent / "fixtures" / "upgrade_old_runner"
 
     def setUp(self):
@@ -7783,6 +7783,37 @@ class PostExtractStaleLeafRefreshTests(unittest.TestCase):
         sys.modules[name] = module
         exec(compile(source, module.__file__, "exec"), module.__dict__)
         return module
+
+    def test_legacy_runner_can_import_extracted_index_setup_helpers(self):
+        cached = self._cache("setup_requirements", "REQUIRED_IMPORTS = {}")
+        shutil.copyfile(source_path("setup_requirements.py"), self.scripts / "setup_requirements.py")
+        self.assertFalse(hasattr(cached, "retry_command"))
+        self.ext.post_extract(self._ctx())
+        from setup_requirements import retry_command, setup_request
+        self.assertIs(sys.modules["setup_requirements"], cached)
+        self.assertTrue(callable(retry_command))
+        self.assertTrue(callable(setup_request))
+
+    def test_stale_installing_runner_requests_storage_restart_only_for_conversion(self):
+        import index_compatibility as guard
+        script = self.scripts / "sqlite_storage_migration.py"
+        script.write_text(
+            "def prepare_upgrade(ctx): return ctx.receipt\n"
+            "def _pause_for_restart(ctx, receipt):\n"
+            "    ctx.restart = receipt\n"
+            "    raise SystemExit(3)\n", encoding="utf-8")
+        ctx = self._ctx()
+        stale = guard.IndexCompatibilityError("index_runtime_stale", "index_state_store")
+        with patch.object(guard, "ensure_runtime_current", side_effect=stale) as check:
+            for ctx.receipt in (None, {"state": "complete"}):
+                self.ext.post_extract(ctx)
+            check.assert_not_called()
+            ctx.receipt = {"state": "quiesced"}
+            with self.assertRaises(SystemExit) as paused:
+                self.ext.post_extract(ctx)
+            self.assertEqual(paused.exception.code, 3)
+            self.assertIs(ctx.restart, ctx.receipt)
+        self.ext.post_extract(ctx)
 
     def _cache_v1_28_vocabulary_profile(self) -> types.ModuleType:
         source = (self.FIXTURES / "vocabulary_profile_v1_28_0.py.txt").read_text(encoding="utf-8")

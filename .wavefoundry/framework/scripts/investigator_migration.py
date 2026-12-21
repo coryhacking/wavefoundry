@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
 
 import contained_files
 
@@ -88,6 +89,13 @@ def _digest(rel: str, data: bytes) -> str:
                 pass
             else:
                 lf = lf[:match.start(1)] + b"2026-11-30" + lf[match.end(1):]
+    elif hashlib.sha256(lf).hexdigest() not in _SHIPPED[rel]:
+        # Discard blank suffix lines only. Spaces on the last content line
+        # can be significant in Markdown or YAML.
+        lines = lf.split(b"\n")
+        while lines and not lines[-1].strip(b" \t"):
+            lines.pop()
+        lf = b"\n".join(lines) + b"\n"
     return hashlib.sha256(lf).hexdigest()
 
 
@@ -140,8 +148,115 @@ _ROLE_SECTIONS = {
 }
 
 
-def _custom_role(data: bytes) -> bytes:
-    """Recognize the shipped role header and retain project prose byte for byte."""
+_FIELDS = {
+    b"Owner": rb"\S.*",
+    b"Status": rb"active",
+    b"Role": rb"guru",
+    b"Category": rb"specialist",
+    b"Last verified": rb"\d{4}-\d\d-\d\d",
+    b"Shortcut": rb"\*\*`Guru`\*\*\s*\|\s*MCP tool\s*:\s*\*\*`code_ask`\*\*",
+}
+_FIELD = re.compile(rb" {0,3}(" + b"|".join(_FIELDS) + rb")[ \t]*:[ \t]*(.*)", re.I)
+_REFERENCE = re.compile(
+    rb"(?<![\w-])(?:wf-guru|auto-guru|docs/agents/guru\.md|`guru`|\*\*guru\*\*|"
+    rb"(?:say|ask|invoke|run|use|call|route to) guru)(?![\w-])", re.I
+)
+
+
+def _mask_multiline_examples(paragraph: list[str]) -> list[str]:
+    """Exclude literal text between matching backtick runs across soft breaks."""
+    ticks = [(i, m.start(), m.end()) for i, line in enumerate(paragraph)
+             for m in re.finditer(r"`+", line)]
+    following = {}
+    pairs = {}
+    for position in reversed(range(len(ticks))):
+        _, start, end = ticks[position]
+        width = end - start
+        if width in following:
+            pairs[position] = following[width]
+        following[width] = position
+    position = 0
+    while position < len(ticks):
+        if position not in pairs:
+            position += 1
+            continue
+        first, start, _ = ticks[position]
+        position = pairs[position] + 1
+        last, _, end = ticks[position - 1]
+        if first != last:
+            paragraph[first] = paragraph[first][:start]
+            for i in range(first + 1, last):
+                paragraph[i] = ""
+            paragraph[last] = " " * end + paragraph[last][end:]
+    return paragraph
+
+
+def _visible_role_lines(body: list[str]) -> list[str]:
+    """Scan examples in their enclosing block before interpreting role fields."""
+    from change_doc_checklist import _closes_fence, _fence_opener, comment_visible_lines
+
+    visible = []
+    fence = None
+    in_comment = False
+    # A list continuation is indented relative to its item's text column.
+    # Dedenting out of the item also terminates its literal blocks.
+    columns = [0]
+    for index, original in enumerate(body):
+        if index < len(visible):
+            continue  # already scanned as part of a multi-line code span
+        visible.append("")
+        line = original.expandtabs(4)
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        while indent < columns[-1]:
+            columns.pop()
+            fence = None
+            in_comment = False
+        rest = line[columns[-1]:]
+        if fence:
+            if _closes_fence(rest, *fence):
+                fence = None
+            continue
+        if not in_comment:
+            while marker := re.match(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)]) +", rest):
+                columns.append(columns[-1] + marker.end())
+                rest = rest[marker.end():]
+            if rest.startswith("    ") or rest.lstrip().startswith(">"):
+                continue
+            fence = _fence_opener(rest)
+            if fence:
+                continue
+        if in_comment or "<!--" in original or "`" in rest:
+            # Let the shared scanner handle code spans and multiple comments.
+            # The probe tells us whether this comment continues to the next
+            # line, even when its closing delimiter is indented like code.
+            prefix = "<!--" if in_comment else ""
+            paragraph = [prefix + original]
+            # Backtick spans can cross soft breaks. Keep them together, but
+            # never pair ticks across a new block or a dedent out of the item.
+            if not in_comment and "`" in rest and not rest.lstrip().startswith(("#", "<!--")):
+                for j in range(index + 1, len(body)):
+                    continuation = body[j].expandtabs(4)
+                    if not continuation.strip() or not continuation.startswith(" " * columns[-1]):
+                        break
+                    content = continuation[columns[-1]:]
+                    if (_fence_opener(content) or re.match(
+                            r"^ *(?:>|<!--|#{1,6}(?: |$)|(?:[-+*]|[0-9]{1,9}[.)]) )", content)):
+                        break
+                    paragraph.append(body[j])
+            masked = comment_visible_lines([*paragraph, "", "x"], mask_literals_to_eof=True)
+            in_comment = not masked[-1].strip()
+            paragraph = _mask_multiline_examples(masked[:-2])
+            visible[-1] = paragraph[0][len(prefix):]
+            visible.extend(paragraph[1:])
+        else:
+            visible[-1] = original
+    return visible
+
+
+def _custom_role(data: bytes, notices: list[str] | None = None) -> bytes:
+    """Only a contiguous block of top-level fields can establish ownership."""
     refusal = _blocked(_ROLE, "unrecognized or ambiguous role")
     try:
         data.decode("utf-8")
@@ -150,37 +265,57 @@ def _custom_role(data: bytes) -> bytes:
     if b"\0" in data or b"\r" in data.replace(b"\r\n", b"\n"):
         raise refusal
     lines = data.splitlines(keepends=True)
-    header = b"\n".join(line.rstrip(b"\r\n") for line in lines[:9])
-    match = re.fullmatch(
-        rb"# Guru\n\nOwner: [^\n]+\nStatus: active\nRole: guru\nCategory: specialist\n"
-        rb"Last verified: (\d{4}-\d{2}-\d{2})\n\nShortcut: \*\*`Guru`\*\* \| MCP tool: \*\*`code_ask`\*\*",
-        header,
-    )
-    if not match:
+    if not lines or not re.fullmatch(rb" {0,3}#[ \t]+Guru[ \t]*", lines[0].rstrip(b"\r\n")):
         raise refusal
-    try:
-        date.fromisoformat(match[1].decode("ascii"))
-    except ValueError as exc:
-        raise refusal from exc
-    for index in (0, 4, 8):
-        lines[index] = _rewrite(lines[index])
+    lines[0] = lines[0].replace(b"Guru", b"Investigator")
+    fields = set()
+    for index in range(1, len(lines)):
+        line = lines[index].rstrip(b" \t\r\n")
+        if not line:
+            continue
+        match = _FIELD.fullmatch(line)
+        if not match or match[1] not in _FIELDS or match[1] in fields:
+            raise refusal
+        name, value = match.groups()
+        if not re.fullmatch(_FIELDS[name], value) or b"<!--" in value:
+            raise refusal
+        if name == b"Last verified":
+            try:
+                date.fromisoformat(value.decode("ascii"))
+            except ValueError as exc:
+                raise refusal from exc
+        # The role linter reads column-zero metadata before any examples.
+        # Preserve accepted spacing and normalize only noncanonical prefixes.
+        if not re.match(name + rb":[ \t]+", line):
+            lines[index] = name + b": " + lines[index][match.start(2):]
+        if name == b"Role":
+            lines[index] = lines[index].replace(b"guru", b"investigator")
+        if name == b"Shortcut":
+            lines[index] = lines[index].replace(b"`Guru`", b"`Investigate`")
+        fields.add(name)
+        if len(fields) == len(_FIELDS):
+            break
+    else:
+        raise refusal
 
     section = b""
     headings = set()
     seen = set()
-    fence = None
-    for index in range(9, len(lines)):
-        line = lines[index].rstrip(b"\r\n")
-        if fence:
-            if line.strip().rstrip(fence[:1]) == b"" and len(line.strip()) >= len(fence):
-                fence = None
+    unresolved = []
+    body_start = index + 1
+    body = [item.rstrip(b"\r\n").decode("utf-8") for item in lines[body_start:]]
+    visible = _visible_role_lines(body)
+    for index, text in enumerate(visible, body_start):
+        line = text.encode("utf-8")
+        original = body[index - body_start]
+        if not line or line.lstrip().startswith(b">"):
             continue
-        opening = re.match(rb" {0,3}(`{3,}|~{3,})", line)
-        if opening:
-            fence = opening[1]
-            continue
-        if line.startswith((b"# ", b"Role:", b"Shortcut:")):
+        if re.match(rb" {0,3}#[ \t]", line) or _FIELD.match(line):
             raise refusal
+        if text != original:
+            if _REFERENCE.search(line):
+                unresolved.append(index + 1)
+            continue
         if line.startswith(b"##"):
             section = line
             if section in headings and section in _ROLE_SECTIONS:
@@ -193,8 +328,14 @@ def _custom_role(data: bytes) -> bytes:
                     raise refusal
                 seen.add(digest)
                 lines[index] = _rewrite(lines[index])
-    if not seen:
-        raise refusal
+                continue
+        if _REFERENCE.search(line):
+            unresolved.append(index + 1)
+    if notices is not None:
+        notices.append(f"Preserve project edits from {_ROLE} in {_TARGET}.")
+        if unresolved:
+            notices.append("Review possible live references at " +
+                           ", ".join(f"{_TARGET}:{line}" for line in unresolved))
     return b"".join(lines)
 
 
@@ -214,9 +355,102 @@ def legacy_codex_bytes(root: Path) -> bytes | None:
     return source[0]
 
 
-def migrate_investigator(root: Path, *, dry_run: bool = False) -> list[str]:
+def _check_inherited_acl(descriptor: bytes) -> None:
+    """Refuse explicit Windows rules a new sibling would not inherit.
+
+    GetFileSecurityW returns SECURITY_DESCRIPTOR_RELATIVE, whose DACL offset
+    and ACL / ACE_HEADER sizes are independent of pointer width.
+    """
+    import struct
+    if len(descriptor) < 20:
+        raise OSError("short security descriptor")
+    control, dacl = struct.unpack_from("<H12xI", descriptor, 2)
+    if control & 0x1000 or not control & 4 or dacl < 20 or dacl + 8 > len(descriptor):
+        raise OSError("protected or missing DACL")
+    size, count = struct.unpack_from("<HH", descriptor, dacl + 2)
+    if not count or size < 8 or dacl + size > len(descriptor):
+        raise OSError("empty or invalid DACL")
+    offset = dacl + 8
+    for _ in range(count):
+        if offset + 4 > dacl + size:
+            raise OSError("truncated access rule")
+        flags, length = struct.unpack_from("<BH", descriptor, offset + 1)
+        if not (flags & 0x10) or length < 4 or offset + length > dacl + size:
+            raise OSError("explicit or invalid access rule")
+        offset += length
+
+
+def _acl(path: Path) -> bytes:
+    """Decline POSIX ACLs we cannot reproduce. On Windows compare the
+    self-relative owner, group and DACL together (stat omits these)."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+        security = ctypes.WinDLL("advapi32", use_last_error=True).GetFileSecurityW
+        security.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPVOID,
+                             wintypes.DWORD, ctypes.POINTER(wintypes.DWORD))
+        size = wintypes.DWORD()
+        flags = 1 | 2 | 4  # OWNER | GROUP | DACL_SECURITY_INFORMATION
+        security(str(path), flags, None, 0, ctypes.byref(size))
+        if not size.value or ctypes.get_last_error() != 122:  # ERROR_INSUFFICIENT_BUFFER
+            raise ctypes.WinError(ctypes.get_last_error())
+        data = ctypes.create_string_buffer(size.value)
+        if not security(str(path), flags, data, len(data), ctypes.byref(size)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        _check_inherited_acl(data.raw)
+        return data.raw
+    if sys.platform == "darwin":
+        import ctypes
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.acl_get_link_np.restype = ctypes.c_void_p
+        acl = libc.acl_get_link_np(os.fsencode(path), 0x100)  # ACL_TYPE_EXTENDED
+        if acl:
+            libc.acl_free(ctypes.c_void_p(acl))
+        elif ctypes.get_errno() == errno.ENOENT:  # Darwin reports no ACL as ENOENT.
+            path.lstat()
+            return b""
+    elif sys.platform.startswith("linux"):
+        attrs = os.listxattr(path, follow_symlinks=False)
+        if not any("acl" in key.lower() for key in attrs):
+            return b""
+    raise OSError("cannot preserve file ACL")
+
+
+def _protection(root, rel, info):
+    path = root / rel
+    try:
+        acl = _acl(path)
+        if os.name == "posix":
+            # A subsequent carrier render replaces the file in this folder.
+            # Its inherited ACL and ownership must also be predictable.
+            _acl(path.parent)
+            parent = path.parent.stat()
+            group = (parent.st_gid if sys.platform == "darwin" or parent.st_mode & stat.S_ISGID
+                     else os.getegid())
+            if (info.st_uid, info.st_gid) != (os.geteuid(), group):
+                raise OSError("different owner or group")
+        current = path.lstat()
+        if (current.st_dev, current.st_ino, current.st_ctime_ns) != (
+                info.st_dev, info.st_ino, info.st_ctime_ns):
+            raise OSError("file changed")
+    except (OSError, AttributeError) as exc:
+        raise _blocked(rel, "cannot verify ownership or ACLs for the move") from exc
+    return info.st_uid, info.st_gid, acl
+
+
+def _verify_target(root, target, replacement, identity, owner, mode):
+    if target is None or target[0] != replacement:
+        raise _blocked(_TARGET, "conflicting role")
+    info = target[1]
+    if ((info.st_dev, info.st_ino) != identity or info.st_nlink != 1 or
+            stat.S_IMODE(info.st_mode) & ~mode or _protection(root, _TARGET, info) != owner):
+        raise _blocked(_TARGET, "changed identity, ownership or broader permissions")
+
+
+def migrate_investigator(root: Path, *, dry_run: bool = False,
+                         notices: list[str] | None = None) -> list[str]:
     """Preflight the entire rename, leaving native replacements to the renderer."""
-    legacy_codex_bytes(root)
+    legacy = legacy_codex_bytes(root)
     replacement = None
     sources = {}
     folders = {}
@@ -226,7 +460,9 @@ def migrate_investigator(root: Path, *, dry_run: bool = False) -> list[str]:
             continue
         shipped = _digest(rel, source[0]) in _SHIPPED[rel]
         if rel == _ROLE:
-            replacement = _rewrite(source[0]) if shipped else _custom_role(source[0])
+            replacement = _rewrite(source[0]) if shipped else _custom_role(source[0], notices)
+            owner = _protection(root, rel, source[1])
+            mode = stat.S_IMODE(source[1].st_mode)
         elif not shipped:
             raise _blocked(rel, "custom or unrecognized file")
         if rel.endswith("/SKILL.md"):
@@ -236,6 +472,8 @@ def migrate_investigator(root: Path, *, dry_run: bool = False) -> list[str]:
                 raise _blocked(rel, "cannot verify skill folder") from exc
             folders[rel] = (folder.st_dev, folder.st_ino)
         sources[rel] = source
+    if legacy is not None and notices is not None:
+        notices.append(f"Retire {LEGACY_CODEX} during skill rendering.")
     if not sources:
         return []
 
@@ -243,8 +481,11 @@ def migrate_investigator(root: Path, *, dry_run: bool = False) -> list[str]:
         if _read(root, target) is not None:
             raise _blocked(target, "destination already exists")
     existing = _read(root, _TARGET)
-    if existing is not None and existing[0] != replacement:
-        raise _blocked(_TARGET, "conflicting role")
+    if existing is not None:
+        if replacement is None:
+            raise _blocked(_TARGET, "conflicting role")
+        identity = (existing[1].st_dev, existing[1].st_ino)
+        _verify_target(root, existing, replacement, identity, owner, mode)
 
     if dry_run:
         return list(sources)
@@ -257,9 +498,15 @@ def migrate_investigator(root: Path, *, dry_run: bool = False) -> list[str]:
     # The role is last. An interruption leaves either the old role or its
     # exact translated copy alongside it, until the last unlink succeeds.
     for rel, (data, info) in sources.items():
-        if rel == _ROLE and existing is None:
-            _write_move_target(root / _TARGET, replacement, root=root, mode=stat.S_IMODE(info.st_mode))
-            written.append(_TARGET)
+        if rel == _ROLE:
+            if _protection(root, rel, info) != owner:
+                raise _blocked(rel, "source protection changed")
+            if existing is None:
+                _, identity = _write_move_target(root / _TARGET, replacement, root=root, mode=mode)
+                written.append(_TARGET)
+            _verify_target(root, _read(root, _TARGET), replacement, identity, owner, mode)
+            if _protection(root, rel, info) != owner:
+                raise _blocked(rel, "source protection changed during publication")
         path = Path(rel)
         try:
             refusal = _remove_judged_entry(

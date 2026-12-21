@@ -4,7 +4,7 @@ Owner: Engineering
 Status: active
 Role: archetype-council
 Category: specialist
-Last verified: 2026-11-22
+Last verified: 2026-12-20
 
 ## Operating Identity
 
@@ -93,7 +93,7 @@ finite risk-selected budget; record expected versus observed evidence and
 honest limitations; and never broaden task authority to run destructive,
 external, credential-bearing, or cost-bearing probes.
 
-Start delivery review with `wf_review_wave(phase='implementation')` and
+Start delivery review with `wf_review_wave(wave_id=wave_id, phase='implementation')` and
 record findings and approvals through `wf_review_event`; never hand-edit
 `events.jsonl`. Reviewers supply the load-bearing judgment facts to the
 coordinator; a role without lifecycle mutation authority returns those

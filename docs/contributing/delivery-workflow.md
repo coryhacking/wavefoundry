@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-24
+Last verified: 2026-12-20
 
 ## Single-Change Delivery Path (Implement spec)
 
@@ -27,8 +27,8 @@ Use **Implement wave** for multiple admitted changes with dependencies or parall
 2. **Create wave** → one wave record for the bundle
 3. **Add spec to wave** (repeated) → all changes admitted
 4. **Prepare wave** → coordinator confirms all changes ready, repairs any placement drift, and records AC priority
-5. **Implement wave** → coordinator manages implementation and computational verification
-6. **Review wave** → all required lanes complete
+5. **Implement wave** → the coordinator explains the final reviewed plan before editing, then implements and verifies it.
+6. **Review wave** → the coordinator automatically starts independent review after verification, resolves in-scope findings and explains the verified result with the verdict. Explicit handoffs and holds take precedence. Standalone review remains available.
 7. **Close wave** → closure reconciliation
 
 ## Shortcut: Review Plan

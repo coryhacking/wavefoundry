@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-19
+Last verified: 2026-12-20
 
 Shortcut: **`Implement wave`**
 
@@ -27,6 +27,8 @@ Implement the admitted changes, then hand the evidence to **Review wave**. **Pre
 Activation enforces the single-OPEN invariant: pause any other OPEN wave in the same configured activation scope before `wf_implement_wave` opens this readied wave.
 
 **Structural workarounds.** When the only local fix to a compiler, borrow-checker or type-checker error is a structural workaround, stop and report the ownership or type conflict to the coordinator. With no coordinator, record the conflict in the spec and resolve it within admitted scope; ask the operator only when the fix leaves that scope. This adds no approval or gate and preserves the existing operator decision for deviation from a dominant pattern.
+
+**Before the first implementation edit**, check whether the operator has seen the `wf-explain` walkthrough of this reviewed revision. Reuse visible coverage, explain only material changes, or give a concise recap if the earlier account is unavailable. Keep the readback for each change.
 
 **Readback before editing:**
 
@@ -67,6 +69,10 @@ Before the first edit, call `memory_brief(context='pre_implementation', targets=
 `wf_implement_wave` checks and consumes current readiness authority; it does not call Prepare automatically. If readiness is missing or stale, follow the returned Prepare/review remedy before source edits.
 
 ## Completion
+
+**After verification passes**, automatically start or resume **Review wave**. Pass the current wave’s full ID to `wf_review_wave(wave_id="<full wave ID>", phase="implementation")` and follow its current actions without waiting for another request. First perform the configured implementation assessment and keep it private through independent first judgments. Reuse current approvals. Use fresh independent reviewers for outstanding lanes under the applicable policy. If review is disabled, say so and explain the verified result without claiming independent approval.
+
+Honor an explicit implementation-only request or handoff to another host. For a hold, failed check, stale readiness, unavailable reviewer or unresolved decision, report the evidence, pending work, owner and next action. Resolve authorized work within scope. Follow the existing repair limits and independent reverification rules. Give the delivery walkthrough with the verdict and stop for operator signoff unless the next action is already authorized.
 
 Keep routine briefings, per-seat reports, probe captures, source baselines and green logs in task context or the lifecycle-reported disposable work area. Consolidate final outcomes and evidence in the existing wave/change records under seed 209's Review Artifact Discipline; preserve cited and unique proof, explaining retained exceptions inline in `wave.md`.
 

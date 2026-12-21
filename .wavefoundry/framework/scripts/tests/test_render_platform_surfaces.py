@@ -358,7 +358,7 @@ class PublicRenderReviewProtocolIntegrationTests(unittest.TestCase):
             self.assertTrue(text.startswith(prefix))
             self.assertTrue(text.endswith(suffix))
             self.assertNotIn("stale protocol revision", text)
-            self.assertIn("wf_review_wave(phase='implementation')", text)
+            self.assertIn("wf_review_wave(wave_id=wave_id, phase='implementation')", text)
             for rel in (
                 "docs/agents/qa-reviewer.md",
                 vocabulary_profile.prompt_doc("create-wave"),

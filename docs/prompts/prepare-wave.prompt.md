@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-05
+Last verified: 2026-12-20
 
 Shortcut: **`Prepare wave`** | Alias: **`Ready wave`**
 
@@ -146,7 +146,11 @@ Use the existing cumulative `focused_rereview` packet: source/blocking lanes rep
 
 ## Explain the plan in the readiness report
 
-Include the planning walkthrough from [Explain](explain.prompt.md#explain-the-plan) when you report readiness or a remaining plan decision. Give the operator the proposed behavior, its expected result, and the planned check that would detect a wrong result. Keep the walkthrough out of the independent reviewer's first prediction. For a focused refresh, explain the material change. When the scope is unchanged and evidence is reused, summarize its coverage without repeating the walkthrough.
+After independent judgments and revisions, use [`wf-explain`](explain.prompt.md#explain-the-plan) to show the **final reviewed plan** before the first implementation edit. Link the current spec and baseline. Trace one example, including what reviewers changed and why, the expected result, boundaries and a planned check that would disprove the design. A draft Review plan discussion is advisory. If readiness is withheld, explain the open decision instead.
+
+Prepare alone ends at readiness. If the operator also requested implementation, give the walkthrough in the conversation and continue without asking again.
+
+Keep the walkthrough out of the independent reviewer’s first prediction. For a focused refresh, explain the material change. If the scope is unchanged, briefly identify reused coverage.
 
 ## Focused readiness re-review
 

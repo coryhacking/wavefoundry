@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-19
+Last verified: 2026-12-20
 
 Shortcut: **`Upgrade Wavefoundry`** | Legacy: **`Upgrade wave framework`** / **`Upgrade wave context`**
 
@@ -517,7 +517,9 @@ On the next upgrade driven by the new runner, the plan prints one summary per ch
 
 ## Retire the Guru investigation names
 
-Keep `docs/agents/guru.md` in place. The incoming runner checks the migration during preview and again before apply. A recognizable Guru role keeps its project owner, contract paths and local notes. Only the role header and recognized shipped lines change. Review any remaining live references in customized paragraphs after rendering. A modified native skill, ambiguous role or conflicting destination still blocks migration.
+Keep `docs/agents/guru.md` in place. The ordinary preview recognizes the Guru heading, role and investigation shortcut bound to `code_ask` even when the metadata moves or the project rewrites the entire body. Keep the owner, active status, specialist category and verification date. The renderer changes only the identified role fields and recognized framework lines. It preserves the project owner, paths, examples and local prose. Check each reported line in `docs/agents/investigator.md` after rendering. Update live callers and leave project terminology and historical examples intact.
+
+Generated skills and host rules may differ in line endings or trailing blank lines. Custom instructions, tool or model changes, duplicate identities and conflicting destinations stop migration. If a retry finds an identical role, it also verifies ownership and access. If permissions are broader or protection is uncertain, keep both copies and have the owner reconcile access before retrying. Never loosen access to force a match.
 
 Use the ordinary upgrade preview with the session open. The selected package checks the role automatically. Read the preview summary even when the command succeeds. If `docs_preflight.verdict` is `would_be_refused`, resolve the named conflicts and repeat the ordinary preview before applying. Apply checks the current files again before extraction.
 

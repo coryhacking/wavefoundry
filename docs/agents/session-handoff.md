@@ -2,13 +2,15 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-19
+Last verified: 2026-12-20
 
 ## Current state
 
-No wave is open. Last closed on 2026-12-19, [26ii2](../waves/26ii2%20sandbox-aware-setup-and-recovery/wave.md) made setup reuse verified read-only models and explain how to recover from denied writes or downloads. The operator authorized release 1.63.1.
+No wave is open. On 2026-12-20 the operator approved closure of [26kru](../waves/26kru%20automatic-delivery-review-and-walkthroughs/wave.md) for automatic delivery review and both walkthroughs, then [26lyg](../waves/26lyg%20preserve-edited-guru-surfaces/wave.md) for preserving edited Guru roles. All three 1.64.0 qualification profiles passed without exceptions.
 
-On 2026-12-19 the operator approved closure of [26j01](../waves/26j01%20completion-notes-and-approval/wave.md) for completion notes and [26j02](../waves/26j02%20native-windows-work-folder-cleanup/wave.md) for native Windows cleanup. The last wave closed was [266ug](../waves/266ug%20uv-bootstrap-0-13-10/wave.md), which updates the fallback uv installer to 0.13.10. All three release qualification profiles passed without exceptions.
+On 2026-12-19, [26ii2](../waves/26ii2%20sandbox-aware-setup-and-recovery/wave.md) made setup reuse verified read-only models and explain how to recover from denied writes or downloads. The operator authorized release 1.63.1.
+
+On 2026-12-19 the operator approved closure of [26j01](../waves/26j01%20completion-notes-and-approval/wave.md) for completion notes and [26j02](../waves/26j02%20native-windows-work-folder-cleanup/wave.md) for native Windows cleanup. The last wave that day was [266ug](../waves/266ug%20uv-bootstrap-0-13-10/wave.md), which updates the fallback uv installer to 0.13.10. All three release qualification profiles passed without exceptions.
 
 On 2026-12-19 the operator waived the Stage Gate for the shared arc workflow renderer and regression tests to keep step headings and descriptions visible. The operator extended the waiver to align the wording in seed 171, Plan arc and the architecture reference. The operator also extended it to the shared appearance controls and tests for generated arc pages.
 
@@ -723,6 +725,14 @@ Operator selected version **1.44.0** for the next local test package. Operator s
 ## Current Session
 
 **Active wave:** *(none)*
+
+### Closed waves 26kru and 26lyg
+
+**Delivered.** Prepare explains the reviewed plan. Implement continues to independent review after verification and explains the result. Upgrade preserves identifiable edited Guru roles and reports remaining callers. Both waves retain the evidence and repair history in their review checkpoints.
+
+**Verification.** All ten delivery lanes approved. Default and declared profiles each ran 14,395 tests with 37 skips. The second profile ran 14,359 tests with 72 skips. Both skip comparisons passed. The final v1.59.0 upgrade preview accepted the spaced role declaration.
+
+**Open questions / Deferred decisions.** The operator wants recording review observations during a suite to preserve its receipt. The runner currently allows normalized spec progress and verified projections, while an authored assessment in an open wave still counts as a change. Consider separating observations from review decisions in a follow-up. Windows permission checks used synthetic descriptors.
 
 ### Closed wave 266ug — uv bootstrap refresh
 

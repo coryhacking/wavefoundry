@@ -14616,13 +14616,22 @@ def _wave_member_dependencies(wave_text: str) -> dict[str, list[str]]:
     return dependencies
 
 
+_IMPLEMENT_CONTINUATION = (
+    "Use wf-explain for the final reviewed plan before editing, reusing visible coverage. "
+    "After verification passes, automatically start or resume independent delivery review "
+    "with wf_review_wave(wave_id={wave_id!r}, phase='implementation'). Honor implementation-only requests, "
+    "host handoffs, holds and review policy. Explain the result with the verdict. "
+    "Closure requires explicit operator authorization."
+)
+
+
 @_fail_closed_on_record_layout("wf_implement_wave")
 def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", cache: Optional[McpRepoCache] = None) -> dict[str, Any]:
     """Gate and context builder for starting wave implementation (12sqb).
 
     Checks:
     1. Wave is OPEN-able — `active` (legacy prepare-and-open) or a readied `planned`
-       wave (wave 1p45l); not already implementing, not paused/closed/blocked.
+       wave (wave 1p45l), or an idempotent resume with current readiness.
     2. Automated prepare-phase Wave Council verdict is recorded (12sp5).
     3. All required prepare-phase lane reviews are recorded in ## Prepare Review Evidence.
     4. Single-OPEN guard (wave 1p45l): no OTHER wave is already active/implementing.
@@ -14658,17 +14667,9 @@ def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", 
     status_match = wave_status_match(wave_text, allow_backticks=True)
     current_status = (status_match.group(1) if status_match else "").lower()
 
-    if current_status == "implementing":
-        resume_diagnostics, selected = _selected_activation_state(root, wave_md, wave_text)
-        if resume_diagnostics:
-            return _response("error", {"wave_id": wave_id, "small_change": selected}, diagnostics=resume_diagnostics,
-                             next_tools=["wf_prepare_wave", "wf_review_wave"])
-        return _response("ok", {"wave_id": wave_id, "mode": mode_s, "status": "implementing", "already_implementing": True, "transitioned_to_implementing": False,
-            **({"small_change": selected} if selected else {}),
-            "work_area": _wave_work_area(root, wave_md, create=mode_s == "create")}, next_tools=["wf_current_wave", "wf_review_wave"], usage="wf_current_wave()")
     # Wave 1p45l: implement opens an `active` wave (legacy prepare-and-open) OR a readied
     # `planned` wave.
-    if current_status not in ("active", "planned"):
+    if current_status not in ("active", "planned", "implementing"):
         return _response(
             "error",
             {"wave_id": wave_id, "mode": mode_s, "status": current_status},
@@ -14698,9 +14699,22 @@ def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", 
     _activation_authority = resolve_review_authority(root, wave_md, wave_text=wave_text)
     selected = lifecycle_gate_support.selected_review_state(root, wave_md, wave_text, _activation_authority.records)
     lane_data = {"small_change": selected["small_change"]} if selected else {}
-    if selected:
+    resuming = current_status == "implementing"
+    # Preserve the idempotent response for waves already in flight before
+    # policy receipts. Current waves must still have current readiness.
+    small_resume = resuming and lifecycle_gate_support.selected_small_change(wave_text, _activation_authority.records)
+    pre_policy_resume = (
+        resuming and current_policy_receipt(_activation_authority.records) is None
+        and not _activation_authority.ledger_errors and not small_resume
+    )
+    if small_resume:
+        selected_errors, _ = _selected_activation_state(root, wave_md, wave_text)
+        if selected_errors:
+            return _response("error", {"wave_id": wave_id, **lane_data}, diagnostics=selected_errors,
+                             next_tools=["wf_prepare_wave", "wf_review_wave"])
+    elif selected:
         diagnostics.extend(lifecycle_gates.small_change_clearance(selected, _activation_authority, ("readiness",)))
-    if _activation_authority.typed:
+    if _activation_authority.typed and not pre_policy_resume:
         _readiness_keys = _required_wave_council_signoffs(
             root, "prepare", wave_text=wave_text, wave_md=wave_md
         )
@@ -14730,7 +14744,7 @@ def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", 
             )
             if _verdict_advisory is not None:
                 diagnostics.append(_verdict_advisory)
-    else:
+    elif not pre_policy_resume:
         verdict_info = _prepare_council_verdict_info(wave_text)
         if not verdict_info.get("present"):
             diagnostics.append(_diagnostic(
@@ -14759,7 +14773,7 @@ def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", 
     # facade (wave 1to78): typed-exclusive on declared waves, `## Prepare
     # Review Evidence` prose on legacy waves. The roster parse stays prose.
     _gate2_authority, missing_lanes = _prepare_lane_review_state(root, wave_md, wave_text)
-    if missing_lanes:
+    if missing_lanes and not pre_policy_resume:
         # Wave 1to78 delivery repair (DF2, message-only): remediation
         # text branches on the resolved authority (predicate unchanged).
         # Tests assert the typed wording on a declared fixture and the
@@ -14788,6 +14802,15 @@ def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", 
         if _gate2_authority.typed:
             _gate2_diagnostic["lane_results"] = _gate2_lane_results
         diagnostics.append(_gate2_diagnostic)
+
+    if resuming:
+        if diagnostics:
+            return _response("error", {"wave_id": wave_id, **lane_data}, diagnostics=diagnostics,
+                             next_tools=["wf_prepare_wave", "wf_review_wave"])
+        return _response("ok", {"wave_id": wave_id, "mode": mode_s, "status": "implementing", "already_implementing": True, "transitioned_to_implementing": False,
+            **lane_data,
+            "work_area": _wave_work_area(root, wave_md, create=mode_s == "create")}, next_tools=["wf_current_wave", "wf_review_wave"],
+            usage=("wf_current_wave(). " + _IMPLEMENT_CONTINUATION.format(wave_id=wave_id) if mode_s == "create" else "wf_current_wave()"))
 
     # Wave 1zxo0 (1zxns): a member line whose id fails the allow-list blocks
     # opening the wave; no path is built from it.
@@ -14921,7 +14944,7 @@ def wf_implement_wave_response(root: Path, wave_id: str, mode: str = "dry_run", 
         next_tools=(["wf_mark_ac", "wf_mark_task", "wf_review_wave", "wf_current_wave"]
                     if mode_s == "create" else ["wf_current_wave", "wf_review_wave"]),
         usage=("wf_mark_ac / wf_mark_task require the FULL change id from ordered_changes[].change_id; "
-               "prefixes are not resolved." if mode_s == "create" else "wf_current_wave()"),
+               "prefixes are not resolved. " + _IMPLEMENT_CONTINUATION.format(wave_id=wave_id) if mode_s == "create" else "wf_current_wave()"),
     )
     if mode_s == "create":
         _refresh_wave_arcs(root, wave_id, envelope)

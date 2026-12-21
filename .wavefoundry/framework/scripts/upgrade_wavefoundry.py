@@ -1660,12 +1660,15 @@ def _check_investigator_upgrade(root: Path) -> bool:
     from render_agent_surfaces import check_investigator_surfaces
 
     try:
-        paths = check_investigator_surfaces(root)
+        notices = []
+        paths = check_investigator_surfaces(root, notices=notices)
     except (OSError, ValueError, RuntimeError) as exc:
         _err(str(exc))
         return False
     if paths:
         _log("Investigator migration checked: " + ", ".join(paths))
+    for notice in notices:
+        _log("Investigator migration: " + notice)
     return True
 
 

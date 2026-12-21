@@ -8,6 +8,21 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.64.0] - 2026-12-20
+
+### Added
+
+- Prepare now explains the final reviewed plan. Implement continues into independent delivery review after checks pass and explains what changed, what passed and what remains undecided. You can still request implementation only or hand off review to another host. Closing a wave still requires your approval. Wave 26kru / 26krv.
+
+### Changed
+
+- Upgrades now recognize edited Guru roles even when you reorder the metadata or rewrite the instructions. They preserve local guidance and flag possible remaining references by file and line. Ambiguous roles and customized commands still stop for review. Wave 26lyg / 26lyh.
+
+### Fixed
+
+- Resume checks for changes to the required reviewers before suggesting delivery review. The suggested review command includes the wave ID. Wave 26kru / 26krv.
+- A migration retry keeps both files if it cannot verify that the Investigator copy preserves ownership and access restrictions. Wave 26lyg / 26lyh.
+
 ## [1.63.1] - 2026-12-19
 
 ### Fixed

@@ -9,5 +9,6 @@ This skill is a thin pointer: the workflow lives in `docs/prompts/prepare-wave.p
 
 - Prefer the `wf_prepare_wave` MCP tool: `dry_run` to validate, `ready` to record readiness without opening, `create` to prepare and open.
 - The prepare-phase council review runs as the last prepare step; `council-readiness` must be recorded before the wave readies.
+- Use `wf-explain` for the final reviewed plan before editing. Prepare alone ends at readiness.
 - Gate reminder: only one wave may be OPEN at a time; readiness alone never takes that slot.
 - When this work has two or more independent lanes or tasks and running them together helps, run them with the Workflow tool, sized to the task, unless the operator or the project says not to; follow the **Scripted orchestration** bullet in seed 180 (`.wavefoundry/framework/seeds/180-implement-spec.prompt.md`) for briefs, recording and the fixed tree.

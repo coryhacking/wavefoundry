@@ -400,15 +400,16 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from render_agent_surfaces import check_investigator_surfaces
 try:
-    paths = check_investigator_surfaces(Path.cwd())
+    notices = []
+    paths = check_investigator_surfaces(Path.cwd(), notices=notices)
 except (OSError, ValueError, RuntimeError) as exc:
     print(json.dumps({"blocked": str(exc)}))
 else:
-    print(json.dumps({"checked": paths}))
+    print(json.dumps({"checked": paths, "notices": notices}))
 """
 
 
-def _investigator_preflight(root, pack):
+def _investigator_preflight(root, pack, *, checked=None):
     """Return a blocking finding even when a legacy preview swallows exceptions."""
     try:
         # Avoid starting Python on projects with no retired role or host files.
@@ -429,9 +430,15 @@ def _investigator_preflight(root, pack):
                                  root, _preflight_timeout(root))
         if child.returncode == 0:
             reply = json.loads(child.stdout)
-            if isinstance(reply, dict) and set(reply) == {"checked"} and isinstance(reply["checked"], list):
-                if all(isinstance(path, str) for path in reply["checked"]):
-                    print("Investigator migration checked: " + ", ".join(reply["checked"]), flush=True)
+            if isinstance(reply, dict) and set(reply) == {"checked", "notices"}:
+                if all(isinstance(items, list) and all(isinstance(item, str) for item in items)
+                       for items in reply.values()):
+                    if reply["checked"]:
+                        print("Investigator migration checked: " + ", ".join(reply["checked"]), flush=True)
+                        if checked is not None:
+                            checked.update(reply["checked"])
+                    for notice in reply["notices"]:
+                        print("Investigator migration: " + notice, flush=True)
                     return None
             if isinstance(reply, dict) and isinstance(reply.get("blocked"), str) and reply["blocked"]:
                 return reply["blocked"]
@@ -487,7 +494,8 @@ def _docs_preflight(ctx):
         else:
             # Both incoming post_preflight and the older dry-run hook reach
             # this verdict. Keep collecting ordinary document findings too.
-            conflict = _investigator_preflight(root, pack)
+            checked = set()
+            conflict = _investigator_preflight(root, pack, checked=checked)
             if conflict:
                 result["blocking"] += 1
                 result["findings"].append(conflict)
@@ -526,6 +534,16 @@ def _docs_preflight(ctx):
                                            "unrecognized arguments: --read-only" in output
                                            else f"installed linter exited {child.returncode} without ERROR lines")
                         for line in errors:
+                            # The installed linter requires column-zero metadata.
+                            # Only the incoming renderer can prove the old role
+                            # has valid fields and normalize their spacing.
+                            if "docs/agents/guru.md" in checked and line in {
+                                "ERROR: docs/agents/guru.md: missing required `Role:` metadata",
+                                "ERROR: docs/agents/guru.md: `Role:` must match filename slug `guru`",
+                                "ERROR: docs/agents/guru.md: missing required `Category:` metadata",
+                            }:
+                                print("Investigator migration will normalize legacy role metadata.", flush=True)
+                                continue
                             if "[secrets]" in line:
                                 result["ignored_secrets"] += 1
                                 continue
@@ -4708,12 +4726,28 @@ def _post_extract(ctx):
         # Wave 1zqe4 (1zrah): before any new-tree module is imported in this
         # process, so an older runner's cached leaves never feed it.
         _refresh_record_layout_modules_at_extraction(ctx.root)
+        # The 1.59 runner caches setup dependencies before extraction, then
+        # imports the incoming setup_index in-process for storage migration.
+        setup = sys.modules.get("setup_requirements")
+        if setup is not None and not hasattr(setup, "retry_command"):
+            _reload_in_place(setup)
         migration_path = Path(ctx.root) / ".wavefoundry/framework/scripts/sqlite_storage_migration.py"
         if migration_path.is_file():
             spec = importlib.util.spec_from_file_location("_installed_storage_migration", migration_path)
             migration = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(migration)
-            migration.prepare_upgrade(ctx)
+            receipt = migration.prepare_upgrade(ctx)
+            # A confirmed older runner can still have a pre-extraction
+            # producer snapshot. Storage conversion imports writers in this
+            # process. Use its ordinary retained restart before those imports.
+            guard = sys.modules.get("index_compatibility")
+            if receipt and receipt.get("state") == "quiesced" and guard is not None:
+                try:
+                    guard.ensure_runtime_current()
+                except guard.IndexCompatibilityError as exc:
+                    if exc.code != "index_runtime_stale":
+                        raise
+                    migration._pause_for_restart(ctx, receipt)
             ctx._index_guard_migration_module = migration
         enforce_index_guard_handoff(ctx, pre_docs=True)
 

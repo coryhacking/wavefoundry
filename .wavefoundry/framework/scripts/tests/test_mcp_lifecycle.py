@@ -134,6 +134,55 @@ class StdioChild:
         self.stderr.close()
 
 
+class ImplementationHandoffTests(unittest.TestCase):
+    def test_start_and_resume_guide_review_without_running_it(self):
+        import test_lifecycle_golden as fixture
+
+        srv = load_server()
+        with (tempfile.TemporaryDirectory() as temp,
+              patch.object(srv, "run_validate", fixture._stub_validate),
+              patch.object(srv, "run_garden", fixture._stub_garden),
+              patch.object(srv, "_run_post_write_lint", return_value={"mode": "stubbed"})):
+            root = fixture._make_repo(Path(temp))
+            fixture._write_config(root, fixture._WAVE_REVIEW_CONFIG)
+            path, wave = fixture._build_one(srv, root, "review-handoff", status="planned")
+            blocked = srv.wf_implement_wave_response(root, wave, mode="create")
+            self.assertEqual(blocked["status"], "error")
+            self.assertNotIn("automatically start", blocked.get("usage", ""))
+            fixture.seed_state(srv, root, wave, ("council-readiness", "code-reviewer"))
+            ledger = path.with_name("events.jsonl")
+            readiness = ledger.read_bytes()
+            self.assertTrue(readiness)
+            with patch.object(srv, "wf_review_wave_response", wraps=srv.wf_review_wave_response) as review:
+                for resume in (False, True):
+                    preview = srv.wf_implement_wave_response(root, wave, mode="dry_run")
+                    self.assertNotIn("automatically start", preview["usage"])
+                    result = srv.wf_implement_wave_response(root, wave, mode="create")
+                    self.assertEqual(result["status"], "ok", result)
+                    self.assertEqual(bool(result["data"].get("already_implementing")), resume)
+                    self.assertIn("wf-explain", result["usage"])
+                    self.assertIn("After verification passes, automatically start or resume", result["usage"])
+                    self.assertIn(f"wf_review_wave(wave_id={wave!r}, phase='implementation')", result["usage"])
+                    self.assertIn("implementation-only", result["usage"])
+                    self.assertIn("explicit operator authorization", result["usage"])
+                    self.assertEqual(ledger.read_bytes(), readiness)
+                review.assert_not_called()
+            pending = srv.wf_review_wave_response(root, wave, phase="implementation")
+            self.assertIn("code-reviewer", pending["data"]["required_lanes"])
+            self.assertNotEqual(pending["status"], "ok")
+            self.assertEqual(ledger.read_bytes(), readiness)
+
+            fixture._write_config(root, {**fixture._WAVE_REVIEW_CONFIG,
+                                         "required_review_lanes": ["code-reviewer", "qa-reviewer"]})
+            for mode in ("dry_run", "create"):
+                stale = srv.wf_implement_wave_response(root, wave, mode=mode)
+                self.assertEqual(stale["status"], "error", stale)
+                self.assertIn("review_policy_receipt_stale", [d["code"] for d in stale["diagnostics"]])
+                self.assertIn("wf_prepare_wave", stale["next_tools"])
+                self.assertNotIn("automatically start", stale.get("usage", ""))
+                self.assertEqual(ledger.read_bytes(), readiness)
+
+
 class McpStdioLifecycleTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="wf-mcp-lifecycle-")
