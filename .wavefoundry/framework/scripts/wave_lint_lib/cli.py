@@ -20,10 +20,12 @@ from .design_system_surface_validators import check_design_surface
 from .helpers import (
     _ENTRY_FILES,
     is_under_markdown_scan_root,
+    is_wave_evidence,
     iter_linkable_docs,
     iter_markdown_docs,
     _docs_lint_max_file_bytes,
     _oversized_docs,
+    read_doc_text,
     read_text_cache_clear,
     record_refusal,
     record_refusal_failures,
@@ -37,6 +39,7 @@ from .metadata_validators import check_metadata
 from .secrets_validators import _get_changed_files, _is_inside_git, check_hardcoded_secrets, fileset_refusals
 from .wave_validators import (
     heading_blank_line_findings,
+    lint_wave_dirs,
     markdown_control_character_findings,
     check_memory_docs,
     check_closed_wave_requirements,
@@ -153,18 +156,27 @@ def _render_audit_report(warnings: list[str], infos: list[str]) -> str:
 # timeout knob instead of the lighter hook knob (the two must not cross over).
 
 
-def _record_discovery_refusal(root: Path, roots) -> list[str]:
+def _discover_wave_owners(root: Path, roots) -> tuple[set[Path], list[str]]:
     """Wave 1zrak (1zu4y): run the waves and archive discovery walk once, right
     after the layout check, so a record root or record folder that cannot be
     inspected fails closed before any validator runs (never read as "no
-    waves"). Returns the refusal as a bare failure string (``_emit`` adds the
-    ``ERROR: `` prefix), or ``[]``."""
+    waves"). Reuse the owners for evidence classification."""
     try:
-        record_paths.discover_wave_dirs(root, roots)
+        owners = set(lint_wave_dirs(root, roots))
         record_paths.discover_archive_dirs(root, roots)
     except record_paths.RecordRootUnreadable as exc:
-        return list(exc.diagnostics)
-    return []
+        return set(), list(exc.diagnostics)
+    return owners, []
+
+
+def _document_skips(root: Path, owners: set[Path], paths, oversized: set[Path]) -> set[Path]:
+    """Omit captures from authoring rules while retaining bounded-read refusals."""
+    skipped = oversized.copy()
+    for path in paths:
+        if path not in oversized and is_wave_evidence(path, owners):
+            read_doc_text(root, path)
+            skipped.add(path)
+    return skipped
 
 
 def _record_refusal_report(root: Path) -> list[str]:
@@ -216,7 +228,7 @@ def _run_incremental_checks(root: Path, *, proven_trigger_identity: str | None =
     roots = resolve_record_roots(root, failures)
     if roots is None:
         return (failures, warnings)
-    refusal = _record_discovery_refusal(root, roots)
+    owners, refusal = _discover_wave_owners(root, roots)
     if refusal:
         failures.extend(refusal)
         return (failures, warnings)
@@ -237,15 +249,16 @@ def _run_incremental_checks(root: Path, *, proven_trigger_identity: str | None =
     cap = _docs_lint_max_file_bytes(root)
     oversized, size_warnings = _oversized_docs(root, changed_docs | changed_entry, cap)
     warnings.extend(size_warnings)
+    document_skips = _document_skips(root, owners, changed_docs, oversized)
 
     # Metadata is checked for docs/**/*.md; links for docs/**/*.md plus the root entry files.
     for path in sorted(changed_docs):
-        if path in oversized:
+        if path in document_skips:
             continue
         if not lint_rules.skip_generic_checks(root, path):
             failures.extend(check_metadata(root, path))
     for path in sorted(changed_docs | changed_entry):
-        if path in oversized:
+        if path in document_skips:
             continue
         if not lint_rules.skip_generic_checks(root, path):
             failures.extend(check_markdown_links(root, path))
@@ -276,7 +289,7 @@ def _run_incremental_checks(root: Path, *, proven_trigger_identity: str | None =
 
     # Change 22y1k: the advisory heading check, on the changed documents only.
     _route_sensor_findings("heading_without_blank_line_before",
-                           heading_blank_line_findings(root, changed_docs | changed_entry, skip=oversized),
+                           heading_blank_line_findings(root, changed_docs | changed_entry, skip=document_skips),
                            failures, warnings)
     _route_sensor_findings("markdown_control_character",
                            markdown_control_character_findings(root, changed_docs | changed_entry, skip=oversized),
@@ -325,7 +338,7 @@ def _run_full_checks(root: Path, args: argparse.Namespace, timings: dict | None 
             return failures, warnings, infos
         # Wave 1zrak (1zu4y): an uninspectable record root or folder skips the
         # root-aware validators, as an invalid layout does.
-        refusal = _record_discovery_refusal(root, roots)
+        owners, refusal = _discover_wave_owners(root, roots)
         if refusal:
             failures.extend(refusal)
             return failures, warnings, infos
@@ -351,11 +364,10 @@ def _run_full_checks(root: Path, args: argparse.Namespace, timings: dict | None 
         failures.extend(check_prompt_surface_manifest(root))
         failures.extend(check_prompt_name_migration(root))
         failures.extend(check_wave_docs(root, skip=oversized, warnings=warnings))
-        # Change 22y1k: every Markdown document under the scan roots and at the
-        # repository root; history is excluded by the check itself.
+        document_skips = _document_skips(root, owners, markdown_paths, oversized)
         _route_sensor_findings(
             "heading_without_blank_line_before",
-            heading_blank_line_findings(root, markdown_paths, skip=oversized),
+            heading_blank_line_findings(root, markdown_paths, skip=document_skips),
             failures, warnings)
         _route_sensor_findings("markdown_control_character",
                                markdown_control_character_findings(root, markdown_paths, skip=oversized),
@@ -371,7 +383,7 @@ def _run_full_checks(root: Path, args: argparse.Namespace, timings: dict | None 
         failures.extend(check_memory_docs(root, skip=oversized))
         failures.extend(check_persona_docs(root, skip=oversized))
         failures.extend(check_cross_artifact_consistency(root))
-        warnings.extend(check_migration_edges(root))
+        warnings.extend(check_migration_edges(root, skip=document_skips))
         council_errors, council_warnings = check_prepare_council_verdict(root)
         failures.extend(council_errors)
         warnings.extend(council_warnings)
@@ -390,14 +402,14 @@ def _run_full_checks(root: Path, args: argparse.Namespace, timings: dict | None 
 
     with _timed(timings, "metadata"):
         for path in iter_markdown_docs(root):
-            if path in oversized:
+            if path in document_skips:
                 continue
             if not lint_rules.skip_generic_checks(root, path):
                 failures.extend(check_metadata(root, path))
 
     with _timed(timings, "links"):
         for path in iter_linkable_docs(root):
-            if path in oversized:
+            if path in document_skips:
                 continue
             if not lint_rules.skip_generic_checks(root, path):
                 failures.extend(check_markdown_links(root, path))

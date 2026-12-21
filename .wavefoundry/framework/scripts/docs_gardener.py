@@ -31,6 +31,7 @@ import subprocess_util  # shared subprocess isolation (wave 1p8gu)
 import record_paths  # record roots (wave 1y0gz)
 import line_endings  # the in-place line-ending rule (wave 244in, change 244fj)
 import cli_stdio  # shared UTF-8 stdio reconfigure (wave 1p8gv)
+from wave_lint_lib.helpers import is_wave_evidence
 
 # Activate the shared tool venv IN-PROCESS before any heavy work (wave 1p7pl/1p802). No-op when
 # already in the venv or when it does not exist yet (fresh bootstrap).
@@ -67,12 +68,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--paths",
         nargs="+",
         metavar="REL_PATH",
-        help="Stamp Last verified on these specific docs instead of git-changed docs",
+        help="Stamp only the named docs, excluding wave evidence and archives",
     )
     parser.add_argument(
         "--all-docs",
         action="store_true",
-        help="Stamp Last verified on every markdown doc under docs/ and the record roots instead of git-changed docs",
+        help="Stamp Markdown under docs/ and record roots, excluding wave evidence and archives",
     )
     return parser.parse_args(argv)
 
@@ -177,20 +178,24 @@ def resolve_path_args(root: Path, rel_parts: list[str]) -> list[Path]:
     return resolved
 
 
-def _outside_archive(root: Path, paths: list[Path]) -> list[Path]:
-    """Drop anything under the read-only archive root (wave 1z8ts): archived
-    records are never gardened, whether enumerated, changed or named."""
-    archive = record_paths.load_record_roots(root).archive
-    if archive is None:
-        return paths
-    archive_real = archive.resolve()
+def _stampable_docs(root: Path, paths: list[Path]) -> list[Path]:
+    """Protect archives and raw captures even when selected through an alias."""
+    roots = record_paths.load_record_roots(root)
+    archive = roots.archive.resolve() if roots.archive is not None else None
+    wave_dirs = None
     kept = []
     for path in paths:
         try:
-            if Path(path).resolve().is_relative_to(archive_real):
-                continue
+            target = path.resolve()
         except (OSError, RuntimeError):
             continue
+        if archive is not None and target.is_relative_to(archive):
+            continue
+        if "evidence" in target.parts:
+            if wave_dirs is None:
+                wave_dirs = set(record_paths.discover_wave_dirs(root, roots))
+            if is_wave_evidence(target, wave_dirs):
+                continue
         kept.append(path)
     return kept
 
@@ -320,9 +325,9 @@ def _changed_since_stamp(path: Path, run_date: str) -> bool:
 def resolve_metadata_targets(root: Path, args: argparse.Namespace,
                              run_date: str | None = None) -> list[Path]:
     if args.all_docs:
-        return _outside_archive(root, sorted(iter_markdown_docs(root)))
+        return _stampable_docs(root, sorted(iter_markdown_docs(root)))
     if args.paths:
-        return _outside_archive(root, resolve_path_args(root, args.paths))
+        return _stampable_docs(root, resolve_path_args(root, args.paths))
     # Default mode (change 23qfz): stamp a Git-changed document only when it
     # changed since its stamp and differs from HEAD outside the date line, so
     # an uncommitted document is not re-dated on every later day.
@@ -330,7 +335,7 @@ def resolve_metadata_targets(root: Path, args: argparse.Namespace,
         run_date = date.today().isoformat()
     candidates = [
         path
-        for path in _outside_archive(root, collect_changed_markdown_paths(root))
+        for path in _stampable_docs(root, collect_changed_markdown_paths(root))
         if _changed_since_stamp(path, run_date)
     ]
     heads = _read_head_versions(root, candidates)

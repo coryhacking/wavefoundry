@@ -100,6 +100,7 @@ from .helpers import (
     iter_markdown_docs,
     suppress_lint_refusals,
     is_under_archive_root,
+    is_wave_evidence,
     load_json,
     read_doc_text,
     read_record_text,
@@ -1444,21 +1445,24 @@ def _status_drift_warning(root: Path, wave_md: Path, entry: tuple[str, str | Non
     )
 
 
-def _wave_record_docs(root: Path, roots: record_paths.RecordRoots) -> list[Path]:
+def _wave_record_docs(root: Path, roots: record_paths.RecordRoots, *, include_evidence: bool = True) -> list[Path]:
     """Every ``*.md`` inside a discovered wave folder (wave 1y0gz).
 
     The wave folders come from :func:`record_paths.discover_wave_dirs` (the
     one walk primitive: flat children, or the bounded nested walk that skips
     symlinks, dot-prefixed directories and anything deeper than ``MAX_DEPTH``),
     so lint sees exactly the set the MCP tools see. Within a wave folder the
-    walk is recursive, as the old ``rglob`` was, so evidence sub-documents
-    keep their per-file checks; it does NOT descend into a subdirectory that
+    walk is recursive. Lifecycle callers exclude evidence after file checks
+    so a pasted record cannot supply state. It does NOT descend into a subdirectory that
     itself holds a ``wave.md`` (a nested sub-wave is discovery's business, and
     discovery excludes it), so the docs lint reads belong to exactly the
     discovered wave folders."""
     docs: list[Path] = []
-    for wave_dir in lint_wave_dirs(root, roots):
-        docs.extend(_wave_folder_docs(wave_dir, root))
+    wave_dirs = set(lint_wave_dirs(root, roots))
+    for wave_dir in sorted(wave_dirs):
+        for path in _wave_folder_docs(wave_dir, root):
+            if include_evidence or not is_wave_evidence(path, wave_dirs):
+                docs.append(path)
     return sorted(docs)
 
 
@@ -1515,7 +1519,7 @@ def _collect_wave_state(root: Path) -> tuple[dict[str, WaveRecord], dict[str, Wo
     roots = resolve_record_roots(root)
     if roots is None:
         return waves, records  # invalid record layout: fail closed (reported by the callers)
-    for path in _wave_record_docs(root, roots):
+    for path in _wave_record_docs(root, roots, include_evidence=False):
         if path.name == "README.md":
             continue
         rel = relative_to_root(root, path)
@@ -1575,7 +1579,7 @@ def check_closed_wave_requirements(root: Path) -> list[str]:
     terminal_statuses = {"complete", "completed", "deferred", "moved", "superseded", "closed"}
     handoff_text = read_text(root / "docs/agents/session-handoff.md") if (root / "docs/agents/session-handoff.md").exists() else ""
 
-    for path in _wave_record_docs(root, roots):
+    for path in _wave_record_docs(root, roots, include_evidence=False):
         if path.name == "README.md":
             continue
         rel = relative_to_root(root, path)
@@ -2072,7 +2076,7 @@ def check_wave_docs(root: Path, only: set[Path] | None = None, skip: set[Path] |
                 reported_drift.add((wave_md, entry[0]))
                 warnings.append(_status_drift_warning(root, wave_md, entry))
 
-    for path in _wave_record_docs(root, roots):
+    for path in _wave_record_docs(root, roots, include_evidence=False):
         rel = relative_to_root(root, path)
         if path.name == "README.md":
             continue
@@ -2877,7 +2881,7 @@ def check_cross_artifact_consistency(root: Path) -> list[str]:
     return failures
 
 
-def check_migration_edges(root: Path) -> list[str]:
+def check_migration_edges(root: Path, *, skip=frozenset()) -> list[str]:
     warnings: list[str] = []
     roots = resolve_record_roots(root)
     if roots is None:
@@ -2892,7 +2896,7 @@ def check_migration_edges(root: Path) -> list[str]:
         if not doc_root.exists():
             continue
         for path in sorted(doc_root.rglob("*.md")):
-            if _is_archived_legacy_wave_doc(root, path):
+            if path in skip or _is_archived_legacy_wave_doc(root, path):
                 continue
             text = read_doc_text(root, path)
             if text is None:

@@ -2,9 +2,17 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-10-09
+Last verified: 2026-12-21
 
 What `docs-lint` deliberately does *not* flag, and why. Maintained for security review and enterprise audit — every entry here represents a check that does not run.
+
+## Markdown captured as wave evidence
+
+Save original Markdown under a discovered wave’s direct `evidence/` folder, for example `evidence/run-1/output.md`. This works under configured wave roots without a rules file or a second file extension.
+
+Full and changed-file lint skip document metadata, heading spacing and outgoing links in captures. Quoted record fields cannot supply wave or spec state. The docs gardener leaves captured dates alone, even for explicitly named files.
+
+File safety and size checks, control character checks and secret scanning still apply. Link to the capture from the wave or spec so lint can detect a missing file. The review ledger remains authoritative. Other directories named `evidence` get no special treatment.
 
 ## Transient-directory exclusion list
 

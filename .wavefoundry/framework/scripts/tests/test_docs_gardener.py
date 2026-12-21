@@ -731,6 +731,40 @@ class DefaultModeStampRuleTests(unittest.TestCase):
                    if line.startswith("docs-gardener: updated ")]
         return paths, updated
 
+    def test_wave_evidence_preserved_in_every_scope(self):
+        import vocabulary_profile
+
+        folder = f"{dg.record_paths.WAVES_ROOT}/12345 example"
+        self._commit(f"{folder}/{vocabulary_profile.RECORD_FILENAME}", self._text(_day(-10)))
+        capture = f"{folder}/evidence/log/raw.md"
+        other = "docs/evidence/ordinary.md"
+        raw = self._commit(capture, self._text(_day(-10)))
+        doc = self._commit(other, self._text(_day(-10)))
+        original = self._text(_day(-10), "Recorded output", newline="\r\n")
+        for args in ([], ["--paths", capture, other], ["--all-docs"]):
+            with self.subTest(args=args):
+                raw.write_bytes(original)
+                doc.write_bytes(original)
+                paths, _ = self._run(*args)
+                self.assertIn(other, paths)
+                self.assertNotIn(capture, paths)
+                self.assertEqual(raw.read_bytes(), original)
+
+    def test_wave_evidence_preserved_through_alias(self):
+        import vocabulary_profile
+
+        folder = f"{dg.record_paths.WAVES_ROOT}/12345 example"
+        self._commit(f"{folder}/{vocabulary_profile.RECORD_FILENAME}", self._text(_day(-10)))
+        original = self._text(_day(-10))
+        raw = self._commit(f"{folder}/evidence/raw.md", original)
+        try:
+            (self.root / "docs/alias.md").symlink_to(raw)
+        except OSError as exc:
+            self.skipTest(f"symlink unavailable: {exc}")
+        self._run("--paths", "docs/alias.md")
+        self._run("--all-docs")
+        self.assertEqual(raw.read_bytes(), original)
+
     def test_edit_is_stamped_once_and_a_later_run_writes_nothing(self) -> None:
         # AC-1: first edit stamped by a run with the local today (no --date);
         # a later day's run with no further edit leaves the file alone.

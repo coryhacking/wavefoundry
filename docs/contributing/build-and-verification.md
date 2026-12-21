@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-19
+Last verified: 2026-12-21
 
 ## Verification Commands
 
@@ -23,6 +23,12 @@ python3 .wavefoundry/framework/scripts/run_tests.py
 ```
 
 ### Project documentation exclusions
+
+Keep captured Markdown in the wave’s own `evidence/` folder. For example, save
+`evidence/run-1/output.md` unchanged and link it from the wave or spec. Lint
+checks the reference and file safety while skipping metadata, heading spacing,
+outgoing links and record interpretation inside the capture. The docs gardener
+preserves its original dates. No local rule or `.md.txt` suffix is needed.
 
 Keep existing guides at their current locations and list deliberate generic-lint
 exclusions in optional `docs/lint-rules.toml`, following the TOML naming style of

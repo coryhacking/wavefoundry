@@ -6986,6 +6986,32 @@ class RecordLayoutLintTests(unittest.TestCase):
         self.assertTrue(any(f"{record.relative_to(root).as_posix()}: unrecognized Status value 'typo'"
                             in message for message in findings), findings)
 
+    def test_wave_evidence_uses_relocated_nested_owners(self):
+        from wave_lint_lib import cli
+        from wave_lint_lib.helpers import read_text_cache_clear
+
+        root = self.copy_fixture()
+        self.addCleanup(shutil.rmtree, root)
+        source = self._waves(root)
+        layout = dict(self.RELOCATED_LAYOUT, nested=True, max_depth=3)
+        self._apply(**layout)
+        waves = self._relocate_waves(root, self.RELOCATED_WAVES, source)
+        owner = waves / "feature" / self.FIXTURE_WAVE_DIR
+        owner.parent.mkdir()
+        (waves / owner.name).rename(owner)
+        capture = owner / "evidence/run/output.md"
+        ordinary = owner.parent / "evidence/run/output.md"
+        for path in (capture, ordinary):
+            path.parent.mkdir(parents=True)
+            path.write_text("# Raw\n[broken](absent.md)\n", encoding="utf-8")
+        full = self._run_lint_with_layout(root, layout)
+        read_text_cache_clear()
+        with patch.object(cli, "_get_changed_files", return_value={capture, ordinary}):
+            errors, warnings = cli._run_incremental_checks(root)
+        for report in (full.stderr, "\n".join(errors + warnings)):
+            self.assertIn(ordinary.relative_to(root).as_posix() + ": missing", report)
+            self.assertNotIn(capture.relative_to(root).as_posix() + ":", report)
+
     def test_default_layout_paths_are_byte_identical(self) -> None:
         from wave_lint_lib.helpers import resolve_record_roots
         from wave_lint_lib.wave_validators import check_wave_roots
@@ -7615,6 +7641,61 @@ class DocsLintExclusionTests(_DocsLintFixture, unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         return path
+
+    def _evidence_reports(self, *changed):
+        from wave_lint_lib import cli
+        from wave_lint_lib.helpers import read_text_cache_clear
+
+        full = self.run_docs_lint(self.root)
+        read_text_cache_clear()
+        with patch.object(cli, "_get_changed_files", return_value=set(changed)):
+            errors, warnings = cli._run_incremental_checks(self.root)
+        return [(full.returncode, full.stderr), (int(bool(errors)), "\n".join(errors + warnings))]
+
+    def test_wave_evidence_accepts_raw_text_without_creating_records(self):
+        from wave_lint_lib.wave_validators import _build_wave_inventory
+
+        wave = self.root / self.WAVE_DOC_PATH
+        before = _build_wave_inventory(self.root)
+        self.assertIn(self.VALID_WAVE_ID, before[0])
+        raw = self.doc(wave.parent / "evidence/run/output.md",
+                       "Transcript\n## Results\n[original](missing.md)\n"
+                       + vocabulary_profile.id_line("12345 phantom")
+                       + "\n\n## Specs\n\nSpec ID: `12346-enh phantom`\nSpec Status: `bogus`\n")
+        with wave.open("a", encoding="utf-8") as stream:
+            stream.write("\n[Output](evidence/run/output.md)\n")
+        for code, report in self._evidence_reports(raw, wave):
+            self.assertEqual(code, 0, report)
+            self.assertNotIn("evidence/run/output.md:", report)
+        self.assertEqual(_build_wave_inventory(self.root), before)
+        raw.unlink()
+        for code, report in self._evidence_reports(wave):
+            self.assertNotEqual(code, 0)
+            self.assertIn("broken link → evidence/run/output.md", report)
+
+    def test_wave_evidence_retains_safety_and_neighbor_checks(self):
+        folder = self.WAVE_DOC_PATH.parent
+        control = self.doc(folder / "evidence/raw.md", "output\x07\n")
+        large = self.doc(folder / "evidence/large.md", "x" * (5 * 1024 * 1024 + 1))
+        other = self.doc(folder / "notes/evidence/output.md")
+        outside = self.doc("docs/evidence/output.md")
+        for code, report in self._evidence_reports(control, large, other, outside):
+            self.assertNotEqual(code, 0)
+            self.assertIn("U+0007", report)
+            self.assertIn("large.md: 5242881 bytes exceeds", report)
+            for path in (other, outside):
+                self.assertIn(path.relative_to(self.root).as_posix() + ": missing", report)
+
+    def test_wave_evidence_refuses_linked_files(self):
+        path = self.root / self.WAVE_DOC_PATH.parent / "evidence/alias.md"
+        path.parent.mkdir()
+        try:
+            path.symlink_to(self.root / self.WAVE_DOC_PATH)
+        except OSError as exc:
+            self.skipTest(f"symlink unavailable: {exc}")
+        for code, report in self._evidence_reports(path):
+            self.assertNotEqual(code, 0)
+            self.assertIn("evidence/alias.md: record document refused", report)
 
     def test_full_and_incremental_literal_matching_and_incoming_links(self):
         from datetime import date

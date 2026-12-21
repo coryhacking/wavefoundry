@@ -133,6 +133,13 @@ def _identity(st: os.stat_result) -> tuple[int, int, int, int]:
     return (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
 
 
+def is_wave_evidence(path: Path, wave_dirs: set[Path]) -> bool:
+    """Only a discovered wave's direct evidence/ subtree holds captures."""
+    return "evidence" in path.parts and any(
+        parent.name == "evidence" and parent.parent in wave_dirs for parent in path.parents
+    )
+
+
 def is_record_document(root: Path, path: Path) -> bool:
     """True when ``path`` is a ``*.md`` entry lexically under the resolved waves or plans root.
     An invalid layout has no record roots (it is reported fail-closed elsewhere)."""

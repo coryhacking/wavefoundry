@@ -6,7 +6,9 @@ Last verified: 2026-12-21
 
 ## Current state
 
-No wave is open. On 2026-12-21 the operator approved closure of [26mji](../waves/26mji%20windows-role-permissions/wave.md). The Windows Investigator migration preserves inherited access and edited role content. Both native runners reproduced the 1.64.0 failure and passed the candidate checks. The operator requested a push before release qualification of the two compatibility profiles for 1.64.1.
+No wave is open. On 2026-12-21 the operator approved closure of [26mjk](../waves/26mjk%20wave-evidence-lint/wave.md). Teams can save raw Markdown in a wave’s `evidence/` folder while retaining safety and incoming link checks. The docs gardener preserves captured dates.
+
+On 2026-12-21 the operator approved closure of [26mji](../waves/26mji%20windows-role-permissions/wave.md). The Windows Investigator migration preserves inherited access and edited role content. Both native runners reproduced the 1.64.0 failure and passed the candidate checks. The operator requested a push before release qualification of the two compatibility profiles for 1.64.1.
 
 On 2026-12-20 the operator approved closure of [26kru](../waves/26kru%20automatic-delivery-review-and-walkthroughs/wave.md) for automatic delivery review and both walkthroughs, then [26lyg](../waves/26lyg%20preserve-edited-guru-surfaces/wave.md) for preserving edited Guru roles. All three 1.64.0 qualification profiles passed without exceptions.
 
