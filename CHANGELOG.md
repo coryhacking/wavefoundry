@@ -8,6 +8,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.64.2] - 2026-12-21
+
+### Fixed
+
+- You can save raw Markdown directly in a wave’s `evidence/` folder or its subfolders. Lint skips metadata, heading spacing and outgoing links in captures. It ignores quoted wave and spec fields while still checking file safety, secrets and links to evidence from waves and specs. The docs gardener preserves captured dates. Wave 26mjk / 26mjj.
+
 ## [1.64.1] - 2026-12-21
 
 ### Fixed
