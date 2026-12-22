@@ -6,7 +6,9 @@ Last verified: 2026-12-21
 
 ## Current state
 
-No wave is open. On 2026-12-21 the operator approved closure of [26mjk](../waves/26mjk%20wave-evidence-lint/wave.md). Teams can save raw Markdown in a wave’s `evidence/` folder while retaining safety and incoming link checks. The docs gardener preserves captured dates.
+No wave is open. [26p38](../waves/26p38%20accurate-memory-review-reporting/wave.md) closed on 2026-12-21. Historical reporting excludes purged drafts and distinguishes missing records from candidates to validate. All ten criteria were met with no deferrals.
+
+On 2026-12-21 the operator approved closure of [26mjk](../waves/26mjk%20wave-evidence-lint/wave.md). Teams can save raw Markdown in a wave’s `evidence/` folder while retaining safety and incoming link checks. The docs gardener preserves captured dates.
 
 On 2026-12-21 the operator approved closure of [26mji](../waves/26mji%20windows-role-permissions/wave.md). The Windows Investigator migration preserves inherited access and edited role content. Both native runners reproduced the 1.64.0 failure and passed the candidate checks. The operator requested a push before release qualification of the two compatibility profiles for 1.64.1.
 

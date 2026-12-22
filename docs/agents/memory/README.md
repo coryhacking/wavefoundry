@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-10-16
+Last verified: 2026-12-21
 
 Typed, evidence-backed memory records for the agent memory layer: prior failed
 attempts, operator preferences, fragile files, review findings, environment
@@ -172,7 +172,11 @@ not attempted here.
 
 ### Historical backfill on demand
 
-Setup and upgrade synchronize one advisory inventory pass and report distinct closed waves without memory plus candidates awaiting validation. Reporting reads those rows without a second inventory walk; it has no fixed time or byte bound. Inventory or memory-state errors report unavailable by exception type and never pause installation or index publication. Run **Review memories** (`memory_backfill(mode="create")`, then `memory_validate`) when you choose to curate history; ordinary incremental indexing refreshes candidates and judgments.
+Setup and upgrade inventory history once. Closed waves without memory may yield new drafts. The separate candidate count covers outstanding sources. Reminders can repeat while work remains. Two zero counts need no historical review. Inventory or memory-state errors report unavailable by exception type and never pause installation or index publication. Reporting reads the inventory without a second walk and has no fixed time or byte bound.
+
+Run **Review memories** when you choose to curate history. Inspect the page from `memory_backfill(mode="create")` and use `memory_validate` only for `pending` entries. A missing record without a purge marker stays on the list as `missing` and counts toward the `missing_records` subtotal. Investigate its source event first. Another memory may have reused the ID.
+
+Purged sources count toward historical drafts only. A matching live or archived record still counts according to its validation if deletion stopped after writing the purge marker. Ordinary incremental indexing refreshes candidates and judgments.
 
 The manual tool retains bounded batches, random claims, cursors and replay. Its worklist includes pending sources from older runs exactly once, and completed waves at the current fingerprint (including no-source dispositions) are not reclaimed. `entry_path` is a deprecated compatibility argument; it does not turn manual extraction into an upgrade continuation. All memory writers are refused while a retained upgrade checkpoint exists. Finish that checkpoint through its owning recovery before Review memories.
 

@@ -281,7 +281,8 @@ class SetupWavefoundryTests(unittest.TestCase):
     def test_pending_memory_full_core_still_writes_advisory_stamp(self):
         import memory_backfill
 
-        summary = {"run_id": "test-run", "state": "awaiting_validation", "eligible_waves": 1}
+        summary = {"run_id": "test-run", "state": "indexed", "eligible_waves": 1,
+                   "remaining_waves": 0, "candidates_pending": 1}
         setup_index = Mock()
         setup_index.main.return_value = 0
         with patch.object(self.mod, "_load_setup_index", return_value=setup_index), \
@@ -292,6 +293,7 @@ class SetupWavefoundryTests(unittest.TestCase):
              redirect_stdout(io.StringIO()) as stdout:
             self.assertEqual(self.mod.main([]), 0)
         self.assertIn("Historical memory:", stdout.getvalue())
+        self.assertIn('"candidates_awaiting_validation": 1', stdout.getvalue())
         self.assertIn("Review memories", stdout.getvalue())
         self.write_setup_stamp_mock.assert_called_once_with(Path.cwd().resolve())
 

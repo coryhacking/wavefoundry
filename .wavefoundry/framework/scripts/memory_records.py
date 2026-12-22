@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 import tempfile
 import time
@@ -1361,8 +1362,14 @@ def _purge_disposition_path(root: Path) -> Path:
 def load_purged_source_event_digests(root: Path) -> set[str]:
     """Load the repo-visible, non-indexed finality authority for purged sources."""
     path = _purge_disposition_path(root)
-    if not path.is_file():
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
         return set()
+    except OSError as exc:
+        raise ValueError("memory purge disposition authority is unreadable") from exc
+    if not stat.S_ISREG(mode):
+        raise ValueError("memory purge disposition authority must be a regular file")
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:

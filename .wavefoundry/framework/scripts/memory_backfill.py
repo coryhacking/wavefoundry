@@ -48,7 +48,7 @@ _LIFECYCLE_UNAVAILABLE = "lifecycle-inventory-unavailable"
 _lifecycle_runs: dict[tuple[str, str], str] = globals().get("_lifecycle_runs", {})
 _lifecycle_sync: dict[tuple[str, str], dict[str, Any]] = {}
 _RETIRED_STATES = frozenset({"ready_for_index", "publishing_index"})
-REVIEW_MEMORIES = "Run Review memories: memory_backfill(mode='create') then memory_validate."
+RETRY_REPORT = "Check the historical memory state and retry the inventory."
 
 
 def _now() -> str:
@@ -483,15 +483,36 @@ def begin_lifecycle_inventory(root: Path) -> None:
 
 def project_historical_memory_report(value: object) -> dict[str, Any]:
     """Publish only the fixed advisory shape, never arbitrary checkpoint data."""
-    if isinstance(value, dict):
-        counts = ("closed_waves_without_memory", "candidates_awaiting_validation")
-        if all(type(value.get(key)) is int and value[key] >= 0 for key in counts):
-            return {**{key: value[key] for key in counts}, "next_step": REVIEW_MEMORIES}
-        if value.get("status") == "unavailable":
-            reason = value.get("reason")
-            if isinstance(reason, str) and reason.isidentifier() and len(reason) <= 80:
-                return {"status": "unavailable", "reason": reason, "next_step": REVIEW_MEMORIES}
-    return {"status": "unavailable", "reason": "invalid_report", "next_step": REVIEW_MEMORIES}
+    unavailable = {"status": "unavailable", "reason": "invalid_report", "next_step": RETRY_REPORT}
+    if not isinstance(value, dict):
+        return unavailable
+    if "status" in value:
+        reason = value.get("reason")
+        if (value["status"] == "unavailable" and isinstance(reason, str)
+                and reason.isidentifier() and len(reason) <= 80):
+            unavailable["reason"] = reason
+        return unavailable
+
+    waves = value.get("closed_waves_without_memory")
+    pending = value.get("candidates_awaiting_validation")
+    missing = value.get("missing_records", 0)
+    if any(type(n) is not int or n < 0 for n in (waves, pending, missing)) or missing > pending:
+        return unavailable
+
+    # Older checkpoints have only aggregate counts. Inspect before suggesting validation.
+    report = {"closed_waves_without_memory": waves, "candidates_awaiting_validation": pending}
+    if missing:
+        report["missing_records"] = missing
+    reasons = []
+    if pending > missing:
+        reasons.append("inspect outstanding sources before validation")
+    if waves:
+        reasons.append("check closed waves for possible backfill")
+    steps = ["Run Review memories to " + " and ".join(reasons) + "."] if reasons else []
+    if missing:
+        steps.append("Investigate missing records in the backfill worklist.")
+    report["next_step"] = " ".join(steps) or "No historical memory work pending."
+    return report
 
 
 def ensure_run(root: Path, entry_path: str = "manual") -> str:
@@ -567,12 +588,14 @@ def historical_memory_report(root: Path, *, entry_path: str | None = None) -> di
                 finally:
                     conn.close()
         if summary.get("report_status") == "unavailable":
-            return {"status": "unavailable", "reason": summary["last_failure"], "next_step": REVIEW_MEMORIES}
-        return {"closed_waves_without_memory": int(summary["remaining_waves"]) + int(summary.get("failures", 0)),
-                "candidates_awaiting_validation": int(summary["candidates_pending"]),
-                "next_step": REVIEW_MEMORIES}
+            return project_historical_memory_report({"status": "unavailable", "reason": summary["last_failure"]})
+        return project_historical_memory_report({
+            "closed_waves_without_memory": summary["remaining_waves"] + summary.get("failures", 0),
+            "candidates_awaiting_validation": summary["candidates_pending"],
+            "missing_records": summary.get("missing_records", 0),
+        })
     except Exception as exc:
-        return {"status": "unavailable", "reason": type(exc).__name__, "next_step": REVIEW_MEMORIES}
+        return project_historical_memory_report({"status": "unavailable", "reason": type(exc).__name__})
 
 
 def _cross_run_summary(root: Path, conn) -> dict[str, Any]:
@@ -901,21 +924,17 @@ def fail_claim(
         conn.close()
 
 
-def _memory_outcomes(root: Path, run_id: str) -> dict[str, int]:
-    """Count current dispositions for source events created by this run."""
+_VERDICTS = {"promote": "promoted", "retain": "retained", "reject": "rejected", "rewrite": "rewritten"}
 
-    try:
-        import memory_records
 
-        records = memory_records.load_memory_records(root)
-    except (ImportError, OSError):
-        records = []
-    statuses = {
-        str(record.get("memory_id") or ""): (
-            str(record.get("status") or ""),
-            str(record.get("validation") or ""),
-        )
-        for record in records
+def _reported_sources(root: Path) -> Iterable[tuple[sqlite3.Row, str]]:
+    """Classify each newest source across runs, leaving draft history intact."""
+    import memory_records
+
+    purged = memory_records.load_purged_source_event_digests(root)
+    records = {
+        (record["memory_id"], record.get("source_event") or ""): record
+        for record in memory_records.load_memory_records(root)
         if record.get("memory_id")
     }
     conn = _connect(root)
@@ -923,6 +942,19 @@ def _memory_outcomes(root: Path, run_id: str) -> dict[str, int]:
         sources = _source_rows(conn)
     finally:
         conn.close()
+    for row in sources:
+        mid, event = row["memory_id"], row["source_event"]
+        # IDs can be reused. Only eventless legacy records allow an ID-only match.
+        record = records.get((mid, event)) or records.get((mid, ""))
+        if record is not None:
+            # A purge can stop between recording its disposition and deleting the body.
+            yield row, _VERDICTS.get(record.get("validation"), "pending")
+        elif memory_records.source_event_digest(event) not in purged:
+            yield row, "missing"
+
+
+def _memory_outcomes(root: Path, run_id: str) -> dict[str, int]:
+    """Count outstanding sources and current verdicts across runs."""
     result = {
         "candidates_pending": 0,
         "promoted": 0,
@@ -930,20 +962,13 @@ def _memory_outcomes(root: Path, run_id: str) -> dict[str, int]:
         "rejected": 0,
         "rewritten": 0,
     }
-    for row in sources:
-        status, validation = statuses.get(str(row["memory_id"]), ("missing", "pending"))
-        if validation == "pending" or status == "missing":
+    for _, state in _reported_sources(root):
+        if state in {"pending", "missing"}:
             result["candidates_pending"] += 1
-        elif validation == "promote":
-            result["promoted"] += 1
-        elif validation == "retain":
-            result["retained"] += 1
-        elif validation == "reject":
-            result["rejected"] += 1
-        elif validation == "rewrite":
-            result["rewritten"] += 1
+            if state == "missing":
+                result["missing_records"] = result.get("missing_records", 0) + 1
         else:
-            result["candidates_pending"] += 1
+            result[state] += 1
     return result
 
 
@@ -953,42 +978,17 @@ def _validation_worklist(
     *,
     limit: int = MAX_CANDIDATES_PER_CALL,
 ) -> dict[str, Any]:
-    """Return the next deterministic, run-scoped pending validation page."""
-
-    try:
-        import memory_records
-
-        records = {
-            str(record.get("memory_id") or ""): record
-            for record in memory_records.load_memory_records(root)
-            if record.get("memory_id")
+    """Filter resolved events before calculating the next cross-run page."""
+    pending = [
+        {
+            "wave_id": str(row["wave_id"]),
+            "source_event": str(row["source_event"]),
+            "memory_id": str(row["memory_id"] or ""),
+            "state": state,
         }
-    except (ImportError, OSError):
-        records = {}
-    conn = _connect(root)
-    try:
-        sources = _source_rows(conn)
-    finally:
-        conn.close()
-    pending: list[dict[str, str]] = []
-    for row in sources:
-        source_event = str(row["source_event"])
-        memory_id = str(row["memory_id"] or "")
-        record = records.get(memory_id)
-        if record is not None and str(record.get("validation") or "") != "pending":
-            continue
-        pending.append(
-            {
-                "wave_id": str(row["wave_id"]),
-                "source_event": source_event,
-                "memory_id": (
-                    str(record.get("memory_id") or memory_id)
-                    if record is not None
-                    else memory_id
-                ),
-                "state": "pending" if record is not None else "missing",
-            }
-        )
+        for row, state in _reported_sources(root)
+        if state in {"pending", "missing"}
+    ]
     page_limit = max(1, min(int(limit), MAX_CANDIDATES_PER_CALL))
     page = pending[:page_limit]
     return {
@@ -1019,7 +1019,8 @@ def _run_summary(root: Path, run_id: str) -> dict[str, Any]:
             state = "indexed"
             if str(run["state"]) != "indexed":
                 conn.execute("UPDATE memory_backfill_runs SET state='indexed',updated_at=? WHERE run_id=?", (_now(), run_id))
-        elif state == "inventory_pending":
+        else:
+            # Loss can surface after completion without a changed wave fingerprint.
             state = "awaiting_validation"
         return {"run_id": run_id, "entry_path": str(run["entry_path"]), "state": state,
                 "eligible_waves": len(rows), "remaining_waves": remaining,

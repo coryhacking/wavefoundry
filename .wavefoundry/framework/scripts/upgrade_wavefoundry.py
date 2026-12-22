@@ -4913,7 +4913,7 @@ def _historical_memory_report(root: Path) -> dict:
     import upgrade_lib
     import memory_backfill
     if root is None:
-        return {"status": "unavailable", "reason": "root_not_provided", "next_step": memory_backfill.REVIEW_MEMORIES}
+        return {"status": "unavailable", "reason": "root_not_provided", "next_step": memory_backfill.RETRY_REPORT}
     lock = upgrade_lib.read_upgrade_lock(root) or {}
     recorded = lock.get("historical_memory_report")
     if recorded is not None:

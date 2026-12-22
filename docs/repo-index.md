@@ -35,25 +35,25 @@ between the markers is machine-maintained; the surrounding narrative is not.
 
 | Area | Path | Kind | Size (nodes) |
 | ---- | ---- | ---- | ------------ |
-| tests | `.wavefoundry/framework/scripts/tests` | code | 26055 |
-| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1809 |
-| scripts/upgrade_extensions | `.wavefoundry/framework/scripts` | code | 623 |
-| setup | `.wavefoundry/framework/scripts` | code | 510 |
-| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 495 |
-| record_paths | `.wavefoundry/framework/scripts` | code | 484 |
+| tests | `.wavefoundry/framework/scripts/tests` | code | 26069 |
+| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1883 |
+| scripts/upgrade_extensions | `.wavefoundry/framework/scripts` | code | 633 |
+| docs | `docs` | code | 525 |
+| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 518 |
+| memory/1ywls-mem decision-the-server-package-is-wf-server-reached-through-fla | `.wavefoundry/framework/scripts` | code | 472 |
 | graph | `.wavefoundry/framework/scripts` | code | 425 |
-| memory/1ywls-mem decision-the-server-package-is-wf-server-reached-through-fla | `.wavefoundry/framework/scripts` | code | 324 |
-| dashboard_lib | `.wavefoundry/framework/scripts` | code | 307 |
-| 1xny3 sqlite-graph-consolidation-evaluation | `docs/waves/1xny3 sqlite-graph-consolidation-evaluation` | code | 286 |
-| wave_lint_lib | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 246 |
+| setup | `.wavefoundry/framework/scripts` | code | 378 |
+| 1xny3 sqlite-graph-consolidation-evaluation | `docs/waves/1xny3 sqlite-graph-consolidation-evaluation` | code | 325 |
+| wave_lint_lib | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 316 |
+| run_tests | `.wavefoundry/framework/scripts` | code | 249 |
 | action_record | `.wavefoundry/framework/scripts` | code | 234 |
 | dashboard | `.wavefoundry/framework/dashboard` | code | 232 |
 | chunker | `.wavefoundry/framework/scripts` | code | 229 |
-| run_tests | `.wavefoundry/framework/scripts` | code | 211 |
-| upgrade_extensions | `.wavefoundry/framework/scripts` | code | 151 |
+| upgrade_extensions | `.wavefoundry/framework/scripts` | code | 147 |
 | scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 118 |
 | memory_eval | `.wavefoundry/framework/scripts` | code | 100 |
 | contained_files | `.wavefoundry/framework/scripts` | code | 86 |
+| tensorwell_client | `.wavefoundry/framework/scripts` | code | 68 |
 | oracle | `.wavefoundry/framework/scripts/tests/oracle` | code | 52 |
 | gen_codebase_map | `.wavefoundry/framework/scripts` | code | 50 |
 | graph_cluster | `.wavefoundry/framework/scripts` | code | 47 |

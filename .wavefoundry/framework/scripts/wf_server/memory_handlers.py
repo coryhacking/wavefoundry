@@ -1563,15 +1563,20 @@ def memory_backfill_response(
         # presentation detail. Candidate bodies never appear in this response.
         payload["processed"] = []
         payload["last_failure"] = str(payload.get("last_failure") or "")[:256]
-    if summary["state"] == "awaiting_validation":
-        next_tools = ["memory_validate", "memory_backfill"]
-        usage = (
-            "validate each data.validation_worklist[].memory_id, then call "
-            "memory_backfill(mode='create') for the next exact page"
-        )
-    else:
-        next_tools = ["memory_search"]
-        usage = "memory_search(); run Review memories for the next on-demand review."
+    states = {item["state"] for item in worklist["validation_worklist"]}
+    next_tools = []
+    steps = []
+    if "pending" in states:
+        next_tools.append("memory_validate")
+        steps.append("Validate only pending entries in data.validation_worklist.")
+    if "missing" in states:
+        steps.append("Investigate missing records by source event before retrying.")
+    if summary["failures"]:
+        steps.append("Check failed waves before retrying.")
+    if states or summary["failures"] or summary["remaining_waves"]:
+        next_tools.append("memory_backfill")
+        steps.append("Call memory_backfill(mode='create') to continue.")
+    usage = " ".join(steps) or "Historical memory backfill is complete."
     return server_impl._response(
         "ok",
         payload,

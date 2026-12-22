@@ -125,6 +125,184 @@ class HistoricalMemoryBackfillTests(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def _review_batch(self):
+        result = server_impl.memory_backfill_response(self.root, mode="create")
+        self.assertEqual(result["status"], "ok", result)
+        return result
+
+    def _review_drafts(self, count=1):
+        refresh = mock.patch.object(server_impl, "_trigger_background_index_refresh_for_paths")
+        refresh.start()
+        self.addCleanup(refresh.stop)
+        wave = self._wave("1aaa closed", decision=count == 1)
+        if count > 1:
+            self._add_decisions(wave, count)
+        data = self._review_batch()["data"]
+        self.assertEqual(data["candidates_pending"], count)
+        return data["validation_worklist"]
+
+    def _reject_draft(self, item):
+        rejected = server_impl.memory_validate_response(
+            self.root, item["memory_id"], "reject", "Decision duplicated.",
+            "Duplicate material in foo.py.", True, True, "duplicates",
+        )
+        self.assertEqual(rejected["status"], "ok", rejected)
+
+    def _purge_draft(self, item):
+        self._reject_draft(item)
+        result = server_impl.memory_purge_response(self.root, item["memory_id"], True, True)
+        self.assertEqual(result["status"], "ok", result)
+
+    def test_review_reporting_purge_completes_before_any_intervening_summary(self):
+        first, = self._review_drafts()
+        self._purge_draft(first)
+        for _ in range(2):
+            response = self._review_batch()
+            data = response["data"]
+            self.assertEqual(data["candidates_pending"], 0)
+            self.assertEqual(data["validation_worklist"], [])
+            self.assertEqual(data["rejected"], 0)
+            self.assertEqual(data["state"], "indexed")
+            self.assertNotIn("Review memories", response["usage"])
+            memory_backfill.begin_lifecycle_inventory(self.root)
+            report = memory_backfill.historical_memory_report(self.root, entry_path="setup")
+            self.assertEqual(report["candidates_awaiting_validation"], 0)
+            self.assertNotIn("Review memories", report["next_step"])
+
+    def test_review_reporting_reused_id_contributes_one_verdict(self):
+        first, = self._review_drafts()
+        self._purge_draft(first)
+        self._review_batch()
+        self._wave("1aab later", change_id="1abd-enh another-decision")
+        # Force ID reuse even if the date rolls over between the two drafts.
+        records = server_impl._load_script("memory_records")
+        with mock.patch.object(records, "mint_memory_id", return_value=first["memory_id"]) as mint:
+            second = self._review_batch()["data"]
+            mint.assert_called_once()
+        self.assertEqual(second["state"], "awaiting_validation")
+        self.assertEqual(second["candidates_drafted"], 2)
+        self.assertEqual(second["candidates_pending"], 1)
+        item, = second["validation_worklist"]
+        self.assertEqual(item["memory_id"], first["memory_id"])
+        self.assertNotEqual(item["source_event"], first["source_event"])
+        promoted = server_impl.memory_validate_response(
+            self.root, item["memory_id"], "promote", "Reuse the local decision.",
+            "The new decision still matches foo.py.", True, True, "none",
+        )
+        self.assertEqual(promoted["status"], "ok", promoted)
+        final = self._review_batch()["data"]
+        self.assertEqual((final["promoted"], final["state"]), (1, "indexed"))
+        # Losing the old marker must never attribute the new verdict to the old source.
+        (self.root / memory_records.MEMORY_PURGE_DISPOSITIONS).unlink()
+        lost = self._review_batch()
+        self.assertEqual(lost["data"]["promoted"], 1)
+        self.assertEqual(lost["data"]["validation_worklist"], [{**first, "state": "missing"}])
+        self.assertEqual(lost["data"]["state"], "awaiting_validation")
+        self.assertNotIn("memory_validate", lost["next_tools"])
+
+    def test_review_reporting_lost_purged_and_live_before_paging(self):
+        purged, lost, live = self._review_drafts(3)
+        self._purge_draft(purged)
+        folder = self.root / memory_records.MEMORY_DIR
+        (folder / (lost["memory_id"] + ".md")).unlink()
+        response = self._review_batch()
+        data = response["data"]
+        self.assertEqual(data["candidates_pending"], 2)
+        self.assertEqual(data["candidates_drafted"], 3)
+        self.assertEqual(data["validation_worklist"], [{**lost, "state": "missing"}, live])
+        self.assertIn("memory_validate", response["next_tools"])
+        self.assertIn("missing", response["usage"])
+        page = memory_backfill.validation_worklist(self.root, data["run_id"], limit=1)
+        self.assertEqual(page["validation_worklist"], [{**lost, "state": "missing"}])
+        self.assertEqual(page["validation_worklist_remaining"], 1)
+        self._purge_draft(live)
+        for _ in range(2):
+            result = self._review_batch()
+            self.assertNotIn("memory_validate", result["next_tools"])
+            self.assertIn("missing", result["usage"])
+            memory_backfill.begin_lifecycle_inventory(self.root)
+            report = memory_backfill.historical_memory_report(self.root, entry_path="upgrade")
+            self.assertEqual(report["candidates_awaiting_validation"], 1)
+            self.assertIn("missing", report["next_step"])
+            self.assertEqual(memory_backfill.project_historical_memory_report(report), report)
+
+    def test_review_reporting_marker_never_hides_matching_body(self):
+        live, = self._review_drafts()
+        memory_records.record_purged_source_event(self.root, live["source_event"])
+        data = self._review_batch()["data"]
+        self.assertEqual(data["candidates_pending"], 1)
+        self.assertEqual(data["validation_worklist"], [live])
+        self._reject_draft(live)
+        memory_records.archive_memory_record(
+            self.root, live["memory_id"], reason="Keep rejection history.", eligibility_confirmed=True,
+        )
+        archived = self._review_batch()["data"]
+        self.assertEqual((archived["rejected"], archived["candidates_pending"]), (1, 0))
+        path = self.root / memory_records.MEMORY_ARCHIVE_DIR / (live["memory_id"] + ".md")
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace(f"Source event: `{live['source_event']}`\n", ""), encoding="utf-8")
+        self.assertIsNone(memory_records.parse_memory_record(path)["source_event"])
+        self.assertEqual(self._review_batch()["data"]["rejected"], 1)
+
+    def test_review_reporting_once_per_read_preserves_history(self):
+        items = self._review_drafts(3)
+        for item in items:
+            self._purge_draft(item)
+        run = memory_backfill.ensure_run(self.root)
+        path = self.root / memory_records.MEMORY_PURGE_DISPOSITIONS
+        before = path.read_bytes()
+        loader = memory_records.load_purged_source_event_digests
+        for reader in (memory_backfill.run_summary, memory_backfill.validation_worklist):
+            with mock.patch.object(memory_records, loader.__name__, wraps=loader) as read:
+                reader(self.root, run)
+                read.assert_called_once_with(self.root)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(memory_backfill.run_summary(self.root, run)["candidates_drafted"], 3)
+
+    def test_review_reporting_unavailable_is_never_empty(self):
+        self._review_drafts()
+        path = self.root / memory_records.MEMORY_PURGE_DISPOSITIONS
+        for case in ("malformed", "directory"):
+            with self.subTest(case=case):
+                if case == "malformed":
+                    path.write_text("{", encoding="utf-8")
+                else:
+                    path.unlink()
+                    path.mkdir()
+                manual = server_impl.memory_backfill_response(self.root, mode="create")
+                self.assertEqual(manual["status"], "error")
+                self.assertEqual(manual["diagnostics"][0]["code"], "memory_backfill_state_unavailable")
+                self.assertNotIn("candidates_pending", manual["data"])
+                for entry in ("setup", "upgrade"):
+                    memory_backfill.begin_lifecycle_inventory(self.root)
+                    report = memory_backfill.historical_memory_report(self.root, entry_path=entry)
+                    self.assertEqual(report["status"], "unavailable")
+                    self.assertNotIn("candidates_awaiting_validation", report)
+                    self.assertNotIn("Review memories", report["next_step"])
+                    self.assertNotIn(str(self.root), str(report))
+                    self.assertEqual(memory_backfill.project_historical_memory_report(report), report)
+
+    def test_review_reporting_reminders_follow_inventory_and_can_repeat(self):
+        self._wave("1aaa closed")
+        inventory = memory_backfill.historical_memory_report(self.root, entry_path="setup")
+        self.assertIn("closed waves", inventory["next_step"])
+        self.assertNotIn("memory_validate", inventory["next_step"])
+        draft = self._review_batch()
+        self.assertIn("memory_validate", draft["next_tools"])
+        for _ in range(2):
+            memory_backfill.begin_lifecycle_inventory(self.root)
+            report = memory_backfill.historical_memory_report(self.root, entry_path="upgrade")
+            self.assertEqual(report["candidates_awaiting_validation"], 1)
+            self.assertIn("Review memories", report["next_step"])
+            self.assertEqual(memory_backfill.project_historical_memory_report(report), report)
+        project = memory_backfill.project_historical_memory_report
+        old = dict(report, candidates_awaiting_validation=0, next_step="Run Review memories")
+        self.assertNotIn("Review memories", project(old)["next_step"])
+        for bad in (dict(old, status="unavailable"), dict(old, missing_records=1), {}):
+            result = project(bad)
+            self.assertEqual(result["status"], "unavailable")
+            self.assertNotIn("Review memories", result["next_step"])
+
     def test_inventory_is_git_independent_and_closed_only(self):
         self._wave("1aaa closed")
         self._wave("1aab active", status="implementing")
@@ -908,14 +1086,14 @@ os._exit(23)
         memory_records.write_memory_record(self.root, content, memory_id)
         return memory_id
 
-    def _insert_stale_source(self, run_id: str, memory_id: str) -> None:
+    def _insert_stale_source(self, run_id: str, memory_id: str, event: str = "decision-log:x") -> None:
         conn = memory_backfill._connect(self.root)
         try:
             with conn:
                 conn.execute(
                     "INSERT INTO memory_backfill_sources"
                     "(run_id,wave_id,source_event,memory_id) VALUES(?,?,?,?)",
-                    (run_id, "1aaa closed", "decision-log:x", memory_id),
+                    (run_id, "1aaa closed", event, memory_id),
                 )
         finally:
             conn.close()
@@ -926,7 +1104,7 @@ os._exit(23)
         legacy_id = "mem-" + ("a" * 59) + "-"
         lifecycle_id = self._seed_migrated_memory_record(legacy_id)
         run_id = memory_backfill.ensure_run(self.root, "manual")
-        self._insert_stale_source(run_id, legacy_id)
+        self._insert_stale_source(run_id, legacy_id, event="decision-log:historical")
 
         repaired = memory_backfill.sync_inventory(self.root, run_id)
         self.assertEqual(repaired["memory_id_references_repaired"], 1)
@@ -944,6 +1122,17 @@ os._exit(23)
 
         unchanged = memory_backfill.sync_inventory(self.root, run_id)
         self.assertEqual(unchanged["memory_id_references_repaired"], 0)
+
+    def test_review_reporting_repaired_id_cannot_transfer_an_unrelated_verdict(self):
+        legacy_id = "mem-migrated"
+        self._seed_migrated_memory_record(legacy_id)
+        run = memory_backfill.ensure_run(self.root)
+        self._insert_stale_source(run, legacy_id)
+        summary = memory_backfill.sync_inventory(self.root, run)
+        self.assertEqual(summary["memory_id_references_repaired"], 1)
+        self.assertEqual(summary["rewritten"], 0)
+        self.assertEqual(summary["candidates_pending"], 1)
+        self.assertEqual(summary["missing_records"], 1)
 
     def test_sync_inventory_leaves_unresolved_legacy_memory_id_actionable(self):
         run_id = memory_backfill.ensure_run(self.root, "manual")

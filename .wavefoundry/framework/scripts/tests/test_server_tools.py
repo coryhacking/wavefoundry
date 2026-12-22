@@ -6872,8 +6872,9 @@ class WaveUpgradeMcpToolTests(unittest.TestCase):
         )
 
     def test_advisory_memory_report_survives_registered_upgrade_summary(self):
-        report = {"closed_waves_without_memory": 2, "candidates_awaiting_validation": 3,
-                  "next_step": "Run Review memories: memory_backfill(mode='create') then memory_validate."}
+        report = {"closed_waves_without_memory": 0, "candidates_awaiting_validation": 1,
+                  "missing_records": 1,
+                  "next_step": "Investigate missing records in the backfill worklist."}
         stdout = self.srv._upgrade_summary_sentinel() + json.dumps({"historical_memory": report}) + "\n"
         with patch("subprocess.run", return_value=MagicMock(returncode=0, stdout=stdout, stderr="")):
             result = self.srv.wf_upgrade_response(self.root)

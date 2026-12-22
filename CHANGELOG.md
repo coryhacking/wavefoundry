@@ -8,6 +8,12 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.64.3] - 2026-12-21
+
+### Fixed
+
+- Setup, upgrade and **Review memories** stop counting purged drafts as pending. A reused memory ID no longer duplicates a verdict. Reminders distinguish possible backfill from outstanding sources and flag missing records for investigation. Wave 26p38 / 26oi7.
+
 ## [1.64.2] - 2026-12-21
 
 ### Fixed

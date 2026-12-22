@@ -5159,6 +5159,20 @@ class MemoryAgentValidationTests(_MemoryCase):
         self.assertEqual(rerun["data"]["records_proposed"], 0)
         self.assertEqual(rerun["data"]["skipped_dispositions"], 1)
 
+    def test_purge_authority_distinguishes_absence_from_denied_metadata(self):
+        path = self.root / self.mem.MEMORY_PURGE_DISPOSITIONS
+        self.assertEqual(self.mem.load_purged_source_event_digests(self.root), set())
+        original = Path.lstat
+
+        def denied(target):
+            if target == path:
+                raise PermissionError("denied")
+            return original(target)
+
+        with patch.object(Path, "lstat", denied):
+            with self.assertRaisesRegex(ValueError, "unreadable"):
+                self.mem.load_purged_source_event_digests(self.root)
+
     def test_corrupt_purge_disposition_authority_fails_proposal_closed(self):
         wave = waves_dir(self.root) / "1aaaa demo"
         wave.mkdir(parents=True)

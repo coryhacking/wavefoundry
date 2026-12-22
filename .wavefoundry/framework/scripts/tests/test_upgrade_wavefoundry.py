@@ -10124,7 +10124,12 @@ class DelegatedSummaryPg1aReproductionTests(unittest.TestCase):
             summaries = self._parse_sentinel(buf.getvalue())
             self.assertEqual(len(summaries), 1, "exactly one sentinel per run")
             summary = summaries[0]
-            self.assertEqual(summary["historical_memory"], report)
+            # Retain checkpoint counts and regenerate guidance from those counts.
+            projected = summary["historical_memory"]
+            self.assertEqual(projected["closed_waves_without_memory"], 2)
+            self.assertEqual(projected["candidates_awaiting_validation"], 3)
+            self.assertIn("Review memories", projected["next_step"])
+            self.assertNotIn("memory_validate", projected["next_step"])
             self.assertEqual(len(summary["reconciliation"]), 1,
                              "the delegated producer must carry the finding")
             self.assertEqual(
