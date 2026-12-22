@@ -2,18 +2,18 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-25
+Last verified: 2026-12-21
 
 Memory ID: `249i9-mem checklist-item-readers-must-change-together`
 Kind: `fragile_file`
 Confidence: 0.8
 Created: 2026-11-25
-Updated: 2026-11-26
+Updated: 2026-12-22
 Source exploration cost: 214355
 Supersedes: `1zm01-mem checklist-item-readers-must-change-together`
-Checked at: 2026-11-26T06:32:42Z
-Check note: Checklist parsing feeds multiple lifecycle gates. Readers of tasks and criteria still need to agree on scope. Reviewed .wavefoundry/framework/scripts/lifecycle_gate_support.py:696.
-Check flags: none
+Checked at: 2026-12-22T04:16:55Z
+Check note: The close gate, _mark_change_item_response, normalize_checkbox_tracking and dashboard_lib.py all still read items through change_doc_checklist.
+Check flags: target_churn
 
 ## Summary
 

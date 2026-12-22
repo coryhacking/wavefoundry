@@ -2,18 +2,18 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-25
+Last verified: 2026-12-21
 
 Memory ID: `249qe-mem outermost-tool-wrappers-go-on-the-served-table`
 Kind: `decision`
 Confidence: 0.8
 Created: 2026-11-25
-Updated: 2026-11-26
+Updated: 2026-12-22
 Source exploration cost: 303228
 Supersedes: `1zpdy-mem outermost-tool-wrappers-go-on-the-served-table`
-Checked at: 2026-11-26T06:32:43Z
-Check note: Server wrapper passes operate on the served-name table. Cover aliases and extension tools when adding outer middleware. Reviewed .wavefoundry/framework/scripts/wf_server/server_impl.py:24487.
-Check flags: none
+Checked at: 2026-12-22T04:16:31Z
+Check note: server_impl.py still calls _apply_render_pass after _install_served_names, and _RENDER_PASS still relies on the _wf_rendered marker.
+Check flags: target_churn
 
 ## Summary
 

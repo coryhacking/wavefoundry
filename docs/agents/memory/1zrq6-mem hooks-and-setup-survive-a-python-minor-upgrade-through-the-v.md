@@ -2,13 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-26
+Last verified: 2026-12-21
 
 Memory ID: `1zrq6-mem hooks-and-setup-survive-a-python-minor-upgrade-through-the-v`
 Kind: `decision`
 Confidence: 0.9
 Created: 2026-10-04
-Updated: 2026-11-26
+Updated: 2026-12-22
 Source exploration cost: 470529
 Source event: `decision-log:1zrag-bug setup-repairs-python-upgrade-and-stuck-migration:bf95dd3990983a9a`
 Validation: promote
@@ -18,8 +18,8 @@ Validation rationale: Generated candidate targeted indexer.py, but the decision 
 Evidence verified: true
 Current target verified: true
 Canonical overlap: supplements
-Checked at: 2026-11-26T06:32:41Z
-Check note: Hook bootstrap allows a version mismatch while emitting recovery guidance. Startup diagnostics must survive a mismatched venv. Reviewed .wavefoundry/framework/scripts/render_platform_surfaces.py:810.
+Checked at: 2026-12-22T04:16:32Z
+Check note: setup_wavefoundry and the rendered hook bootstrap still pass allow_version_mismatch=True, and a count of top-level activate_tool_venv() calls still gives 12 modules.
 Check flags: target_churn
 
 ## Summary

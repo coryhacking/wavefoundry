@@ -2,18 +2,18 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-25
+Last verified: 2026-12-21
 
 Memory ID: `249cf-mem after-a-repair-batch-re-check-every-record-and-consumer-surf`
 Kind: `failed_attempt`
 Confidence: 0.85
 Created: 2026-11-25
-Updated: 2026-11-26
+Updated: 2026-12-22
 Source exploration cost: 3090767
 Supersedes: `1vpm4-mem behavioral-repairs-can-leave-their-records-and-consumers-fal`
-Checked at: 2026-11-26T06:32:42Z
-Check note: Shared review state has multiple consumers. After batch repair, verify the public outcome and the records projecting it. Reviewed docs/architecture/contracts/mcp-tool-surface.md:3293.
-Check flags: none
+Checked at: 2026-12-22T04:16:31Z
+Check note: All five targets resolve; the lesson is a review practice that no test enforces, and high churn on the handoff and tool-surface contract does not change it.
+Check flags: target_churn
 
 ## Summary
 

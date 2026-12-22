@@ -1,14 +1,15 @@
 # Repaired defect DEL-HOOK-NAME-COLLISION
 
 Owner: Engineering
-Status: active
+Status: archived
 Last verified: 2026-11-26
 
 Memory ID: `1yy8q-mem repaired-defect-del-hook-name-collision`
+Superseded by: `26n11-mem a-rendered-hook-name-claims-the-target-s-hook-files`
 Kind: `failed_attempt`
 Confidence: 0.6
 Created: 2026-09-24
-Updated: 2026-11-26
+Updated: 2026-12-21
 Source exploration cost: 165164
 Source event: `finding:1yzcz:DEL-HOOK-NAME-COLLISION`
 Validation: promote
@@ -21,6 +22,9 @@ Canonical overlap: none
 Checked at: 2026-11-26T06:32:40Z
 Check note: The session hook regression uses an operator-owned name as a control. Future hook additions need the same ownership check. Reviewed .wavefoundry/framework/scripts/tests/test_session_start_hook.py:83.
 Check flags: target_churn
+Archived: 2026-12-21
+Archive reason: Superseded by 26n11-mem: render_claude_settings now matches complete launcher commands, so the original's settings claim was outdated.
+Archive path: `docs/agents/memory/archive/1yy8q-mem repaired-defect-del-hook-name-collision.md`
 
 ## Summary
 

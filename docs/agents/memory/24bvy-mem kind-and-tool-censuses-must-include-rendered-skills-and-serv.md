@@ -2,18 +2,18 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-25
+Last verified: 2026-12-21
 
 Memory ID: `24bvy-mem kind-and-tool-censuses-must-include-rendered-skills-and-serv`
 Kind: `failed_attempt`
 Confidence: 0.8
 Created: 2026-11-25
-Updated: 2026-11-26
+Updated: 2026-12-22
 Source exploration cost: 68521
 Supersedes: `1zlgh-mem kind-and-tool-censuses-must-include-skills-and-hand-edited-p`
-Checked at: 2026-11-26T06:32:44Z
-Check note: Retiring a kind or tool name affects rendered skills and served registration. A code-only census misses those consumers. Reviewed .wavefoundry/framework/scripts/wf_server/server_impl.py:1113.
-Check flags: none
+Checked at: 2026-12-22T04:16:31Z
+Check note: SKILL_REGISTRY and change_doc_response still exist, and SkillGuidanceTests in test_retired_change_kinds.py still pins only the plan skill.
+Check flags: target_churn
 
 ## Summary
 

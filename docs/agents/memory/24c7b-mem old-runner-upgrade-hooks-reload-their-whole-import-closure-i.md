@@ -2,18 +2,18 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-25
+Last verified: 2026-12-21
 
 Memory ID: `24c7b-mem old-runner-upgrade-hooks-reload-their-whole-import-closure-i`
 Kind: `decision`
 Confidence: 0.8
 Created: 2026-11-25
-Updated: 2026-11-26
+Updated: 2026-12-22
 Source exploration cost: 358042
 Supersedes: `1zf7r-mem old-runner-upgrade-hooks-reload-their-whole-import-closure-i`
-Checked at: 2026-11-26T06:32:45Z
-Check note: The old runner can retain imported dependencies. Reloading just the top-level hook leaves leaf modules at the old version. Reviewed .wavefoundry/framework/scripts/tests/test_upgrade_wavefoundry.py:1119.
-Check flags: none
+Checked at: 2026-12-22T04:16:31Z
+Check note: upgrade_extensions.py still reloads _MEMORY_BOOTSTRAP_MODULES in place with reasons in _MEMORY_BOOTSTRAP_EXCLUDED, and the closure test is present; the test covers these modules, not other upgrade hooks.
+Check flags: target_churn
 
 ## Summary
 

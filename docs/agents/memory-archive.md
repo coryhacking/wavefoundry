@@ -4,7 +4,7 @@ Owner: Engineering
 Role: memory-archive
 Category: specialist
 Status: active
-Last verified: 2026-11-25
+Last verified: 2026-12-21
 
 Searchable compact register for history-worthy retired memory. Full bodies remain under
 `docs/agents/memory/archive/` and are excluded from ordinary indexing; this register remains indexed.
@@ -107,6 +107,15 @@ Searchable compact register for history-worthy retired memory. Full bodies remai
 - Archived: `2026-11-25`
 - Successor: `none`
 - Archive path: `docs/agents/memory/archive/1t7yx-mem lifecycle-epoch-is-fixed.md`
+
+## 1tax0-mem stdout-is-a-contract-when-something-parses-it
+
+- Title: `stdout-is-a-contract-when-something-parses-it`
+- Kind: `failed_attempt`
+- Targets: `.wavefoundry/framework/scripts/docs_gardener.py`, `.wavefoundry/framework/scripts/wf_server/server_impl.py`
+- Archived: `2026-12-21`
+- Successor: `26nyd-mem subprocess-stdout-is-a-contract-when-something-parses-it`
+- Archive path: `docs/agents/memory/archive/1tax0-mem stdout-is-a-contract-when-something-parses-it.md`
 
 ## 1tboh-mem fragile-run-garden-output-contract
 
@@ -630,6 +639,15 @@ Searchable compact register for history-worthy retired memory. Full bodies remai
 - Successor: `none`
 - Archive path: `docs/agents/memory/archive/1ydvk-mem decision-retarget-wave-1uugg-s-predicate-spelling-pin-to-the.md`
 
+## 1yy8q-mem repaired-defect-del-hook-name-collision
+
+- Title: `Repaired defect DEL-HOOK-NAME-COLLISION`
+- Kind: `failed_attempt`
+- Targets: `.wavefoundry/framework/scripts/tests/test_session_start_hook.py`, `.wavefoundry/framework/scripts/render_platform_surfaces.py`
+- Archived: `2026-12-21`
+- Successor: `26n11-mem a-rendered-hook-name-claims-the-target-s-hook-files`
+- Archive path: `docs/agents/memory/archive/1yy8q-mem repaired-defect-del-hook-name-collision.md`
+
 ## 1yyok-mem repaired-defect-del-census-coverage
 
 - Title: `Repaired defect DEL-CENSUS-COVERAGE`
@@ -908,3 +926,12 @@ Searchable compact register for history-worthy retired memory. Full bodies remai
 - Archived: `2026-11-25`
 - Successor: `24c5s-mem chunker-ids-and-guards-prove-uniqueness-and-pins-with-hostil`
 - Archive path: `docs/agents/memory/archive/245u8-mem chunker-ids-and-guards-prove-uniqueness-and-pins-with-hostil.md`
+
+## 249gg-mem server-implementation-file-playbook
+
+- Title: `Server implementation file playbook`
+- Kind: `fragile_file`
+- Targets: `.wavefoundry/framework/scripts/wf_server/server_impl.py`, `.wavefoundry/framework/scripts/docs_gardener.py`
+- Archived: `2026-12-21`
+- Successor: `26nkw-mem mcp-server-implementation-playbook-across-server-impl-and-it`
+- Archive path: `docs/agents/memory/archive/249gg-mem server-implementation-file-playbook.md`

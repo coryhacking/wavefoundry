@@ -1,14 +1,15 @@
 # stdout-is-a-contract-when-something-parses-it
 
 Owner: Engineering
-Status: active
+Status: archived
 Last verified: 2026-11-26
 
 Memory ID: `1tax0-mem stdout-is-a-contract-when-something-parses-it`
+Superseded by: `26nyd-mem subprocess-stdout-is-a-contract-when-something-parses-it`
 Kind: `failed_attempt`
 Confidence: 0.85
 Created: 2026-07-22
-Updated: 2026-11-26
+Updated: 2026-12-21
 Source event: `finding:1tbvp:run-garden-stdout-contract-break`
 Validation: promote
 Validated by: agent
@@ -20,6 +21,9 @@ Canonical overlap: supplements
 Checked at: 2026-11-26T06:32:39Z
 Check note: The gardener summary feeds server-side update counts. Treat emitted output and the consumer as one protocol. Reviewed .wavefoundry/framework/scripts/docs_gardener.py:521.
 Check flags: target_churn
+Archived: 2026-12-21
+Archive reason: Superseded by 26nyd-mem: run_garden moved to wf_server/docs_handlers.py, so the original pointed at the wrong module.
+Archive path: `docs/agents/memory/archive/1tax0-mem stdout-is-a-contract-when-something-parses-it.md`
 
 ## Summary
 
