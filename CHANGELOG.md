@@ -8,6 +8,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.66.2] - 2026-12-23
+
+### Fixed
+- Memory tools now report unreadable purge history consistently across supported Python versions. If access to the file or its parent directory is denied, the recorder stops before it creates a directory or replaces the history. A missing history file still starts empty. Wave 26svy / 26sjk.
+
 ## [1.66.1] - 2026-12-23
 
 ### Fixed

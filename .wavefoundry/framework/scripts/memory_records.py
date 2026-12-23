@@ -1348,12 +1348,21 @@ def source_event_digest(source_event: str) -> str:
 
 
 def _purge_disposition_path(root: Path) -> Path:
-    root_resolved = root.resolve()
     path = root / MEMORY_PURGE_DISPOSITIONS
-    if path.is_symlink() or path.parent.is_symlink():
-        raise ValueError("memory purge disposition authority must not be a symlink")
+    # is_symlink() can suppress permission errors on newer Python versions.
+    for entry in (path.parent, path):
+        try:
+            mode = entry.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise ValueError("memory purge disposition authority is unreadable") from exc
+        if stat.S_ISLNK(mode):
+            raise ValueError("memory purge disposition authority must not be a symlink")
     try:
-        path.parent.resolve().relative_to(root_resolved)
+        path.parent.resolve().relative_to(root.resolve())
+    except OSError as exc:
+        raise ValueError("memory purge disposition authority is unreadable") from exc
     except ValueError as exc:
         raise ValueError("memory purge disposition authority escapes repository root") from exc
     return path

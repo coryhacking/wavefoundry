@@ -5173,6 +5173,32 @@ class MemoryAgentValidationTests(_MemoryCase):
             with self.assertRaisesRegex(ValueError, "unreadable"):
                 self.mem.load_purged_source_event_digests(self.root)
 
+    def test_purge_metadata_denial_stops_before_writes(self):
+        path = self.root / self.mem.MEMORY_PURGE_DISPOSITIONS
+        original = Path.lstat
+        for blocked in (path.parent, path):
+            denial = PermissionError("denied")
+
+            def denied(target):
+                if target == blocked:
+                    raise denial
+                return original(target)
+
+            with (
+                self.subTest(blocked=blocked),
+                patch.object(Path, "lstat", denied),
+                patch.object(Path, "mkdir") as mkdir,
+                patch.object(self.mem, "_atomic_replace_text") as write,
+            ):
+                with self.assertRaisesRegex(ValueError, "unreadable") as read_error:
+                    self.mem.load_purged_source_event_digests(self.root)
+                self.assertIs(read_error.exception.__cause__, denial)
+                with self.assertRaisesRegex(ValueError, "unreadable") as record_error:
+                    self.mem.record_purged_source_event(self.root, "source")
+                self.assertIs(record_error.exception.__cause__, denial)
+                mkdir.assert_not_called()
+                write.assert_not_called()
+
     def test_corrupt_purge_disposition_authority_fails_proposal_closed(self):
         wave = waves_dir(self.root) / "1aaaa demo"
         wave.mkdir(parents=True)
