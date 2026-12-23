@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-21
+Last verified: 2026-12-23
 
 ## Verification Commands
 
@@ -374,7 +374,10 @@ After Git operations that change the checkout, follow `AGENTS.md` **Check readin
 - A new laptop may lack dependencies or models for an already initialized project. Check readiness first with the repository launcher and `setup --check --json`. If ready, reuse the installation and refresh only stale indexes. For missing dependencies or models, run normal setup when authorized. Do not repeat project initialization.
 - For a pending upgrade, use only its recorded continuation and retain the original archive. For a setup-owned handoff, stop the specified hosts and run the exact continuation in an external terminal with explicit host confirmation. Never retry while a worker is active or its status is unknown.
 - For ordinary setup, use the printed repository command. From the root use `./.wavefoundry/bin/wf setup` (POSIX) or `.\.wavefoundry\bin\wf.cmd setup` (native Windows PowerShell). Preserve all arguments, including `--root`, `--full`, `--background-code` or `--background-docs`, `--install-host` and bundle paths.
-- For a blocked write, report the operation and path needing access (tool environment, lock or cache). Setup can reuse verified read-only models. Request network access only for connectivity failures. Resolve TLS errors, invalid archives and busy locks separately.
+- For a blocked write, report the operation and sanitized path if available. Request network access only for connectivity failures. Resolve TLS errors, invalid archives, damaged models, missing temporary directories, full disks and busy locks separately.
+    - **CoreML save failure.** Setup can reuse verified read-only models even when CoreML cannot save a compiled copy. Sandbox restrictions or permissions may explain a failed save. Report a denial only when the error confirms it. Keep the cached files.
+    - **Automatic recovery.** This applies only to incremental setup in default `auto` mode with an exact match to the published `<model>@full@<fingerprint>`. The probe allows one retry. It can repair a missing temporary directory or retry a failed save in a private directory. If the save still fails, setup can use verified full-precision CPU execution, which may be slower. If neither path works, setup refuses the update and leaves the previous index stale.
+    - **After refusal**, check for active writers with `index_build_status()` when available. Let any background refresh finish and verify freshness with `index_health()`. If still stale and all writers are idle, seek approval to retry with narrowly scoped write access or outside the sandbox. Keep the same command, root and options.
 - If the host supports escalation, ask for operator permission for the specific write or network access needed. Retry the same command once only after approval. If escalation is unavailable or declined, give the operator the exact command for an external terminal outside the sandbox. Never change sandbox policy or grant access automatically.
 - For offline models, keep the verified matching model ZIP or combined release ZIP intact and use `--model-bundle PATH` with authorized setup. Installing missing models still needs a writable destination. The ZIP supplies no Python dependencies.
 - After setup succeeds, run `setup --check --json` through the same launcher, retaining only `--root` and its value if supplied. Report any remaining action. Once MCP is configured, restart the host and verify readiness and freshness with `index_health()`. Verify background work separately.
@@ -425,13 +428,9 @@ GPU. If the machine has NVIDIA hardware but ONNX Runtime still does not expose
 `CUDAExecutionProvider`, setup continues on CPU and prints a remediation hint to install a
 CUDA-capable FastEmbed/ONNX Runtime stack, then rerun setup.
 
-On Apple Silicon, `CoreMLExecutionProvider` is accepted whenever ONNX Runtime exposes it and the
-probe produces correct embeddings — it is **not** required to beat CPU by the `min_speedup` margin
-that gates the secondary ONNX providers. CoreML transparently partitions unsupported operators back
-to CPU, so "CoreML selected, CPU still does meaningful work" is the intended local-setup contract,
-not a failure. Selecting CoreML does **not** imply a large speedup: on the current FastEmbed model
-the full framework docs rebuild measured ≈420s under CoreML vs ≈422s on the prior CPU run (no
-material acceleration; high CPU usage throughout is expected from provider partitioning). The
+On Apple Silicon, setup checks CoreML for correct results without requiring a speedup.
+CoreML can delegate unsupported operators to CPU. In one measurement, a full framework
+docs rebuild took about 420 seconds under CoreML and 422 seconds on CPU. The
 `WAVEFOUNDRY_EMBED_PROVIDER_MIN_SPEEDUP` gate (default 1.25×) still applies to the secondary ONNX
 providers (DirectML/OpenVINO/MIGraphX/ROCm), and CUDA is selected from availability without a probe.
 
@@ -445,21 +444,15 @@ The setup child must be able to select that service itself; an MCP process repor
 Tensorwell available does not establish reachability from a restricted child.
 Selection messages identify the observed reason, not proof that inference ran.
 
-For an ordinary existing-index update, setup refuses before local warmup when the
-proposed fallback would change recognized stored precision. It also refuses an
-implicit Tensorwell fallback as unverified when a stored full-precision index
-would rely on an untested GPU whose CPU fallback is INT8. This is not a report that
-the GPU failed or that Tensorwell stopped. The published index is retained.
+If setup or `wf_gpu_doctor` reports a CoreML save failure, follow **Setup on a new
+machine or after a pull** above. Keep the cached weights. A local install can run
+without Tensorwell. Restore service access in the setup process only if the
+diagnostic identifies a problem with a service you intend to use.
 
-Use the reported selection reason to restore compatible service access or
-configuration in the environment running setup, then retry the same command.
-Explicit local configuration remains available under existing provider controls;
-it authorizes local preparation but cannot guarantee native success. A deliberate
-`wf setup --full` may change index precision and remains a separate operator choice,
-not an automatic remedy. Setup does not elevate permissions, disable Tensorwell or
-convert the index to make a routine update succeed. Fresh setup, compatible local
-indexes and legacy-provenance recovery retain their existing behavior; the final
-indexer guard still protects publication if the provider changes later.
+An ordinary update refuses a change between `full` and `int8`. Forcing
+`WAVEFOUNDRY_EMBED_PROVIDER=cpu` can select INT8. It bypasses the automatic
+recovery that preserves an existing `@full` index. Reserve `wf setup --full`
+for a deliberate rebuild that may change precision.
 
 ### Upgrade rebuild requirement
 

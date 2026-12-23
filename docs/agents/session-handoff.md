@@ -2,11 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-22
+Last verified: 2026-12-23
 
 ## Current state
 
-No wave is open. [26qzz](../waves/26qzz%20publish-adrs-and-contracts-through-mcp/wave.md) closed on 2026-12-22. The new `wf_new_adr` and `wf_new_contract` tools preview completed drafts, publish them on request and repair a missing index link on retry. Five reviewers approved the repairs and all three release profiles passed for 1.66.0.
+No wave is open. [26qmy](../waves/26qmy%20sandboxed-setup-with-cached-models/wave.md) closed on 2026-12-23. Setup can refresh compatible full-precision indexes from cached weights after a blocked CoreML save. Setup and GPU doctor now explain local failures. All three profiles passed for 1.66.1. The Apple Silicon replay used a simulated save failure and real CPU execution.
+
+[26qzz](../waves/26qzz%20publish-adrs-and-contracts-through-mcp/wave.md) closed on 2026-12-22. The new `wf_new_adr` and `wf_new_contract` tools preview completed drafts, publish them on request and repair a missing index link on retry. Five reviewers approved the repairs and all three release profiles passed for 1.66.0.
 
 [26p3c](../waves/26p3c%20reliable-installation-and-contract-identity/wave.md) closed on 2026-12-22 after independent delivery review and all three release profiles passed for 1.65.0. Phase 2 installs and checks Investigator, preserves prompt edits and supplies required contract review guidance. Contracts and architecture decisions share collision-checked publication.
 

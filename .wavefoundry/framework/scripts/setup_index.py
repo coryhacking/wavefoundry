@@ -1795,22 +1795,105 @@ def _is_coreml_tempdir_error(exc: BaseException) -> bool:
     return any(marker in text for marker in _COREML_TEMPDIR_ERROR_MARKERS)
 
 
-def _mkdir_private(path: Path) -> None:
+def _probe_disk_full(exc: BaseException) -> bool:
+    return getattr(exc, "errno", None) == errno.ENOSPC or bool(
+        re.search(r"\bENOSPC\b|no space left on device|disk (?:is )?full|\berrno 28\b", str(exc), re.I)
+    )
+
+
+def _invalid_probe_model(exc: BaseException) -> bool:
+    # ORT uses InvalidProtobuf for the exception and INVALID_PROTOBUF in its text.
+    return bool(re.search(r"invalid[ _-]?(?:protobuf|graph)|protobuf parsing failed",
+                          f"{type(exc).__name__} {exc}", re.I))
+
+
+def _coreml_save_failure(exc: BaseException) -> str | None:
+    """Recognize the converter's SaveModel failure without reusing its path or runtime text."""
+    message = str(exc)
+    if _probe_disk_full(exc) or _invalid_probe_model(exc) or not re.search(
+        r"\bSaveModel\b|saving (?:the )?CoreML model failed|failed to save (?:the )?CoreML model",
+        message, re.I,
+    ):
+        return None
+    location = ""
+    if "/var/folders/" in message:
+        location = " in the macOS temporary directory (/var/folders/…)"
+    elif "/tmp/" in message:
+        location = " in a temporary directory (/tmp/…)"
+    denied = (isinstance(exc, PermissionError) or getattr(exc, "errno", None) in (errno.EPERM, errno.EACCES)
+              or re.search(r"permission denied|operation not permitted|access denied|\b(?:EACCES|EPERM)\b"
+                           r"|\berrno (?:1|13)\b", message, re.I))
+    cause = ("Write permission was denied." if denied else
+             "Sandbox restrictions or file permissions may have blocked the write.")
+    return f"CoreML SaveModel failed while saving the converted model{location}. {cause}"
+
+
+def _probe_failure_reason(exc: BaseException) -> str:
+    if _probe_disk_full(exc):
+        return "No space left on device (ENOSPC). Free disk space before retrying."
+    if isinstance(exc, FileNotFoundError):
+        return "The local model file was not found."
+    if isinstance(exc, PermissionError):
+        return "Permission denied during the provider probe."
+    if _invalid_probe_model(exc):
+        return "The local model file is invalid."
+    return "Provider probe failed. Check for a model loading error or an unrelated compile failure."
+
+
+@contextlib.contextmanager
+def _coreml_probe_scratch():
+    """Keep one private conversion directory alive through both inference passes."""
+    root = SCRIPTS_DIR.parents[1]
+    cache = root / "cache"
+    if root.is_symlink() or cache.is_symlink():
+        raise OSError("redirected probe cache")
+    # The doctor can run before setup has created a persistent cache.
+    with tempfile.TemporaryDirectory(prefix="coreml-probe-", dir=cache if cache.exists() else root) as name:
+        scratch = Path(name)
+        with tempfile.NamedTemporaryFile(dir=scratch) as check:
+            check.write(b"1")
+        previous = os.environ.get("TMPDIR")
+        os.environ["TMPDIR"] = name
+        try:
+            yield name
+        finally:
+            if previous is None:
+                os.environ.pop("TMPDIR", None)
+            else:
+                os.environ["TMPDIR"] = previous
+
+
+def _mkdir_private(path: Path, *, create: bool = True) -> None:
     """Create ``path`` and any missing ancestors, EACH with mode 0o700 — private per-user temp
     permissions on every platform (macOS ships /var/folders per-user dirs 0700; the same posture
     applies to Linux/WSL2 temp paths; the mode is a harmless no-op on Windows ACL filesystems).
     ``Path.mkdir(parents=True, mode=...)`` applies the mode only to the LEAF, leaving umask-default
-    intermediates, so missing ancestors are created explicitly bottom-up. Existing directories are
-    never touched or chmod'd."""
-    missing: list[Path] = []
-    current = path
-    while not current.exists():
-        missing.append(current)
-        if current.parent == current:
-            break
-        current = current.parent
-    for directory in reversed(missing):
-        directory.mkdir(mode=0o700, exist_ok=True)
+    intermediates, so missing ancestors are created explicitly from the root.
+    With create=False only validate existing components, without probing with a write."""
+    if not path.is_absolute() or ".." in path.parts:
+        raise OSError("Unsafe temporary directory")
+    for directory in (*reversed(path.parents), path):
+        try:
+            info = directory.lstat()
+        except FileNotFoundError:
+            if not create:
+                return
+            directory.mkdir(mode=0o700)
+            continue
+        if (sys.platform == "darwin" and directory in (Path("/var"), Path("/tmp"))
+                and stat.S_ISLNK(info.st_mode) and info.st_uid == 0
+                and directory.resolve(strict=True) == Path("/private") / directory.name):
+            continue
+        if (not stat.S_ISDIR(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise OSError("Redirected temporary directory")
+
+
+def _check_probe_tempdirs() -> None:
+    """Even gettempdir() and a cold dependency import may create a test file."""
+    for candidate in (tempfile.tempdir, *(os.environ.get(key) for key in ("TMPDIR", "TEMP", "TMP"))):
+        if candidate:
+            _mkdir_private(Path(os.fsdecode(candidate)), create=False)
 
 
 def _repair_probe_tempdir() -> str:
@@ -1828,29 +1911,30 @@ def _repair_probe_tempdir() -> str:
     import tempfile
 
     try:
+        _check_probe_tempdirs()
         notes: list[str] = []
         env_tmp = os.environ.get("TMPDIR")
         if env_tmp:
             env_path = Path(env_tmp)
             if not env_path.exists():
                 _mkdir_private(env_path)
-                notes.append(f"recreated missing TMPDIR {env_path}")
+                notes.append("recreated missing TMPDIR")
         tmp = Path(tempfile.gettempdir())
         if not tmp.exists():
             _mkdir_private(tmp)
-            notes.append(f"recreated missing temp directory {tmp}")
+            notes.append("recreated missing temp directory")
         if not notes:
-            notes.append(f"temp directory {tmp} present")
+            notes.append("temp directory present")
         return "; ".join(notes)
-    except Exception as exc:  # noqa: BLE001 — repair is best-effort by contract
-        return f"temp-directory repair failed ({type(exc).__name__}: {exc})"
+    except Exception:  # noqa: BLE001 — repair is best-effort by contract
+        return "temp-directory repair failed"
 
 
 _COREML_TEMPDIR_RECOVERY = (
     "CoreML could not create its model-compile working directory (macOS may have reaped the "
     "per-user temp dir under /var/folders while a stale path lingered in TMPDIR); a bounded "
     "repair+retry already ran. Recovery: open a fresh shell (re-resolves TMPDIR) or clear a stale "
-    "TMPDIR override, then rerun setup using the selected repository's local launcher. The build continues on CPU (slower, correct)."
+    "TMPDIR override, then rerun setup using the selected repository's local launcher."
 )
 
 
@@ -1884,6 +1968,8 @@ def _provider_probe_result_line(result: provider_policy.ProviderProbeResult) -> 
         "reason": result.reason,
         "candidate_seconds": result.candidate_seconds,
         "cpu_seconds": result.cpu_seconds,
+        "coreml_write_failure": result.coreml_write_failure,
+        "cpu_verified": result.cpu_verified,
     })
 
 
@@ -1899,13 +1985,21 @@ def _provider_probe_child_main(argv: list[str]) -> int:
         faulthandler.enable(c_stack=False)
     else:
         faulthandler.enable()
-    venv_bootstrap.activate_tool_venv()
     provider = argv[0]
     model_name = argv[1] if len(argv) > 1 else None
+    # A second candidate imports the same dependencies after CoreML fails.
+    try:
+        _check_probe_tempdirs()
+    except OSError:
+        result = provider_policy.ProviderProbeResult(
+            provider, False, "Unsafe temporary directory. Check TMPDIR, TEMP and TMP before retrying.")
+        print(_provider_probe_result_line(result), flush=True)
+        return 0
+    venv_bootstrap.activate_tool_venv()
     try:
         result = _measure_embedding_provider(provider, model_name=model_name)
     except Exception as exc:  # noqa: BLE001 - any failure rejects the candidate, as before
-        result = provider_policy.ProviderProbeResult(provider, False, f"{type(exc).__name__}: {exc}")
+        result = provider_policy.ProviderProbeResult(provider, False, _probe_failure_reason(exc))
     sys.stdout.flush()
     print(_provider_probe_result_line(result), flush=True)
     return 0
@@ -1914,14 +2008,25 @@ def _provider_probe_child_main(argv: list[str]) -> int:
 def _provider_probe_stderr_tail(stderr) -> str:
     if isinstance(stderr, bytes):
         stderr = stderr.decode("utf-8", errors="replace")
-    lines = [line.strip() for line in (stderr or "").splitlines() if line.strip()]
-    tail = lines[-_PROVIDER_PROBE_STDERR_TAIL_LINES:]
-    return f"; stderr: {' | '.join(tail)}" if tail else "; no stderr"
+    if not stderr:
+        return "; no stderr"
+    # Keep actionable fault frames without filenames, terminal controls or native log text.
+    error = RuntimeError(stderr)
+    if _probe_disk_full(error):
+        return f"; stderr: {_probe_failure_reason(error)}"
+    save = _coreml_save_failure(error)
+    if save:
+        return f"; stderr: {save}"
+    frames = re.findall(r', line \d+ in (\w{1,64})$', stderr, re.M)
+    if frames:
+        return "; stderr: " + " | ".join(f"in {name}" for name in frames[-_PROVIDER_PROBE_STDERR_TAIL_LINES:])
+    if re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,47}", stderr.strip()):
+        return f"; stderr: {stderr.strip()}"
+    return "; stderr withheld"
 
 
 def _provider_probe_outcome(provider: str, returncode: int, stdout, stderr) -> provider_policy.ProviderProbeResult:
-    """Map the probe child's exit to a result. Only the last stdout line is parsed; the
-    child's other stdout lines are echoed with ``print`` (wf_gpu_doctor redirects them)."""
+    """Parse the final result and relay only bounded progress from the child."""
     if isinstance(stdout, bytes):
         stdout = stdout.decode("utf-8", errors="replace")
     lines = (stdout or "").splitlines()
@@ -1931,7 +2036,11 @@ def _provider_probe_outcome(provider: str, returncode: int, stdout, stderr) -> p
     if lines and lines[-1].startswith(PROVIDER_PROBE_RESULT_PREFIX):
         payload = lines.pop()[len(PROVIDER_PROBE_RESULT_PREFIX):]
     for line in lines:
-        print(line, flush=True)
+        if re.fullmatch(r"[A-Za-z]{1,32}\.\.\.", line) or (
+            line.startswith("CoreML probe hit a temp working-directory failure; ")
+            and re.fullmatch(r"[a-zA-Z ;.-]{1,160}", line)
+        ):
+            print(line, flush=True)
     tail = _provider_probe_stderr_tail(stderr)
     if returncode < 0:
         import signal as _signal
@@ -1951,6 +2060,18 @@ def _provider_probe_outcome(provider: str, returncode: int, stdout, stderr) -> p
         data = json.loads(payload) if payload is not None else None
         if not isinstance(data, dict) or not isinstance(data["ok"], bool) or not isinstance(data["reason"], str):
             raise ValueError("result fields")
+        cpu_verified = data.get("cpu_verified", False)
+        write_failure = data.get("coreml_write_failure")
+        if data.get("provider") != provider or not isinstance(cpu_verified, bool):
+            raise ValueError("probe identity or CPU evidence")
+        if len(data["reason"]) > 1024 or not data["reason"].isprintable():
+            raise ValueError("unsafe probe reason")
+        if write_failure is not None and (
+            data["ok"] or provider != provider_policy.COREML_PROVIDER
+            or not isinstance(write_failure, str) or not write_failure or len(write_failure) > 256
+            or not write_failure.isprintable()
+        ):
+            raise ValueError("CoreML failure")
         timings = []
         for key in ("candidate_seconds", "cpu_seconds"):
             value = data.get(key)
@@ -1959,7 +2080,8 @@ def _provider_probe_outcome(provider: str, returncode: int, stdout, stderr) -> p
         return provider_policy.ProviderProbeResult(
             provider, False, f"provider probe returned no parseable result{tail}")
     return provider_policy.ProviderProbeResult(
-        provider, data["ok"], data["reason"], candidate_seconds=timings[0], cpu_seconds=timings[1])
+        provider, data["ok"], data["reason"], candidate_seconds=timings[0], cpu_seconds=timings[1],
+        coreml_write_failure=write_failure, cpu_verified=cpu_verified)
 
 
 def _probe_embedding_provider(provider: str, *, model_name: str | None = None) -> provider_policy.ProviderProbeResult:
@@ -1977,6 +2099,7 @@ def _probe_embedding_provider(provider: str, *, model_name: str | None = None) -
             cmd,
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             stdin=subprocess.DEVNULL,
             timeout=PROVIDER_PROBE_TIMEOUT_SECONDS,
@@ -1987,22 +2110,18 @@ def _probe_embedding_provider(provider: str, *, model_name: str | None = None) -
             f"provider probe timed out after {timeout:g}s{_provider_probe_stderr_tail(exc.stderr)}")
     except OSError as exc:
         return provider_policy.ProviderProbeResult(
-            provider, False, f"provider probe could not start: {type(exc).__name__}: {exc}")
+            provider, False, f"provider probe could not start: {_probe_failure_reason(exc)}")
     return _provider_probe_outcome(provider, proc.returncode, proc.stdout, proc.stderr)
 
 
+@_offline_env()
 def _measure_embedding_provider(provider: str, *, model_name: str | None = None) -> provider_policy.ProviderProbeResult:
-    """Bounded correctness/performance measurement for providers that need model proof. Runs in
-    the probe child (``_provider_probe_child_main``); never call it in a long-lived process.
+    """Compare one offline CPU run with a candidate inside the isolated probe child.
 
-    Wave 1p9lj: a CoreML failure matching the known temp-working-directory shape gets ONE bounded
-    repair+retry INSIDE this probe — before any decision is recorded to
-    ``WAVEFOUNDRY_EMBED_PROVIDER_SELECTED`` — so a transient temp-dir failure no longer pins the
-    whole build to CPU while `wf_gpu_doctor` later accepts CoreML. The retry never applies to any
-    other failure shape (shape mismatch, non-finite vectors, other compile errors stay fail-safe),
-    and there is no post-decision re-enable (the cached-CPU decision remains the native-crash guard
-    honored by ``accel_embedder``)."""
-    import math
+    CoreML has one retry total, shared between stale working-directory repair
+    and private conversion scratch. Never retry a failed CPU comparison.
+    """
+    import io
     import time as _time
 
     from fastembed import TextEmbedding
@@ -2019,59 +2138,104 @@ def _measure_embedding_provider(provider: str, *, model_name: str | None = None)
         "This bounded probe uses a mixed text batch so setup does not choose a provider based on one tiny input.",
         "If a provider cannot beat CPU by a material margin for the active model, CPU remains the default.",
     ]
-    for attempt in range(2):
-        try:
-            # Run one unmeasured warm pass for each provider, then time the second pass.
-            # FastEmbed and ONNX Runtime both do lazy setup that would otherwise dominate
-            # a tiny benchmark and make CoreML look better than a full-corpus rebuild.
-            # SERIAL ONLY (wave 1p8vc): every `embed()` below runs with the default `parallel=None`
-            # (serial inline path). Do NOT pass `parallel=` here: fastembed's parallel path spawns
-            # workers that re-load ORT and write cold-load diagnostics to an inherited stdout. Wave 1zime
-            # moved this measurement into the probe child (whose stdout is captured and parsed by line),
-            # and it stays serial so its output and process tree stay bounded and predictable.
-            cpu_embedding = TextEmbedding(
-                model_name=model,
-                local_files_only=True,
-                providers=[provider_policy.CPU_PROVIDER],
-            )
-            list(cpu_embedding.embed(sample))
-            started = _time.perf_counter()
-            cpu_vectors = [list(vector) for vector in cpu_embedding.embed(sample)]
-            cpu_seconds = _time.perf_counter() - started
 
-            candidate_embedding = TextEmbedding(
-                model_name=model,
-                local_files_only=True,
-                providers=[provider, provider_policy.CPU_PROVIDER],
-            )
-            list(candidate_embedding.embed(sample))
-            started = _time.perf_counter()
-            candidate_vectors = [list(vector) for vector in candidate_embedding.embed(sample)]
-            candidate_seconds = _time.perf_counter() - started
+    def measure(embedding):
+        # Stay serial. FastEmbed parallel workers would start extra ORT sessions.
+        list(embedding.embed(sample))
+        started = _time.perf_counter()
+        vectors = [list(vector) for vector in embedding.embed(sample)]
+        return vectors, _time.perf_counter() - started
+
+    def invalid_vectors(vectors, width):
+        if len(vectors) != len(sample) or not width or any(len(row) != width for row in vectors):
+            return "embedding shape mismatch"
+        if not all(math.isfinite(float(value)) for row in vectors for value in row):
+            return "embedding contains non-finite values"
+        return None
+
+    try:
+        cpu_embedding = TextEmbedding(
+            model_name=model, local_files_only=True, providers=[provider_policy.CPU_PROVIDER],
+        )
+        cpu_vectors, cpu_seconds = measure(cpu_embedding)
+        width = getattr(cpu_embedding, "embedding_size", None)
+        if width is None and cpu_vectors:
+            width = len(cpu_vectors[0])
+        invalid = invalid_vectors(cpu_vectors, width)
+        if invalid:
+            return provider_policy.ProviderProbeResult(provider, False, f"CPU {invalid}")
+    except Exception as exc:
+        return provider_policy.ProviderProbeResult(provider, False, _probe_failure_reason(exc))
+
+    def reject(reason, write_failure=None):
+        return provider_policy.ProviderProbeResult(
+            provider, False, reason, cpu_seconds=cpu_seconds,
+            coreml_write_failure=write_failure, cpu_verified=True,
+        )
+
+    coreml = provider == provider_policy.COREML_PROVIDER
+    first_save = None
+
+    def reject_retry(reason):
+        # Keep the initiating cause for diagnosis, but a different failure
+        # on retry cannot authorize a change of executor.
+        if not first_save:
+            return reject(reason)
+        return provider_policy.ProviderProbeResult(
+            provider, False, f"{first_save} Private retry failed. {reason}",
+            coreml_write_failure=first_save, cpu_seconds=cpu_seconds, cpu_verified=False,
+        )
+
+    for attempt in range(2):
+        scratch = None
+        try:
+            with _coreml_probe_scratch() if first_save else contextlib.nullcontext() as scratch:
+                candidate = (provider, {"ModelCacheDirectory": scratch}) if scratch else provider
+                # ORT can print a failure and implicitly recreate a CPU-only session.
+                # Inspect the active session after inference, including lazy loads.
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    candidate_embedding = TextEmbedding(
+                        model_name=model, local_files_only=True,
+                        providers=[candidate, provider_policy.CPU_PROVIDER],
+                    )
+                    candidate_vectors, candidate_seconds = measure(candidate_embedding)
+                session = getattr(getattr(candidate_embedding, "model", None), "model", None)
+                if coreml and session is not None and provider not in session.get_providers():
+                    raise RuntimeError(output.getvalue() or "CoreML session unavailable")
+                invalid = invalid_vectors(candidate_vectors, width)
+                if invalid:
+                    return reject_retry(invalid)
             break
         except Exception as exc:
-            coreml_tempdir = (
-                provider == provider_policy.COREML_PROVIDER and _is_coreml_tempdir_error(exc)
-            )
-            if coreml_tempdir and attempt == 0:
-                repair_note = _repair_probe_tempdir()
-                print(
-                    f"CoreML probe hit a temp working-directory failure; {repair_note}; retrying once.",
-                    flush=True,
-                )
+            if _probe_disk_full(exc) or _invalid_probe_model(exc):
+                return reject_retry(_probe_failure_reason(exc))
+            # An unavailable or redirected cache prevents the alternate save.
+            # Keep the original failure only if we never entered the retry.
+            if first_save and scratch is None and isinstance(exc, OSError):
+                return reject(f"{first_save} Private scratch is unavailable.", first_save)
+            if coreml and _is_coreml_tempdir_error(exc):
+                if attempt == 0:
+                    repair_note = _repair_probe_tempdir()
+                    print(f"CoreML probe hit a temp working-directory failure; {repair_note}; retrying once.",
+                          flush=True)
+                    continue
+                if first_save:
+                    return reject_retry("CoreML could not create its working directory. Check the temporary folder.")
+                return reject(_COREML_TEMPDIR_RECOVERY)
+            save = _coreml_save_failure(exc) if coreml else None
+            if save and attempt == 0:
+                first_save = save
                 continue
-            reason = f"{type(exc).__name__}: {exc}"
-            if coreml_tempdir:
-                reason = f"{reason}. {_COREML_TEMPDIR_RECOVERY}"
-            return provider_policy.ProviderProbeResult(provider, False, reason)
-
-    if len(candidate_vectors) != len(cpu_vectors) or not candidate_vectors:
-        return provider_policy.ProviderProbeResult(provider, False, "embedding shape mismatch")
-    for candidate_vector, cpu_vector in zip(candidate_vectors, cpu_vectors):
-        if len(candidate_vector) != len(cpu_vector):
-            return provider_policy.ProviderProbeResult(provider, False, "embedding shape mismatch")
-        if not all(math.isfinite(float(value)) for value in candidate_vector):
-            return provider_policy.ProviderProbeResult(provider, False, "embedding contains non-finite values")
+            if first_save and save:
+                retry = ("Write permission was denied on the private retry."
+                         if "permission was denied" in save else "The private retry also failed.")
+                detail = f"{first_save} {retry}"
+                return reject(detail, detail)
+            if first_save:
+                return reject_retry(_probe_failure_reason(exc))
+            # A missing working directory may already have used the one retry.
+            # A save failure on that retry still qualifies for verified CPU.
+            return reject(save or _probe_failure_reason(exc), save)
     # Wave 1p4u1: CoreML is accepted as the Apple Silicon provider path on CORRECTNESS alone — it is
     # NOT required to beat CPU by a benchmark margin. CoreML transparently partitions unsupported ops
     # back to CPU, so "CoreML selected, CPU still does meaningful work" is the intended local-setup
@@ -2080,15 +2244,17 @@ def _measure_embedding_provider(provider: str, *, model_name: str | None = None)
     # speedup gate on it can spuriously reject (or over-favour) CoreML. Other probed providers
     # (DML/OpenVINO/…) keep the speedup gate below; CUDA bypasses the probe entirely.
     if provider == provider_policy.COREML_PROVIDER:
+        recovery = f"{first_save} CoreML succeeded with private scratch. " if first_save else ""
         return provider_policy.ProviderProbeResult(
             provider,
             True,
-            f"{provider} accepted as the Apple Silicon provider path on correctness alone (valid "
+            f"{recovery}{provider} accepted as the Apple Silicon provider path on correctness alone (valid "
             f"embeddings; unsupported ops fall back to CPU; not a speedup gate). NOTE: the times below are "
             f"a tiny correctness micro-benchmark, NOT representative throughput — the accelerated "
             f"FP16/static-shape path runs at index time (probe {candidate_seconds:.3f}s vs CPU {cpu_seconds:.3f}s)",
             candidate_seconds=candidate_seconds,
             cpu_seconds=cpu_seconds,
+            cpu_verified=True,
         )
     min_speedup = float(os.environ.get("WAVEFOUNDRY_EMBED_PROVIDER_MIN_SPEEDUP", "1.25"))
     if candidate_seconds <= 0 or (cpu_seconds / candidate_seconds) < min_speedup:
@@ -2098,6 +2264,7 @@ def _measure_embedding_provider(provider: str, *, model_name: str | None = None)
             f"candidate did not beat CPU by {min_speedup:.2f}x ({candidate_seconds:.3f}s vs {cpu_seconds:.3f}s)",
             candidate_seconds=candidate_seconds,
             cpu_seconds=cpu_seconds,
+            cpu_verified=True,
         )
     return provider_policy.ProviderProbeResult(
         provider,
@@ -2105,6 +2272,7 @@ def _measure_embedding_provider(provider: str, *, model_name: str | None = None)
         f"{provider} passed embedding probe ({candidate_seconds:.3f}s vs CPU {cpu_seconds:.3f}s)",
         candidate_seconds=candidate_seconds,
         cpu_seconds=cpu_seconds,
+        cpu_verified=True,
     )
 
 
@@ -2117,6 +2285,65 @@ def report_embedding_provider_decision(*, model_name: str | None = None) -> prov
     if decision.remediation:
         print(f"Embedding provider remediation: {decision.remediation}", flush=True)
     return decision
+
+
+def _coreml_recovery(root: Path) -> str:
+    return (
+        "CoreML could not save the converted model. The published index was retained and may be stale. "
+        "Let any active refresh finish and check index freshness. Once writers are idle, resolve the "
+        "reported local error before retrying. For a blocked write, request permission or use an "
+        f"authorized terminal outside the sandbox. Retry with {retry_command(root)}"
+    )
+
+
+def _select_local_models(root: Path, models: list[str], *, full: bool) -> None:
+    """Probe each distinct local model without inheriting the first probe's result."""
+    import inference_provider
+    import model_bundle
+
+    selected = provider_policy.SETUP_SELECTED_ENV
+    decisions = {}
+    for model in dict.fromkeys(models):
+        if decisions:
+            os.environ.pop(selected, None)
+        decision = report_embedding_provider_decision(model_name=model)
+        if isinstance(decision, provider_policy.ProviderDecision):
+            decisions[model] = decision
+    if not decisions:
+        return
+
+    # A GPU success for another model cannot authorize retrying a rejected graph.
+    cpu = {m: d for m, d in decisions.items() if d.selected_provider == provider_policy.CPU_PROVIDER}
+    if not cpu:
+        return
+    os.environ[selected] = provider_policy.CPU_PROVIDER
+    if full or not any(d.coreml_write_failure for d in cpu.values()):
+        return
+
+    indexer = _load_indexer_module()
+    index_dir = root / ".wavefoundry" / "index"
+    previous = {item["model"] for item in indexer._recognized_index_precisions(index_dir)
+                if item["recorded"] == "full"}
+    affected = [m for m in cpu if m in previous and cpu[m].coreml_write_failure]
+    if not affected:
+        return
+    automatic = os.environ.get(provider_policy.REQUESTED_PROVIDER_ENV, "auto").strip().lower() in ("", "auto")
+    if (not automatic or inference_provider.mode() == "extension"
+            or not all(cpu[m].cpu_verified and indexer._has_matching_full_index(index_dir, m) for m in affected)
+            or not model_bundle.canonical_cache_matches()):
+        raise ModelPrewarmError(
+            "Cannot verify a compatible full-precision CPU fallback. " + _coreml_recovery(root))
+    os.environ[provider_policy.SETUP_FULL_CPU_ENV] = json.dumps(affected)
+    # Other verified models may still accelerate. The per-model exception
+    # takes priority over the common provider in both prewarm and the child.
+    if len(cpu) == len(affected):
+        for decision in decisions.values():
+            if decision.selected_provider != provider_policy.CPU_PROVIDER:
+                os.environ[selected] = decision.selected_provider
+                break
+    for model in affected:
+        print(f"CoreML save failed for {model}. Using verified full-precision CPU inference "
+              "from cached weights. Indexing may be slower.", flush=True)
 
 
 def _fastembed_cache_dir() -> Path:
@@ -2563,6 +2790,10 @@ def _prewarm_gpu_accel(models: list[str], *, precision_check=None) -> list[tuple
     # either — let it decide.
     for model_name in models:
         if model_name in resident_models:
+            continue
+        if model_name in json.loads(os.environ.get(provider_policy.SETUP_FULL_CPU_ENV, "[]")):
+            # The bounded probe already ran the offline CPU graph. Building a
+            # static CPU model here would prepare a different (INT8) graph.
             continue
         diagnostic = {}
         resident = _resident_setup_embedder(model_name, diagnostic=diagnostic)
@@ -3050,7 +3281,7 @@ def main(argv: list[str] | None = None) -> int:
         _enable_timestamped_stdio()
     args = parse_args(argv)
     root = Path(args.root).expanduser().resolve() if args.root else Path.cwd().resolve()
-    with setup_request(sys.argv[1:] if argv is None else argv):
+    with setup_request(sys.argv[1:] if argv is None else argv), _provider_scope():
         try:
             return _run_setup_index(root, args)
         except OSError as exc:
@@ -3058,6 +3289,22 @@ def main(argv: list[str] | None = None) -> int:
                 raise
             print(_access_guidance("Setup", exc, root), file=sys.stderr)
             return 2
+
+
+@contextlib.contextmanager
+def _provider_scope():
+    # Setup is also invoked in-process. Children inherit the selection, but
+    # subsequent commands in this interpreter must make their own decision.
+    keys = (provider_policy.SETUP_SELECTED_ENV, provider_policy.SETUP_FULL_CPU_ENV)
+    previous = {key: os.environ.pop(key, None) for key in keys}
+    try:
+        yield
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
 
 def _run_setup_index(root: Path, args: argparse.Namespace) -> int:
@@ -3263,7 +3510,7 @@ def _run_setup_index(root: Path, args: argparse.Namespace) -> int:
                     local_models.append(model)
             if local_models:
                 # Probe only a model whose current selection requires local work.
-                report_embedding_provider_decision(model_name=local_models[0])
+                _select_local_models(root, local_models, full=args.full)
             else:
                 print("Embedding preparation: qualified service covers the requested models; "
                       "local embedding provider probe skipped (selection only).", flush=True)
@@ -3293,6 +3540,10 @@ def _run_setup_index(root: Path, args: argparse.Namespace) -> int:
     except subprocess.CalledProcessError as exc:
         # A non-zero subprocess result includes preflight refusals that retain
         # a completed epoch; do not infer reader state from the exit code.
+        if os.environ.get(provider_policy.SETUP_FULL_CPU_ENV):
+            print("Full-precision CPU update failed. Check the build output above. "
+                  f"Once writers are idle, retry with {retry_command(root)}", file=sys.stderr)
+            return 2
         print(
             f"index build failed (exit {exc.returncode}). See the build output above; "
             "rerun setup (or index_build) after fixing the cause.",

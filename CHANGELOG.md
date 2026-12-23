@@ -8,6 +8,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.66.1] - 2026-12-23
+
+### Fixed
+- After a pull, `wf setup` can refresh a full-precision index when a sandbox blocks CoreML from saving a converted model. Automatic selection can use verified cached weights on the CPU at the same precision. It keeps the previous index if it cannot verify a compatible session. Wave 26qmy / 26qm7.
+- CoreML checks the model, graph, runtime and provider settings before reusing compiled files. The first run may use extra disk space to compile a matching entry. Existing entries stay in place. Wave 26qmy / 26qm7.
+- Setup and GPU doctor distinguish a confirmed write denial from a possible sandbox restriction. If setup stops, let any active refresh finish and check index freshness. If a blocked write still prevents an update, retry the same command in an authorized terminal outside the sandbox. Wave 26qmy / 26qm8.
+
 ## [1.66.0] - 2026-12-22
 
 ### Added

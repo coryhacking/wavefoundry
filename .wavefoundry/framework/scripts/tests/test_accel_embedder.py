@@ -1478,8 +1478,7 @@ if __name__ == "__main__":
 
 
 class CoreMLCacheKeyTests(unittest.TestCase):
-    """Wave 1zf1w: the CoreML compiled-model cache is keyed by ONNX Runtime
-    version and graph content, and a new key removes superseded compiles."""
+    """Compile only into a private directory for the exact static graph."""
 
     MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
@@ -1511,7 +1510,7 @@ class CoreMLCacheKeyTests(unittest.TestCase):
         other_graph = self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.26.0")
         self.assertNotEqual(other_graph, other_runtime)
 
-    def test_a_new_key_removes_superseded_compiles_only(self):
+    def test_a_new_key_preserves_other_compiles_and_unrelated_entries(self):
         variant = self._variant()
         legacy = variant / "10771544046940853843"
         (legacy / "0_dynamic_mlprogram").mkdir(parents=True)
@@ -1528,7 +1527,9 @@ class CoreMLCacheKeyTests(unittest.TestCase):
 
         key = self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
 
-        self.assertEqual(sorted(p.name for p in variant.iterdir()), [key.name])
+        self.assertEqual({p.name for p in variant.iterdir()},
+                         {key.name, legacy.name, older_key.name, "linked", "stray.bin"})
+        self.assertTrue((legacy / "model.txt").is_file())
         self.assertEqual((outside / "keep.txt").read_text(), "keep")
         self.assertTrue(neighbour.is_dir())
 
@@ -1539,38 +1540,196 @@ class CoreMLCacheKeyTests(unittest.TestCase):
         self.assertEqual(self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0"), key)
         self.assertTrue(late.is_dir())
 
-    def test_only_the_creating_mkdir_prunes(self):
-        # A racer that sees the key as missing but loses the mkdir must not prune.
+    def test_only_a_cold_key_requires_a_private_write(self):
+        with patch.object(tempfile, "TemporaryFile", side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
         key = self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
-        late = self._variant() / "999"
-        late.mkdir()
-        with patch.object(self.ae.os.path, "exists", return_value=False), \
-             patch.object(Path, "exists", return_value=False):
+        self.assertEqual(list(key.iterdir()), [])
+        (key / "model.txt").write_text("cached")
+        with patch.object(os, "mkdir", side_effect=PermissionError), \
+             patch.object(tempfile, "TemporaryFile", side_effect=PermissionError):
             self.assertEqual(self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0"), key)
-        self.assertTrue(late.is_dir())
 
-    def test_an_escaping_model_name_is_never_pruned(self):
+    def test_an_escaping_model_or_runtime_is_rejected_before_creation(self):
         # _safe only replaces "/", so ".." would resolve outside the cache root.
         escaped = self.cache.parent / "MLProgram_ALL"
         (escaped / "precious").mkdir(parents=True)
-        self.ae._coreml_cache_dir("..", self.graph, "1.27.0")
-        self.assertTrue((escaped / "precious").is_dir())
+        with self.assertRaises(ValueError):
+            self.ae._coreml_cache_dir("..", self.graph, "1.27.0")
+        with self.assertRaises(ValueError):
+            self.ae._coreml_cache_dir(self.MODEL, self.graph, "a/../../other")
+        self.assertEqual(list(self.cache.iterdir()), [])
+        self.assertEqual(list(escaped.iterdir()), [escaped / "precious"])
 
-    def test_a_symlinked_variant_directory_is_never_pruned(self):
+    def test_a_symlinked_variant_directory_gets_no_writes(self):
         elsewhere = self.tmp / "elsewhere"
         (elsewhere / "precious").mkdir(parents=True)
         model_dir = self.cache / self.ae._safe(self.MODEL)
         model_dir.mkdir()
         (model_dir / "MLProgram_ALL").symlink_to(elsewhere, target_is_directory=True)
-        self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
-        self.assertTrue((elsewhere / "precious").is_dir())
+        with self.assertRaises(OSError):
+            self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
+        self.assertEqual(list(elsewhere.iterdir()), [elsewhere / "precious"])
 
-    def test_a_removal_error_still_yields_the_cache_directory(self):
-        (self._variant() / "555").mkdir(parents=True)
-        with patch.object(self.ae.shutil, "rmtree", side_effect=OSError("busy")):
-            key = self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
-        self.assertTrue(key.is_dir())
-        self.assertTrue((self._variant() / "555").is_dir())
+    def test_a_hardlinked_partition_file_is_rejected(self):
+        key = self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
+        partition = key / "partition"
+        partition.mkdir()
+        (partition / "model.txt").hardlink_to(self.graph)
+        with self.assertRaises(OSError):
+            self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
+        self.assertEqual(self.graph.read_bytes(), b"graph v1")
+
+    def test_redirected_cache_root_model_key_and_partition_are_rejected(self):
+        ae = self.ae
+        outside = self.tmp / "outside"
+        outside.mkdir(mode=0o700)
+        key = ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
+        for path in (self.cache, self._variant().parent, key, key / "partition"):
+            with self.subTest(path=path):
+                saved = path.with_suffix(".original")
+                if path.exists():
+                    path.rename(saved)
+                path.symlink_to(outside, target_is_directory=True)
+                with self.assertRaises(OSError):
+                    ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
+                self.assertEqual(list(outside.iterdir()), [])
+                path.unlink()
+                if saved.exists():
+                    saved.rename(path)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS system aliases")
+    def test_system_temp_aliases_allow_the_first_private_mkdir(self):
+        for alias in ("/tmp", "/var"):
+            path = Path(alias) / (self.tmp.name + "-missing")
+            with self.subTest(alias=alias), patch.object(Path, "mkdir", side_effect=PermissionError) as mkdir:
+                with self.assertRaises(PermissionError):
+                    self.ae._cache_directory(path)
+                mkdir.assert_called_once_with(mode=0o700, exist_ok=True)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permissions")
+    def test_private_cache_never_adopts_or_repairs_shared_key(self):
+        key = self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
+        self.assertEqual(key.stat().st_mode & 0o777, 0o700)
+        with patch.object(os, "geteuid", return_value=key.stat().st_uid + 1):
+            with self.assertRaises(PermissionError):
+                self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
+        key.chmod(0o755)
+        with self.assertRaises(PermissionError):
+            self.ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
+        self.assertEqual(key.stat().st_mode & 0o777, 0o755)
+
+    def test_same_size_and_mtime_cannot_hide_graph_or_options_change(self):
+        ae = self.ae
+        first = ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
+        info = self.graph.stat()
+        self.graph.write_bytes(b"graph v2")
+        os.utime(self.graph, ns=(info.st_atime_ns, info.st_mtime_ns))
+        second = ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0")
+        self.assertNotEqual(first, second)
+        with patch.object(ae, "_COREML_UNITS", "CPUAndGPU"):
+            self.assertNotEqual(second, ae._coreml_cache_dir(self.MODEL, self.graph, "1.27.0"))
+
+    def test_source_revision_bytes_and_shape_separate_identical_static_bytes(self):
+        ae = self.ae
+
+        def publish(source, destination, **kwargs):
+            Path(destination).write_bytes(b"identical static bytes")
+
+        def resolve(batch=32, tokenizer="rev/tok.json"):
+            path, identity = ae._gpu_static_graph(self.MODEL, str(self.graph), tokenizer, ae.COREML_PROVIDER, batch=batch)
+            return path, ae._coreml_cache_dir(self.MODEL, path, "1.27.0", source_identity=identity)
+
+        with patch.object(ae, "_ONNX_CACHE", self.tmp / "onnx"), \
+             patch.object(ae, "build_static_onnx", side_effect=publish) as build, \
+             patch.object(ae, "_canonical_revision_for", return_value="v1") as revision:
+            first = resolve()
+            self.assertEqual(resolve(), first)
+            build.assert_called_once()
+            revision.return_value = "v2"
+            second = resolve()
+            self.graph.write_bytes(b"graph v2")
+            third = resolve()
+            fourth = resolve(batch=16)
+            fifth = resolve(tokenizer="other-rev/tok.json")
+            for paths in zip(first, second, third, fourth, fifth):
+                self.assertEqual(len(set(paths)), 5)
+                self.assertTrue(all(path.exists() for path in paths))
+            third[0].unlink()
+            third[0].symlink_to(self.graph)
+            with self.assertRaises(OSError):
+                resolve()
+
+    def test_read_only_legacy_reranker_requires_exact_pin_and_keeps_revision_key(self):
+        try:
+            import onnx
+            from onnx import helper, TensorProto
+        except ImportError:
+            self.skipTest("onnx unavailable")
+        ae = self.ae
+        cache = self.tmp / "onnx"
+        batch = ae.RERANK_STATIC_BATCH
+        legacy = cache / ae._safe(self.MODEL) / f"rerank_static_{batch}x{ae.STATIC_SEQ}.onnx"
+        x = helper.make_tensor_value_info("input_ids", TensorProto.FLOAT, ["batch", "seq"])
+        y = helper.make_tensor_value_info("logits", TensorProto.FLOAT, ["batch", 1])
+        node = helper.make_node("ReduceMean", ["input_ids"], ["logits"], axes=[1])
+        model = helper.make_model(helper.make_graph([node], "original", [x], [y]))
+        onnx.save(model, str(self.graph))
+        ae.build_static_onnx(str(self.graph), str(legacy), batch=batch, output_is_logit=True)
+        original = legacy.read_bytes()
+
+        def resolve():
+            with patch.object(os, "mkdir", side_effect=PermissionError), \
+                 patch.object(ae, "build_static_onnx", side_effect=AssertionError("unexpected ONNX write")):
+                return ae._gpu_static_graph(self.MODEL, str(self.graph), "rev/tok.json",
+                                            ae.COREML_PROVIDER, batch=batch, output_is_logit=True)
+
+        with patch.object(ae, "_ONNX_CACHE", cache), \
+             patch.object(ae, "_canonical_revision_for", return_value="v1") as revision:
+            path, identity = resolve()
+            self.assertEqual(path, legacy)
+            self.assertEqual(list(legacy.parent.iterdir()), [legacy])
+            key = ae._coreml_cache_dir(self.MODEL, path, "1.30.0", source_identity=identity)
+            revision.return_value = "v2"
+            other, other_id = resolve()
+            self.assertNotEqual(key, ae._coreml_cache_dir(self.MODEL, other, "1.30.0", source_identity=other_id))
+            revision.return_value = "v1"
+            ae.build_static_onnx(str(self.graph), str(legacy), batch=batch - 1, output_is_logit=True)
+            with self.assertRaises(PermissionError):
+                resolve()
+            legacy.write_bytes(original)
+            model.graph.name = "other source"
+            onnx.save(model, str(self.graph))
+            with self.assertRaises(PermissionError):
+                resolve()
+            model.graph.name = "original"
+            onnx.save(model, str(self.graph))
+            target = self.tmp / "outside.onnx"
+            legacy.rename(target)
+            legacy.symlink_to(target)
+            with self.assertRaisesRegex(OSError, "Unsafe static ONNX"):
+                resolve()
+            legacy.unlink()
+            legacy.write_bytes(original)
+            current = legacy.parent / identity / legacy.name
+            current.parent.mkdir(mode=0o700)
+            current.write_bytes(original)
+            with patch.object(ae, "_pinned_onnx", side_effect=AssertionError("unnecessary pin")):
+                self.assertEqual(resolve(), (current, identity))
+            self.assertEqual(key, ae._coreml_cache_dir(self.MODEL, current, "1.30.0"))
+
+    def test_static_graph_redirect_rejected_before_publication(self):
+        ae = self.ae
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        cache = self.tmp / "onnx"
+        cache.symlink_to(outside, target_is_directory=True)
+        with patch.object(ae, "_ONNX_CACHE", cache), patch.object(ae, "build_static_onnx") as build:
+            with self.assertRaises(OSError):
+                ae._gpu_static_graph(self.MODEL, str(self.graph), "tok.json", ae.COREML_PROVIDER, batch=32)
+        build.assert_not_called()
+        self.assertEqual(list(outside.iterdir()), [])
 
     def _construct(self, cls, model, provider, resolver, static_name):
         ae = self.ae
@@ -1588,13 +1747,15 @@ class CoreMLCacheKeyTests(unittest.TestCase):
 
         with patch.dict(sys.modules, {"onnxruntime": ort, "tokenizers": MagicMock()}), \
              patch.object(ae, "_coreml_static_probe_passes", return_value=True), \
-             patch.object(ae, resolver, return_value=("src.onnx", "tok.json")), \
+             patch.object(ae, resolver, return_value=(str(self.graph), "tok.json")), \
              patch.object(ae, "_ONNX_CACHE", onnx_cache), \
              patch.object(ae, "build_static_onnx", side_effect=publish), \
              patch.object(ae, "_coreml_cache_dir", wraps=ae._coreml_cache_dir) as keyed:
             cls(model, [provider, "CPUExecutionProvider"])
         providers = ort.InferenceSession.call_args.kwargs["providers"]
-        static_path = onnx_cache / ae._safe(model) / static_name
+        static_path = Path(ort.InferenceSession.call_args.args[0])
+        self.assertTrue(static_path.is_relative_to(onnx_cache / ae._safe(model)))
+        self.assertEqual(static_path.name, static_name)
         return providers, keyed, static_path
 
     def test_both_classes_hand_the_keyed_directory_to_coreml(self):
@@ -1611,7 +1772,7 @@ class CoreMLCacheKeyTests(unittest.TestCase):
                 self.assertEqual(name, ae.COREML_PROVIDER)
                 self.assertEqual(options["ModelFormat"], "MLProgram")
                 self.assertEqual(options["MLComputeUnits"], "ALL")
-                keyed.assert_called_once_with(model, static_path, "1.27.0")
+                keyed.assert_called_once_with(model, static_path, "1.27.0", source_identity=static_path.parent.name)
                 expected = self._variant(model) / f"ort-1.27.0-{ae._static_graph_digest(static_path)}"
                 self.assertEqual(options["ModelCacheDirectory"], str(expected))
                 self.assertTrue(expected.is_dir())

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-19
+Last verified: 2026-12-23
 
 ## What This Document Covers
 
@@ -270,11 +270,9 @@ unchanged by the embedding-model swap.
 
 ### Embedder precision: FP16-on-GPU / INT8-on-CPU (1p93a, ADR `1p92d`)
 
-Wave `1p93a` brings the **embedders** to the reranker's precision parity: **one per-machine
-classification drives the whole pipeline** — a machine with a working GPU runs **FP16 end-to-end**
-(embed + rerank), a CPU-bound machine (no GPU) runs **INT8 end-to-end**. Both independent selectors
-currently name Arctic S and resolve through `accel_embedder.make_embedder` →
-`StaticShapeEmbedder`, which is dual-precision by provider (mirroring `StaticShapeReranker`):
+The docs and code selectors both default to Arctic S. For local embedding,
+`accel_embedder.make_embedder` selects a `StaticShapeEmbedder` export by provider.
+The defaults from ADR `1p92d` still apply.
 
 - **GPU** (CoreML/CUDA/ROCm/DirectML): the FP16 clean export (`CLEAN_ONNX_SOURCES`), static-shape
   `32×512`, CLS-pooled + L2-normalized. Arctic's own export is already clean
@@ -286,7 +284,7 @@ currently name Arctic S and resolve through `accel_embedder.make_embedder` →
   **INT8 = FP16** recall on the reranked retrieval path (recall@1/3/5 identical, 0/30 regressions),
   so INT8-on-CPU is retrieval-equivalent while cutting the full CPU pipeline ~176 MB → ~80 MB.
 
-A GPU machine whose specific graph doesn't offload falls back to **fastembed FULL** (not INT8).
+A GPU machine can use full-precision FastEmbed on CPU when a graph cannot run on the GPU.
 Before any CoreML static graph runs in a long-lived process, an isolated child executes and repeats
 the exact full-batch production graph. Arctic S must produce 384-dimensional vectors with CPU parity;
 the L6 reranker must produce finite scores. An abnormal child exit, native crash, or timeout marks
@@ -294,25 +292,12 @@ that workload unsafe for the process and forces the CPU/fallback route, so ONNX/
 down the MCP or index-build parent. This guard covers macOS/ONNX Runtime combinations where Apple
 Espresso can raise an uncatchable native `SIGSEGV` during batch input copy.
 
-INT8 is only the classification for a machine with no GPU at all, so the pipeline precision never
-splits. `make_embedder` returns `None` (→ fastembed) only when neither a GPU offload nor an INT8
-clean-export source is available. The **query** side (`server_impl.WaveIndex._get_embedder`) selects
-its precision from the **index's recorded class** (below), not the current host's classification, so
-query and index precision agree even across machines. Provider selection is resolved once
-(`indexer._onnx_providers()`) and threaded to both `make_embedder` and `make_reranker` (wave
-`1p937`), so embed and rerank precision can never diverge on the same machine.
-
-**Precision class in `model_versions` (wave `1p936`).** Each layer's `model_versions` value carries a
-precision-class suffix: `"<model>@<class>"` where `class ∈ {full, int8}`. **FP16 and FP32 collapse to
-`full`** (cos 1.0, interchangeable per `1p517` AC-8 — a GPU FP16 index and its FP32-resident CPU
-queries must not look like a precision change); only **INT8** is a distinct class. A precision-class
-change (`full ↔ int8`, e.g. moving an index from a GPU machine to a CPU-bound one) forces a full
-re-embed of that layer; a same-class provider/format swap does not. A legacy bare-name value (no
-`@class`) is treated as `full` — existing indexes are full-precision and must not spuriously rebuild
-on upgrade. The compare site (`_predicted_precision_class`) and the write site use the **same**
-predictor so a same-machine incremental build never perpetually re-embeds; `make_embedder` is
-constructed to resolve exactly what that predictor reports, so the recorded class stays truthful
-about the stored vectors.
+**Precision class in `model_versions` (wave `1p936`).** Each layer records
+`<model>@full@<fingerprint>` for compatible FP16 and FP32 vectors or
+`<model>@int8@<fingerprint>` for INT8.
+Queries follow the published class even across machines. Changing class requires
+an explicit rebuild that re-embeds the affected content. Switching providers
+within the same class and vector profile can reuse unchanged vectors.
 
 **Incremental small-batch → CPU routing (wave `1p938`).** The GPU accel embedder pins a `32×512`
 static shape and pads every call to 32 rows — optimal for a bulk index build, wasteful for the
@@ -327,6 +312,36 @@ Equality is detected at the build seam: one execution class is chosen from the l
 workload, one embedder is loaded, and the same object serves both layers. If a future reviewed
 change gives the selectors different identifiers, each resolves independently through the same
 generic path. Both remain 384-dimensional.
+
+#### CoreML save failure during incremental setup
+
+The downloaded weights, static ONNX graph and compiled CoreML model have
+separate caches. A readable set of weights can coexist with a blocked write
+to the macOS temporary folder. The isolated probe allows one retry. It can
+repair a missing temporary directory or retry a failed save in a private
+directory that lasts through the inference check.
+
+Only default `auto` selection can use the CPU exception. Setup checks each affected
+layer for an exact published `<model>@full@<fingerprint>` match, including when docs and code
+share a model. A bare name or unknown identity cannot establish eligibility.
+If CoreML cannot save on the final attempt, setup may
+use CPU for that model at `full` precision. It must verify the cached model
+offline, match the revision and vector profile, and run inference successfully.
+CPU may be slower. A cache hit or a successful probe alone cannot establish
+which executor produced the published vectors.
+
+The choice lasts for this operation. Fresh CPU-only setup still defaults to INT8.
+Existing INT8 layers, explicit provider requests, qualified services, declared
+adapters and deliberate rebuilds retain their usual behavior. Revisit ADR `1p92d`
+before extending the exception.
+
+CoreML static graphs now include the source digest and revision in their cache
+key. The compiled entry also depends on the static graph, shape, runtime and
+provider options. A first run may need disk space to compile a new entry.
+The worker leaves older entries in place for other versions. If the cache
+cannot accept a new graph, the isolated probe can fail and the workload can
+fall back to CPU. The reranker chooses its own execution path and never writes
+index vectors.
 
 ### Independent selectors and the Arctic query prefix
 

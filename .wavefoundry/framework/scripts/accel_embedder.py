@@ -23,8 +23,9 @@ import os
 
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 import re
-import shutil
+import stat
 import sys
+import tempfile
 from pathlib import Path
 from typing import Iterable, Iterator, Optional
 
@@ -536,79 +537,134 @@ def _safe(model_name: str) -> str:
 # path only, so an ONNX Runtime upgrade that partitioned the graph differently
 # loaded the old compile (the reranker's stale partition 0 had no ``logits``
 # output). The directory is therefore keyed by the ONNX Runtime version and a
-# digest of the provider options and the static graph, and creating a new key
-# removes the superseded entries for that model.
+# digest of the provider options and the static graph. A failed probe must
+# leave other runtimes' and other revisions' compiles intact.
 _COREML_FORMAT = "MLProgram"
 _COREML_UNITS = "ALL"
-_static_digest_memo: dict[tuple[str, int, int], str] = {}
 
 
-def _static_graph_digest(path: Path) -> str:
-    stat_result = os.stat(path)
-    memo_key = (str(path), stat_result.st_size, stat_result.st_mtime_ns)
-    digest = _static_digest_memo.get(memo_key)
-    if digest is None:
-        hasher = hashlib.sha256(f"{_COREML_FORMAT}|{_COREML_UNITS}|".encode("ascii"))
-        with open(path, "rb") as handle:
-            for chunk in iter(lambda: handle.read(1 << 20), b""):
-                hasher.update(chunk)
-        digest = _static_digest_memo[memo_key] = hasher.hexdigest()[:16]
-    return digest
+def _cache_directory(path: Path, *, create: bool = True) -> None:
+    """Check each component before creating anything beneath it, including on a hit."""
+    for directory in (*reversed(path.parents), path):
+        try:
+            info = directory.lstat()
+        except FileNotFoundError:
+            if not create:
+                raise
+            directory.mkdir(mode=0o700, exist_ok=True)
+            info = directory.lstat()
+        # macOS spells temporary homes under both /var and /private/var.
+        # Trust only the root-owned system aliases, never a link below them.
+        if (sys.platform == "darwin" and directory in (Path("/tmp"), Path("/var"))
+                and info.st_uid == 0 and stat.S_ISLNK(info.st_mode)
+                and directory.resolve(strict=True) == Path("/private") / directory.name):
+            continue
+        if not stat.S_ISDIR(info.st_mode) or directory.name == "..":
+            raise OSError("Unsafe CoreML cache path")
+    if os.name == "posix" and (info.st_uid != os.geteuid() or info.st_mode & 0o077):
+        raise PermissionError("CoreML cache entry is not private")
 
 
-def _coreml_cache_dir(model_name: str, static_path: Path, ort_version: str) -> Path:
+def _check_cache_contents(directory: Path) -> bool:
+    """Reject redirects anywhere ORT can write and report whether the directory has files."""
+    # ORT opens its own partition files beneath ModelCacheDirectory.
+    populated = False
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            info = entry.stat(follow_symlinks=False)
+            if stat.S_ISDIR(info.st_mode):
+                populated |= _check_cache_contents(Path(entry.path))
+            elif not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise OSError("Unsafe CoreML cache entry")
+            else:
+                populated = True
+    return populated
+
+
+def _graph_digest(path: Path, *identity: str) -> str:
+    hasher = hashlib.sha256()
+    for value in identity:
+        hasher.update(value.encode() + b"\0")
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def _static_graph_digest(path: Path, source_identity: str | None = None) -> str:
+    return _graph_digest(path, _COREML_FORMAT, _COREML_UNITS, source_identity or path.parent.name, path.name)
+
+
+def _coreml_model_dir(root: Path, model_name: str) -> Path:
+    name = _safe(model_name)
+    if name in {"", ".", ".."} or Path(name).name != name:
+        raise ValueError("Invalid CoreML model cache name")
+    return root / name
+
+
+def _coreml_cache_dir(model_name: str, static_path: Path, ort_version: str,
+                      *, source_identity: str | None = None) -> Path:
     """The CoreML ``ModelCacheDirectory`` for ``static_path`` under this ONNX Runtime."""
-    variant = _COREML_CACHE / _safe(model_name) / f"{_COREML_FORMAT}_{_COREML_UNITS}"
-    version = re.sub(r"[^A-Za-z0-9._+-]", "_", str(ort_version))
-    key = variant / f"ort-{version}-{_static_graph_digest(static_path)}"
-    os.makedirs(variant, exist_ok=True)
-    try:
-        # The creating mkdir decides who prunes, so two starts never both prune.
-        os.mkdir(key)
-    except FileExistsError:
-        return key
-    _prune_superseded_coreml_entries(model_name, variant, keep=key.name)
+    variant = _coreml_model_dir(_COREML_CACHE, model_name) / f"{_COREML_FORMAT}_{_COREML_UNITS}"
+    if not re.fullmatch(r"[A-Za-z0-9._+-]+", ort_version):
+        raise ValueError("Invalid ONNX Runtime version")
+    key = variant / f"ort-{ort_version}-{_static_graph_digest(static_path, source_identity)}"
+    _cache_directory(key)
+    if not _check_cache_contents(key):
+        # Test the cold write without requiring a write for a cache hit.
+        with tempfile.TemporaryFile(dir=key):
+            pass
     return key
 
 
-def _prune_superseded_coreml_entries(model_name: str, variant: Path, *, keep: str) -> None:
-    """Remove every entry of ``variant`` except ``keep``; best-effort and contained."""
-    safe_name = _safe(model_name)
-    if safe_name in {"", ".", ".."} or os.sep in safe_name or (
-        os.altsep and os.altsep in safe_name
-    ):
-        return
+def _static_graph_exists(path: Path) -> bool:
     try:
-        model_dir = variant.parent
-        if model_dir.is_symlink() or variant.is_symlink():
-            return
-        real_model_dir = os.path.realpath(model_dir)
-        if os.path.dirname(real_model_dir) != os.path.realpath(_COREML_CACHE):
-            return
-        if os.path.realpath(variant) != os.path.join(real_model_dir, variant.name):
-            return
-        entries = list(os.scandir(variant))
-    except OSError:
-        return
-    for entry in entries:
-        if entry.name == keep:
-            continue
-        try:
-            if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
-                os.unlink(entry.path)
-            else:
-                shutil.rmtree(entry.path)
-        except OSError:
-            continue
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise OSError("Unsafe static ONNX cache entry")
+    return True
 
 
-def build_static_onnx(
-    src_onnx: str,
-    out_path: str,
-    batch: int = STATIC_BATCH,
-    seq: int = STATIC_SEQ,
-    output_is_logit: bool = False,
-) -> str:
+def _gpu_static_graph(model_name: str, source: str, tokenizer: str, gpu: str,
+                      *, batch: int, output_is_logit: bool = False) -> tuple[Path, str | None]:
+    prefix = "rerank_static" if output_is_logit else "static"
+    filename = f"{prefix}_{batch}x{STATIC_SEQ}.onnx"
+    if gpu != COREML_PROVIDER:
+        path = _ONNX_CACHE / _safe(model_name) / filename
+        if not path.exists():
+            build_static_onnx(source, str(path), batch=batch, output_is_logit=output_is_logit)
+        return path, None
+
+    # The Hub may resolve the weights to a blob shared across revisions. The
+    # tokenizer still names the snapshot. Never reuse a name-only derivative.
+    clean = CLEAN_ONNX_SOURCES.get(model_name)
+    revision = _canonical_revision_for(clean[0], _CLEAN_ONNX_TARGET) if clean else None
+    identity = _graph_digest(Path(source), model_name, revision or "", Path(tokenizer).parent.name)
+    directory = _coreml_model_dir(_ONNX_CACHE, model_name) / identity
+    path = directory / filename
+    try:
+        _cache_directory(directory, create=False)
+    except FileNotFoundError:
+        pass
+    else:
+        if _static_graph_exists(path):
+            return path, identity
+
+    # A read-only legacy reranker can supply the ONNX bytes, never the
+    # compilation identity. Keep the same revision key for either layout.
+    legacy = directory.parent / filename
+    if output_is_logit and _static_graph_exists(legacy):
+        pinned = _pinned_onnx(source, batch, STATIC_SEQ, output_is_logit=True)
+        if _graph_digest(legacy) == hashlib.sha256(pinned.SerializeToString()).hexdigest():
+            return legacy, identity
+    _cache_directory(directory)
+    build_static_onnx(source, str(path), batch=batch, output_is_logit=output_is_logit)
+    return path, identity
+
+
+def _pinned_onnx(src_onnx: str, batch: int, seq: int, output_is_logit: bool):
     """Pin the model's symbolic batch/seq input+output dims to a fixed (batch, seq).
 
     Sets the dims directly on the protobuf rather than via
@@ -637,14 +693,28 @@ def build_static_onnx(
     model = onnx.load(src_onnx)
     _pin(model.graph.input, pin_second=True)             # input_ids / attention_mask / token_type_ids → [batch, seq]
     _pin([model.graph.output[0]], pin_second=not output_is_logit)  # [batch,seq,hidden] | logit [batch,1]
+    return model
+
+
+def build_static_onnx(
+    src_onnx: str,
+    out_path: str,
+    batch: int = STATIC_BATCH,
+    seq: int = STATIC_SEQ,
+    output_is_logit: bool = False,
+) -> str:
+    import onnx
+
+    model = _pinned_onnx(src_onnx, batch, seq, output_is_logit)
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     # Atomic publish: a concurrent reader (another indexer subprocess, or the server lazily building the
     # reranker while setup_index prewarms the same model) must never mmap a half-written graph → ORT
     # abort/segfault. Write to a private temp path, then os.replace (atomic on the same filesystem).
     # Last writer wins and both builds are byte-identical, so the race is benign once torn reads can't happen.
-    tmp_path = f"{out_path}.tmp.{os.getpid()}"
-    onnx.save(model, tmp_path)
-    os.replace(tmp_path, out_path)
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(out_path)) as scratch:
+        tmp_path = os.path.join(scratch, "static.onnx")
+        onnx.save(model, tmp_path)
+        os.replace(tmp_path, out_path)
     return out_path
 
 
@@ -719,14 +789,12 @@ class StaticShapeEmbedder:
             if files is None:
                 raise FileNotFoundError(f"No cached ONNX/tokenizer for {model_name!r}")
             src_onnx, tok_path = files
-            static_path = _ONNX_CACHE / _safe(model_name) / f"static_{STATIC_BATCH}x{STATIC_SEQ}.onnx"
-            if not static_path.exists():
-                build_static_onnx(src_onnx, str(static_path))
+            static_path, identity = _gpu_static_graph(model_name, src_onnx, tok_path, gpu, batch=STATIC_BATCH)
             provs: list = []
             if gpu == COREML_PROVIDER:
                 # ORT does no staleness check of its own; the key carries the ORT version and
                 # a digest of the options and graph (see _coreml_cache_dir).
-                coreml_cache = _coreml_cache_dir(model_name, static_path, ort.__version__)
+                coreml_cache = _coreml_cache_dir(model_name, static_path, ort.__version__, source_identity=identity)
                 provs.append((COREML_PROVIDER, {
                     "ModelFormat": _COREML_FORMAT,
                     "MLComputeUnits": _COREML_UNITS,
@@ -984,12 +1052,12 @@ class StaticShapeReranker:
             if files is None:
                 raise FileNotFoundError(f"No cached FP16 ONNX/tokenizer for reranker {model_name!r}")
             src_onnx, tok_path = files
-            static_path = _ONNX_CACHE / _safe(model_name) / f"rerank_static_{RERANK_STATIC_BATCH}x{STATIC_SEQ}.onnx"
-            if not static_path.exists():
-                build_static_onnx(src_onnx, str(static_path), output_is_logit=True, batch=RERANK_STATIC_BATCH)
+            static_path, identity = _gpu_static_graph(
+                model_name, src_onnx, tok_path, gpu, batch=RERANK_STATIC_BATCH, output_is_logit=True
+            )
             provs: list = []
             if gpu == COREML_PROVIDER:
-                coreml_cache = _coreml_cache_dir(model_name, static_path, ort.__version__)
+                coreml_cache = _coreml_cache_dir(model_name, static_path, ort.__version__, source_identity=identity)
                 provs.append((COREML_PROVIDER, {
                     "ModelFormat": _COREML_FORMAT,
                     "MLComputeUnits": _COREML_UNITS,

@@ -3486,6 +3486,29 @@ def _recognized_index_precisions(index_dir: Path) -> list[dict[str, str]]:
     return recognized
 
 
+# Setup and its detached workers share the selected provider through the
+# environment. A CPU provider alone does not say which graph to execute.
+def _setup_full_cpu_models() -> tuple[str, ...]:
+    raw = os.environ.get(provider_policy.SETUP_FULL_CPU_ENV) if provider_policy else None
+    if not raw:
+        return ()
+    models = json.loads(raw)
+    if (not isinstance(models, list) or not models
+            or any(m not in (DOCS_MODEL, CODE_MODEL) for m in models)
+            or os.environ.get(provider_policy.REQUESTED_PROVIDER_ENV, "auto").strip().lower() not in ("", "auto")):
+        raise ValueError("Invalid setup CPU fallback selection")
+    return tuple(models)
+
+
+def _has_matching_full_index(index_dir: Path, model: str) -> bool:
+    meta = _load_meta(index_dir)
+    versions = meta.get("model_versions") or {}
+    expected = f"{model}@full@{_identity_fingerprint_for_class('full')}"
+    slots = [layer for layer, name in (("docs", DOCS_MODEL), ("code", CODE_MODEL))
+             if model == name and (layer in meta.get("content", []) or vector_store.layer_available(index_dir, layer))]
+    return bool(slots) and all(versions.get(layer) == expected for layer in slots)
+
+
 def _implicit_precision_changes(index_dir: Path) -> list[dict[str, str]]:
     """Recognized precision changes require caller intent, not convergence."""
     recognized = _recognized_index_precisions(index_dir)
@@ -3565,6 +3588,8 @@ def _predicted_precision_class(model_name: str, providers: list[str]) -> str:
     declared_precision = inference_provider.extension_precision(model_name)
     if declared_precision is not None:
         return declared_precision
+    if model_name in _setup_full_cpu_models():
+        return "full"
     if accel_embedder is None:
         return "full"
     provider_list = list(providers)
@@ -3734,19 +3759,22 @@ def _get_embedder_inner(model_name: str, n_chunks: Optional[int] = None):
     import inference_provider
     diagnostic = {}
     resident = inference_provider.select_embedder(model_name, diagnostic=diagnostic)
+    cpu_full = model_name in _setup_full_cpu_models()
     if resident is not None:
+        if cpu_full:
+            raise RuntimeError("Embedding selection changed after local CPU verification")
         if _predicted_precision_class(model_name, []) == "full":
             _record_embedding_selection(model_name, diagnostic.get("reason", "unknown"))
             return resident
         diagnostic["reason"] = "index_precision_mismatch"
     _record_embedding_selection(model_name, diagnostic.get("reason", "unknown"))
     providers = _onnx_providers()
-    has_gpu = accel_embedder is not None and (
+    has_gpu = not cpu_full and accel_embedder is not None and (
         any(p in accel_embedder.GPU_PROVIDERS for p in providers) or accel_embedder._available_gpu_providers()
     )
     small_run = has_gpu and n_chunks is not None and n_chunks < INCREMENTAL_GPU_MIN_CHUNKS
     cache_key = f"{model_name}::small_run_cpu" if small_run else model_name
-    cached = _EMBEDDER_CACHE.get(cache_key)
+    cached = None if cpu_full else _EMBEDDER_CACHE.get(cache_key)
     if cached is not None:
         return cached
     # Wave 1p517: when a GPU provider is selected, use the static-shape ONNX embedder
@@ -3754,7 +3782,7 @@ def _get_embedder_inner(model_name: str, n_chunks: Optional[int] = None):
     # Wave 1p935: make_embedder also tries a static-shape CPU-INT8 path before giving up to
     # fastembed, so `accel` here may be either a GPU-FP16 or a CPU-INT8 StaticShapeEmbedder.
     # The accel path resolves its model files cached-first internally (see accel_embedder).
-    if accel_embedder is not None and not small_run:
+    if accel_embedder is not None and not small_run and not cpu_full:
         try:
             accel = accel_embedder.make_embedder(model_name, providers)
         except (index_compatibility.IndexCompatibilityError, ModelDownloadDeadline):
@@ -3787,6 +3815,18 @@ def _get_embedder_inner(model_name: str, n_chunks: Optional[int] = None):
             file=sys.stderr,
         )
         sys.exit(1)
+    if cpu_full:
+        # The same full-class local graph used for small GPU-host updates.
+        # Never consult a cached INT8 session or retry a miss online.
+        embedder = TextEmbedding(model_name=model_name, providers=[provider_policy.CPU_PROVIDER],
+                                 local_files_only=True)
+        # Keep the verified session alive for the publication check. A new
+        # graph can advertise the very same provider and model name.
+        embedder._wf_cpu_session = getattr(getattr(embedder, "model", None), "model", None)
+        _verify_full_cpu_session(embedder, model_name)
+        _record_embedding_selection(model_name, "coreml_save_failed")
+        print(f"build_index: using verified full-precision CPU session for {model_name}", flush=True)
+        return embedder
     if small_run:
         # 1v4mu: worded as a deliberate optimization. Field-reported: read next to
         # the CoreML degradation WARNING, the previous phrasing looked like a
@@ -3799,6 +3839,19 @@ def _get_embedder_inner(model_name: str, n_chunks: Optional[int] = None):
     embedder = _text_embedding_cached_first(TextEmbedding, model_name, providers)
     _EMBEDDER_CACHE[cache_key] = embedder
     return embedder
+
+
+class _CPUFallbackFailed(RuntimeError):
+    """The verified local session failed before the publication transaction."""
+
+
+def _verify_full_cpu_session(embedder, model_name):
+    session = getattr(getattr(embedder, "model", None), "model", None)
+    if (type(embedder) is not getattr(sys.modules.get("fastembed"), "TextEmbedding", None)
+            or getattr(embedder, "model_name", None) != model_name
+            or session is None or session is not getattr(embedder, "_wf_cpu_session", None)
+            or session.get_providers() != [provider_policy.CPU_PROVIDER]):
+        raise _CPUFallbackFailed("Expected the verified full-precision CPU model. Index update stopped.")
 
 
 def _text_embedding_cached_first(text_embedding_cls, model_name: str, providers):
@@ -3859,6 +3912,10 @@ def _embed_texts(embedder, texts: list[str], batch_size: int = 256, *, layer=Non
                 row["accepted_inputs"] += len(texts)
                 observation.layers[layer]["accepted_inputs"] += len(texts)
             return vectors
+        except Exception as exc:
+            if layer in ("docs", "code") and (DOCS_MODEL if layer == "docs" else CODE_MODEL) in _setup_full_cpu_models():
+                raise _CPUFallbackFailed("Full-precision CPU embedding failed before publication.") from exc
+            raise
         finally:
             if requests is not None:
                 row["logical_requests_offered"] += requests["offered"]
@@ -4501,6 +4558,12 @@ def _build_index_locked(
     # must not refuse it (2134z); embedding builds keep the guard unchanged. A
     # graph-only build that is later widened to embed re-applies the guard there.
     requested_content = content
+    cpu_models = _setup_full_cpu_models()
+    if cpu_models and content != "graph":
+        if (explicitly_full or not model_bundle.canonical_cache_matches()
+                or any(not _has_matching_full_index(index_dir, model) for model in cpu_models)):
+            return _build_failed_result(files or [], "CPU fallback no longer matches the verified model or index. "
+                                        "Existing published index retained.")
     if not explicitly_full and content != "graph":
         refusal = _implicit_precision_refusal(index_dir, files)
         if refusal is not None:
@@ -5999,6 +6062,12 @@ def _build_index_locked(
         _graph_publication = _graph_artifacts.get("publication")
 
         new_model_versions = dict(old_model_versions)
+        if cpu_models:
+            if cpu_models != _setup_full_cpu_models():
+                raise _CPUFallbackFailed("CPU selection changed before publication")
+            for model, embedder in ((DOCS_MODEL, docs_embedder), (CODE_MODEL, code_embedder)):
+                if model in cpu_models and embedder is not None:
+                    _verify_full_cpu_session(embedder, model)
         # Wave 1p936: record the precision class for each built layer using the SAME predictor the
         # compare site uses (`_predicted_precision_class`), NOT the resolved-embedder class — the two
         # MUST agree or a same-machine incremental build would perpetually re-embed (the compare would
@@ -6258,7 +6327,8 @@ def _build_index_locked(
         # and every reader is on them, so ordinary indexing no longer recreates the
         # retired `.wavefoundry/index/graph/` directory.
     except Exception as exc:
-        if not _is_source_drift(exc):
+        cpu_failure = isinstance(exc, _CPUFallbackFailed)
+        if not cpu_failure and not _is_source_drift(exc):
             raise
         recovery_error = None
         try:
@@ -6273,12 +6343,12 @@ def _build_index_locked(
         token = _iss_epoch.build_epoch_token(index_dir)
         reader_state = ("previous completed snapshot (source may be stale)" if restored else
                         "complete snapshot available; recovery outcome uncertain" if token else "fail-closed")
-        reason = f"Source drift: {exc}"
+        reason = f"{exc} Readers: {reader_state}" if cpu_failure else f"Source drift: {exc}"
         if recovery_error:
             reason += (f"; refused without retry; recovery error: {recovery_error}; "
                        f"readers: {reader_state}")
         result = _build_failed_result(files, reason)
-        result.update(_source_drift=recovery_error is None, reader_state=reader_state)
+        result.update(_source_drift=not cpu_failure and recovery_error is None, reader_state=reader_state)
         return result
     finally:
         _close_owned_build_store(store)

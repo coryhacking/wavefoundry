@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-15
+Last verified: 2026-12-23
 
 This document describes how Wavefoundry builds and maintains its search indexes. It covers
 every stage of the pipeline: file discovery, change detection, chunking, embedding, and
@@ -825,15 +825,28 @@ model even though they originate from `.py`, `.java`, etc.
    candidate whose reason names it, so CPU stays selected and `wf setup`, `gpu_doctor.py` and
    `wf_gpu_doctor` continue instead of ending with the native fault. The initial provider probe is accepted on
    correctness alone — CoreML partitions unsupported ops back to CPU, so no speedup margin is
-   required. A CoreML probe failure matching the known macOS
-   temp-working-directory shape (`Failed to create a working directory …` under
-   `/var/folders/…/T/`) gets one bounded repair-and-retry inside the probe window — before the
-   decision is recorded — so a transient temp-dir failure no longer pins the whole build to CPU;
-   a persistent failure still falls back to CPU with an actionable recovery diagnostic.
+   required.
 3. Named secondary ONNX providers such as `DmlExecutionProvider`, `OpenVINOExecutionProvider`,
    `MIGraphXExecutionProvider`, or `ROCMExecutionProvider`, only after explicit availability and
    model probing (these keep the CPU-speedup gate).
 4. `CPUExecutionProvider` as the safe fallback.
+
+Verified model files can be read-only while CoreML still needs to write a
+compiled graph. Reuse requires matching model and graph bytes, runtime, shape
+and provider options. The probe must execute that configuration. A missing
+working directory and a failed save share one retry per probe. Setup repairs a
+missing temporary directory or retries a failed save in a private writable
+directory it owns. It never takes a write destination from the error message.
+The runtime may still require a separate write elsewhere.
+
+If CoreML still cannot save, only an incremental update under default `auto`
+with an exact published `<model>@full@<fingerprint>` match can use the
+[verified full-precision CPU fallback](embedding-model.md#coreml-save-failure-during-incremental-setup).
+Setup carries the per-model choice through prewarm and the indexing worker.
+The worker must embed changed inputs with the verified executor and publish
+the matching class. If verification fails or the executor changes, setup
+refuses publication. The previous vectors and metadata remain intact and the
+changed layer stays stale. An ordinary setup that finds no indexing work skips this probe.
 
 There is intentionally no generic GPU provider tier. Each non-CPU provider has different package,
 driver, and model-compatibility constraints, so setup diagnostics report the actual provider name

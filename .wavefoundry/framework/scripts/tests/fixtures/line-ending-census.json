@@ -963,6 +963,15 @@
       "reason": "Writes one private startup diagnostic as UTF-8 bytes terminated with LF.",
       "wrapper_calls": 0
     },
+    "setup_index:_coreml_probe_scratch": {
+      "callers": [
+        "setup_index:_measure_embedding_provider"
+      ],
+      "class": "exempt",
+      "primitive_calls": 1,
+      "reason": "Writes one byte to test the private CoreML scratch directory and deletes the probe file on close.",
+      "wrapper_calls": 0
+    },
     "setup_index:_install_pinned_uv": {
       "callers": [
         "setup_index:_bootstrap_uv",

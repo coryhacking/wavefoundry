@@ -3413,6 +3413,48 @@ class CoremlProbeTempdirRetryTests(unittest.TestCase):
             note = self.mod._repair_probe_tempdir()
         self.assertIn("repair failed", note)
 
+    def test_repair_refuses_redirected_ancestor_for_both_temp_sources(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            target = base / "outside"
+            target.mkdir()
+            link = base / "link"
+            try:
+                link.symlink_to(target, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(str(exc))
+            missing = str(link / "new" / "missing")
+            for env, cached in ((missing, folder), (folder, missing)):
+                with patch.dict(os.environ, {"TMPDIR": env}), patch.object(
+                        tempfile, "gettempdir", return_value=cached):
+                    self.assertIn("repair failed", self.mod._repair_probe_tempdir())
+                    self.assertEqual(list(target.iterdir()), [])
+
+    def test_existing_redirect_refused_before_import_or_tempfile_write_probe(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            link = base / "redirect"
+            target = base / "outside"
+            target.mkdir()
+            try:
+                link.symlink_to(target, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(str(exc))
+            child = self.mod._provider_probe_child_main
+            for key in ("TMPDIR", "TEMP", "TMP"):
+                with self.subTest(key=key), patch.dict(os.environ, {key: str(link)}), \
+                        patch.object(tempfile, "gettempdir") as gettemp, \
+                        patch.object(self.mod.venv_bootstrap, "activate_tool_venv") as activate, \
+                        patch.object(self.mod, "_measure_embedding_provider") as measure, \
+                        patch("faulthandler.enable"), redirect_stdout(io.StringIO()) as out:
+                    self.assertIn("repair failed", self.mod._repair_probe_tempdir())
+                    for provider in ("CoreMLExecutionProvider", "OpenVINOExecutionProvider"):
+                        self.assertEqual(child([provider, "m"]), 0)
+                    self.assertEqual(out.getvalue().count("Unsafe temporary directory"), 2)
+                    gettemp.assert_not_called()
+                    activate.assert_not_called()
+                    measure.assert_not_called()
+
     def test_repair_probe_tempdir_recreates_stale_tmpdir_env_path(self):
         # Delta-review finding: `gettempdir()` silently SKIPS an unusable TMPDIR candidate and
         # falls back to /tmp, so repairing only gettempdir()'s answer is a no-op in the
@@ -3430,6 +3472,257 @@ class CoremlProbeTempdirRetryTests(unittest.TestCase):
                 # so _mkdir_private pins 0o700 on the leaf AND the created ancestor.
                 self.assertEqual(reaped.stat().st_mode & 0o777, 0o700)
                 self.assertEqual(reaped.parent.stat().st_mode & 0o777, 0o700)
+
+
+class CoremlSaveProbeTests(unittest.TestCase):
+    SAVE = ("model_builder.cc:891 SaveModel Saving the CoreML model failed. "
+            "Path=/var/folders/secret/user/T/private.mlmodel\x1b[31m\n" + "hostile" * 300)
+
+    def setUp(self):
+        self.mod = load_setup_index()
+        self.pp = self.mod.provider_policy
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name) / ".wavefoundry"
+        self.root.mkdir()
+        self.enterContext(patch.object(self.mod, "SCRIPTS_DIR", self.root / "framework" / "scripts"))
+        self.enterContext(patch.dict(os.environ, {}, clear=True))
+        self.calls = []
+        self.executions = []
+
+    def probe(self, failures, *, cpu=None, provider=None, implicit=False):
+        import fastembed
+
+        test = self
+
+        class Embed:
+            embedding_size = 2
+
+            def __init__(self, *, providers, local_files_only, model_name):
+                test.assertTrue(local_files_only)
+                test.assertEqual(os.environ["HF_HUB_OFFLINE"], "1")
+                test.calls.append(providers)
+                self.candidate = len(providers) > 1
+                self.scratch = None
+                if self.candidate:
+                    if isinstance(providers[0], tuple):
+                        name, options = providers[0]
+                        test.assertEqual(name, test.pp.COREML_PROVIDER)
+                        test.assertEqual(set(options), {"ModelCacheDirectory"})
+                        self.scratch = Path(options["ModelCacheDirectory"])
+                    if failures:
+                        error = failures.pop(0)
+                        if implicit:
+                            print(f"EP Error {error}")
+                            session = types.SimpleNamespace(get_providers=lambda: [test.pp.CPU_PROVIDER])
+                            self.model = types.SimpleNamespace(model=session)
+                        else:
+                            raise error
+
+            def embed(self, texts):
+                if not self.candidate and cpu is not None:
+                    return cpu(texts)
+                if self.candidate:
+                    test.executions.append(self.scratch)
+                    if self.scratch:
+                        test.assertEqual(str(self.scratch), os.environ["TMPDIR"])
+                        cache = test.root / "cache"
+                        test.assertEqual(self.scratch.parent, cache if cache.exists() else test.root)
+                        if os.name != "nt":
+                            test.assertEqual(self.scratch.stat().st_mode & 0o777, 0o700)
+                        (self.scratch / "compiled").write_bytes(b"model")
+                return [[0.1, 0.2] for _ in texts]
+
+        with patch.object(fastembed, "TextEmbedding", Embed), redirect_stdout(io.StringIO()) as out:
+            result = self.mod._measure_embedding_provider(provider or self.pp.COREML_PROVIDER, model_name="m")
+        self.assertNotIn("hostile", out.getvalue() + result.reason)
+        self.assertNotIn("secret", out.getvalue() + result.reason)
+        return result
+
+    def test_private_retry_executes_twice_then_cleans_up(self):
+        os.environ["TMPDIR"] = "original"
+        result = self.probe([RuntimeError(self.SAVE)])
+        self.assertTrue(result.ok, result.reason)
+        self.assertTrue(result.cpu_verified)
+        self.assertIsNone(result.coreml_write_failure)
+        self.assertIn("private", result.reason)
+        self.assertEqual(self.calls[:2], [[self.pp.CPU_PROVIDER], [self.pp.COREML_PROVIDER, self.pp.CPU_PROVIDER]])
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(len(self.executions), 2)
+        self.assertEqual(self.executions[0], self.executions[1])
+        self.assertFalse(self.executions[0].exists())
+        self.assertEqual(list(self.root.iterdir()), [])
+        self.assertEqual(os.environ["TMPDIR"], "original")
+
+    def test_persistent_save_survives_child_policy_and_doctor(self):
+        for error, expected in ((RuntimeError(self.SAVE), "may have"),
+                                (PermissionError(self.SAVE), "denied"),
+                                (RuntimeError(self.SAVE + " Operation not permitted"), "denied")):
+            with self.subTest(cause=expected):
+                self.calls.clear()
+                measured = self.probe([error, RuntimeError(self.SAVE)])
+                self.assertFalse(measured.ok)
+                self.assertTrue(measured.cpu_verified)
+                self.assertEqual(len(self.calls), 3)
+                self.assertIn(expected, measured.coreml_write_failure)
+                self.assertIn("/var/folders/", measured.coreml_write_failure)
+                self.assertLess(len(measured.reason), 280)
+                line = self.mod._provider_probe_result_line(measured)
+                probe = self.mod._provider_probe_outcome(measured.provider, 0, line, self.SAVE)
+                self.assertEqual(measured, probe)
+                with patch.object(self.pp, "available_onnx_providers",
+                                  return_value=(self.pp.COREML_PROVIDER, self.pp.CPU_PROVIDER)), \
+                        patch.object(self.pp, "nvidia_gpu_present", return_value=False):
+                    decision = self.pp.select_embedding_providers(provider_probe=lambda p: probe)
+                    report = self.pp.diagnostic_report(provider_probe=lambda p: probe)
+                self.assertEqual(decision.selected_provider, self.pp.CPU_PROVIDER)
+                self.assertEqual(decision.coreml_write_failure, measured.coreml_write_failure)
+                self.assertTrue(decision.cpu_verified)
+                self.assertIn(measured.coreml_write_failure, self.pp.format_provider_decision(decision))
+                self.assertIn(measured.coreml_write_failure, self.pp.format_diagnostic_report(report))
+
+    def test_secondary_success_preserves_both_coreml_causes(self):
+        import errno
+
+        failed = self.probe([RuntimeError(self.SAVE), OSError(errno.ENOSPC, "disk full")])
+        for secondary in self.pp.SECONDARY_PROVIDERS:
+            with self.subTest(secondary=secondary), patch.object(
+                    self.pp, "available_onnx_providers",
+                    return_value=(self.pp.COREML_PROVIDER, secondary, self.pp.CPU_PROVIDER)), \
+                    patch.object(self.pp, "nvidia_gpu_present", return_value=False):
+                def probe(provider):
+                    if provider == self.pp.COREML_PROVIDER:
+                        return failed
+                    return self.pp.ProviderProbeResult(provider, True, "verified", cpu_verified=True)
+
+                decision = self.pp.select_embedding_providers(provider_probe=probe)
+                report = self.pp.diagnostic_report(provider_probe=probe)
+                self.assertEqual(decision.selected_provider, secondary)
+                self.assertFalse(decision.cpu_verified)
+                for text in (self.pp.format_provider_decision(decision), self.pp.format_diagnostic_report(report)):
+                    self.assertIn("SaveModel", text)
+                    self.assertIn("ENOSPC", text)
+
+    def test_cpu_only_session_after_implicit_ort_retry_is_not_coreml(self):
+        result = self.probe([RuntimeError(self.SAVE)] * 2, implicit=True)
+        self.assertFalse(result.ok)
+        self.assertTrue(result.coreml_write_failure)
+        self.assertTrue(result.cpu_verified)
+
+    def test_invalid_cpu_output_never_authorizes_conversion_recovery(self):
+        for cpu in (lambda rows: [], lambda rows: [[] for _ in rows], lambda rows: [[1, 2]],
+                    lambda rows: [[1] for _ in rows], lambda rows: [[1, float("nan")] for _ in rows],
+                    lambda rows: [[float("inf"), 2] for _ in rows],
+                    lambda rows: [[1, 2]] * (len(rows) - 1) + [[1]]):
+            with self.subTest(cpu=cpu):
+                self.calls.clear()
+                result = self.probe([RuntimeError(self.SAVE)] * 2, cpu=cpu)
+                self.assertFalse(result.cpu_verified)
+                self.assertFalse(result.ok)
+                self.assertIsNone(result.coreml_write_failure)
+                self.assertEqual(self.calls, [[self.pp.CPU_PROVIDER]])
+
+    def test_terminal_save_after_temp_repair_retains_cpu_evidence(self):
+        with patch.object(self.mod, "_repair_probe_tempdir") as repair:
+            result = self.probe([CoremlProbeTempdirRetryTests.TEMPDIR_ERROR, PermissionError(self.SAVE)])
+        repair.assert_called_once()
+        self.assertFalse(result.ok)
+        self.assertTrue(result.cpu_verified)
+        self.assertIn("denied", result.coreml_write_failure)
+        self.assertEqual(len(self.calls), 3)
+
+    def test_confirmed_denial_on_private_retry_reaches_parent(self):
+        result = self.probe([RuntimeError(self.SAVE), PermissionError(self.SAVE)])
+        line = self.mod._provider_probe_result_line(result)
+        reported = self.mod._provider_probe_outcome(result.provider, 0, line, "")
+        self.assertIn("may have", reported.reason)
+        self.assertIn("denied on the private retry", reported.coreml_write_failure)
+        self.assertEqual(len(self.calls), 3)
+
+    def test_disk_full_and_unrelated_errors_cannot_qualify(self):
+        save = RuntimeError(self.SAVE)
+        disk = RuntimeError(self.SAVE + " No space left on device")
+        stale = CoremlProbeTempdirRetryTests.TEMPDIR_ERROR
+        for errors, count, expected in (
+            ([disk], 2, "ENOSPC"), ([save, disk], 3, "ENOSPC"),
+            ([save, RuntimeError("hostile")], 3, "retry failed"),
+            ([save, RuntimeError("InvalidProtobuf")], 3, "invalid"),
+            ([save, RuntimeError("[ONNXRuntimeError] : 7 : INVALID_PROTOBUF")], 3, "invalid"),
+            ([save, RuntimeError(self.SAVE + " INVALID_PROTOBUF")], 3, "invalid"),
+            ([RuntimeError(self.SAVE + " INVALID_GRAPH")], 2, "invalid"),
+            ([save, stale], 3, "working directory"),
+            ([PermissionError("denied")], 2, "denied"),
+        ):
+            with self.subTest(expected=expected), patch.object(self.mod, "_repair_probe_tempdir"):
+                self.calls.clear()
+                result = self.probe(errors)
+                self.assertFalse(result.ok)
+                if count == 3:
+                    self.assertFalse(result.cpu_verified)
+                    self.assertIn("SaveModel", result.coreml_write_failure)
+                    self.assertNotIn("continues on CPU", result.reason)
+                    line = self.mod._provider_probe_result_line(result)
+                    self.assertEqual(result, self.mod._provider_probe_outcome(result.provider, 0, line, ""))
+                else:
+                    self.assertIsNone(result.coreml_write_failure)
+                self.assertIn(expected, result.reason)
+                self.assertEqual(len(self.calls), count)
+
+    def test_no_private_retry_on_other_provider_or_initial_success(self):
+        with patch.object(self.mod, "_coreml_probe_scratch") as scratch:
+            self.assertTrue(self.probe([]).ok)
+            other = self.probe([RuntimeError(self.SAVE)], provider="DmlExecutionProvider")
+            self.assertFalse(other.ok)
+            self.assertIsNone(other.coreml_write_failure)
+            scratch.assert_not_called()
+
+    def test_unavailable_scratch_keeps_cpu_evidence_unless_disk_full(self):
+        import errno
+
+        for error in (PermissionError(), FileNotFoundError(), OSError(errno.EROFS, "read-only")):
+            with self.subTest(error=error), patch.object(tempfile, "NamedTemporaryFile", side_effect=error):
+                self.calls.clear()
+                result = self.probe([RuntimeError(self.SAVE)])
+                self.assertFalse(result.ok)
+                self.assertIn("unavailable", result.reason)
+                self.assertIn("SaveModel", result.coreml_write_failure)
+                self.assertTrue(result.cpu_verified)
+                self.assertEqual(len(self.calls), 2)
+                self.assertEqual(list(self.root.iterdir()), [])
+        with patch.object(tempfile, "NamedTemporaryFile", side_effect=OSError(errno.ENOSPC, "full")):
+            result = self.probe([RuntimeError(self.SAVE)])
+            self.assertIn("SaveModel", result.coreml_write_failure)
+            self.assertFalse(result.cpu_verified)
+            self.assertIn("ENOSPC", result.reason)
+
+    def test_redirected_cache_is_rejected_before_retry(self):
+        target = self.root.parent / "external"
+        target.mkdir()
+        try:
+            (self.root / "cache").symlink_to(target, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(str(exc))
+        with patch.object(tempfile, "TemporaryDirectory") as create:
+            result = self.probe([RuntimeError(self.SAVE)])
+            create.assert_not_called()
+        self.assertFalse(result.ok)
+        self.assertIn("SaveModel", result.coreml_write_failure)
+        self.assertTrue(result.cpu_verified)
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(list(target.iterdir()), [])
+
+    def test_untrusted_output_cannot_leak_or_supply_cpu_evidence(self):
+        for code, line in ((1, ""), (0, ""), (0, self.mod.PROVIDER_PROBE_RESULT_PREFIX + json.dumps(
+                {"provider": self.pp.COREML_PROVIDER, "reason": "failed", "ok": False,
+                 "cpu_verified": "yes", "coreml_write_failure": "failed"}))):
+            with self.subTest(code=code), redirect_stdout(io.StringIO()) as out:
+                result = self.mod._provider_probe_outcome(
+                    self.pp.COREML_PROVIDER, code, self.SAVE + "\n" + line, self.SAVE)
+                self.assertFalse(result.cpu_verified)
+                self.assertIsNone(result.coreml_write_failure)
+                self.assertNotIn("secret", out.getvalue() + result.reason)
+                self.assertNotIn("hostile", out.getvalue() + result.reason)
+                self.assertLess(len(result.reason), 280)
 
 
 class ProviderDecisionProvenanceTests(unittest.TestCase):

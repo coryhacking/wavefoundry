@@ -43,6 +43,7 @@ PROVIDER_REQUESTS: dict[str, str] = {
 }
 
 SETUP_SELECTED_ENV = "WAVEFOUNDRY_EMBED_PROVIDER_SELECTED"
+SETUP_FULL_CPU_ENV = "WAVEFOUNDRY_SETUP_FULL_CPU"
 REQUESTED_PROVIDER_ENV = "WAVEFOUNDRY_EMBED_PROVIDER"
 
 
@@ -53,6 +54,8 @@ class ProviderProbeResult:
     reason: str
     candidate_seconds: float | None = None
     cpu_seconds: float | None = None
+    coreml_write_failure: str | None = None
+    cpu_verified: bool = False
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,8 @@ class ProviderDecision:
     # wf_gpu_doctor share the same probe chain; process-scoped cache state is the one intentional
     # difference between them, so every decision names its source explicitly.
     provenance: str = "fresh-probe"
+    coreml_write_failure: str | None = None
+    cpu_verified: bool = False
 
 
 ProviderProbe = Callable[[str], ProviderProbeResult]
@@ -135,6 +140,9 @@ def _cpu_decision(
     reason: str,
     remediation: str | None = None,
     provenance: str = "fresh-probe",
+    *,
+    coreml_write_failure: str | None = None,
+    cpu_verified: bool = False,
 ) -> ProviderDecision:
     return ProviderDecision(
         selected_provider=CPU_PROVIDER,
@@ -143,6 +151,8 @@ def _cpu_decision(
         reason=reason,
         remediation=remediation,
         provenance=provenance,
+        coreml_write_failure=coreml_write_failure,
+        cpu_verified=cpu_verified,
     )
 
 
@@ -190,6 +200,9 @@ def select_embedding_providers(
     # not the operator, drove the outcome.
     success_provenance = "operator-request" if requested else "fresh-probe"
     probe_failures: list[str] = []
+    coreml_write_failure = None
+    coreml_reason = None
+    cpu_verified = False
     for provider in candidates:
         if not provider:
             continue
@@ -211,10 +224,22 @@ def select_embedding_providers(
             continue
         if provider_probe is not None:
             probe = provider_probe(provider)
+            # Keep the CPU evidence paired with the failed conversion. A later
+            # secondary probe cannot supply the missing proof for CoreML.
+            if coreml_write_failure is None:
+                cpu_verified = probe.cpu_verified
             if not probe.ok:
+                if provider == COREML_PROVIDER:
+                    coreml_write_failure = probe.coreml_write_failure
+                    # The cause used for fallback eligibility is shorter than
+                    # the diagnostic when the retry failed for another reason.
+                    if coreml_write_failure:
+                        coreml_reason = probe.reason
                 probe_failures.append(f"{provider} probe failed: {probe.reason}")
                 continue
             reason = probe.reason or f"{provider} passed provider probe"
+            if coreml_reason:
+                reason = f"{coreml_reason} {reason}"
         else:
             reason = f"{provider} available in ONNX Runtime"
         return ProviderDecision(
@@ -223,6 +248,8 @@ def select_embedding_providers(
             available_providers=available,
             reason=reason,
             provenance=success_provenance,
+            coreml_write_failure=coreml_write_failure,
+            cpu_verified=cpu_verified,
         )
 
     remediation = None
@@ -235,7 +262,8 @@ def select_embedding_providers(
     reason = "no verified GPU execution provider; using CPU"
     if probe_failures:
         reason = f"{reason} ({'; '.join(probe_failures)})"
-    return _cpu_decision(available, reason, remediation)
+    return _cpu_decision(available, reason, remediation,
+                         coreml_write_failure=coreml_write_failure, cpu_verified=cpu_verified)
 
 
 # --- CUDA 12-vs-13 ABI gap (wave 1p5py) -----------------------------------

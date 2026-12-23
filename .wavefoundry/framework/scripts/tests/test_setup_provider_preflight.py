@@ -239,6 +239,141 @@ class SetupProviderPreflightTests(unittest.TestCase):
         self.assertFalse(any(kind in {"compile", "reranker"} for kind, _ in self.prepared()))
         self.assertFalse(any(event[0] == "build" for event in self.events))
 
+    def save_failure(self, *, verified=True):
+        self.covered = False
+        policy = setup_index.provider_policy
+        def probe(*, model_name):
+            self.leaf("probe", model_name)
+            self.gpu = []
+            return policy.ProviderDecision(policy.CPU_PROVIDER, (policy.CPU_PROVIDER,),
+                (policy.COREML_PROVIDER, policy.CPU_PROVIDER), "failed to save",
+                coreml_write_failure="CoreML SaveModel failed", cpu_verified=verified)
+        self.enterContext(patch.object(setup_index, "report_embedding_provider_decision", side_effect=probe))
+        self.cache_match = self.enterContext(patch.object(model_bundle, "canonical_cache_matches", return_value=True))
+
+    def install_cpu_fixture(self, *, drift=False):
+        fixture = self.fixture
+        class OfflineCPU:
+            def __init__(self, *, model_name, providers, local_files_only):
+                if not local_files_only or providers != ["CPUExecutionProvider"]:
+                    raise AssertionError("expected offline CPU execution")
+                self.model_name = model_name
+                self.providers = providers
+                self.model = types.SimpleNamespace(model=types.SimpleNamespace(get_providers=lambda: self.providers))
+
+            def embed(self, texts, batch_size):
+                if drift == "session":
+                    self.model.model = types.SimpleNamespace(get_providers=lambda: self.providers)
+                elif drift:
+                    self.providers = ["CoreMLExecutionProvider", "CPUExecutionProvider"]
+                return fixture.embedder.embed(texts, batch_size=batch_size)
+        self.pin_modules({"fastembed": types.SimpleNamespace(TextEmbedding=OfflineCPU)})
+        self.use_real_index_build()
+
+    def test_save_failure_updates_real_index_offline_and_restores_selection(self):
+        self.save_failure()
+        self.install_cpu_fixture()
+        model = self.indexer.DOCS_MODEL
+        # Neither an old process cache nor the static INT8 constructor may win.
+        with patch.dict(self.indexer._EMBEDDER_CACHE, {model: object()}):
+            with redirect_stdout(io.StringIO()) as out, redirect_stderr(out):
+                result = setup_index.main(["--root", str(self.root)])
+        self.assertEqual(result, 0, out.getvalue())
+        self.assertTrue(self.fixture.calls)
+        self.assertIn("verified full-precision CPU", out.getvalue())
+        self.assertNotIn("Restore compatible service", out.getvalue())
+        self.assertNotIn(("compile", model), self.events)
+        self.assertEqual(self.events.count(("probe", model)), 1)
+        versions = self.indexer._load_meta(self.fixture.index_dir)["model_versions"]
+        for layer in ("docs", "code"):
+            self.assertIn("@full@", versions[layer])
+        self.assertNotIn(setup_index.provider_policy.SETUP_FULL_CPU_ENV, os.environ)
+        self.assertEqual(self.indexer._predicted_precision_class(model, []), "int8")
+
+    def test_save_failure_refuses_unverified_cpu_and_preserves_retry_options(self):
+        self.save_failure(verified=False)
+        status, out = self.run_setup("--include-tests")
+        self.assertEqual(status, 2)
+        for text in ("CoreML", "retained", "outside the sandbox", "--include-tests", str(self.root),
+                     "active refresh finish", "check index freshness", "writers are idle"):
+            self.assertIn(text, out)
+        for text in ("Restore compatible service", "--full", "discovery_backoff"):
+            self.assertNotIn(text, out)
+        self.assertFalse(any(k == "build" for k, _ in self.events))
+
+    def test_save_failure_refuses_unknown_identity_and_explicit_override(self):
+        self.save_failure()
+        meta = self.indexer._load_meta(self.fixture.index_dir)
+        meta["model_versions"]["docs"] = self.indexer.DOCS_MODEL + "@full@different"
+        with patch.object(self.indexer, "_load_meta", return_value=meta):
+            self.assertEqual(self.run_setup()[0], 2)
+        self.gpu = ["CoreMLExecutionProvider"]
+        with patch.dict(os.environ, {"WAVEFOUNDRY_EMBED_PROVIDER": "coreml"}):
+            status, out = self.run_setup()
+            self.assertEqual(status, 2)
+            self.assertIn("Cannot verify a compatible", out)
+            self.cache_match.assert_not_called()
+        self.gpu = ["CoreMLExecutionProvider"]
+        self.cache_match.return_value = False
+        self.assertEqual(self.run_setup()[0], 2)
+        self.cache_match.assert_called_once_with()
+        self.assertFalse(any(k == "build" for k, _ in self.events))
+
+    def test_save_failure_rechecks_release_bytes_in_worker(self):
+        self.save_failure()
+        self.cache_match.side_effect = [True, False]
+        self.install_cpu_fixture()
+        status, out = self.run_setup()
+        self.assertEqual(status, 2, out)
+        self.assertIn("no longer matches", self.results[0]["failure"])
+        self.assertFalse(self.fixture.calls)
+
+    def test_save_failure_worker_switch_prevents_publication(self):
+        self.assert_rejected_worker_change(True)
+
+    def test_save_failure_rejects_replacement_session_with_same_provider(self):
+        self.assert_rejected_worker_change("session")
+
+    def assert_rejected_worker_change(self, drift):
+        self.save_failure()
+        self.install_cpu_fixture(drift=drift)
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(out):
+            status = setup_index.main(["--root", str(self.root)])
+        self.assertEqual(status, 2, out.getvalue())
+        self.assertIn("verified full-precision CPU", self.results[0]["failure"])
+        self.assertEqual(len(self.results), 1)
+        self.assertTrue(self.fixture.calls)
+        # A recovered fence gets a new attempt ID. Generation, vectors and
+        # published model/file identities must still describe the prior snapshot.
+        before, after = self.before[1], self.fixture._snapshot()[1]
+        self.assertEqual(after["build_state"][0][2:], before["build_state"][0][2:])
+        self.assertTrue(self.indexer._get_index_state_store().build_epoch_token(self.fixture.index_dir))
+        old_id, new_id = before["build_state"][0][1], after["build_state"][0][1]
+        self.assertEqual(after["meta"], [(k, v.replace(old_id, new_id)) for k, v in before["meta"]])
+        for name in before.keys() - {"build_state", "secret_scan_cache", "meta"}:
+            self.assertEqual(after[name], before[name], name)
+
+    def test_save_failure_scoped_to_one_of_two_local_models(self):
+        policy = setup_index.provider_policy
+        self.enterContext(patch.object(self.indexer, "CODE_MODEL", "fixture-code"))
+        self.accel.CLEAN_ONNX_SOURCES.add("fixture-code")
+        self.settle_source()
+        self.save_failure()
+        fail = setup_index.report_embedding_provider_decision.side_effect
+        models = [self.indexer.DOCS_MODEL, self.indexer.CODE_MODEL]
+        for failed in models:
+            def probe(*, model_name):
+                self.assertNotIn(policy.SETUP_SELECTED_ENV, os.environ)
+                if model_name == failed:
+                    return fail(model_name=model_name)
+                return policy.ProviderDecision(policy.COREML_PROVIDER, (policy.COREML_PROVIDER,),
+                                               (policy.COREML_PROVIDER,), "verified")
+            with setup_index._provider_scope(), patch.object(
+                    setup_index, "report_embedding_provider_decision", side_effect=probe):
+                setup_index._select_local_models(self.root, models, full=False)
+                self.assertEqual(self.indexer._setup_full_cpu_models(), (failed,))
+                self.assertEqual(os.environ[policy.SETUP_SELECTED_ENV], policy.COREML_PROVIDER)
+
     def test_loss_after_preflight_still_hits_direct_indexer_guard(self):
         def change_at_build(root, **kwargs):
             self.gpu = []
