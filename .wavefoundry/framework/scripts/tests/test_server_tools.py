@@ -3197,6 +3197,8 @@ class ServerToolRegistrationTests(unittest.TestCase):
             "wf_open_gate",
             "wf_close_gate",
             "wf_gate_status",
+            "wf_new_adr",
+            "wf_new_contract",
             "wf_new_feature",
             "wf_new_bug",
             "wf_new_enhancement",
@@ -6904,7 +6906,9 @@ class WaveUpgradeMcpToolTests(unittest.TestCase):
         # NOTE the name: allow_rules(include_write=True) returns read UNION write, so this
         # count moves on a READ-tier add too (1vqqi: wf_techdocs_audit took it 89 -> 90).
         # Wave 1zlu1 added the write-tier wf_close_spec (90 -> 91).
-        self.assertEqual(len(added), 93, "roster size changed; re-measure this test")  # 2347r: read-tier wf_stats; 23q0s: wf_cleanup_work
+        self.assertEqual(len(added), 95, "roster size changed; re-measure this test")
+        for tool in ("wf_new_adr", "wf_new_contract"):
+            self.assertIn(mcp_tool_roster.MCP_RULE_PREFIX + tool, added)
 
         # Non-vacuity control: the retired dict shape is still over the per-value cap, so this
         # test would fail against the pre-repair producer/consumer pair.

@@ -1023,6 +1023,8 @@ Initial core set:
 | `code_search`        | Search indexed code chunks when code embeddings are available                                   |
 | `seed_get`           | Retrieve canonical seed prompt content                                                          |
 | `wf_new_<kind>`    | Create a spec of the specified kind (bug, enh, ref, doc, debt, task, maint, ops, change); `wf_new_feature` is retired and refuses with `change_kind_retired` (wave `1zli8`) |
+| `wf_new_adr` | Publish a finished architecture decision and its README row. |
+| `wf_new_contract` | Publish a finished behavior contract and its collection index entry. |
 | `wf_validate_docs`      | Run docs validation and return structured results                                               |
 | `wf_garden_docs`        | Run docs gardening and report changed files                                                     |
 | `wf_sync_surfaces` | Render agent/platform surfaces and owned upgrade-policy regions after source prompts/roles exist; skip without preview by default |
@@ -1033,7 +1035,7 @@ Initial core set:
 | `wf_gpu_doctor`    | Embedding-provider / GPU capability diagnostic — platform, onnxruntime, GPU detection (nvidia/apple), available ONNX providers, the provider Wavefoundry would select (+ reason/remediation + `decision_provenance`: `setup-cache` when honoring the setup-recorded decision, `fresh-probe` for an in-process probe, or `operator-request` when `WAVEFOUNDRY_EMBED_PROVIDER` forced the selection), CUDA 12/13 ABI-gap. Read-only (no index build) but runs the bounded model-loading provider probe — the same probe setup uses; same report as the `wf gpu-doctor` dispatcher subcommand and `setup-wavefoundry --check-gpu` |
 
 
-The `wf_new_<kind>` family has one tool per core change kind. Use the kind-specific tool that matches the change; `wf_new_spec` is the general fallback.
+For specs, use the `wf_new_<kind>` tool that matches the change. `wf_new_spec` is the general fallback for specs. The separate [document publication tools](#document-publication) take finished drafts.
 
 **Retired kinds (wave `1zli8`).** `vocabulary_profile.RETIRED_CHANGE_KINDS` (`feat`) names the kinds no creation path mints. They stay in `CHANGE_KINDS`, so existing ids lint unchanged. `wf_new_feature` stays registered and returns `status: "error"` with one `change_kind_retired` diagnostic carrying `vocabulary_profile.retired_kind_message(kind)`, recovery tool and `next_tools` `wf_new_enhancement`, and writes nothing (no lifecycle id is minted); a `feat` request is never remapped. `wf lifecycle-id --kind feat` keeps `feat` as a parseable choice and exits 2 with the same message on stderr.
 
@@ -1591,6 +1593,8 @@ registration.
 | `wf_mark_ac` | write | Mark one acceptance criterion complete (``x``) or deferred (``~``). | Lifecycle Mutations |
 | `wf_mark_task` | write | Mark one task complete (``x``) or deferred (``~``) by its full label or a unique prefix. | Lifecycle Mutations |
 | `wf_memory_eval` | write | Inspect this repository's memory-retrieval diagnostics (aggregate only). | `wf_memory_eval` |
+| `wf_new_adr` | write | Preview or publish an architecture decision and its README index entry. | Document Publication |
+| `wf_new_contract` | write | Preview or publish a behavior contract and its collection index entry. | Document Publication |
 | `wf_new_bug` | write | Create a scaffolded bug spec (kind=bug). | Change Creation |
 | `wf_new_spec` | write | Create a scaffolded general spec (kind=change). | Change Creation |
 | `wf_new_documentation` | write | Create a scaffolded documentation spec (kind=doc). | Change Creation |
@@ -2753,6 +2757,38 @@ Choose the tool for the spec’s kind. Every successful creator returns the new 
 All tools: on apply/create, request a background docs-index refresh for the new spec.
 
 Creation prefers the project-local `plan-template.md` under the declared plans root, then the shipped fallback. The reconciled template scaffolds `## Product Intent` for the beneficiary, observable before/after outcome and material boundaries for every mintable kind. Wave creation uses its existing `## Objective` for the shared outcome. Rendering materializes missing templates only; existing operator templates receive this contract through seed 160's agent-assisted merge, preserving project prose and declared vocabulary/layout. Legacy plans require no bulk conversion. These human-view instructions convey intent without granting approval authority or proving improved agent behavior.
+
+### Document Publication
+
+`wf_new_adr(slug, markdown, mode="dry_run")`
+
+Complete the operator interview and feasibility check first. Follow [the decision template](../decisions/template.md). Keep `<id>` in `# <id>-adr — Title`. Only the heading receives the allocated prefix. Choose one status (`proposed`, `accepted`, `deprecated` or `superseded`). Supply substantive `## Context`, `## Decision`, `## Consequences` and `## Alternatives Considered`. Create saves `docs/architecture/decisions/<prefix>-adr <slug>.md` and adds one row to the single `## Index` table (ADR, Title, Status) in the adjacent `README.md`. Check the saved status and maintain the architecture hub link separately.
+
+`wf_new_contract(slug, markdown, collection="docs/architecture/contracts", mode="dry_run")`
+
+Trace the implementation and tests. Check the [maintained index](index.md), legacy pages and external sources for an existing authority. Use a heading such as `# Checkout API`, a status such as `active`, substantive `## Behavior` and `## Evidence` with `Source:` and `Tests:` references. Verify those references yourself. A valid structure cannot establish the promise.
+
+Choose an existing directory at or below `docs/architecture/contracts` or `docs/specs`, excluding `docs/specs/changes/`. Use a repository-relative path with forward slashes and no trailing slash. Each component starts with an ASCII letter or digit and may also contain hyphens and underscores. Look for exactly one `index.md` from that directory up to and including its root. Create saves `<prefix>-contract <slug>.md` in the chosen directory without changing the draft and inserts one relative link as a bullet before the single `## Adding a contract` heading. Keep legacy pages and external links intact. Resolve competing ownership with the owner before writing. A cross-repository link grants no write authority.
+
+#### Shared publication rules
+
+Use a kebab-case slug and finished UTF-8 Markdown. Use a plain title of 1 to 200 characters without `[`, `]`, `<`, `>`, `|`, `*`, a backtick or a backslash. Supply one plain line each for `Owner:`, `Status:` and `Last verified:` (a real date in `YYYY-MM-DD` form). The draft, final page and index must each fit within 2 MiB. The author checks the content, audience, publication exclusions and authority to write. These write tools respect upgrade guards and stay outside spec aliases and low-risk automatic approval. They grant no review approval and do not publish to TechDocs.
+
+The default `dry_run` reserves nothing. Only `mode="create"` writes. Use the create result for the final `data.id` (prefix and kind), repository-relative `path` and `index_path`, and `link` relative to the index with spaces encoded as `%20`. Check `mode` and `partial` alongside the mutation flags.
+
+| Result | `created` | `index_updated` | `partial` |
+| --- | --- | --- | --- |
+| Preview or completed replay | false | false | false |
+| New page and link | true | true | false |
+| New page saved but indexing failed | true | false | true |
+| Missing link repaired | false | true | false |
+| Repair failed after finding the saved page | false | false | true |
+
+On an index failure after saving, the envelope reports `status="error"` and retains the identity and retry guidance in `data` (`partial=true`, `error`). After interruption, inspect both paths. Retry create with identical inputs. The unique page for that kind, collection and slug must match the rendered draft byte for byte. An exact retry adds only a missing link. Follow the link and verify the saved page. For a revision, edit the existing page and entry in place, preserving its ID and path.
+
+Invalid drafts, unsafe paths, unreadable layouts, conflicting identities and duplicate links stop publication. Refer missing, unsupported or ambiguous indexes to the owner for manual handling.
+
+If MCP is unavailable, pipe the finished draft to `wf lifecycle-id --kind adr --slug <slug> --create-in docs/architecture/decisions` or `wf lifecycle-id --kind contract --slug <slug> --create-in <collection>`. The CLI saves the page only. Use its final stem to link the file manually. Check for an existing page before retrying. Never use the CLI to bypass a refusal.
 
 ### Framework Operations
 

@@ -8,11 +8,13 @@ Architecture Decision Records (ADRs) capture significant design decisions made f
 
 ## Naming Convention
 
-After the operator interview and feasibility check, choose a kebab-case slug. `wf lifecycle-id --kind adr --slug <slug>` previews a stem without reserving an ID or writing a file.
+After the operator interview and feasibility check, choose a kebab-case slug. Keep the ID and path on revision and update the row in place. For a new ADR, complete a separate UTF-8 draft from [the template](template.md). Retain `<id>` in `# <id>-adr — Title`. Use a plain title without `[`, `]`, `<`, `>`, `|`, `*`, a backtick or a backslash. Replace `Title`, choose one status (`proposed`, `accepted`, `deprecated` or `superseded`) and verify the date. Complete every section and remove the note and unused fields.
 
-Complete a separate draft from [the template](template.md), leaving `<id>` in the `# <id>-adr` heading. From the repository root, pipe the finished Markdown to `wf lifecycle-id --kind adr --slug <slug> --create-in docs/architecture/decisions`. Under the lifecycle lock the command rechecks prefixes, fills in the heading and saves the page without overwriting.
+1. Preview with `wf_new_adr(slug, markdown, mode="dry_run")`. The default reserves nothing. Check the proposed path, audience and status against the operator's decision. Check for one `## Index` table in the README with the header `| ADR | Title | Status |`.
+2. With write authority, call `wf_new_adr(slug, markdown, mode="create")`. Use the returned `id` and `path`, which may differ from the preview. Follow the single README link and check the heading, title and status. Maintain the architecture hub link separately.
+3. If the call stops or returns an error with `partial=true`, inspect the page and index. Retry create with the same slug and byte-for-byte identical draft, including `<id>`. An exact retry adds only a missing row or changes nothing if complete. Stop on differences or duplicate links. For missing, unsupported or ambiguous indexes, have the owner resolve the layout before manual indexing. Never bypass a refusal with the CLI.
 
-Use the final stem printed on success, which may differ from the preview. Append only `.md` to locate `docs/architecture/decisions/<prefix>-adr <slug>.md`. Link that saved file from the README index using `%20` for the space. On failure or interruption, check the directory and index before retrying. Repair a missing link without publishing again. Keep the ID and path on revision.
+If MCP is unavailable, `wf lifecycle-id --kind adr --slug <slug>` previews a stem. From the repository root, pipe the finished Markdown to `wf lifecycle-id --kind adr --slug <slug> --create-in docs/architecture/decisions`. Use the final stem printed on success to locate `docs/architecture/decisions/<prefix>-adr <slug>.md`. Add the README index row yourself using `%20` for the space. After interruption, check the page and index first. Repair a missing link without creating another page.
 
 ## When to Create an ADR
 
@@ -24,7 +26,7 @@ Create an ADR when a decision:
 
 ## Template
 
-Fill in all sections. Link the saved file from the index below and `docs/ARCHITECTURE.md` using `%20` for the space.
+Check the saved row below. Link the decision from `docs/ARCHITECTURE.md` using `%20` for the space.
 
 ## Index
 

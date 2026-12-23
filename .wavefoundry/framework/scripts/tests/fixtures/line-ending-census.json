@@ -10,6 +10,12 @@
       "reason": "Writes the pinned Hugging Face revision id to the model cache's refs/main, as bytes with no line ending.",
       "wrapper_calls": 0
     },
+    "artifact_publication:_publish": {
+      "class": "in_place_raw",
+      "primitive_calls": 1,
+      "reason": "Inserts one encoded Markdown link into the original index bytes, retaining existing lines and matching their LF or CRLF separator.",
+      "wrapper_calls": 0
+    },
     "arc_walkthrough:Snapshot.publish": {
       "class": "in_place_raw",
       "primitive_calls": 1,
@@ -1607,7 +1613,9 @@
       "primitive_calls": 1,
       "reason": "Publishes an operator-authored Markdown byte stream verbatim by exclusive hard link. It neither edits nor generates text.",
       "wrapper_calls": 0,
+      "writer_callers_reason": "The MCP publisher supplies the finished page bytes and independently updates the collection index.",
       "callers": [
+        "artifact_publication:_publish",
         "lifecycle_id:_create_artifact"
       ]
     }

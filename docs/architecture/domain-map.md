@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-19
+Last verified: 2026-12-22
 
 ## Domains
 
@@ -78,6 +78,7 @@ The assessor itself still performs no installs.
 |------|------|-----------|-------|
 | `build_pack.py` → `.wavefoundry/framework/VERSION` | file write | stable | Engineering (packaging) |
 | `lifecycle_id.py` → `docs/workflow-config.json` | file read | stable | Engineering |
+| `wf_new_adr` / `wf_new_contract` → `artifact_publication.py` → decision or contract collection | Exclusive page creation and one index entry under the caller's lifecycle and publication locks. The author owns revisions and navigation. | stable | Engineering |
 | `docs_lint.py` / `docs_gardener.py` → `docs/` | file read/write | stable | Engineering |
 | `techdocs_audit_lib.py` → `mkdocs.yml`, `docs/**`, git baseline via `index_state_store` | file read | stable | Engineering |
 | `render_platform_surfaces.py` → `.claude/`, `.cursor/`, `.github/hooks/`, `.mcp.json`, and the framework-owned `.codex/config.toml` region | file write | stable | Engineering |

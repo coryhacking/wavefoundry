@@ -374,7 +374,7 @@ _ARTIFACT_SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 _CONTRACT_STEM = re.compile(rf"([0-9a-z]{{5,6}})-contract ({_ARTIFACT_SLUG})")
 
 
-def _contract_stems(root: Path):
+def contract_paths(root: Path):
     """Walk maintained contract collections by name, excluding legacy change packages."""
     from path_containment import contained_path
 
@@ -394,11 +394,15 @@ def _contract_stems(root: Path):
                         continue
                     info = entry.stat(follow_symlinks=False)
                     if record_paths._is_link_metadata(info):
+                        # A redirect still claims its filename. Reserve the name
+                        # without walking the link or reading its destination.
+                        if rel.suffix == ".md":
+                            yield rel
                         continue
                     if stat.S_ISDIR(info.st_mode):
                         pending.append(rel)
                     elif stat.S_ISREG(info.st_mode) and rel.suffix == ".md":
-                        yield rel.stem
+                        yield rel
             except OSError as exc:
                 if folder == collection:
                     raise record_paths.RecordRootUnreadable(
@@ -407,6 +411,10 @@ def _contract_stems(root: Path):
                 raise record_paths.RecordRootUnreadable(
                     record_paths.RECORD_FOLDER_UNREADABLE_CODE, folder.as_posix(),
                     record_paths._cause_label(exc), root_rel=collection.as_posix()) from None
+
+
+def _contract_stems(root: Path):
+    return (path.stem for path in contract_paths(root))
 
 
 def _md_stems(directory: Path) -> list[str]:
@@ -714,7 +722,7 @@ def _publish_artifact(root: Path, folder: Path, name: str, body: bytes) -> None:
     import contained_files
 
     parent = root / folder
-    directory = contained_files.open_contained_dir(root, folder)
+    directory = contained_files.open_contained_dir(root, folder, refuse_reparse=True)
     try:
         temporary, fd = contained_files._create_temporary(
             "artifact", 0o666, dir_fd=directory, parent=parent)
@@ -730,6 +738,13 @@ def _publish_artifact(root: Path, folder: Path, name: str, body: bytes) -> None:
     finally:
         if directory is not None:
             os.close(directory)
+
+
+def artifact_body(stem: str, body: bytes) -> bytes:
+    """Fill only the decision template heading, using the final allocated ID."""
+    if stem.partition(" ")[0].endswith("-adr") and body.startswith(b"# <id>-adr "):
+        return body.replace(b"<id>", stem.partition("-")[0].encode("ascii"), 1)
+    return body
 
 
 def _create_artifact(root: Path | None, kind: str, destination: str, slug: str,
@@ -759,10 +774,7 @@ def _create_artifact(root: Path | None, kind: str, destination: str, slug: str,
             if kind == "adr":
                 if any(re.fullmatch(rf"[0-9a-z]{{5,6}}-adr {slug}", s) for s in _md_stems(root / folder)):
                     raise ValueError("ADR already exists. Check the decision and its index entry")
-                # Only the template heading depends on the final allocation.
-                if body.startswith(b"# <id>-adr "):
-                    body = body.replace(b"<id>", stem.partition("-")[0].encode("ascii"), 1)
-            _publish_artifact(root, folder, stem + ".md", body)
+            _publish_artifact(root, folder, stem + ".md", artifact_body(stem, body))
             return stem
     except (lifecycle_lock.LifecycleLockBusy, lifecycle_lock.LifecycleLockUnavailable, OSError) as exc:
         raise ValueError(f"{kind} creation failed ({type(exc).__name__}). "

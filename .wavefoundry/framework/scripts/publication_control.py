@@ -62,6 +62,8 @@ PUBLICATION_WRITER_REGISTRY = (
     PublicationWriter("wf_new_task", "change_doc", "fail_fast"),
     PublicationWriter("wf_new_maintenance", "change_doc", "fail_fast"),
     PublicationWriter("wf_new_operations", "change_doc", "fail_fast"),
+    PublicationWriter("wf_new_adr", "architecture", "fail_fast"),
+    PublicationWriter("wf_new_contract", "architecture", "fail_fast"),
     PublicationWriter("wf_review_event", "review_event", "fail_fast"),
     PublicationWriter("wf_review_wave", "review_boundary", "fail_fast"),
     PublicationWriter("wf_context_efficiency_eval", "context_efficiency", "fail_fast"),

@@ -62,11 +62,9 @@ Cross-reference the test file (`*Test.java`, `*Spec.groovy`, etc.) to identify b
 
 ### 3. Determine behavior contract type and placement
 
-For a new boundary, prepare the complete Markdown page with one owner, status and verification date block. Cite the source, verification method and tests. From the repository root preview a name with `wf lifecycle-id --kind contract --slug checkout-api`. A preview reserves nothing. To publish, pipe the finished Markdown to `wf lifecycle-id --kind contract --slug checkout-api --create-in docs/architecture/contracts`. Use the established collection or a subfolder under it, including maintained `docs/specs` where applicable. Use the returned stem and append `.md` once. The filename is the permanent ID source. Keep a single index link such as `[26abc-contract · Checkout API](26abc-contract%20checkout-api.md)`. Preserve publication exclusions.
+Follow the maintained index and its links first. Stop if two pages claim authority. Edit existing contracts in place, including project-numbered, legacy or externally maintained pages, within your existing write authority. Keep the ID, slug and links through revisions. Link related changes when useful and known. For cross-project references pair the issuing repository with the ID, for example `billing-service/26abc-contract`, and link the maintained page. A reference grants no write access to another repository.
 
-Before retrying, check the collection and index. Repair an interrupted index update without allocating again. Edit existing contracts in place, including project-numbered, legacy or externally maintained pages. Keep the ID, slug and links through revisions. Stop if two pages claim authority. Link related changes when useful and known. For cross-project references pair the issuing repository with the ID, for example `billing-service/26abc-contract`, and link the maintained page.
-
-Use the established collection for new pages. The fresh-install default is `docs/architecture/contracts/`. Update an existing canonical page where its owner maintains it.
+Use an existing collection at or below `docs/architecture/contracts` (default) or `docs/specs`, excluding `docs/specs/changes/`. From the collection up to its root, look for exactly one `index.md` with a single `## Adding a contract` heading. For missing, custom or ambiguous indexes, ask the owner to identify the maintained destination and follow its manual process. Preserve publication exclusions and external links. Never bypass a refusal with the CLI.
 
 - Simple utility (validator, serializer, formatter) → single file, e.g. `docs/architecture/contracts/<prefix>-contract <descriptive-slug>.md`
 - Multi-class boundary (e.g., a subsystem's public API) → single file describing the boundary, not each class
@@ -77,15 +75,16 @@ Do not create one behavior contract file per class unless the classes represent 
 
 ### 4. Write the behavior contract
 
-Use this structure:
+For a new boundary, prepare the complete UTF-8 Markdown page. Start with a heading such as `# Checkout API`. Use a plain title without `[`, `]`, `<`, `>`, `|`, `*`, a backtick or a backslash. Put `Owner:`, `Status:` and `Last verified:` on separate plain lines, once each. Use a lowercase status such as `active` and the actual verification date (`YYYY-MM-DD`). State the observable promise under `## Behavior`. Under `## Evidence`, give `Source:` and `Tests:` references and explain how the tests verify the promise.
+
+Replace the example fields and prompts in this structure before publication.
 
 ```markdown
-# Behavior Contract: <Component Name>
+# Checkout API
+
 Owner: <team>
 Status: active
 Last verified: <YYYY-MM-DD>
-
-**Verification method:** Derived from `<source file path>` (and `<test file path>` if applicable)
 
 ## Purpose
 
@@ -96,12 +95,18 @@ One paragraph: what does this component do, why does it exist, who depends on it
 **In scope:** what this behavior contract covers.
 **Out of scope:** what it explicitly does not cover (with cross-references to other behavior contracts).
 
-## [Primary behavior sections]
+## Behavior
 
 Use tables for: constants/limits, configuration keys, attribute keys, allowed values.
 Use numbered lists for: ordered resolution chains, precedence rules.
 Use code blocks for: signatures, patterns, format strings.
 Use plain prose for: semantics, security guarantees, threat mitigations.
+
+## Evidence
+
+Source: <implementation path and entry point>
+Tests: <test path and assertions>
+Describe the verification method and what each test establishes.
 
 ## Change triggers
 
@@ -116,9 +121,17 @@ Behavior contract quality bar:
 - Thread-safety and lifecycle guarantees are explicit.
 - The behavior contract says what is NOT in scope so readers know where else to look.
 
-### 5. Update the behavior contracts index
+### 5. Publish and verify the index link
 
-Update the maintained index with the component, a one-line coverage summary and a link to the authoritative page. An API reference or another maintained page outside the collection may own the complete promise. Where publication differs from repository access, preserve the intended audience, label repository-only references, and use a verified repository URL when the project provides one.
+For a new contract only, use the finished draft and the collection identified above.
+
+1. Preview with `wf_new_contract(slug, markdown, collection="docs/architecture/contracts", mode="dry_run")`. Use a kebab-case slug. Pass the same collection on preview and create, without a trailing slash. A preview reserves nothing. Check the destination, audience, implementation and tests.
+2. With write authority, call `wf_new_contract(slug, markdown, collection=collection, mode="create")`. Use the returned `id` and `path`. The filename is the permanent ID source. Follow the single link added before `## Adding a contract` and verify the target.
+3. After interruption or an error with `partial=true`, inspect the page and index. Retry create with the same collection, slug and byte-for-byte identical draft. An exact retry repairs only a missing link or changes nothing if complete. Stop on differences, conflicting claims or duplicate links.
+
+If MCP is unavailable, preview from the repository root with `wf lifecycle-id --kind contract --slug checkout-api`. Pipe the finished Markdown to `wf lifecycle-id --kind contract --slug checkout-api --create-in docs/architecture/contracts`, substituting the chosen slug and collection. Use the returned stem and append `.md` once. Add the relative link manually, for example `[26abc-contract · Checkout API](26abc-contract%20checkout-api.md)`. After interruption, check for a saved page and repair a missing link without allocating again.
+
+Check that the maintained index links once to the authoritative page. Keep existing coverage summaries and add one where the project requires it. An API reference or another maintained page outside the collection may own the complete promise. Where publication differs from repository access, preserve the intended audience, label repository-only references, and use a verified repository URL when the project provides one.
 
 ### 6. Resolve missing-docs entries
 

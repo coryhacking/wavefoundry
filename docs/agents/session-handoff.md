@@ -6,7 +6,9 @@ Last verified: 2026-12-22
 
 ## Current state
 
-No wave is open. [26p3c](../waves/26p3c%20reliable-installation-and-contract-identity/wave.md) closed on 2026-12-22 after independent delivery review and all three release profiles passed for 1.65.0. Phase 2 installs and checks Investigator, preserves prompt edits and supplies required contract review guidance. Contracts and architecture decisions share collision-checked publication.
+No wave is open. [26qzz](../waves/26qzz%20publish-adrs-and-contracts-through-mcp/wave.md) closed on 2026-12-22. The new `wf_new_adr` and `wf_new_contract` tools preview completed drafts, publish them on request and repair a missing index link on retry. Five reviewers approved the repairs and all three release profiles passed for 1.66.0.
+
+[26p3c](../waves/26p3c%20reliable-installation-and-contract-identity/wave.md) closed on 2026-12-22 after independent delivery review and all three release profiles passed for 1.65.0. Phase 2 installs and checks Investigator, preserves prompt edits and supplies required contract review guidance. Contracts and architecture decisions share collision-checked publication.
 
 [26p38](../waves/26p38%20accurate-memory-review-reporting/wave.md) closed on 2026-12-21. Historical reporting excludes purged drafts and distinguishes missing records from candidates to validate. All ten criteria were met with no deferrals.
 
@@ -40,7 +42,7 @@ The operator closed 261bt, 262e2, 262iw, 262iy, 265la, 265lc and finally 265le o
 
 ## Open questions / Deferred decisions
 
-Track the remaining installation, upgrade and test reliability requests in the [downstream triage](../reports/waveforge-3.3.0-upstream-triage.md). The operator kept the uv fallback at 0.13.10 for 1.65.0. Revisit the installer and verified wheel hashes in a separate update.
+Track the remaining installation, upgrade and test reliability requests in the [downstream triage](../reports/waveforge-3.3.0-upstream-triage.md). The operator kept the uv fallback at 0.13.10 for 1.65.0 and 1.66.0. Revisit the installer and verified wheel hashes in a separate update.
 
 Revisit arc 26f2c only if a recurring implementation defect, missed dependency or review finding provides a reproducible case.
 

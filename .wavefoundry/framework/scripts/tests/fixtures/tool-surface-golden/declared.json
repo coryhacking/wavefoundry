@@ -2464,6 +2464,39 @@
       },
       "tier": "write"
     },
+    "wf_new_adr": {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "markdown": {
+            "title": "Markdown",
+            "type": "string"
+          },
+          "mode": {
+            "default": "dry_run",
+            "title": "Mode",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "markdown",
+          "slug"
+        ],
+        "title": "wf_new_adrArgumentsExact",
+        "type": "object"
+      },
+      "tier": "write"
+    },
     "wf_new_bug": {
       "annotations": {
         "destructiveHint": false,
@@ -2483,6 +2516,44 @@
           "slug"
         ],
         "title": "wf_new_bugArgumentsExact",
+        "type": "object"
+      },
+      "tier": "write"
+    },
+    "wf_new_contract": {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "collection": {
+            "default": "docs/architecture/contracts",
+            "title": "Collection",
+            "type": "string"
+          },
+          "markdown": {
+            "title": "Markdown",
+            "type": "string"
+          },
+          "mode": {
+            "default": "dry_run",
+            "title": "Mode",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "markdown",
+          "slug"
+        ],
+        "title": "wf_new_contractArgumentsExact",
         "type": "object"
       },
       "tier": "write"

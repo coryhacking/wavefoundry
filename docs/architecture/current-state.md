@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-29
+Last verified: 2026-12-22
 
 ## Runtime Topology
 
@@ -56,7 +56,9 @@ MCP client (Claude Code, Cursor, Copilot, etc.)
               │       └── repo files (read-only; respects gitignore/aiignore/hardcoded excludes)
               ├── code_definition / code_references
               │       └── Python AST definitions + tree-sitter-backed Java/C#/JS/TS navigation + structural/text fallback for other supported non-Python languages
-              ├── wf_new_* convenience tools
+              ├── wf_new_adr / wf_new_contract
+              │       └── artifact_publication.py (create writes a new page and its index entry, retry can repair the entry)
+              ├── wf_new_spec and kind-specific spec tools
               │       └── docs/plans/ (write), lifecycle_id.py (import), background index refresh request
               ├── wf_add_spec / wf_remove_spec / wf_prepare_wave
               │       └── docs/waves/ (read/write), docs/plans/ (read/write), background index refresh request

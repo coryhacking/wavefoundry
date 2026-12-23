@@ -152,6 +152,9 @@ TOOL_TIERS: dict[str, str] = {
     "wf_new_refactor": TIER_WRITE,
     "wf_new_task": TIER_WRITE,
     "wf_new_tech_debt": TIER_WRITE,
+    # ── Architecture publication ────────────────────────────────────────
+    "wf_new_adr": TIER_WRITE,
+    "wf_new_contract": TIER_WRITE,
     # ── Memory writes ────────────────────────────────────────────────────
     "memory_add": TIER_WRITE,
     "memory_backfill": TIER_WRITE,

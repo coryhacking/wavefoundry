@@ -14519,11 +14519,12 @@ class TestMcpWrapperParameterExposure(unittest.TestCase):
         names = sorted(self.srv._registered_mcp_tool_names(mcp))
 
         def assert_tool_registry(candidate: list[str]) -> None:
-            self.assertEqual(len(candidate), 93)  # 2347r adds the read-tier wf_stats; 23q0s adds wf_cleanup_work
+            self.assertEqual(len(candidate), 95)
+            self.assertTrue({"wf_new_adr", "wf_new_contract"} <= set(candidate))
             self.assertEqual(
                 hashlib.sha256("\n".join(candidate).encode("utf-8")).hexdigest(),
                 # The five renamed operations still account for exactly five public tools.
-                "7c611e25fad17df0d20ab858edb16ce626e1d1908b57674f6887d7ea93e7a56f",
+                "6238b2f92ebceb5525a20289e1cedb8f00913124cf7d583cb1e1eda234d5d18a",
             )
 
         assert_tool_registry(names)

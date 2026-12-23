@@ -433,17 +433,46 @@ class InstalledArtifactTests(unittest.TestCase):
                     self.assertIn(repr(token), result.stderr)
                     self.assertEqual(historical.read_bytes(), b"existing delivery record")
 
+    def test_contract_authoring_commands(self):
+        framework = PROJECT_ROOT / "framework"
+        docs = PROJECT_ROOT.parent / "docs"
+        sources = (
+            framework / "seeds/230-author-spec.prompt.md",
+            framework / "install/lifecycle-prompts/author-behavior-contract.prompt.md",
+            framework / "install/behavior-contracts-index.template.md",
+            docs / "prompts/author-behavior-contract.prompt.md",
+            docs / "architecture/contracts/index.md",
+        )
+        for source in sources:
+            with self.subTest(source=source):
+                guidance = source.read_text(encoding="utf-8")
+                self.assertIn('wf_new_contract(slug, markdown, collection="docs/architecture/contracts", '
+                              'mode="dry_run")', guidance)
+                self.assertIn('wf_new_contract(slug, markdown, collection=collection, mode="create")', guidance)
+                for token in ("## Behavior", "## Evidence", "Source:", "Tests:", "docs/specs/changes/",
+                              "## Adding a contract", "partial=true", "byte-for-byte", "billing-service/26abc-contract"):
+                    self.assertIn(token, guidance)
+                preview = "--kind contract --slug checkout-api"
+                self.assertEqual(re.findall(r"`wf lifecycle-id ([^`]+)`", guidance),
+                                 [preview, f"{preview} --create-in {self.collection}"])
+
     def test_decision_authoring_commands(self):
         seeds = PROJECT_ROOT / "framework/seeds"
         docs = PROJECT_ROOT.parent / "docs"
         bootstrap = (seeds / "040-docs-structure-bootstrap.prompt.md").read_text(encoding="utf-8")
-        note = next(line.strip()[2:] for line in bootstrap.splitlines()
-                    if line.strip().startswith("> ") and "lifecycle-id" in line)
+        instructions = bootstrap.split("Create or refresh `docs/architecture/decisions/README.md`", 1)[1]
+        instructions = re.split(r"(?m)^\d+\. ", instructions, maxsplit=1)[0]
+        self.assertIn("## Index\n\n    | ADR | Title | Status |\n    |-----|-------|--------|", instructions)
+        for field in ("# <id>-adr — Title", "Owner:", "Status:", "Last verified:",
+                      "## Context", "## Decision", "## Consequences", "## Alternatives Considered"):
+            self.assertIn(field, instructions)
+        note = "\n".join(line.strip()[1:].strip() for line in instructions.splitlines()
+                         if line.strip().startswith(">"))
         folder = self.root / self.decisions
         folder.mkdir(parents=True)
         index, template = folder / "README.md", folder / "template.md"
         index.write_text("# Decisions\n\n[Template](template.md)\n\n" + note + "\n", encoding="utf-8")
-        template.write_text("# <id>-adr — [Decision Title]\n\n<!-- " + note + " -->\n", encoding="utf-8")
+        template.write_text("# <id>-adr — Title\n\n<!-- " + note + " -->\n", encoding="utf-8")
         self.assertEqual(set(folder.iterdir()), {template, index})
         local = PROJECT_ROOT.parent / self.decisions
         sources = [index, template, seeds / "176-evaluate-decision.prompt.md",
@@ -452,6 +481,11 @@ class InstalledArtifactTests(unittest.TestCase):
         for i, source in enumerate(sources):
             with self.subTest(source=source.name):
                 guidance = source.read_text(encoding="utf-8")
+                self.assertIn('wf_new_adr(slug, markdown, mode="dry_run")', guidance)
+                self.assertIn('wf_new_adr(slug, markdown, mode="create")', guidance)
+                self.assertIn("partial=true", guidance)
+                self.assertIn("byte-for-byte", guidance)
+                self.assertIn("operator interview and feasibility check", guidance)
                 commands = re.findall(r"`wf lifecycle-id ([^`]+)`", guidance)
                 preview = "--kind adr --slug <slug>"
                 self.assertEqual(commands, [preview, f"{preview} --create-in {self.decisions}"])
@@ -472,7 +506,7 @@ class InstalledArtifactTests(unittest.TestCase):
         self.assertEqual(self.create(self.collection).stdout, "0b2w6-contract checkout-api\n")
         title = template.read_text(encoding="utf-8").splitlines()[0]
         for slug, args in drafts:
-            result = self.cli(*args, body=title.replace("[Decision Title]", slug))
+            result = self.cli(*args, body=title.replace("Title", slug))
             self.assertEqual(result.returncode, 0, result.stderr)
             stem = result.stdout.rstrip()
             self.assertRegex(stem, rf"^[0-9a-z]{{5,6}}-adr {slug}$")

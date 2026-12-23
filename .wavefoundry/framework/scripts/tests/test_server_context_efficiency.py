@@ -276,7 +276,7 @@ class ContextEfficiencyServerIntegrationTests(unittest.TestCase):
             and isinstance(node.comparators[0], ast.Set)
         ]
         required = {
-            "review_evidence", "review_policy", "lifecycle_lock", "publication_control",
+            "review_evidence", "review_policy", "lifecycle_lock", "publication_control", "artifact_publication",
             "context_efficiency", "setup_requirements", "public_contract",
         }
         self.assertTrue(any(required <= group for group in groups), groups)

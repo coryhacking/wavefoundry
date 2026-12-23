@@ -8,6 +8,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.66.0] - 2026-12-22
+
+### Added
+- Use `wf_new_adr` to preview a completed architecture decision. Choose `mode="create"` to save it with a permanent ID and add its title, status and link to the decision table. Wave 26qzz / 26r96.
+- Use `wf_new_contract` to preview a behavior contract and its index link. Choose `mode="create"` to save the page and link it from the collection index. Wave 26qzz / 26rd1.
+- If either tool saves the page but cannot update the index, retry the same request to add the missing link. Both tools leave existing pages intact and stop when a link conflicts. Wave 26qzz / 26r96 and 26rd1.
+
 ## [1.65.0] - 2026-12-22
 
 ### Added

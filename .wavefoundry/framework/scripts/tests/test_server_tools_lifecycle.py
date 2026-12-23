@@ -12152,6 +12152,8 @@ class WaveCouncilPolicyTests(unittest.TestCase):
             tagged,
             {
                 ("_refresh_wave_arcs", "_diagnostic", "arc_refresh_warning"),
+                # The search refresh follows publication. A missing collection link remains an error.
+                ("register_mcp_surface", "_diagnostic", "index_refresh_failed"),
                 ("change_sections_gate", "_diagnostic", "ac_priority_unpopulated"),
                 # Wave 22ob1: a changing preview remains deliberately unwritten.
                 ("_mark_change_item_response", "_diagnostic", "dry_run_not_written"),

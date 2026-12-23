@@ -209,7 +209,8 @@ _SEND_TOOLS = ("SendMessage", "PushNotification", "send_message", "send_message_
 _SCAFFOLD_TOOLS = ("wf_new_bug", "wf_new_documentation", "wf_new_enhancement", "wf_new_feature",
                    "wf_new_maintenance", "wf_new_operations", "wf_new_refactor", "wf_new_spec", "wf_new_task",
                    "wf_new_tech_debt")
-RECORD_TOOLS = (*_LEDGER_TOOLS, *_SCAFFOLD_TOOLS, "wf_create_wave", "wf_add_spec", "wf_set_handoff", "memory_add",
+RECORD_TOOLS = (*_LEDGER_TOOLS, *_SCAFFOLD_TOOLS, "wf_new_adr", "wf_new_contract",
+                "wf_create_wave", "wf_add_spec", "wf_set_handoff", "memory_add",
                 "memory_propose")
 SEARCH_TOOLS = ("code_search", "code_keyword", "code_lexical", "code_references", "code_callhierarchy",
                 "code_definition", "code_pattern", "code_ask", "code_impact", "docs_search")

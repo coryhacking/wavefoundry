@@ -1261,9 +1261,9 @@ class FactTests(unittest.TestCase):
                 count += 1
                 proved[key].append(host)
         # Rule R5: ``wf_prepare_wave`` is a ``publish`` tool as well as a ``lifecycle`` one.
-        self.assertEqual(count, 10 + (4 + 3 + 10 + 4) + 18 + 31 + 10 + 4 + 2 + 5)
+        self.assertEqual(count, 10 + (4 + 3 + 10 + 4) + 20 + 33 + 10 + 4 + 2 + 5)
         self.assertEqual({key: len(hosts) for key, hosts in proved.items()}, {
-            "family_commands": 10, "family_tools": 21, "RECORD_TOOLS": 18, "WRITE_TOOLS": 31, "SEARCH_TOOLS": 10,
+            "family_commands": 10, "family_tools": 21, "RECORD_TOOLS": 20, "WRITE_TOOLS": 33, "SEARCH_TOOLS": 10,
             "search_commands": 4, "search_calls": 2, "delegate_calls": 5})
         self.assertEqual(sorted(proved["delegate_calls"]), ["claude"] * 3 + ["codex"] * 2)
 
@@ -2059,7 +2059,8 @@ class ListTests(unittest.TestCase):
         self.assertEqual(lists["family_tools"], {
             "publish": publish, "ledger": ledger, "lifecycle": lifecycle,
             "send": ("SendMessage", "PushNotification", "send_message", "send_message_to_user_async")})
-        record = (*ledger, *scaffolds, "wf_create_wave", "wf_add_spec", "wf_set_handoff", "memory_add",
+        record = (*ledger, *scaffolds, "wf_new_adr", "wf_new_contract",
+                  "wf_create_wave", "wf_add_spec", "wf_set_handoff", "memory_add",
                   "memory_propose")
         self.assertEqual(lists["RECORD_TOOLS"], record)
         self.assertLessEqual({"wf_mark_ac", "wf_mark_task"}, set(lists["RECORD_TOOLS"]))               # rule R5
@@ -2081,13 +2082,13 @@ class ListTests(unittest.TestCase):
         self.assertEqual(set(lists["family_commands"].values()) | set(lists["family_tools"]),
                          set(action_record.FAMILIES))
 
-    def test_the_scaffold_names_are_the_served_wf_new_tools(self):
+    def test_recording_covers_the_served_wf_new_tools(self):
         """Census: roster names mapped through ``SPEC_TOOL_NAMES`` to the names a transcript carries."""
         served = {mcp_tool_extensions.SPEC_TOOL_NAMES.get(name, name) for name in mcp_tool_roster.TOOL_TIERS}
-        scaffolds = {name for name in served if name.startswith("wf_new_")}
+        creators = {name for name in served if name.startswith("wf_new_")}
         listed = {name for name in action_record.RECORD_TOOLS if name.startswith("wf_new_")}
-        self.assertEqual(listed, scaffolds)
-        self.assertEqual(len(listed), 10)
+        self.assertEqual(listed, creators)
+        self.assertEqual(len(listed), 12)
         self.assertIn("wf_new_spec", listed)
         self.assertNotIn("wf_new_change", listed)
         # Every Wavefoundry tool on a list is a served tool, so a misspelt entry fails here.

@@ -146,11 +146,12 @@ Seeds are the framework's long-term memory — they encode operational lessons i
 
 ### The MCP Server
 
-The local MCP server (`framework/scripts/server.py`) exposes 47 tools:
+Call `wf_help()` for the current catalog of the local MCP server (`framework/scripts/server.py`). Common tools include the following.
 
 | Surface | Tools |
 |---------|-------|
 | Wave lifecycle | `wf_current_wave`, `wf_prepare_wave`, `wave_review`, `wf_close_wave`, `wf_run_sensors`, creation/mutation surface |
+| Document publication | `wf_new_adr`, `wf_new_contract` |
 | Docs and code search | `docs_search`, `code_search`, `code_read`, `code_definition`, `code_references`, `code_ask` |
 | Audit and health | `wf_audit`, `wf_validate_docs`, `wf_garden_docs`, `index_health`, `index_build` |
 | Framework navigation | `seed_get`, `wf_help`, `wf_map`, `wf_get_prompt` |

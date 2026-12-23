@@ -100,6 +100,7 @@ for _wll_key in list(sys.modules):
             # memory_records, upgrade_wavefoundry and build_pack import binds
             # the vocabulary profile at import, so it is purged with it.
             "lifecycle_id",
+            "artifact_publication",
             "lifecycle_gate_support",
             "lifecycle_gates",
             "small_change_lane",
@@ -5111,6 +5112,8 @@ def _help_catalog() -> dict[str, Any]:
             "wf_map",
             "wf_current_wave",
             "wf_create_wave",
+            "wf_new_adr",
+            "wf_new_contract",
             "wf_add_spec",
             "wf_prepare_wave",
             "docs_search",
@@ -22307,6 +22310,8 @@ _LIFECYCLE_MUTATION_LOCK_SENTINEL = _lifecycle_lock_authority.LIFECYCLE_MUTATION
 # lifecycle-lock column, including writers added since that census.
 _LIFECYCLE_MUTATION_LOCK_TOOLS: frozenset[str] = frozenset({
     "wf_create_wave",
+    "wf_new_adr",
+    "wf_new_contract",
     "wf_add_change",
     "wf_remove_change",
     # Both mark tools read and replace the spec that the close tools own.
@@ -22527,6 +22532,12 @@ def _lifecycle_mutation_busy_response(tool_name: str, busy: Any = None) -> dict[
     )
 
 
+def _lock_on_create(fn):
+    """Only the marked core handlers guarantee that every other mode is read-only."""
+    fn._wf_lock_on_create = True
+    return fn
+
+
 def _wrap_lifecycle_mutation_lock(
     mcp: Any, get_handler: Any, *, extension_tools: Collection[str] = (),
 ) -> None:
@@ -22558,6 +22569,11 @@ def _wrap_lifecycle_mutation_lock(
             def locked(*args: Any, **kwargs: Any) -> Any:
                 if _UPGRADE_READ_ONLY_PREVIEW.get():
                     return fn(*args, **kwargs)
+                if getattr(fn, "_wf_lock_on_create", False):
+                    bound = inspect.signature(fn).bind(*args, **kwargs)
+                    bound.apply_defaults()
+                    if bound.arguments["mode"] != "create":
+                        return fn(*args, **kwargs)
                 try:
                     root = get_handler().root
                 except Exception as exc:  # noqa: BLE001
@@ -27357,6 +27373,95 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
         lock = project_state_publication_lock(handler.root) if mutating else contextlib.nullcontext()
         with lock:
             return wf_cleanup_work_response(handler.root, work_key, mode=mode, confirmation=confirmation)
+
+    # --- Architecture publication ---
+
+    def _publish_artifact(kind: str, slug: str, markdown: str, mode: str,
+                          collection: str = "docs/architecture/contracts") -> dict[str, Any]:
+        import artifact_publication
+
+        handler = get_handler()
+        tool = f"wf_new_{kind}"
+        if mode not in ("dry_run", "create"):
+            return _response("error", {"tool": tool}, diagnostics=[
+                _diagnostic("invalid_arguments", "Use dry_run or create for mode.")])
+        lock = project_state_publication_lock(handler.root, wait=False) if mode == "create" else contextlib.nullcontext()
+        try:
+            with lock:
+                # An upgrade may have started since the dispatch guard ran.
+                if mode == "create":
+                    reason = publication_control.publication_block_reason(handler.root, tool)
+                    if reason is not None:
+                        return _response("error", {"tool": tool, "upgrade_in_progress": True},
+                            diagnostics=[_diagnostic("upgrade_in_progress",
+                                reason.removeprefix("upgrade_in_progress: "),
+                                recovery_tools=["wf_upgrade_status"])], next_tools=["wf_upgrade_status"])
+                data = artifact_publication.publish(
+                    handler.root, kind, slug, markdown, mode=mode, collection=collection)
+        except ValueError as exc:
+            return _response("error", {"tool": tool}, diagnostics=[
+                _diagnostic("invalid_arguments", str(exc))])
+        except OSError:
+            return _response("error", {"tool": tool}, diagnostics=[
+                _diagnostic("artifact_publication_failed",
+                            "Check access to the page and index, then retry with the same draft.")])
+
+        changed = []
+        if data["created"]:
+            changed.append(data["path"])
+        if data["index_updated"]:
+            changed.append(data["index_path"])
+        if data["partial"]:
+            result = _response("error", data, diagnostics=[
+                _diagnostic("artifact_publication_partial", data["error"], recovery_tools=[tool])],
+                next_tools=[tool])
+        else:
+            result = _response("dry_run" if mode == "dry_run" else "ok", data)
+        if not changed:
+            return result
+        handler.cache.invalidate()
+        try:
+            _trigger_background_index_refresh_for_paths(handler.root, changed)
+        except OSError:
+            result["diagnostics"].append(_diagnostic(
+                "index_refresh_failed", "Check index_health before searching for the saved page.", advisory=True))
+        return _attach_lint_to_response(result, handler.root, mode)
+
+    @mcp.tool(annotations=_MUTATING_TOOL)
+    @_lock_on_create
+    @_fail_closed_on_record_layout("wf_new_adr")
+    def wf_new_adr(slug: str, markdown: str, mode: str = "dry_run", **kwargs: Any) -> dict[str, Any]:
+        """Preview or publish an architecture decision and its README index entry.
+
+        Args:
+            slug: Kebab-case decision slug.
+            markdown: Completed ADR with a "# <id>-adr — Title" heading.
+            mode: "dry_run" reserves nothing. Use "create" to publish or retry
+                the identical draft to repair a missing link.
+        """
+        bad = _ensure_no_extra_args("wf_new_adr", kwargs)
+        if bad is not None:
+            return bad
+        return _publish_artifact("adr", slug, markdown, mode)
+
+    @mcp.tool(annotations=_MUTATING_TOOL)
+    @_lock_on_create
+    @_fail_closed_on_record_layout("wf_new_contract")
+    def wf_new_contract(slug: str, markdown: str, collection: str = "docs/architecture/contracts",
+                        mode: str = "dry_run", **kwargs: Any) -> dict[str, Any]:
+        """Preview or publish a behavior contract and its collection index entry.
+
+        Args:
+            slug: Kebab-case contract slug.
+            markdown: Completed contract with Behavior and Evidence sections.
+            collection: Existing collection under docs/architecture/contracts or docs/specs.
+            mode: "dry_run" reserves nothing. Use "create" to publish or retry
+                the identical draft to repair a missing link.
+        """
+        bad = _ensure_no_extra_args("wf_new_contract", kwargs)
+        if bad is not None:
+            return bad
+        return _publish_artifact("contract", slug, markdown, mode, collection)
 
     # --- Change creation ---
 
