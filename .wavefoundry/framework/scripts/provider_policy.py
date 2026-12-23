@@ -56,6 +56,8 @@ class ProviderProbeResult:
     cpu_seconds: float | None = None
     coreml_write_failure: str | None = None
     cpu_verified: bool = False
+    # A valid CPU baseline alone cannot authorize recovery from an unrelated retry failure.
+    coreml_fallback_eligible: bool = False
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,7 @@ class ProviderDecision:
     provenance: str = "fresh-probe"
     coreml_write_failure: str | None = None
     cpu_verified: bool = False
+    coreml_fallback_eligible: bool = False
 
 
 ProviderProbe = Callable[[str], ProviderProbeResult]
@@ -143,6 +146,7 @@ def _cpu_decision(
     *,
     coreml_write_failure: str | None = None,
     cpu_verified: bool = False,
+    coreml_fallback_eligible: bool = False,
 ) -> ProviderDecision:
     return ProviderDecision(
         selected_provider=CPU_PROVIDER,
@@ -153,6 +157,7 @@ def _cpu_decision(
         provenance=provenance,
         coreml_write_failure=coreml_write_failure,
         cpu_verified=cpu_verified,
+        coreml_fallback_eligible=coreml_fallback_eligible,
     )
 
 
@@ -203,6 +208,7 @@ def select_embedding_providers(
     coreml_write_failure = None
     coreml_reason = None
     cpu_verified = False
+    coreml_fallback_eligible = False
     for provider in candidates:
         if not provider:
             continue
@@ -235,6 +241,7 @@ def select_embedding_providers(
                     # the diagnostic when the retry failed for another reason.
                     if coreml_write_failure:
                         coreml_reason = probe.reason
+                        coreml_fallback_eligible = probe.coreml_fallback_eligible
                 probe_failures.append(f"{provider} probe failed: {probe.reason}")
                 continue
             reason = probe.reason or f"{provider} passed provider probe"
@@ -250,6 +257,7 @@ def select_embedding_providers(
             provenance=success_provenance,
             coreml_write_failure=coreml_write_failure,
             cpu_verified=cpu_verified,
+            coreml_fallback_eligible=coreml_fallback_eligible,
         )
 
     remediation = None
@@ -263,7 +271,8 @@ def select_embedding_providers(
     if probe_failures:
         reason = f"{reason} ({'; '.join(probe_failures)})"
     return _cpu_decision(available, reason, remediation,
-                         coreml_write_failure=coreml_write_failure, cpu_verified=cpu_verified)
+                         coreml_write_failure=coreml_write_failure, cpu_verified=cpu_verified,
+                         coreml_fallback_eligible=coreml_fallback_eligible)
 
 
 # --- CUDA 12-vs-13 ABI gap (wave 1p5py) -----------------------------------

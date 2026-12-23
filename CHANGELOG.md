@@ -8,6 +8,11 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.66.3] - 2026-12-23
+
+### Fixed
+- On macOS, incremental `wf setup` can now refresh a matching full-precision index when CoreML fails to save a model and cannot create its working directory on retry. Setup handles both failure orders and can use verified CPU inference with the cached weights. Disk exhaustion, invalid models and unrelated errors still block this fallback. Wave 26sw0 / 26svz.
+
 ## [1.66.2] - 2026-12-23
 
 ### Fixed

@@ -324,8 +324,17 @@ directory that lasts through the inference check.
 Only default `auto` selection can use the CPU exception. Setup checks each affected
 layer for an exact published `<model>@full@<fingerprint>` match, including when docs and code
 share a model. A bare name or unknown identity cannot establish eligibility.
-If CoreML cannot save on the final attempt, setup may
-use CPU for that model at `full` precision. It must verify the cached model
+CoreML may still need a separate working directory even when private scratch
+and `$TMPDIR` are writable. A failed save and a failure to create that
+working directory qualify in either order. Repeated save failures and
+unavailable private scratch after a failed save also qualify. A working
+directory error alone does not qualify.
+
+The probe reports CPU verification separately from eligibility for recovery.
+Setup needs both results from the same CoreML probe. A later provider cannot
+supply missing evidence. Disk exhaustion, invalid models, invalid vectors
+and unrelated retry failures block the exception even if CPU inference passed.
+To use CPU for that model at `full` precision, setup must verify the cached model
 offline, match the revision and vector profile, and run inference successfully.
 CPU may be slower. A cache hit or a successful probe alone cannot establish
 which executor produced the published vectors.

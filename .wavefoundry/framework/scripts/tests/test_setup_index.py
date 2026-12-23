@@ -3490,7 +3490,7 @@ class CoremlSaveProbeTests(unittest.TestCase):
         self.calls = []
         self.executions = []
 
-    def probe(self, failures, *, cpu=None, provider=None, implicit=False):
+    def probe(self, failures, *, cpu=None, provider=None, implicit=False, candidate=None):
         import fastembed
 
         test = self
@@ -3531,6 +3531,8 @@ class CoremlSaveProbeTests(unittest.TestCase):
                         if os.name != "nt":
                             test.assertEqual(self.scratch.stat().st_mode & 0o777, 0o700)
                         (self.scratch / "compiled").write_bytes(b"model")
+                    if candidate is not None:
+                        return candidate(texts)
                 return [[0.1, 0.2] for _ in texts]
 
         with patch.object(fastembed, "TextEmbedding", Embed), redirect_stdout(io.StringIO()) as out:
@@ -3578,6 +3580,7 @@ class CoremlSaveProbeTests(unittest.TestCase):
                 self.assertEqual(decision.selected_provider, self.pp.CPU_PROVIDER)
                 self.assertEqual(decision.coreml_write_failure, measured.coreml_write_failure)
                 self.assertTrue(decision.cpu_verified)
+                self.assertTrue(decision.coreml_fallback_eligible)
                 self.assertIn(measured.coreml_write_failure, self.pp.format_provider_decision(decision))
                 self.assertIn(measured.coreml_write_failure, self.pp.format_diagnostic_report(report))
 
@@ -3598,7 +3601,8 @@ class CoremlSaveProbeTests(unittest.TestCase):
                 decision = self.pp.select_embedding_providers(provider_probe=probe)
                 report = self.pp.diagnostic_report(provider_probe=probe)
                 self.assertEqual(decision.selected_provider, secondary)
-                self.assertFalse(decision.cpu_verified)
+                self.assertTrue(decision.cpu_verified)
+                self.assertFalse(decision.coreml_fallback_eligible)
                 for text in (self.pp.format_provider_decision(decision), self.pp.format_diagnostic_report(report)):
                     self.assertIn("SaveModel", text)
                     self.assertIn("ENOSPC", text)
@@ -3639,6 +3643,55 @@ class CoremlSaveProbeTests(unittest.TestCase):
         self.assertIn("denied on the private retry", reported.coreml_write_failure)
         self.assertEqual(len(self.calls), 3)
 
+    def test_mixed_write_errors_qualify_in_either_order(self):
+        save = RuntimeError(self.SAVE)
+        directory = CoremlProbeTempdirRetryTests.TEMPDIR_ERROR
+        for errors in ([save, directory], [directory, save]):
+            with (
+                self.subTest(first=errors[0]),
+                patch.object(self.mod, "_repair_probe_tempdir", return_value="simulated"),
+                patch.object(self.pp, "available_onnx_providers",
+                             return_value=(self.pp.COREML_PROVIDER, self.pp.CPU_PROVIDER)),
+                patch.object(self.pp, "nvidia_gpu_present", return_value=False),
+            ):
+                self.calls.clear()
+                measured = self.probe(errors)
+                self.assertEqual(len(self.calls), 3)
+                line = self.mod._provider_probe_result_line(measured)
+                decoded = self.mod._provider_probe_outcome(measured.provider, 0, line, "")
+                self.assertEqual(measured, decoded)
+                decision = self.pp.select_embedding_providers(provider_probe=lambda _: decoded)
+                self.assertEqual(decision.selected_provider, self.pp.CPU_PROVIDER)
+                self.assertTrue(decision.cpu_verified)
+                self.assertTrue(decision.coreml_fallback_eligible)
+                report = self.pp.diagnostic_report(provider_probe=lambda _: decoded)
+                for text in (self.pp.format_provider_decision(decision), self.pp.format_diagnostic_report(report)):
+                    self.assertIn("SaveModel", text)
+                    self.assertIn("working directory", text)
+                    self.assertNotIn("secret", text)
+                    self.assertNotIn("ab/xyz", text)
+
+    def test_missing_or_invalid_write_eligibility_cannot_qualify(self):
+        provider = self.pp.COREML_PROVIDER
+        payload = dict(provider=provider, ok=False, reason="failed", cpu_verified=True,
+                       coreml_write_failure="SaveModel failed")
+        for extra in ({}, {"coreml_fallback_eligible": "yes"}, {"coreml_fallback_eligible": 1},
+                      {"coreml_fallback_eligible": True, "cpu_verified": False},
+                      {"coreml_fallback_eligible": True, "coreml_write_failure": None}):
+            with self.subTest(extra=extra):
+                line = self.mod.PROVIDER_PROBE_RESULT_PREFIX + json.dumps(payload | extra)
+                result = self.mod._provider_probe_outcome(provider, 0, line, "")
+                self.assertFalse(result.coreml_fallback_eligible)
+
+    def test_invalid_private_retry_vectors_do_not_qualify_verified_cpu(self):
+        for row in ([1], [float("nan"), 1]):
+            with self.subTest(row=row):
+                result = self.probe([RuntimeError(self.SAVE)], candidate=lambda texts: [row] * len(texts))
+                self.assertFalse(result.ok)
+                self.assertTrue(result.cpu_verified)
+                self.assertIn("SaveModel", result.coreml_write_failure)
+                self.assertFalse(result.coreml_fallback_eligible)
+
     def test_disk_full_and_unrelated_errors_cannot_qualify(self):
         save = RuntimeError(self.SAVE)
         disk = RuntimeError(self.SAVE + " No space left on device")
@@ -3650,7 +3703,9 @@ class CoremlSaveProbeTests(unittest.TestCase):
             ([save, RuntimeError("[ONNXRuntimeError] : 7 : INVALID_PROTOBUF")], 3, "invalid"),
             ([save, RuntimeError(self.SAVE + " INVALID_PROTOBUF")], 3, "invalid"),
             ([RuntimeError(self.SAVE + " INVALID_GRAPH")], 2, "invalid"),
-            ([save, stale], 3, "working directory"),
+            ([save, RuntimeError(f"{stale} ENOSPC")], 3, "ENOSPC"),
+            ([save, RuntimeError(f"{stale} INVALID_GRAPH")], 3, "invalid"),
+            ([save, PermissionError("denied")], 3, "denied"),
             ([PermissionError("denied")], 2, "denied"),
         ):
             with self.subTest(expected=expected), patch.object(self.mod, "_repair_probe_tempdir"):
@@ -3658,7 +3713,8 @@ class CoremlSaveProbeTests(unittest.TestCase):
                 result = self.probe(errors)
                 self.assertFalse(result.ok)
                 if count == 3:
-                    self.assertFalse(result.cpu_verified)
+                    self.assertTrue(result.cpu_verified)
+                    self.assertFalse(result.coreml_fallback_eligible)
                     self.assertIn("SaveModel", result.coreml_write_failure)
                     self.assertNotIn("continues on CPU", result.reason)
                     line = self.mod._provider_probe_result_line(result)
@@ -3687,12 +3743,14 @@ class CoremlSaveProbeTests(unittest.TestCase):
                 self.assertIn("unavailable", result.reason)
                 self.assertIn("SaveModel", result.coreml_write_failure)
                 self.assertTrue(result.cpu_verified)
+                self.assertTrue(result.coreml_fallback_eligible)
                 self.assertEqual(len(self.calls), 2)
                 self.assertEqual(list(self.root.iterdir()), [])
         with patch.object(tempfile, "NamedTemporaryFile", side_effect=OSError(errno.ENOSPC, "full")):
             result = self.probe([RuntimeError(self.SAVE)])
             self.assertIn("SaveModel", result.coreml_write_failure)
-            self.assertFalse(result.cpu_verified)
+            self.assertTrue(result.cpu_verified)
+            self.assertFalse(result.coreml_fallback_eligible)
             self.assertIn("ENOSPC", result.reason)
 
     def test_redirected_cache_is_rejected_before_retry(self):

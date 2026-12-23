@@ -6,7 +6,9 @@ Last verified: 2026-12-23
 
 ## Current state
 
-No wave is open. [26svy](../waves/26svy%20memory-purge-compatibility/wave.md) closed on 2026-12-23. Memory readers and recorders now stop on denied file or parent metadata while allowing missing purge history to start empty. No decisions remain for this wave.
+No wave is open. [26sw0](../waves/26sw0%20sandbox-coreml-retry-recovery/wave.md) closed on 2026-12-23. Incremental setup can recover with verified full-precision CPU inference after both CoreML write failures. Invalid retry output blocks publication. All three release suites passed. We simulated the CoreML errors and verified cached CPU inference on Apple Silicon.
+
+[26svy](../waves/26svy%20memory-purge-compatibility/wave.md) closed on 2026-12-23. Memory readers and recorders now stop on denied file or parent metadata while allowing missing purge history to start empty. No decisions remain for this wave.
 
 [26qmy](../waves/26qmy%20sandboxed-setup-with-cached-models/wave.md) closed on 2026-12-23. Setup can refresh compatible full-precision indexes from cached weights after a blocked CoreML save. Setup and GPU doctor now explain local failures. All three profiles passed for 1.66.1. The Apple Silicon replay used a simulated save failure and real CPU execution.
 

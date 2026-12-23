@@ -1970,6 +1970,7 @@ def _provider_probe_result_line(result: provider_policy.ProviderProbeResult) -> 
         "cpu_seconds": result.cpu_seconds,
         "coreml_write_failure": result.coreml_write_failure,
         "cpu_verified": result.cpu_verified,
+        "coreml_fallback_eligible": result.coreml_fallback_eligible,
     })
 
 
@@ -2062,6 +2063,9 @@ def _provider_probe_outcome(provider: str, returncode: int, stdout, stderr) -> p
             raise ValueError("result fields")
         cpu_verified = data.get("cpu_verified", False)
         write_failure = data.get("coreml_write_failure")
+        eligible = data.get("coreml_fallback_eligible", False)
+        if not isinstance(eligible, bool) or (eligible and not (cpu_verified and write_failure)):
+            raise ValueError("CoreML fallback eligibility")
         if data.get("provider") != provider or not isinstance(cpu_verified, bool):
             raise ValueError("probe identity or CPU evidence")
         if len(data["reason"]) > 1024 or not data["reason"].isprintable():
@@ -2081,7 +2085,7 @@ def _provider_probe_outcome(provider: str, returncode: int, stdout, stderr) -> p
             provider, False, f"provider probe returned no parseable result{tail}")
     return provider_policy.ProviderProbeResult(
         provider, data["ok"], data["reason"], candidate_seconds=timings[0], cpu_seconds=timings[1],
-        coreml_write_failure=write_failure, cpu_verified=cpu_verified)
+        coreml_write_failure=write_failure, cpu_verified=cpu_verified, coreml_fallback_eligible=eligible)
 
 
 def _probe_embedding_provider(provider: str, *, model_name: str | None = None) -> provider_policy.ProviderProbeResult:
@@ -2167,24 +2171,22 @@ def _measure_embedding_provider(provider: str, *, model_name: str | None = None)
     except Exception as exc:
         return provider_policy.ProviderProbeResult(provider, False, _probe_failure_reason(exc))
 
-    def reject(reason, write_failure=None):
+    def reject(reason, write_failure=None, *, eligible=False):
         return provider_policy.ProviderProbeResult(
             provider, False, reason, cpu_seconds=cpu_seconds,
             coreml_write_failure=write_failure, cpu_verified=True,
+            coreml_fallback_eligible=eligible,
         )
 
     coreml = provider == provider_policy.COREML_PROVIDER
     first_save = None
 
     def reject_retry(reason):
-        # Keep the initiating cause for diagnosis, but a different failure
-        # on retry cannot authorize a change of executor.
+        # Keep the initiating cause and CPU measurement for diagnosis.
+        # An unrelated retry failure disqualifies the fallback.
         if not first_save:
             return reject(reason)
-        return provider_policy.ProviderProbeResult(
-            provider, False, f"{first_save} Private retry failed. {reason}",
-            coreml_write_failure=first_save, cpu_seconds=cpu_seconds, cpu_verified=False,
-        )
+        return reject(f"{first_save} Private retry failed. {reason}", first_save)
 
     for attempt in range(2):
         scratch = None
@@ -2199,12 +2201,13 @@ def _measure_embedding_provider(provider: str, *, model_name: str | None = None)
                         providers=[candidate, provider_policy.CPU_PROVIDER],
                     )
                     candidate_vectors, candidate_seconds = measure(candidate_embedding)
-                session = getattr(getattr(candidate_embedding, "model", None), "model", None)
-                if coreml and session is not None and provider not in session.get_providers():
-                    raise RuntimeError(output.getvalue() or "CoreML session unavailable")
+                # Invalid output takes precedence over a recoverable message from ORT.
                 invalid = invalid_vectors(candidate_vectors, width)
                 if invalid:
                     return reject_retry(invalid)
+                session = getattr(getattr(candidate_embedding, "model", None), "model", None)
+                if coreml and session is not None and provider not in session.get_providers():
+                    raise RuntimeError(output.getvalue() or "CoreML session unavailable")
             break
         except Exception as exc:
             if _probe_disk_full(exc) or _invalid_probe_model(exc):
@@ -2212,7 +2215,7 @@ def _measure_embedding_provider(provider: str, *, model_name: str | None = None)
             # An unavailable or redirected cache prevents the alternate save.
             # Keep the original failure only if we never entered the retry.
             if first_save and scratch is None and isinstance(exc, OSError):
-                return reject(f"{first_save} Private scratch is unavailable.", first_save)
+                return reject(f"{first_save} Private scratch is unavailable.", first_save, eligible=True)
             if coreml and _is_coreml_tempdir_error(exc):
                 if attempt == 0:
                     repair_note = _repair_probe_tempdir()
@@ -2220,7 +2223,9 @@ def _measure_embedding_provider(provider: str, *, model_name: str | None = None)
                           flush=True)
                     continue
                 if first_save:
-                    return reject_retry("CoreML could not create its working directory. Check the temporary folder.")
+                    # A writable scratch directory does not prove the native working directory is writable.
+                    detail = f"{first_save} CoreML could not create its working directory on the private retry."
+                    return reject(detail, detail, eligible=True)
                 return reject(_COREML_TEMPDIR_RECOVERY)
             save = _coreml_save_failure(exc) if coreml else None
             if save and attempt == 0:
@@ -2230,12 +2235,15 @@ def _measure_embedding_provider(provider: str, *, model_name: str | None = None)
                 retry = ("Write permission was denied on the private retry."
                          if "permission was denied" in save else "The private retry also failed.")
                 detail = f"{first_save} {retry}"
-                return reject(detail, detail)
+                return reject(detail, detail, eligible=True)
             if first_save:
                 return reject_retry(_probe_failure_reason(exc))
             # A missing working directory may already have used the one retry.
             # A save failure on that retry still qualifies for verified CPU.
-            return reject(save or _probe_failure_reason(exc), save)
+            if save:
+                detail = f"CoreML could not create its working directory. Retry failed. {save}"
+                return reject(detail, detail, eligible=True)
+            return reject(_probe_failure_reason(exc))
     # Wave 1p4u1: CoreML is accepted as the Apple Silicon provider path on CORRECTNESS alone — it is
     # NOT required to beat CPU by a benchmark margin. CoreML transparently partitions unsupported ops
     # back to CPU, so "CoreML selected, CPU still does meaningful work" is the intended local-setup
@@ -2329,7 +2337,8 @@ def _select_local_models(root: Path, models: list[str], *, full: bool) -> None:
         return
     automatic = os.environ.get(provider_policy.REQUESTED_PROVIDER_ENV, "auto").strip().lower() in ("", "auto")
     if (not automatic or inference_provider.mode() == "extension"
-            or not all(cpu[m].cpu_verified and indexer._has_matching_full_index(index_dir, m) for m in affected)
+            or not all(cpu[m].cpu_verified and cpu[m].coreml_fallback_eligible
+                       and indexer._has_matching_full_index(index_dir, m) for m in affected)
             or not model_bundle.canonical_cache_matches()):
         raise ModelPrewarmError(
             "Cannot verify a compatible full-precision CPU fallback. " + _coreml_recovery(root))

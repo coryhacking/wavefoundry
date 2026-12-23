@@ -42,6 +42,8 @@ class SetupProviderPreflightTests(unittest.TestCase):
         # Other framework test loaders deliberately replace these sys.modules
         # entries. Pin this fixture's patched objects for dynamic imports too.
         self.real_select_embedder = inference_provider.select_embedder
+        self.real_report = setup_index.report_embedding_provider_decision
+        self.real_select = setup_index.provider_policy.select_embedding_providers
         self.pin_modules({
             "setup_index": setup_index, "inference_provider": inference_provider,
             "inference_profile": inference_profile, "tensorwell_client": tensorwell_client,
@@ -239,7 +241,7 @@ class SetupProviderPreflightTests(unittest.TestCase):
         self.assertFalse(any(kind in {"compile", "reranker"} for kind, _ in self.prepared()))
         self.assertFalse(any(event[0] == "build" for event in self.events))
 
-    def save_failure(self, *, verified=True):
+    def save_failure(self, *, verified=True, eligible=True):
         self.covered = False
         policy = setup_index.provider_policy
         def probe(*, model_name):
@@ -247,7 +249,8 @@ class SetupProviderPreflightTests(unittest.TestCase):
             self.gpu = []
             return policy.ProviderDecision(policy.CPU_PROVIDER, (policy.CPU_PROVIDER,),
                 (policy.COREML_PROVIDER, policy.CPU_PROVIDER), "failed to save",
-                coreml_write_failure="CoreML SaveModel failed", cpu_verified=verified)
+                coreml_write_failure="CoreML SaveModel failed", cpu_verified=verified,
+                coreml_fallback_eligible=eligible)
         self.enterContext(patch.object(setup_index, "report_embedding_provider_decision", side_effect=probe))
         self.cache_match = self.enterContext(patch.object(model_bundle, "canonical_cache_matches", return_value=True))
 
@@ -261,7 +264,7 @@ class SetupProviderPreflightTests(unittest.TestCase):
                 self.providers = providers
                 self.model = types.SimpleNamespace(model=types.SimpleNamespace(get_providers=lambda: self.providers))
 
-            def embed(self, texts, batch_size):
+            def embed(self, texts, batch_size=256):
                 if drift == "session":
                     self.model.model = types.SimpleNamespace(get_providers=lambda: self.providers)
                 elif drift:
@@ -289,6 +292,91 @@ class SetupProviderPreflightTests(unittest.TestCase):
             self.assertIn("@full@", versions[layer])
         self.assertNotIn(setup_index.provider_policy.SETUP_FULL_CPU_ENV, os.environ)
         self.assertEqual(self.indexer._predicted_precision_class(model, []), "int8")
+
+    def run_mixed_retry(self, *, implicit=None):
+        self.covered = False
+        self.install_cpu_fixture()
+        policy = setup_index.provider_policy
+        attempts = []
+        full_cpu = sys.modules["fastembed"].TextEmbedding
+
+        def embedding(*, providers, **kwargs):
+            if len(providers) == 1:
+                return full_cpu(providers=providers, **kwargs)
+            attempts.append(providers[0])
+            if len(attempts) == 1:
+                raise RuntimeError("SaveModel failed. Path=/var/folders/private/user/T/model")
+            message = "Failed to create a working directory appropriate for URL: /secret"
+            if implicit is None:
+                raise RuntimeError(message)
+            # ORT can print the error and silently return a CPU-only session.
+            print(message)
+            cpu = full_cpu(providers=[policy.CPU_PROVIDER], **kwargs)
+            embed = cpu.embed
+            cpu.embed = lambda texts: implicit(list(embed(texts)))
+            return cpu
+
+        def probe(provider, *, model_name):
+            with patch.object(sys.modules["fastembed"], "TextEmbedding", embedding):
+                result = setup_index._measure_embedding_provider(provider, model_name=model_name)
+            line = setup_index._provider_probe_result_line(result)
+            self.gpu = []
+            return setup_index._provider_probe_outcome(provider, 0, line, "")
+
+        # Substitute only the model sessions and child transport on the decision path.
+        with (
+            patch.object(setup_index, "SCRIPTS_DIR", self.root / ".wavefoundry/framework/scripts"),
+            patch.object(setup_index, "report_embedding_provider_decision", self.real_report),
+            patch.object(setup_index, "_probe_embedding_provider", probe),
+            patch.object(policy, "select_embedding_providers", self.real_select),
+            patch.object(policy, "available_onnx_providers", return_value=[policy.COREML_PROVIDER, policy.CPU_PROVIDER]),
+            patch.object(policy, "nvidia_gpu_present", return_value=False),
+            patch.object(model_bundle, "canonical_cache_matches", return_value=True),
+            redirect_stdout(io.StringIO()) as out, redirect_stderr(out),
+        ):
+            status = setup_index.main(["--root", str(self.root)])
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(attempts[0], policy.COREML_PROVIDER)
+        self.assertFalse(Path(attempts[1][1]["ModelCacheDirectory"]).exists())
+        self.assertNotIn("/secret", out.getvalue())
+        self.assertNotIn("/private/user", out.getvalue())
+        self.assertNotIn(policy.SETUP_FULL_CPU_ENV, os.environ)
+        self.assertEqual(os.environ[policy.SETUP_SELECTED_ENV], "")
+        return status, out.getvalue()
+
+    def test_private_working_directory_failure_refreshes_changed_full_index(self):
+        original = self.indexer._load_meta(self.fixture.index_dir)["model_versions"]
+        status, output = self.run_mixed_retry()
+        self.assertEqual(status, 0, output)
+        for text in ("SaveModel", "working directory", "using verified full-precision CPU session"):
+            self.assertIn(text, output)
+        self.assertIn("Pending setup update.", str(self.fixture._snapshot()[1]["chunks_docs"]))
+        self.assertEqual(self.indexer._load_meta(self.fixture.index_dir)["model_versions"], original)
+        self.assertIn("@full@", original["docs"])
+
+    def test_valid_implicit_retry_can_refresh(self):
+        status, output = self.run_mixed_retry(implicit=lambda rows: rows)
+        self.assertEqual(status, 0, output)
+        self.assertIn("Pending setup update.", str(self.fixture._snapshot()[1]["chunks_docs"]))
+
+    def test_implicit_retry_rejects_wrong_width(self):
+        before = self.fixture._snapshot()
+        status, output = self.run_mixed_retry(implicit=lambda rows: [row[:-1] for row in rows])
+        self.assertEqual(status, 2, output)
+        self.assertEqual(self.fixture._snapshot(), before)
+
+    def test_implicit_retry_rejects_nan(self):
+        before = self.fixture._snapshot()
+        status, output = self.run_mixed_retry(implicit=lambda rows: [[float("nan")] * len(row) for row in rows])
+        self.assertEqual(status, 2, output)
+        self.assertEqual(self.fixture._snapshot(), before)
+
+    def test_verified_cpu_cannot_override_ineligible_retry(self):
+        self.save_failure(verified=True, eligible=False)
+        status, output = self.run_setup()
+        self.assertEqual(status, 2, output)
+        self.assertIn("retained", output)
+        self.assertFalse(any(kind == "build" for kind, _ in self.events))
 
     def test_save_failure_refuses_unverified_cpu_and_preserves_retry_options(self):
         self.save_failure(verified=False)
