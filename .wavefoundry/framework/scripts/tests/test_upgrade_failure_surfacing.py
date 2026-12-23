@@ -276,12 +276,148 @@ class PendingUpgradeTests(unittest.TestCase):
                 self.assertEqual(self.checkpoint.read_bytes(), before)
         reload.assert_not_called()
 
+    def _render_checkpoint(self):
+        framework = self.root / '.wavefoundry/framework'
+        (framework / 'scripts').mkdir(parents=True, exist_ok=True)
+        import zipfile
+        runner = framework / 'scripts/upgrade_wavefoundry.py'
+        runner.write_bytes(Path(upgrade.__file__).read_bytes())
+        with zipfile.ZipFile(self.pack, 'a') as archive:
+            archive.write(runner, runner.relative_to(self.root).as_posix())
+        (framework / 'MANIFEST').write_text('VERSION\n')
+        upgrade._save_old_manifest_snapshot(self.root, '1.0.0+retained')
+        upgrade_lib.update_upgrade_lock(self.root, current_phase='surface_rendering',
+            failed_phase=None, action_required=None, manifest_pack_sha256=migration._file_hash(self.pack))
+        return framework
+
+    def test_render_retry_withholds_unavailable_runner_across_surfaces(self):
+        import upgrade_bundle
+        runner = self._render_checkpoint() / 'scripts/upgrade_wavefoundry.py'
+        upgrade_lib.update_upgrade_lock(self.root, failed_phase='surface_rendering')
+        prior = upgrade._render_recovery(self.root)
+        self.assertEqual(prior['action_required']['command_argv'][1], str(runner))
+        held = runner.rename(runner.with_suffix('.held'))
+        files = [self.checkpoint, upgrade._old_manifest_snapshot(self.root), self.pack]
+        before = [path.read_bytes() for path in files]
+        decision = upgrade._render_recovery(self.root)
+        self.assertEqual(decision['code'], 'upgrade_recovery_unavailable')
+        self.assertIn('installed upgrade runner', decision['guidance'])
+        self.assertNotIn('action_required', decision)
+        server = load_server()
+        status = server.wf_upgrade_status_response(self.root)['data']
+        self.assertEqual(status['guidance'], decision['guidance'])
+        self.assertIsNone(status['action_required'])
+        for report in (prior, decision):
+            result = upgrade_bundle._checkpoint_recovery(self.root, upgrade_lib.read_upgrade_lock(self.root),
+                upgrade_bundle.RENDER_RECOVERY + json.dumps(report))
+            self.assertEqual(result['kind'], decision['code'])
+            self.assertNotIn('argv', result)
+        self.invoke()
+        for mode, (code, output) in zip(('apply', 'dry_run'), self.route_results):
+            self.assertEqual(code, 5)
+            self.assertIn(decision['guidance'], output)
+            self.assertNotIn('command_argv', output)
+            with patch.object(server, '_mcp_subprocess_run',
+                              return_value=subprocess.CompletedProcess([], code, output, '')):
+                response = server.wf_upgrade_response(self.root, mode=mode)
+            self.assertEqual(response['status'], 'error', response)
+            self.assertEqual(response['next_step'], decision['guidance'])
+        self.assertEqual(before, [path.read_bytes() for path in files])
+        for replacement in (b'', b'#!/usr/bin/python3\n', b'#' * held.stat().st_size):
+            with self.subTest(replacement_length=len(replacement)):
+                runner.write_bytes(replacement)
+                self.assertEqual(upgrade._render_recovery(self.root), decision)
+                self.assertNotIn('command_argv', self.invoke()[1])
+                runner.unlink()
+        held.rename(runner)
+        self.assertEqual(upgrade._render_recovery(self.root), prior)
+
+    def test_render_retry_checks_identity_confirmation_and_hosts_before_mutation(self):
+        self._render_checkpoint()
+        upgrade_lib.update_upgrade_lock(self.root, failed_phase='surface_rendering')
+        args = ['--pack', str(self.pack)]
+        code, output = self.invoke(*args)
+        self.assertEqual(code, 5)
+        self.assertIn('--confirm-hosts-stopped', output)
+        self.assertIn('files they have loaded', output)
+        with patch.object(migration, 'discover_hosts', return_value=([{'pid': 123}], [])), \
+                patch.object(upgrade, 'phase_preflight', side_effect=AssertionError('live host')):
+            self.assertEqual(upgrade.main(['--root', str(self.root), '--yes', *args,
+                                            '--confirm-hosts-stopped']), 3)
+        before = self.pack.read_bytes()
+        self.pack.write_bytes(before + b'changed at the same path')
+        for flags in ([], [*args, '--confirm-hosts-stopped']):
+            code, output = self.invoke(*flags)
+            self.assertEqual(code, 3)
+            self.assertIn('upgrade_manifest_pack_changed', output)
+        self.pack.write_bytes(before)
+        upgrade_lib.update_upgrade_lock(self.root, manifest_pack_sha256=None)
+        code, output = self.invoke(*args, '--confirm-hosts-stopped')
+        self.assertEqual(code, 3)
+        self.assertIn('cannot verify original package identity', output)
+
+    def test_render_recovery_ignores_untrusted_cause_and_quotes_argv(self):
+        import shlex
+        from types import SimpleNamespace
+        self._render_checkpoint()
+        spaced = self.pack.with_name("team's pack.zip")
+        self.pack.rename(spaced)
+        upgrade_lib.update_upgrade_lock(self.root, failed_phase='surface_rendering',
+            zip_path=str(spaced), render_failure={"path": "../private", "kind": "permission"})
+        pending = upgrade._pending_upgrade(self.root)
+        self.assertNotIn("../private", pending["guidance"])
+        self.assertNotIn("sandbox access", pending["guidance"])
+        for platform in ("posix", "nt"):
+            with patch.object(migration, "os", SimpleNamespace(name=platform)):
+                result = migration.restart_command(self.root, str(spaced))
+            argv = result["command_argv"]
+            self.assertEqual(argv, pending["action_required"]["command_argv"])
+            self.assertEqual(argv[-4:], ["--pack", str(spaced), "--yes", "--confirm-hosts-stopped"])
+            if platform == "nt":
+                self.assertTrue(result["command"].startswith("& "))
+                self.assertIn("team''s pack.zip'", result["command"])
+            else:
+                self.assertEqual(shlex.split(result["command"]), argv)
+
+    def test_render_retry_matches_initial_failure_status_cli_and_mcp(self):
+        self._render_checkpoint()
+        from types import SimpleNamespace
+        error = 'refused to write docs/index.md (EACCES. Check host permissions or sandbox access for this file)'
+        result = SimpleNamespace(returncode=1, stderr=error, tail=error)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                patch.object(upgrade, '_run_upgrade_child', return_value=result), \
+                patch.object(upgrade.venv_bootstrap, 'ensure_python_resolves'):
+            with self.assertRaises(SystemExit):
+                upgrade.phase_surface_rendering(self.root)
+            upgrade._finalize_failed_upgrade(self.root, True, 'surface_rendering')
+        initial = json.loads(next(line.split('=', 1)[1] for line in err.getvalue().splitlines()
+                                  if line.startswith('WF_RENDER_RECOVERY=')))
+        decision = upgrade._pending_upgrade(self.root)
+        self.assertEqual(initial, decision)
+        self.assertIn('docs/index.md', decision['guidance'])
+        self.assertIn('sandbox', decision['guidance'])
+        self.assertNotIn('re-run the full upgrade', err.getvalue())
+        self.assertEqual(upgrade_lib.upgrade_status(self.root)['guidance'], decision['guidance'])
+        code, output = self.invoke()
+        self.assertEqual(code, 5)
+        self.assertIn(decision['guidance'], output)
+        server = load_server()
+        child = subprocess.CompletedProcess([], 2, out.getvalue(), err.getvalue())
+        with patch.object(server, '_mcp_subprocess_run', return_value=child):
+            response = server.wf_upgrade_response(self.root, mode='apply')
+        self.assertEqual(response['status'], 'action_required', response)
+        self.assertEqual(response['next_step'], decision['guidance'])
+        self.assertEqual(response['data']['action_required']['command_argv'],
+                         decision['action_required']['command_argv'])
+
     def test_explicit_verified_manifest_retry_previews_selected_pack_only(self):
         framework = self.root / '.wavefoundry/framework'
         framework.mkdir(parents=True, exist_ok=True)
         (framework / 'MANIFEST').write_text('VERSION\n')
         upgrade._save_old_manifest_snapshot(self.root, '1.0.0+retained')
-        upgrade_lib.update_upgrade_lock(self.root, current_phase='extract', failed_phase='extract', action_required=None)
+        upgrade_lib.update_upgrade_lock(self.root, current_phase='extract', failed_phase='extract', action_required=None,
+                                        manifest_pack_sha256=migration._file_hash(self.pack))
         before = self.checkpoint.read_bytes()
         with patch.object(upgrade, '_find_zip', side_effect=AssertionError('ambient discovery reached')), \
                 patch.object(migration, 'restore_checkpoint', side_effect=AssertionError('restore reached')), \

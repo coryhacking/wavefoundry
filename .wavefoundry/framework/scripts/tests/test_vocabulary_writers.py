@@ -89,7 +89,7 @@ out = {}
 with patch.multiple(srv, **stubs):
     made = ok("create wave", srv.wf_create_wave_response(root, "vocab-e2e", mode="create"))
     wave_id, record = made["wave_id"], root / made["path"]
-    change_id = srv.new_change(root, "feat", "vocab-thing")["id"]
+    change_id = srv.new_change(root, "enh", "localize-plan")["id"]
     plan = record_paths.load_record_roots(root).plans / f"{change_id}.md"
     text = plan.read_text(encoding="utf-8")
     for old, new in (("- [ ] AC-1: [Testable outcome]", "- [ ] AC-1: The thing works."),

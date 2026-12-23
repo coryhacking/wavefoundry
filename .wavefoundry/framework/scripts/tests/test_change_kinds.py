@@ -5,15 +5,9 @@ The change-kind token of a change id comes from one source,
 distribution-declared ``EXTRA_CHANGE_KINDS``). Docs-lint, the server and the
 ``lifecycle_id`` CLI derive from it.
 
-The default-grammar (AC-1) and undeclared-kind (AC-4) cases run in a scratch
-copy of the scripts tree with the shipped vocabulary and
-``EXTRA_CHANGE_KINDS = ()``, and the declared-kind case (AC-3) in one with
-``("decision",)``, so each holds under any test profile.
-
-Wave 1zli8 (change 1zlhx) retires ``feat`` for new specs: the default
-grammar keeps it (AC-3, existing ``-feat`` ids lint unchanged), and
-``RETIRED_CHANGE_KINDS`` is the one source of the retired set (AC-6, a scratch
-tree retiring ``bug`` instead).
+Scratch profiles exercise the shipped grammar and the same decision records
+before and after retirement (wave 26sw7). The core retirement of ``feat``
+holds in every profile.
 """
 from __future__ import annotations
 
@@ -55,26 +49,18 @@ DECISION_CHANGE = "00059-decision fixture-follow-up"
 DECISION_PLAN = "00060-decision fixture-plan"
 
 
-_RETIRED_LINE = re.compile(r"^RETIRED_CHANGE_KINDS(?:[ \t]*:[^=\n]*)?[ \t]*=[ \t]*[^\n]*$", re.MULTILINE)
+EXTRAS = ["decision", "spike"]
+GUIDANCE = "Use wf_new_adr for new decisions."
 
 
-def _scratch_scripts(tmp: Path, extra_kinds: list, retired_kinds: "tuple | None" = None) -> Path:
-    """A copied scripts tree on the shipped vocabulary and layout with
-    ``EXTRA_CHANGE_KINDS`` set, whatever profile this run uses. With
-    ``retired_kinds``, the fixed ``RETIRED_CHANGE_KINDS`` line is rewritten too
-    (it is not a profile constant, so a fork edits source to change it)."""
+def _scratch_scripts(tmp: Path, extra_kinds: list, *, retired: dict[str, str] | None = None) -> Path:
+    """Apply the distribution declarations to a copy of the shipped profile."""
     profile = shipped_default_profile()
-    profile["modules"]["vocabulary_profile"]["EXTRA_CHANGE_KINDS"] = list(extra_kinds)
+    profile["modules"]["vocabulary_profile"].update(
+        EXTRA_CHANGE_KINDS=list(extra_kinds), EXTRA_RETIRED_CHANGE_KINDS=retired or {},
+    )
     scripts = copy_scripts_tree(tmp / "framework")
     apply_profile(scripts, profile, modules=("vocabulary_profile", "record_paths"))
-    if retired_kinds is not None:
-        path = scripts / "vocabulary_profile.py"
-        source = path.read_text(encoding="utf-8")
-        assignment = f"RETIRED_CHANGE_KINDS: tuple[str, ...] = {tuple(retired_kinds)!r}"
-        rewritten, count = _RETIRED_LINE.subn(lambda _m: assignment, source)
-        if count != 1:
-            raise AssertionError(f"RETIRED_CHANGE_KINDS is assigned {count} times, expected once")
-        path.write_text(rewritten, encoding="utf-8")
     return scripts
 
 
@@ -124,6 +110,9 @@ for path in sorted(root.rglob("*.md")):
         path.write_text(text.replace(plant["old"], plant["new"]), encoding="utf-8")
 for path in sorted(root.rglob(plant["old"] + ".md")):
     path.rename(path.with_name(plant["new"] + ".md"))
+journal = root / "docs/agents/journals/wave-coordinator.md"
+with journal.open("a", encoding="utf-8") as stream:
+    stream.write("\nChange ID: `" + plant["new"] + "`\n")
 plans = root / "docs" / "plans"
 plans.mkdir(parents=True, exist_ok=True)
 for plan_id, text in plant["plans"].items():
@@ -138,20 +127,51 @@ import vocabulary_profile
 from wave_lint_lib import constants
 from wave_lint_lib import wave_validators
 event = "Source event: `decision-log:" + plant["new"] + ":0123456789abcdef`"
+# A slug ending in "secret" trips the memory lint rule unless the validator
+# recognizes the generated decision-log separator.
+secret_event = event.replace("fixture-follow-up:", "fixture-secret:")
 mint = subprocess.run([sys.executable, "-B", str(scripts / "lifecycle_id.py"), "--kind", "decision", "--slug", "minted"],
                       cwd=str(root), env=env, capture_output=True, text=True, timeout=120)
 from wf_server import server_impl
+history = {}
+if "admit" in plant:
+    member, plan = plant["new"], plant["admit"]
+    wave = next(root.rglob(member + ".md")).parent
+    spec = wave / (member + ".md")
+    before = spec.read_bytes()
+    for token in (member, plan):
+        lookup = server_impl.wf_get_change_response(root, token)
+        history[token] = lookup["data"]["change"]["path"]
+    admission = server_impl.wf_add_change_response(root, wave.name, plan, mode="create")
+    history["admission"] = admission
+    history["moved"] = (wave / (plan + ".md")).is_file() and not (plans / (plan + ".md")).exists()
+    history["recorded"] = plan in (wave / vocabulary_profile.RECORD_FILENAME).read_text(encoding="utf-8")
+
+    import server
+    folder = root / "docs/architecture/decisions"
+    folder.mkdir(parents=True, exist_ok=True)
+    index = folder / "README.md"
+    index.write_text("## Index\n\n| ADR | Title | Status |\n| --- | --- | --- |\n", encoding="utf-8")
+    tools = server.build_server(root)._tool_manager._tools
+    adr = tools["wf_new_adr"].fn(slug="record-decisions", mode="create", markdown=plant["draft"])
+    history["adr"] = adr
+    if adr["status"] == "ok":
+        history["page"] = (root / adr["data"]["path"]).read_text(encoding="utf-8")
+        history["index"] = index.read_text(encoding="utf-8")
+    history["unchanged"] = before == spec.read_bytes()
 created = server_impl.change_doc_response(root, "decision", "made-here")
 refused = server_impl.change_doc_response(root, "decison", "typo")
 upper = server_impl.change_doc_response(root, "DECISION", "upper")
 core = server_impl.change_doc_response(root, "enh", "core-kind")
 retired = server_impl.change_doc_response(root, "feat", "retired-kind")
 print(json.dumps({
+    "history": history,
     "kinds": list(vocabulary_profile.CHANGE_KINDS),
     "lint_rc": lint.returncode,
     "lint_out": lint.stdout[-8000:] + lint.stderr[-2000:],
     "event_exempt": bool(wave_validators._DECISION_LOG_SOURCE_EVENT_RE.match(event)),
-    "reference": constants.CHANGE_REFERENCE_PATTERN.findall("Change ID: `" + plant["new"] + "`"),
+    "event_reasons": sorted(wave_validators._memory_forbidden_match(secret_event)),
+    "reference": constants.CHANGE_REFERENCE_PATTERN.findall(journal.read_text(encoding="utf-8").splitlines()[-1]),
     "mint_rc": mint.returncode,
     "mint_out": mint.stdout.strip(),
     "mint_err": mint.stderr[-2000:],
@@ -166,6 +186,45 @@ print(json.dumps({
     "feat_files": sorted(p.name for p in plans.glob("*-feat retired-kind.md")),
 }, default=str))
 """
+
+
+def _decision_fixture(scripts: Path, base: Path) -> dict:
+    plant = {
+        "old": FIXTURE_CHANGE, "new": DECISION_CHANGE, "admit": DECISION_PLAN,
+        "plans": {DECISION_PLAN: _PLAN_TEXT.format(change_id=DECISION_PLAN)},
+        "draft": (
+            "# <id>-adr — Record decisions\n\nOwner: Engineering\nStatus: accepted\nLast verified: 2026-12-23\n"
+            "\n## Context\nReaders need the rationale for each decision.\n"
+            "\n## Decision\nPublish new decisions as ADRs.\n"
+            "\n## Consequences\nExisting specs keep their IDs.\n"
+            "\n## Alternatives Considered\nRenaming old specs would break references.\n"
+        ),
+    }
+    return _run_in(scripts, _LINT_DRIVER, str(DOCS_LINT_FIXTURE), str(base / "repo"), json.dumps(plant))
+
+
+def _check_decision_history(case: unittest.TestCase, out: dict) -> None:
+    case.assertEqual(out["lint_rc"], 0, out["lint_out"])
+    case.assertIn("docs-lint: ok", out["lint_out"])
+    case.assertTrue(out["event_exempt"])
+    case.assertEqual(out["event_reasons"], [])
+    case.assertEqual(out["reference"], [DECISION_CHANGE])
+    history = out["history"]
+    roots = SHIPPED_DEFAULTS["record_paths"]
+    case.assertEqual(history[DECISION_CHANGE], f"{roots['WAVES_ROOT']}/change-2026-03/{DECISION_CHANGE}.md")
+    case.assertEqual(history[DECISION_PLAN], f"{roots['PLANS_ROOT']}/{DECISION_PLAN}.md")
+    case.assertEqual(history["admission"]["status"], "ok", history["admission"])
+    case.assertTrue(history["moved"])
+    case.assertTrue(history["recorded"])
+    adr = history["adr"]
+    case.assertEqual(adr["status"], "ok", adr)
+    case.assertTrue(adr["data"]["created"])
+    identity = adr["data"]["id"]
+    case.assertRegex(identity, r"^[0-9a-z]{5,6}-adr$")
+    case.assertEqual(adr["data"]["path"], f"docs/architecture/decisions/{identity} record-decisions.md")
+    case.assertTrue(history["page"].startswith(f"# {identity} — Record decisions\n"))
+    case.assertIn(adr["data"]["link"], history["index"])
+    case.assertTrue(history["unchanged"])
 
 
 class DefaultGrammarTests(unittest.TestCase):
@@ -269,12 +328,16 @@ class ExtraKindValidationTests(unittest.TestCase):
 
     def test_valid_declarations_pass(self):
         for value in ((), ("decision",), ("ab",), ("a" * 16,), ("decision", "spike2")):
-            with self.subTest(value=value), mock.patch.object(vocabulary_profile, "EXTRA_CHANGE_KINDS", value):
+            with self.subTest(value=value), mock.patch.multiple(
+                vocabulary_profile, EXTRA_CHANGE_KINDS=value, EXTRA_RETIRED_CHANGE_KINDS={},
+            ):
                 self.assertEqual(vocabulary_profile.validation_errors(), [])
 
     def test_each_bad_declaration_is_refused_naming_the_constant(self):
         for label, (value, needle) in self.BAD.items():
-            with self.subTest(case=label), mock.patch.object(vocabulary_profile, "EXTRA_CHANGE_KINDS", value):
+            with self.subTest(case=label), mock.patch.multiple(
+                vocabulary_profile, EXTRA_CHANGE_KINDS=value, EXTRA_RETIRED_CHANGE_KINDS={},
+            ):
                 errors = vocabulary_profile.validation_errors()
                 self.assertTrue(errors, label)
                 self.assertTrue(all("EXTRA_CHANGE_KINDS" in e for e in errors), errors)
@@ -313,25 +376,18 @@ class DeclaredKindTests(unittest.TestCase):
     def setUpClass(cls):
         cls._tmp = tempfile.TemporaryDirectory()
         base = Path(cls._tmp.name)
-        scripts = _scratch_scripts(base, ["decision"])
-        plant = {"old": FIXTURE_CHANGE, "new": DECISION_CHANGE,
-                 "plans": {DECISION_PLAN: _PLAN_TEXT.format(change_id=DECISION_PLAN)}}
-        cls.out = _run_in(scripts, _LINT_DRIVER, str(DOCS_LINT_FIXTURE), str(base / "repo"), json.dumps(plant))
+        scripts = _scratch_scripts(base, EXTRAS)
+        cls.out = _decision_fixture(scripts, base)
 
     @classmethod
     def tearDownClass(cls):
         cls._tmp.cleanup()
 
     def test_kinds_include_the_declared_kind(self):
-        self.assertEqual(self.out["kinds"], list(FROZEN_KINDS) + ["decision"])
+        self.assertEqual(self.out["kinds"], list(FROZEN_KINDS) + EXTRAS)
 
-    def test_a_plan_and_a_wave_record_using_it_lint_clean(self):
-        self.assertEqual(self.out["lint_rc"], 0, self.out["lint_out"])
-        self.assertIn("docs-lint: ok", self.out["lint_out"])
-
-    def test_the_decision_log_source_event_exemption_and_references_accept_it(self):
-        self.assertTrue(self.out["event_exempt"])
-        self.assertEqual(self.out["reference"], [DECISION_CHANGE])
+    def test_active_history_resolves_lints_and_admits_alongside_adr_publication(self):
+        _check_decision_history(self, self.out)
 
     def test_the_cli_mints_an_id_of_the_declared_kind(self):
         self.assertEqual(self.out["mint_rc"], 0, self.out["mint_err"])
@@ -388,81 +444,163 @@ class ExistingFeatIdsTests(unittest.TestCase):
 
 
 _RETIRED_DRIVER = r"""
-import json, os, subprocess, sys
+import contextlib, io, json, os, sys
 from pathlib import Path
+from unittest import mock
 scripts, root = Path(sys.argv[1]), Path(sys.argv[2])
 (root / "docs").mkdir(parents=True)
-(root / "docs" / "workflow-config.json").write_text(
-    json.dumps({"lifecycle_id_policy": {"epoch_utc": "2020-02-02T02:02:00Z", "hour_offset": 0}}), encoding="utf-8")
-env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-mint = {kind: subprocess.run([sys.executable, "-B", str(scripts / "lifecycle_id.py"), "--kind", kind, "--slug", "x"],
-                             cwd=str(root), env=env, capture_output=True, text=True, timeout=120)
-        for kind in ("bug", "feat")}
+(root / "docs" / "workflow-config.json").write_text("{}", encoding="utf-8")
+os.environ["PROJECT_ROOT"] = str(root)
 sys.path.insert(0, str(scripts))
-import vocabulary_profile
-from wf_server import server_impl
-helper = server_impl.change_doc_response(root, "bug", "via-helper")
-plans = root / "docs" / "plans"
-helper_files = sorted(p.name for p in plans.glob("*-bug *.md")) if plans.is_dir() else []
-import server
-mcp = server.build_server(root)
-tools = mcp._tool_manager._tools
-new_bug = tools["wf_new_bug"].fn(slug="via-tool")
-new_feature = tools["wf_new_feature"].fn(slug="via-tool")
+import lifecycle_lock
+import vocabulary_profile as vocab
+from wf_server import server_impl as server
+
+# The server loads its own lifecycle module. Call the original entry points
+# directly so each spy counts only calls downstream of the boundary under test.
+ids = server._lifecycle_module()
+build, allocate = ids.build_id, ids.next_available_prefix
+
+def snapshot():
+    return {
+        "slot": (ids._last_assigned_prefix, ids._last_assigned_policy),
+        "tree": {p.relative_to(root): p.read_bytes() if p.is_file() else None for p in root.rglob("*")},
+    }
+
+def cli(kind, *flags):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = ids.main(["--kind", kind, "--slug", "probe", *flags])
+    return rc, out.getvalue().strip(), err.getvalue()
+
+effects = {}
+def probe(label, fn, *args, **kwargs):
+    before = snapshot()
+    for spy in spies.values():
+        spy.reset_mock()
+    try:
+        result = fn(*args, **kwargs)
+    except ValueError as exc:
+        result = str(exc)
+    effects[label] = [name for name, spy in spies.items() if spy.called]
+    effects[label].extend(name for name, value in snapshot().items() if value != before[name])
+    return result
+
+direct, structured = {}, {}
+with contextlib.ExitStack() as stack:
+    spies = {}
+    for module, name in [
+        (ids, "build_id"), (ids, "next_available_prefix"), (ids, "build_prefix"),
+        (ids, "_existing_prefixes"), (lifecycle_lock, "lifecycle_mutation_lock"),
+        (server, "_plan_change_doc_path"), (server, "_trigger_background_index_refresh_for_paths"),
+    ]:
+        spies[name] = stack.enter_context(mock.patch.object(module, name, wraps=getattr(module, name)))
+
+    mint = probe("cli", cli, "decision")
+    legacy = probe("cli legacy", cli, "decision", "--legacy")
+    for commit in (True, False):
+        key = f"next_available_prefix commit={commit}"
+        direct[key] = probe(key, allocate, repo_root=root, kind="decision", slug="probe", commit=commit)
+        for old in (False, True):
+            key = f"build_id commit={commit} legacy={old}"
+            direct[key] = probe(key, build, "decision", "probe", legacy=old, commit=commit, repo_root=root)
+    for mode in ("dry_run", "create", "apply"):
+        key = "change_create " + mode
+        direct[key] = probe(key, server.change_create, root, "decision", "probe", mode=mode)
+        key = "_change_create_response " + mode
+        structured[key] = probe(key, server._change_create_response, root, "decision", "probe", mode=mode)
+    for kind, explicit in [
+        ("decision", None), ("decision", "00000-decision probe"),
+        ("decision", "00000-enh probe"), ("enh", "00000-decision probe"),
+    ]:
+        key = f"new_change {kind} id={explicit}"
+        direct[key] = probe(key, server.new_change, root, kind, "probe", change_id=explicit)
+    structured["extension"] = probe("extension", server.change_doc_response, root, "decision", "probe")
+    unknown = [
+        probe("unknown extension", server.change_doc_response, root, "decison", "probe"),
+        probe("unknown preview", server._change_create_response, root, "decison", "probe"),
+    ]
+    active = probe("active", server.change_create, root, "spike", "probe")
+    control = effects.pop("active")
+
+import server as runner
+tools = runner.build_server(root)._tool_manager._tools
 print(json.dumps({
-    "retired": list(vocabulary_profile.RETIRED_CHANGE_KINDS),
-    "mintable": list(vocabulary_profile.MINTABLE_CHANGE_KINDS),
-    "message": vocabulary_profile.retired_kind_message("bug"),
-    "mint": {k: [r.returncode, r.stdout.strip(), r.stderr[-2000:]] for k, r in mint.items()},
-    "helper": helper, "helper_files": helper_files,
-    "new_bug": new_bug, "new_feature": new_feature,
-    "feature_exists": (root / new_feature.get("data", {}).get("path", "missing")).is_file(),
+    "retired": vocab.RETIRED_CHANGE_KINDS, "tuple": isinstance(vocab.RETIRED_CHANGE_KINDS, tuple),
+    "mintable": vocab.MINTABLE_CHANGE_KINDS, "message": vocab.retired_kind_message("decision"),
+    "mint": mint, "legacy": legacy, "direct": direct, "structured": structured, "unknown": unknown,
+    "effects": effects, "control": control, "active": active,
+    "active_exists": (root / active["path"]).is_file(), "active_cli": cli("spike"),
+    "feature": tools["wf_new_feature"].fn(slug="via-tool"),
+    "bug": tools["wf_new_bug"].fn(slug="via-tool"),
 }, default=str))
 """
 
 
 class RetiredKindsSingleSourceTests(unittest.TestCase):
-    """Wave 1zli8 AC-6: every creation surface reads ``RETIRED_CHANGE_KINDS``;
-    a scratch tree that retires ``bug`` instead refuses ``bug`` and mints ``feat``."""
+    """Wave 26sw7. Retirement changes creation policy while preserving history."""
 
     @classmethod
     def setUpClass(cls):
         cls._tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls._tmp.cleanup)
         base = Path(cls._tmp.name)
-        scripts = _scratch_scripts(base, [], retired_kinds=("bug",))
-        cls.out = _run_in(scripts, _RETIRED_DRIVER, str(base / "repo"))
+        scripts = _scratch_scripts(base, EXTRAS, retired={"decision": GUIDANCE})
+        cls.out = _run_in(scripts, _RETIRED_DRIVER, str(base / "empty"))
+        cls.fixture = _decision_fixture(scripts, base)
 
-    @classmethod
-    def tearDownClass(cls):
-        cls._tmp.cleanup()
+    def test_retired_history_resolves_lints_and_admits_alongside_adr_publication(self):
+        _check_decision_history(self, self.fixture)
 
-    def test_the_scratch_tree_retires_bug_only(self):
-        self.assertEqual(self.out["retired"], ["bug"])
-        self.assertEqual(self.out["mintable"], [k for k in FROZEN_KINDS if k != "bug"])
+    def test_distribution_retirement_preserves_core_policy(self):
+        self.assertTrue(self.out["tuple"])
+        self.assertEqual(self.out["retired"], ["feat", "decision"])
+        self.assertEqual(self.fixture["kinds"], list(FROZEN_KINDS) + EXTRAS)
+        self.assertEqual(self.out["mintable"], [k for k in FROZEN_KINDS if k != "feat"] + ["spike"])
+        self.assertIn(GUIDANCE, self.out["message"])
+        self.assertIn("decision", self.out["message"])
+        self.assertNotIn("wf_new_enhancement", self.out["message"])
+        self.assertEqual(self.out["feature"]["diagnostics"][0]["code"], "change_kind_retired")
+        self.assertEqual(self.out["bug"]["status"], "ok")
 
-    def test_wf_new_bug_and_the_helper_refuse_bug(self):
-        for label in ("new_bug", "helper"):
+    def test_cli_refuses_retired_mint_and_legacy_with_the_profile_remedy(self):
+        for rc, stdout, stderr in (self.out["mint"], self.out["legacy"],
+                                   (self.fixture["mint_rc"], self.fixture["mint_out"], self.fixture["mint_err"])):
+            self.assertEqual(rc, 2, stderr)
+            self.assertEqual(stdout, "")
+            self.assertIn(self.out["message"], stderr)
+
+    def test_direct_helpers_refuse_retired_kinds_and_explicit_ids(self):
+        for label, result in self.out["direct"].items():
             with self.subTest(surface=label):
-                result = self.out[label]
+                self.assertEqual(result, self.out["message"])
+
+    def test_structured_refusals_distinguish_retired_from_unknown(self):
+        for label, result in self.out["structured"].items():
+            with self.subTest(surface=label):
                 self.assertEqual(result["status"], "error", result)
-                self.assertEqual([d["code"] for d in result["diagnostics"]], ["change_kind_retired"])
-                self.assertEqual(result["diagnostics"][0]["message"], self.out["message"])
-        self.assertEqual(self.out["helper_files"], [])
+                diagnostic, = result["diagnostics"]
+                self.assertEqual(diagnostic["code"], "change_kind_retired")
+                self.assertEqual(diagnostic["message"], self.out["message"])
+                self.assertNotIn("wf_new_enhancement", json.dumps(result))
+        for result in self.out["unknown"]:
+            self.assertEqual(result["status"], "error", result)
+            self.assertEqual([d["code"] for d in result["diagnostics"]], ["invalid_arguments"])
 
-    def test_the_cli_refuses_bug_and_mints_feat(self):
-        rc, stdout, stderr = self.out["mint"]["bug"]
-        self.assertEqual(rc, 2, stderr)
-        self.assertEqual(stdout, "")
-        self.assertIn(self.out["message"], stderr)
-        rc, stdout, stderr = self.out["mint"]["feat"]
-        self.assertEqual(rc, 0, stderr)
-        self.assertRegex(stdout, r"^[0-9a-z]{5,6}-feat x$")
+    def test_refusal_precedes_allocation_and_leaves_no_slot_files_or_locks(self):
+        for label, effects in self.out["effects"].items():
+            with self.subTest(surface=label):
+                self.assertEqual(effects, [])
 
-    def test_wf_new_feature_mints_again(self):
-        result = self.out["new_feature"]
-        self.assertEqual(result["status"], "ok", result)
-        self.assertTrue(result["data"]["change_id"].endswith("-feat via-tool"))
-        self.assertTrue(self.out["feature_exists"])
+    def test_active_extra_still_mints_and_exercises_the_spies(self):
+        self.assertTrue(self.out["active"]["created"])
+        self.assertTrue(self.out["active"]["id"].endswith("-spike probe"))
+        self.assertTrue(self.out["active_exists"])
+        for effect in ("build_id", "next_available_prefix", "_plan_change_doc_path", "slot", "tree"):
+            self.assertIn(effect, self.out["control"])
+        rc, out, err = self.out["active_cli"]
+        self.assertEqual(rc, 0, err)
+        self.assertRegex(out, r"^[0-9a-z]{5,6}-spike probe$")
 
 
 class UndeclaredKindTests(unittest.TestCase):
@@ -494,6 +632,9 @@ class UndeclaredKindTests(unittest.TestCase):
     def test_the_change_doc_plan_and_wave_record_name_the_undeclared_kind(self):
         out = self.out["lint_out"]
         self.assertNotEqual(self.out["lint_rc"], 0)
+        self.assertFalse(self.out["event_exempt"])
+        self.assertIn("secret", self.out["event_reasons"])
+        self.assertEqual(self.out["reference"], [])
         lines = [line for line in out.splitlines() if "uses undeclared change kind 'decision'" in line]
         self.assertTrue(any(f"plans/{DECISION_PLAN}.md" in line for line in lines), out)
         # The scratch tree is on the shipped vocabulary whatever the run profile.

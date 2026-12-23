@@ -6021,30 +6021,22 @@ def _investigator_guidance(root: Path, rel: str, old: str) -> str:
             raise RuntimeError("Restore the routing instructions in seed 050 before rendering AGENTS.md.")
         return old.rstrip() + "\n\n" + heading + "\n" + section.rstrip() + "\n"
 
-    from install_log_lib import investigator_catalog_valid
+    from install_log_lib import investigator_catalog_update, investigator_catalog_valid
+
+    updated = investigator_catalog_update(old)
+    if updated is not None:
+        return updated
 
     entry = ("| **Investigate** | Ask how code or documentation works and get a cited answer. "
              "| `docs/agents/investigator.md` · `/wf-investigate` |")
-    rows = list(re.finditer(r"^[ \t]*\|[ \t]*[*` ]*(?:Guru|Investigate)[*` ]*(?:\||/|,).*", old, re.M))
-    if len(rows) > 1:
-        raise RuntimeError(f"Reconcile conflicting Investigate entries in {rel} before rendering.")
-    if rows:
-        row = rows[0]
-        if (investigator_catalog_valid(old) and not any(
-                name in row[0] for name in ("Guru", "Ask codebase", "Ask CIA", "wf-guru"))):
-            return old
-        cells = row[0].split("|")
-        if len(cells) != 5:
-            raise RuntimeError(f"Reconcile the custom shortcut row in {rel} before rendering.")
-        cells[1] = " **Investigate** "
-        cells[3] = (cells[3].replace("docs/agents/guru.md", INVESTIGATOR_ROLE_REL)
-                    .replace("(../agents/guru.md)", "(../agents/investigator.md)")
-                    .replace("wf-guru", "wf-investigate"))
-        updated = old[:row.start()] + "|".join(cells) + old[row.end():]
-    else:
-        updated = old.rstrip() + "\n\n| Shortcut | Purpose | Source |\n| --- | --- | --- |\n" + entry + "\n"
+    if old and not old.endswith("\n"):
+        old += "\n"
+    if old and not old.endswith("\n\n"):
+        old += "\n"
+    updated = old + "| Shortcut | Purpose | Source |\n| --- | --- | --- |\n" + entry + "\n"
     if not investigator_catalog_valid(updated):
-        raise RuntimeError(f"Resolve the custom Investigate destination in {rel} before rendering.")
+        line = len(old.splitlines()) or 1
+        raise RuntimeError(f"{rel}:{line} Close any open fence or comment before adding the Investigate shortcut.")
     return updated
 
 
@@ -6121,6 +6113,12 @@ def preflight_investigator_install(root: Path, *, upgrade: bool, preview: bool =
 def _investigator_migration(repo_root: Path, *, dry_run: bool,
                             notices: list[str] | None = None) -> list[str]:
     from investigator_migration import migrate_investigator
+
+    # Standalone renders can retire the legacy role without upgrading baselines.
+    # Refuse a conflicting catalog before that first publication, too.
+    catalog = "docs/prompts/index.md"
+    if (repo_root / "docs/agents/guru.md").is_file() and (repo_root / catalog).is_file():
+        _investigator_guidance(repo_root, catalog, _read_repo_text(repo_root, repo_root / catalog))
 
     # A hand-written routing section has no trustworthy end boundary.
     for rel in ("CLAUDE.md", ".cursor/rules/project-context.mdc", ".junie/guidelines.md",

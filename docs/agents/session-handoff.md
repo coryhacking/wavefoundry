@@ -6,7 +6,11 @@ Last verified: 2026-12-23
 
 ## Current state
 
-No wave is open. [26sw0](../waves/26sw0%20sandbox-coreml-retry-recovery/wave.md) closed on 2026-12-23. Incremental setup can recover with verified full-precision CPU inference after both CoreML write failures. Invalid retry output blocks publication. All three release suites passed. We simulated the CoreML errors and verified cached CPU inference on Apple Silicon.
+On 2026-12-23 the operator waived the Stage Gate for the 1.67.0 test runner timeout change and its regression test. Each test file gets 900 seconds instead of 600. A timeout still fails the run.
+
+[26sw7](../waves/26sw7%20distribution-change-kind-retirement/wave.md) closed on 2026-12-23. Distributions can retire a custom change kind while retaining its history. [26sw6](../waves/26sw6%20upgrade-and-installation-reliability/wave.md) closed the same day. Upgrades preserve customized command tables and verify recovery instructions. Both waves are part of the authorized 1.67.0 release.
+
+[26sw0](../waves/26sw0%20sandbox-coreml-retry-recovery/wave.md) closed on 2026-12-23. Incremental setup can recover with verified full-precision CPU inference after both CoreML write failures. Invalid retry output blocks publication. All three release suites passed. We simulated the CoreML errors and verified cached CPU inference on Apple Silicon.
 
 [26svy](../waves/26svy%20memory-purge-compatibility/wave.md) closed on 2026-12-23. Memory readers and recorders now stop on denied file or parent metadata while allowing missing purge history to start empty. No decisions remain for this wave.
 
@@ -743,6 +747,12 @@ Operator selected version **1.44.0** for the next local test package. Operator s
 ## Current Session
 
 **Active wave:** *(none)*
+
+### Closed waves 26sw6 and 26sw7
+
+Both waves passed independent delivery review and closed with operator approval. The default suite ran 14,617 tests across 283 files with 44 skips. The 26sw6 rehearsal record ties the first upgrade from 1.66.3, ordinary follow-on and both interrupted upgrades to candidate a1ec0998. Native Windows verification remains separate. Use the standard upgrade command first. Only a recognized shortcut refusal before package inspection calls for the one-time ZIP procedure.
+
+The operator approved publishing 1.67.0 after the release checks pass. Keep the fallback installer at uv 0.13.10. Revisit the deferred pin at the next release review.
 
 ### Closed waves 26kru and 26lyg
 

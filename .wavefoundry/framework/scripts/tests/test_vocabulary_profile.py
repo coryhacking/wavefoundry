@@ -8,6 +8,7 @@ the advisory ``record_file_not_found`` diagnostic from ``list_waves``,
 """
 from __future__ import annotations
 
+import importlib.util
 import re
 import shutil
 import sys
@@ -22,7 +23,10 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import record_paths  # noqa: E402
 import vocabulary_profile  # noqa: E402
-from record_layout_support import apply_layout, patch_layout  # noqa: E402
+from record_layout_support import (  # noqa: E402
+    ProfileInvalid, apply_layout, apply_profile, copy_scripts_tree, patch_layout,
+    shipped_default_profile, with_vocabulary,
+)
 from server_tools_support import _make_repo, load_server  # noqa: E402
 import test_docs_lint as _docs_lint  # noqa: E402  (module import keeps its tests out of this module)
 from wave_lint_lib.constants import SENSOR_POLARITY_REGISTRY  # noqa: E402
@@ -171,6 +175,66 @@ class ValidationTests(unittest.TestCase):
         # AC-3: duplicates are compared casefolded.
         self.assertRefused("BACKREF_LABEL", BACKREF_LABEL=vocabulary_profile.MEMBER_ID_LABEL.lower())
         self.assertRefused("ID_KEY", ID_KEY=vocabulary_profile.BACKREF_LABEL.upper())
+
+
+class RetirementProfileTests(unittest.TestCase):
+    """Exercise import validation through the distribution profile loader."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.scripts = copy_scripts_tree(Path(tmp.name), with_support=False)
+
+    def _load(self, **overrides):
+        apply_profile(self.scripts, with_vocabulary(shipped_default_profile(), **overrides))
+        spec = importlib.util.spec_from_file_location("scratch_profile", self.scripts / "vocabulary_profile.py")
+        profile = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(profile)
+        return profile
+
+    def test_retirement_preserves_history_and_the_fixed_feat_remedy(self) -> None:
+        shipped = self._load()
+        self.assertEqual(shipped.EXTRA_RETIRED_CHANGE_KINDS, {})
+        self.assertEqual(shipped.RETIRED_CHANGE_KINDS, ("feat",))
+        feat = ("Change kind 'feat' is retired for new changes; existing 'feat' ids stay valid. "
+                "Plan the work as one or more enhancement changes with kind 'enh' (wf_new_enhancement).")
+        self.assertEqual(shipped.retired_kind_message("feat"), feat)
+        extras = ["decision", "spike"]
+        active = self._load(EXTRA_CHANGE_KINDS=extras)
+        self.assertIn("decision", active.MINTABLE_CHANGE_KINDS)
+        remedy = "Publish a new ADR with wf_new_adr."
+        retired = self._load(EXTRA_CHANGE_KINDS=extras, EXTRA_RETIRED_CHANGE_KINDS={"decision": remedy})
+        self.assertEqual(retired.CHANGE_KIND_RE, active.CHANGE_KIND_RE)
+        self.assertIn("decision", retired.CHANGE_KINDS)
+        self.assertEqual(retired.RETIRED_CHANGE_KINDS, ("feat", "decision"))
+        self.assertEqual(retired.MINTABLE_CHANGE_KINDS, shipped.MINTABLE_CHANGE_KINDS + ("spike",))
+        self.assertEqual(retired.retired_kind_message("feat"), feat)
+        self.assertEqual(retired.retired_kind_message("decision"),
+                         "Change kind 'decision' is retired for new changes; existing 'decision' ids stay valid. "
+                         + remedy)
+
+    def _assert_invalid(self, mapping) -> None:
+        with self.assertRaisesRegex(ProfileInvalid, "vocabulary_profile_invalid: EXTRA_RETIRED_CHANGE_KINDS") as caught:
+            self._load(EXTRA_CHANGE_KINDS=["decision"], EXTRA_RETIRED_CHANGE_KINDS=mapping)
+        diagnostic = str(caught.exception).split("vocabulary_profile_invalid: ")[-1]
+        self.assertTrue(diagnostic.isprintable())
+        self.assertLessEqual(len(diagnostic), 200)
+
+    def test_malformed_mappings_and_non_extra_keys_fail_on_import(self) -> None:
+        for mapping in (None, [], "decision", {1: "Use wf_new_adr."},
+                        {"spike": "Undeclared."}, {"feat": "Override."}, {"enh": "Retire."},
+                        {"adr": "Reserved."}, {"arc": "Reserved."}, {"bad\nkey": "Invalid."}):
+            with self.subTest(mapping=mapping):
+                self._assert_invalid(mapping)
+
+    def test_guidance_is_bounded_printable_text(self) -> None:
+        limit = "é" * 200
+        profile = self._load(EXTRA_CHANGE_KINDS=["decision"], EXTRA_RETIRED_CHANGE_KINDS={"decision": limit})
+        self.assertTrue(profile.retired_kind_message("decision").endswith(limit))
+        for remedy in (None, False, 42, [], {}, "", "  ", limit + "x", "a\nb", "a\rb", "a\tb",
+                       "a\0b", "a\x1b[31m", "a\x7fb", "a\x85b", "a\u2028b", "a\u202eb"):
+            with self.subTest(remedy=remedy):
+                self._assert_invalid({"decision": remedy})
 
 
 class DiscoveryDiagnosticTests(unittest.TestCase):

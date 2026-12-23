@@ -8,6 +8,21 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.67.0] - 2026-12-23
+
+### Changed
+- The framework test runner allows 15 minutes per file, up from 10. A timeout still fails the run.
+
+### Added
+- Distribution maintainers can retire a custom change kind with `EXTRA_RETIRED_CHANGE_KINDS`. Existing records stay readable. New requests show the configured guidance before allocating an ID or writing a file. For example, a distribution can direct new decisions to `wf_new_adr`. The default mapping is empty. Wave 26sw7 / 26sw5.
+
+### Fixed
+- Upgrades preserve local aliases, descriptions and extra columns when converting a recognized Guru shortcut to Investigate. If the destination is ambiguous, the upgrade leaves the row intact and explains what needs review. Wave 26sw6 / 26sw1.
+- **Start with Upgrade Wavefoundry.** If the installed runner rejects a managed shortcut row before it checks the new package, follow the one-time ZIP instructions in the release notes. Confirm there is no pending upgrade and verify the checksum before stopping the project’s hosts. The next upgrade uses the ordinary command. Wave 26sw6 / 26sw2.
+- Upgrade previews identify which rendering checks ran and which writes remain untested. After a rendering failure, the CLI, MCP and ZIP check the retained package and installed runner before offering a retry. They explain why hosts must stop for that retry. Wave 26sw6 / 26sw2.
+- New installations get consistent commit instructions and Investigator guidance. Reconciliation no longer flags the retired names that the previous instructions told agents to write. Wave 26sw6 / 26sw3.
+- Documentation lint accepts Markdown link destinations in angle brackets, including paths with spaces and parentheses. Percent-encoded links still work. Wave 26sw6 / 26sw4.
+
 ## [1.66.3] - 2026-12-23
 
 ### Fixed

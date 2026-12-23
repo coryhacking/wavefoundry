@@ -12,6 +12,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+import zipfile
 from unittest.mock import patch
 SCRIPTS = Path(__file__).resolve().parents[1]
 if str(SCRIPTS) not in sys.path:
@@ -31,6 +32,95 @@ class ResumeGuidanceTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve() / "operator's repo"
         self.root.mkdir()
+
+    def test_render_recovery_rejects_stale_or_incomplete_decision(self):
+        import upgrade_lib
+
+        fw = self.root / ".wavefoundry/framework"
+        runner = fw / "scripts/upgrade_wavefoundry.py"
+        runner.parent.mkdir(parents=True)
+        runner.write_bytes(Path(upgrade.__file__).read_bytes())
+        (fw / "MANIFEST").write_text("obsolete.txt\n")
+        archive = self.root / "retained pack.zip"
+        with zipfile.ZipFile(archive, "w") as package:
+            package.writestr(".wavefoundry/framework/VERSION", "1.15.0+test")
+            package.write(runner, runner.relative_to(self.root).as_posix())
+        upgrade._save_old_manifest_snapshot(self.root, "1.15.0+test")
+        upgrade_lib.write_upgrade_lock(self.root, "1.14.0", "1.15.0+test", zip_path=archive)
+        cause = upgrade._render_write_cause("refused to write docs/prompts/index.md (ENOSPC. Free disk space.)")
+        upgrade_lib.update_upgrade_lock(self.root, manifest_pack_sha256=migration._file_hash(archive),
+                                        render_failure=cause)
+
+        def finalize():
+            with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+                upgrade._finalize_failed_upgrade(self.root, True, "surface_rendering")
+            decision = upgrade_bundle._summary(out.getvalue())["pending_upgrade"]
+            markers = [line for line in err.getvalue().splitlines() if line.startswith("WF_RENDER_RECOVERY=")]
+            self.assertEqual(len(markers), 1)
+            self.assertEqual(json.loads(markers[0].partition("=")[2]), decision)
+            return err.getvalue(), decision
+
+        stderr, decision = finalize()
+        state, checkpoint = upgrade_bundle._feature_state(self.root, 2)
+
+        def recover(text):
+            return upgrade_bundle._recovery(self.root, {}, state, checkpoint=checkpoint, stderr=text)
+
+        recovery = recover(stderr)
+        self.assertEqual(recovery["pending_upgrade"], decision)
+        self.assertIn("docs/prompts/index.md", recovery["instruction"])
+        self.assertEqual(recovery["argv"], decision["action_required"]["command_argv"])
+        self.assertIn("--confirm-hosts-stopped", recovery["argv"])
+        stale = dict(decision, started_at="another invocation")
+        for invalid in ("", "WF_RENDER_RECOVERY={", stderr + stderr,
+                        "WF_RENDER_RECOVERY=" + json.dumps(stale)):
+            with self.subTest(marker=invalid[:40]):
+                refused = recover(invalid)
+                self.assertEqual(refused["kind"], "upgrade_recovery_unavailable")
+                self.assertNotIn("--pack", json.dumps(refused))
+        with zipfile.ZipFile(archive, "a") as package:
+            package.writestr("replacement", "changed bytes, same version")
+        self.assertNotIn("argv", recover(stderr))
+        refused_stderr, refused = finalize()
+        self.assertEqual(refused["code"], "upgrade_recovery_unavailable")
+        self.assertEqual(recover(refused_stderr)["instruction"], refused["guidance"])
+        self.assertNotIn("argv", recover(refused_stderr))
+        self.assertTrue(archive.exists())
+        self.assertTrue(upgrade._old_manifest_snapshot(self.root).exists())
+
+    def _preview(self, **child):
+        stage = self.root / "wf-incoming-runner-scratch"
+        stage.mkdir()
+        bridge = {"status": "incoming_runner_ready", "source_version": "1.14.0",
+                  "target_version": "1.15.0", "target_protocol": 2, "rollback": None,
+                  "next_argv": [sys.executable, str(stage / "runner.py"), "--dry-run"]}
+        with patch.object(upgrade_bundle, "_incoming_runner", return_value=(bridge, stage, None)), \
+             patch.object(upgrade_bundle.subprocess_util, "isolated_run", **child):
+            result = upgrade_bundle.run(self.root / "verified.zip", self.root, hosts_stopped=True, dry_run=True)
+        self.assertFalse(stage.exists())
+        return result
+
+    def test_preview_spawn_failure_omits_removed_runner_and_nested_commands(self):
+        error = OSError("tool venv is not set up — run wf-incoming-runner-scratch/.wavefoundry/bin/wf setup")
+        code, report = self._preview(side_effect=error)
+        self.assertEqual(code, 2)
+        self.assertIsNone(report["feature_exit_code"])
+        self.assertFalse(report["restart_required"])
+        self.assertIn("tool venv", report["stderr"])
+        for stale in ("wf-incoming-runner", "runner.py", "wf setup", "cleanup", "--yes", "argv"):
+            self.assertNotIn(stale, json.dumps(report))
+
+    def test_document_refusal_hides_nested_apply_instruction(self):
+        preflight = {"verdict": "would_be_refused", "findings": ["docs/example.md is invalid"]}
+        output = ("Repair the documents, then retry with wf_upgrade(phase='preflight_to_docs_gate').\n"
+                  "WAVE_UPGRADE_SUMMARY_JSON:" + json.dumps({"docs_preflight": preflight, "zip_applied": "preview.zip"}))
+        code, report = self._preview(return_value=SimpleNamespace(returncode=0, stdout=output, stderr=""))
+        self.assertEqual(code, 3)
+        self.assertEqual(report["feature_exit_code"], 0)
+        self.assertEqual(report["feature_state"], "preview_refused")
+        self.assertEqual(report["docs_preflight"], preflight)
+        self.assertNotIn("wf_upgrade(", json.dumps(report))
+        self.assertNotIn("zip_applied", json.dumps(report))
 
     def test_storage_and_guard_cli_quoting_is_unchanged(self):
         for platform in ('posix', 'nt'):

@@ -457,7 +457,7 @@ Tag vocabulary:
 | `wave` | Wave records and specs (the configured waves root, `docs/waves/` by default, and the read-only archive when one is configured) |
 | `agent` | Agent prompts and role docs (`docs/prompts/agents/`, `docs/agents/`) |
 | `memory` | Typed memory records (`docs/agents/memory/`) |
-| `journal` | Historical journal files only (`docs/agents/journals/`, retired; present only in not-yet-migrated repositories) |
+| `journal` | Historical journal files only, in repositories that have not yet migrated them to memory records |
 | `lifecycle` | Install and onboarding docs under `docs/` |
 | `reference` | Reference docs (`docs/references/`) |
 | `prompt` | Any `.prompt.md` file or file under `docs/prompts/` |

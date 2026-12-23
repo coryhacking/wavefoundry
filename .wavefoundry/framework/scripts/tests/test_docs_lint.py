@@ -3033,9 +3033,102 @@ class LinkValidatorUnitTests(unittest.TestCase):
         result = self._check(self._tmp, doc)
         self.assertEqual(len(result), 1)
 
+    def test_bracketed_links_keep_exclusions_and_deduplicate_decoded_paths(self) -> None:
+        doc = self._write("docs/source.md", (
+            "[web](<https://example.com/a b>) [mail](<mailto:a@example.com>) "
+            "[anchor](<#section>) [dir](<some dir/#section>) [outside](<../../outside.md>) "
+            "![image](<missing image.png>) `[example](<inline code.md>)`\n"
+            "```md\n[example](<fenced code.md>)\n```\n"
+            "[one](<missing (one).md#part> 'title')[again](missing%20%28one%29.md)"
+            "[two]( <missing two.md> (title) )"
+        ))
+        self.assertEqual(self._check(self._tmp, doc), [
+            "docs/source.md: broken link → missing (one).md",
+            "docs/source.md: broken link → missing two.md",
+        ])
+
+    def test_malformed_or_escaped_links_leave_adjacent_diagnostics_intact(self) -> None:
+        for prefix in (
+            "[bad](unfinished", "[bad](<unfinished", "[bad](<missing.md)",
+            "[bad](<<missing.md>>)", "[bad](<nested<missing.md>)",
+            "[bad](<missing.md>junk)", '[bad](<missing.md> "unfinished',
+            '[bad](<missing.md> "title\n \nmore")',
+            "[bad](<missing\nfile.md>)", r"[bad](<missing.md\>)",
+            r"\[literal](<missing.md>)",
+        ):
+            with self.subTest(prefix=prefix):
+                doc = self._write("docs/source.md", prefix + "[next](next.md)[last](<last file.md>)")
+                self.assertEqual(self._check(self._tmp, doc), [
+                    "docs/source.md: broken link → next.md",
+                    "docs/source.md: broken link → last file.md",
+                ])
+
+    def test_link_like_text_inside_a_quoted_title_is_literal(self) -> None:
+        for quote in ('"', "'"):
+            with self.subTest(quote=quote):
+                doc = self._write("docs/source.md", (
+                    f"[link](<missing file.md> {quote}see [example](label){quote})[next](next.md)"
+                ))
+                self.assertEqual(self._check(self._tmp, doc), [
+                    "docs/source.md: broken link → missing file.md",
+                    "docs/source.md: broken link → next.md",
+                ])
+
+    def test_escaped_delimiters_in_destination_and_title(self) -> None:
+        doc = self._write("docs/source.md", (
+            r'[a](<a\>b.md> "say \"hello\"")[b](<c\<d.md>)[next](other.md)'
+        ))
+        self.assertEqual(self._check(self._tmp, doc), [
+            "docs/source.md: broken link → a>b.md",
+            "docs/source.md: broken link → c<d.md",
+            "docs/source.md: broken link → other.md",
+        ])
+
+    def test_long_unterminated_destinations_do_not_consume_next_link(self) -> None:
+        body = "[bad](<" * 10_000 + "x" * 100_000 + "[next](next.md)"
+        doc = self._write("docs/source.md", body)
+        self.assertEqual(self._check(self._tmp, doc), ["docs/source.md: broken link → next.md"])
+
 
 class LinkValidatorIntegrationTests(_DocsLintFixture, unittest.TestCase):
     """Integration tests that run the full docs-lint pipeline to verify link checking."""
+
+    def test_bracketed_and_encoded_documents_through_validator_and_lint(self) -> None:
+        from wave_lint_lib.link_validators import check_markdown_links
+
+        root = self.copy_fixture()
+        self.addCleanup(shutil.rmtree, root)
+        doc = root / "docs/README.md"
+        for name in ("adr/001 Link (syntax).md", "contracts/Link handling.md"):
+            target = doc.parent / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                "# Scope\n\nOwner: Engineering\nStatus: active\nLast verified: 2026-12-23\n",
+                encoding="utf-8",
+            )
+        with doc.open("a", encoding="utf-8") as stream:
+            stream.write(
+                '\n[ADR](<adr/001 Link (syntax).md#scope> "Read\n(first)")'
+                '[ADR](adr/001%20Link%20%28syntax%29.md#scope)\n'
+                '[Contract](contracts/Link%20handling.md#scope)'
+                '[Contract](<contracts/Link handling.md#scope>)\n'
+            )
+        self.assertEqual(check_markdown_links(root, doc), [])
+        result = self.run_docs_lint(root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        with doc.open("a", encoding="utf-8") as stream:
+            stream.write('\n[bad](<unfinished[next](<lost (link).md#scope> "title")[end](last.md)\n')
+        expected = [
+            "docs/README.md: broken link → lost (link).md",
+            "docs/README.md: broken link → last.md",
+        ]
+        self.assertEqual(check_markdown_links(root, doc), expected)
+        result = self.run_docs_lint(root)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stderr.count("broken link"), len(expected), result.stderr)
+        for diagnostic in expected:
+            self.assertIn(diagnostic, result.stderr)
 
     def test_broken_link_in_docs_fails_lint(self) -> None:
         root = self.copy_fixture()

@@ -667,8 +667,8 @@ class BorrowFromFutureTests(unittest.TestCase):
         (self.repo_root / "docs" / "plans" / "0b2w6-enh taken.md").touch()
         ts = datetime.fromtimestamp(1735691400, tz=timezone.utc)
         kw = dict(legacy=False, timestamp=ts, repo_root=self.repo_root, policy=self._policy())
-        peek = self.mod.build_id("enhancement", "x", commit=False, **kw)
-        commit = self.mod.build_id("enhancement", "x", commit=True, **kw)
+        peek = self.mod.build_id("enh", "x", commit=False, **kw)
+        commit = self.mod.build_id("enh", "x", commit=True, **kw)
         self.assertEqual(peek, commit)
         self.assertTrue(peek.startswith("0b2w7-"))  # both skip the taken 0b2w6
 
@@ -903,6 +903,31 @@ class PeekWithoutConsumeTests(unittest.TestCase):
             ts, policy=self._policy(), repo_root=self.repo_root, commit=False,
         )
         self.assertEqual(prefix, "0b2w7", "must skip externally-claimed prefix")
+
+    def test_retired_kind_never_reaches_prefix_allocation(self) -> None:
+        mod = self.mod
+        message = vocabulary_profile.retired_kind_message("feat")
+        with patch.object(mod, "next_available_prefix") as allocate:
+            for legacy in (False, True):
+                for commit in (False, True):
+                    with self.subTest(legacy=legacy, commit=commit):
+                        with self.assertRaises(ValueError) as refusal:
+                            mod.build_id("feat", "sample", legacy=legacy, commit=commit)
+                        self.assertEqual(str(refusal.exception), message)
+            allocate.assert_not_called()
+
+    def test_retired_prefix_request_stops_before_even_a_preview(self) -> None:
+        mod = self.mod
+        with patch.object(mod, "build_prefix", wraps=mod.build_prefix) as base:
+            for commit in (False, True):
+                with self.subTest(commit=commit):
+                    with self.assertRaises(ValueError) as refusal:
+                        mod.next_available_prefix(kind="feat", slug="sample", commit=commit,
+                                                  policy=self._policy(), repo_root=self.repo_root)
+                    self.assertEqual(str(refusal.exception), vocabulary_profile.retired_kind_message("feat"))
+            base.assert_not_called()
+        self.assertIsNone(mod._last_assigned_prefix)
+        self.assertIsNone(mod._last_assigned_policy)
 
     def test_build_id_propagates_commit_flag(self) -> None:
         """``build_id`` exposes the same ``commit`` parameter so callers don't

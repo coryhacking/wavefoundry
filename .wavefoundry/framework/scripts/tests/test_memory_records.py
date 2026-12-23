@@ -3129,9 +3129,9 @@ class MemoryProposeTests(_MemoryCase):
         from server_tools_support import make_declared_wave, declared_wave_doc_gates
         from test_declared_wave_fixtures import fixture_doc_stubs
         stubs = fixture_doc_stubs()
-        change_id = f"{wave_id[:5]}k-feat {slug}"
+        change_id = f"{wave_id[:5]}k-enh {slug}"
         with declared_wave_doc_gates(self.srv, stubs):
-            made = self.srv.new_change(self.root, "feat", slug, change_id=change_id)
+            made = self.srv.new_change(self.root, "enh", slug, change_id=change_id)
         for decision, reason in decision_rows:
             for ref in self.supply._code_targets(self.supply._backtick_refs(decision + reason)):
                 if not Path(ref).is_absolute() and not ref.startswith(("symbol:", "community:")):

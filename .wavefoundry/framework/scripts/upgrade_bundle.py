@@ -33,6 +33,8 @@ else:
 PAYLOAD_PREFIX = "upgrade/payload/"
 SELECTION_SUFFIX = ".json"
 OUTPUT_LIMIT = 16 * 1024
+RENDER_RECOVERY = "WF_RENDER_RECOVERY="
+SUMMARY = "WAVE_UPGRADE_SUMMARY_JSON:"
 FEATURE_MEMBER_PREFIX = ".wavefoundry/"
 FEATURE_ROOT_MEMBERS = {"install-wavefoundry.md"}
 
@@ -140,6 +142,32 @@ def _bounded(text: str) -> str:
     return "…[truncated]…\n" + text[-OUTPUT_LIMIT:]
 
 
+def _without_stage(text: str, stage: Path) -> str:
+    # A setup failure can recommend a launcher inside the deleted runner.
+    # Replacing the path alone would still advertise an unusable command.
+    lines = []
+    for line in text.splitlines(keepends=True):
+        if stage.name in line:
+            if "tool venv is not set up" in line:
+                lines.append("The Wavefoundry tool venv is not set up.\n")
+            else:
+                lines.append("Omitted a diagnostic referring to the temporary runner.\n")
+        else:
+            lines.append(line)
+    return "".join(lines)
+
+
+def _summary(stdout: str) -> dict:
+    for line in reversed(stdout.splitlines()):
+        if line.startswith(SUMMARY):
+            try:
+                value = json.loads(line[len(SUMMARY):])
+            except (ValueError, RecursionError):
+                return {}
+            return value if isinstance(value, dict) else {}
+    return {}
+
+
 def _feature_state(root: Path, returncode: int, stdout: str = "") -> tuple[str, dict]:
     checkpoint = root / ".wavefoundry" / "upgrade-in-progress.json"
     state: dict = {}
@@ -153,51 +181,64 @@ def _feature_state(root: Path, returncode: int, stdout: str = "") -> tuple[str, 
                     "to_version",
                     "current_phase",
                     "failed_phase",
+                    "started_at",
                 )
                 if key in parsed
             }
-    except (OSError, UnicodeError, ValueError):
+    except (OSError, ValueError, RecursionError):
         pass
     if returncode == 0:
-        if not os.path.lexists(checkpoint):
-            for line in reversed(stdout.splitlines()):
-                if line.startswith("WAVE_UPGRADE_SUMMARY_JSON:"):
-                    try:
-                        summary = json.loads(line.partition(":")[2])
-                    except (ValueError, RecursionError):
-                        break
-                    if isinstance(summary, dict) and summary.get("cleanup_complete") is True:
-                        return "cleanup_complete", state
-                    break
+        if not os.path.lexists(checkpoint) and _summary(stdout).get("cleanup_complete") is True:
+            return "cleanup_complete", state
         return "primary_phase_complete", state
-    if returncode == 4:
+    if returncode == 4 and state.get("failed_phase") != "surface_rendering":
         return "awaiting_memory_validation", state
     failed = str(state.get("failed_phase") or "").strip()
     return (f"failed:{failed}" if failed else "failed"), state
 
 
-def _post_docs_gate_failure(state: object) -> bool:
-    """A retained checkpoint whose upgrade failed after the docs gate passed.
-
-    Mirrors ``upgrade_wavefoundry._is_post_docs_gate_failure`` (wave 1zeyo);
-    the bundle reads the checkpoint JSON without importing the runner, and a
-    parity test pins the two together. Such a lock is recovered by
-    ``--resume-after-gate`` rather than a full rerun.
-    """
-    if not isinstance(state, dict):
-        return False
-    failed = state.get("failed_phase")
-    if failed == "post_docs_gate":
-        return True
-    return (
-        failed == "awaiting_memory_validation"
-        and state.get("current_phase") == "docs_gate_complete"
-        and not state.get("action_required")
-    )
+def _blocked(reason: str) -> dict:
+    return {"kind": "upgrade_recovery_unavailable", "instruction": reason + " "
+            "Keep hosts stopped and preserve the checkpoint, MANIFEST snapshot and original archive. "
+            "Inspect the upgrade status before choosing a continuation."}
 
 
-def _recovery(root: Path, bridge: dict, feature_state: str) -> dict:
-    runner = root / ".wavefoundry/framework/scripts/upgrade_wavefoundry.py"
+def _checkpoint_recovery(root: Path, checkpoint: dict, stderr: str) -> dict:
+    """Only publish a continuation that still agrees with durable recovery authority."""
+    render = checkpoint.get("failed_phase") == "surface_rendering"
+    if render:
+        markers = [line[len(RENDER_RECOVERY):] for line in stderr.splitlines()
+                   if line.startswith(RENDER_RECOVERY)]
+        try:
+            decision = json.loads(markers[0]) if len(markers) == 1 else None
+        except (ValueError, RecursionError):
+            decision = None
+        if (not isinstance(decision, dict) or decision.get("failed_phase") != "surface_rendering"
+                or not isinstance(decision.get("guidance"), str)):
+            return _blocked("The render failure has no valid recovery decision.")
+    try:
+        # The executable ZIP supplies its own scripts via _add_bundle_scripts_path.
+        # Recheck after child exit, including any stricter storage or index handoff.
+        from upgrade_wavefoundry import _pending_upgrade, _render_recovery
+        pending = _render_recovery(root) if render else _pending_upgrade(root)
+    except (ImportError, OSError, ValueError, RuntimeError, TypeError, KeyError):
+        return _blocked("The runner could not verify the checkpoint and retained package.")
+    if not pending or (render and pending != decision):
+        return _blocked("The retained state does not confirm the reported continuation.")
+    if pending["code"] == "upgrade_recovery_unavailable":
+        return {"kind": pending["code"], "instruction": pending["guidance"]}
+    action = pending["action_required"]
+    argv = action.get("command_argv")
+    runner = root.resolve() / ".wavefoundry/framework/scripts/upgrade_wavefoundry.py"
+    if (not isinstance(argv, list) or argv[1:2] != [str(runner)] or not runner.is_file()
+            or ("--pack" in argv and "--confirm-hosts-stopped" not in argv)):
+        return _blocked("The installed runner or its confirmed continuation is unavailable.")
+    return {"kind": "retained_checkpoint", "argv": argv, "command": action["command"],
+            "command_shell": action["command_shell"], "instruction": pending["guidance"],
+            "pending_upgrade": pending}
+
+
+def _recovery(root: Path, bridge: dict, feature_state: str, *, checkpoint=None, stderr="") -> dict:
     if feature_state == "awaiting_memory_validation":
         return {"kind": "continue_index_then_cleanup",
                 "instruction": "Continue with wf_upgrade(phase='update_index'), then wf_upgrade(phase='cleanup')."}
@@ -215,6 +256,9 @@ def _recovery(root: Path, bridge: dict, feature_state: str) -> dict:
                 "wf_upgrade_status and wf_audit."
             ),
         }
+    if (os.path.lexists(root / ".wavefoundry/upgrade-in-progress.json")
+            or RENDER_RECOVERY in stderr or feature_state == "failed:surface_rendering"):
+        return _checkpoint_recovery(root, checkpoint or {}, stderr)
     if feature_state == "spawn_failed":
         argv = list(bridge["next_argv"])
         return {
@@ -228,36 +272,13 @@ def _recovery(root: Path, bridge: dict, feature_state: str) -> dict:
                 "attached host only after it completes or returns a retained checkpoint."
             ),
         }
-    checkpoint = root / ".wavefoundry" / "upgrade-in-progress.json"
-    try:
-        state = json.loads(checkpoint.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, ValueError):
-        state = {}
-    failed = state.get("failed_phase") if isinstance(state, dict) else None
-    if failed in {"cleanup", "retired_model_cleanup", "dashboard_restart"} or (
-            not failed and isinstance(state, dict) and state.get("current_phase") == "index_complete"):
-        argv = [sys.executable, str(runner), "--root", str(root), "--cleanup", "--yes"]
-    elif failed == "docs_gate" or _post_docs_gate_failure(state):
-        argv = [sys.executable, str(runner), "--root", str(root), "--resume-after-gate", "--yes"]
-    else:
-        argv = list(bridge["next_argv"])
-    return {
-        "kind": "retained_checkpoint",
-        "argv": argv,
-        "command": upgrade_bridge_bootstrap._render_command(argv),
-        "instruction": (
-            "Keep every attached host stopped, resolve the reported failure, then have "
-            "the agent execute the exact recovery argv through its ordinary non-MCP "
-            "shell; the operator does not copy or type it. Restart every attached host "
-            "only after the command completes or returns another retained checkpoint."
-        ),
-    }
+    return _blocked("The failed upgrade left no verified checkpoint.")
 
 
 def _incoming_runner(bundle: Path, root: Path, *, dry_run=False):
     """Run current pack code without swapping a protocol-2 installed framework."""
     root = root.resolve(strict=True)
-    if (root / ".wavefoundry/upgrade-in-progress.json").exists():
+    if os.path.lexists(root / ".wavefoundry/upgrade-in-progress.json"):
         raise upgrade_bridge_bootstrap.BridgeError("upgrade_in_progress: resume the retained upgrade first")
     retained = None
     stage = Path(tempfile.mkdtemp(prefix="wf-incoming-runner-"))
@@ -311,6 +332,32 @@ def _incoming_runner(bundle: Path, root: Path, *, dry_run=False):
         raise
 
 
+def _preview(code: int, stdout: str, stderr: str, stage: Path, bundle: Path) -> dict:
+    # The ordinary summary also contains apply-only fields (zip_applied,
+    # cleanup_complete and index instructions). Publish only preview evidence.
+    summary = _summary(stdout)
+    preflight = summary.get("docs_preflight")
+    refused = isinstance(preflight, dict) and preflight.get("verdict") == "would_be_refused"
+    if code or refused:
+        reason = "The document checks would refuse this upgrade." if refused else (
+            "Resolve the reported issue before previewing again.")
+        instruction = "Preview refused. No upgrade was applied. " + reason
+    else:
+        instruction = ("Preview only. No upgrade was applied. Review the plan and get approval. "
+                       "Before applying, verify the same ZIP against the approved release checksum again.")
+    # Keep the actual change plan, omitting the child's standalone execution advice.
+    plan = "" if code or refused else stdout.partition("── End Dry Run")[0].partition(SUMMARY)[0]
+    plan = plan.replace("preview.zip", bundle.name)
+    return {
+        "dry_run": True, "feature_state": "preview_refused" if code or refused else "preview",
+        "restart_required": False, "checkpoint": {}, "upgrade_log": None,
+        "preview_logs": summary.get("preview_logs", []), "docs_preflight": preflight,
+        "recovery": {"kind": "preview_refused" if code or refused else "review_preview",
+                     "instruction": instruction},
+        "stdout": _bounded(_without_stage(plan, stage)), "stderr": _bounded(_without_stage(stderr, stage)),
+    }
+
+
 def run(bundle: Path, root: Path, *, hosts_stopped: bool, dry_run: bool = False) -> tuple[int, dict]:
     if not hosts_stopped:
         raise upgrade_bridge_bootstrap.BridgeError(
@@ -339,6 +386,14 @@ def run(bundle: Path, root: Path, *, hosts_stopped: bool, dry_run: bool = False)
     child_env.pop(envelope.SOURCE_PROOF_ENV, None)
     if retained is not None:
         child_env[envelope.SOURCE_PROOF_ENV] = json.dumps(retained, sort_keys=True)
+    payload = {
+        "source_version": bridge["source_version"],
+        "source_protocol": protocol,
+        "target_version": bridge["target_version"],
+        "target_protocol": bridge["target_protocol"],
+        "bridge_state": bridge["status"],
+        "rollback": bridge["rollback"],
+    }
     try:
         result = subprocess_util.isolated_run(
             bridge["next_argv"],
@@ -352,69 +407,68 @@ def run(bundle: Path, root: Path, *, hosts_stopped: bool, dry_run: bool = False)
             check=False,
         )
     except OSError as exc:
-        if retained is not None:
-            bridge["next_argv"] = [sys.executable, "-B", retained["path"], "--root", str(root), "--confirm-hosts-stopped"]
+        code, stdout, stderr = 2, "", str(exc)
+        payload["feature_exit_code"] = None
+    else:
+        code, stdout, stderr = result.returncode, result.stdout or "", result.stderr or ""
+        payload["feature_exit_code"] = code
+    finally:
         if runner_stage is not None:
             shutil.rmtree(runner_stage, ignore_errors=True)
-        feature_state = "spawn_failed"
-        payload = {
-            "status": "action_required",
-            "source_version": bridge["source_version"],
-            "source_protocol": bridge["source_protocol"],
-            "target_version": bridge["target_version"],
-            "target_protocol": bridge["target_protocol"],
-            "bridge_state": bridge["status"],
-            "feature_state": feature_state,
-            "feature_exit_code": None,
-            "rollback": bridge["rollback"],
-            "upgrade_log": str(root / ".wavefoundry/logs/upgrade.log"),
-            "restart_required": True,
-            "checkpoint": {},
-            "recovery": _recovery(root, bridge, feature_state),
-            "stdout": "",
-            "stderr": _bounded(str(exc)),
-        }
-        return 2, payload
-    if runner_stage is not None:
-        shutil.rmtree(runner_stage, ignore_errors=True)
-        if retained is not None:
-            bridge["next_argv"] = [sys.executable, "-B", retained["path"], "--root", str(root), "--confirm-hosts-stopped"]
+    payload["status"] = "ok" if code == 0 else "action_required"
+    if dry_run:
+        payload.update(_preview(code, stdout, stderr, runner_stage, bundle))
+        if payload["feature_state"] == "preview_refused":
+            # The runner also reports a deterministic document refusal as a
+            # successful inspection. Keep its exit code separately.
+            payload["status"] = "action_required"
+            return code or 3, payload
+        return code, payload
     if retained is not None:
         checkpoint_path = root / ".wavefoundry/upgrade-in-progress.json"
         try:
             state = json.loads(checkpoint_path.read_text()) if checkpoint_path.exists() else None
         except (OSError, ValueError, RecursionError):
             state = {}  # Unreadable recovery authority never authorizes deletion.
-        if state is None and result.returncode == 0:
+        if state is None and code == 0:
             envelope.cleanup(root, retained)
         elif isinstance(state, dict):
             child_proof = state.get("embedded_source_proof")
-            if isinstance(child_proof, dict) and child_proof.get("path") != retained["path"]:
+            if (isinstance(child_proof, dict) and child_proof.get("path") != retained["path"]
+                    and child_proof.get("sha256") == retained["sha256"]):
                 try:
                     envelope.validate_retained(root, child_proof)
                 except (OSError, ValueError):
                     pass
                 else:
                     envelope.cleanup(root, retained)
-    feature_state, checkpoint = _feature_state(root, result.returncode, result.stdout or "")
-    payload = {
-        "status": "ok" if result.returncode == 0 else "action_required",
-        "source_version": bridge["source_version"],
-        "source_protocol": bridge["source_protocol"],
-        "target_version": bridge["target_version"],
-        "target_protocol": bridge["target_protocol"],
-        "bridge_state": bridge["status"],
+    feature_state, checkpoint = _feature_state(root, code, stdout)
+    if payload["feature_exit_code"] is None:
+        feature_state = "spawn_failed"
+    if feature_state == "spawn_failed" and runner_stage is not None:
+        recovery = _blocked("The incoming runner could not start. Verify the release checksum before retrying.")
+    else:
+        recovery = _recovery(root, bridge, feature_state, checkpoint=checkpoint, stderr=stderr)
+    if code and (os.path.lexists(root / ".wavefoundry/upgrade-in-progress.json")
+                 or RENDER_RECOVERY in stderr):
+        # Neither raw hook output nor a stale nested summary may compete with
+        # the verified continuation after the temporary runner is gone.
+        stdout, stderr = "", recovery["instruction"]
+    elif code and retained is not None:
+        recovery["retained_archive"] = retained["path"]
+    if runner_stage is not None:
+        stdout = _without_stage(stdout, runner_stage)
+        stderr = _without_stage(stderr, runner_stage)
+    payload.update({
         "feature_state": feature_state,
-        "feature_exit_code": result.returncode,
-        "rollback": bridge["rollback"],
         "upgrade_log": str(root / ".wavefoundry/logs/upgrade.log"),
         "restart_required": True,
         "checkpoint": checkpoint,
-        "recovery": _recovery(root, bridge, feature_state),
-        "stdout": _bounded(result.stdout or ""),
-        "stderr": _bounded(result.stderr or ""),
-    }
-    return result.returncode, payload
+        "recovery": recovery,
+        "stdout": _bounded(stdout),
+        "stderr": _bounded(stderr),
+    })
+    return code, payload
 
 
 def _add_bundle_scripts_path(bundle: Path) -> None:
@@ -458,6 +512,9 @@ def main(argv: list[str] | None = None) -> int:
             "message": str(exc),
             "restart_required": False,
         }
+        if args.dry_run:
+            payload.update(dry_run=True, feature_state="preview_refused",
+                           recovery={"kind": "preview_refused", "instruction": "Preview refused. No upgrade was applied."})
     print(json.dumps(payload, sort_keys=True))
     return code
 

@@ -1263,6 +1263,36 @@ class ReleaseNotesInstallPrependTests(unittest.TestCase):
         self.assertIn("Upgrade Wavefoundry", notes)
         self.assertLess(notes.index("## Upgrade"), notes.index("### Changed"))
 
+    def test_managed_row_exception_in_published_upgrade_instructions(self):
+        root = Path(build_pack.__file__).resolve().parents[3]
+        notes = build_pack._assemble_release_notes(root, "### Changed\n\n- Release body\n")
+        upgrade = notes.split("## Upgrade\n", 1)[1].split("### Changed", 1)[0]
+        title = "If the installed runner rejects a managed shortcut row"
+        ordinary, exception = upgrade.split(f"<summary>{title}</summary>", 1)
+        self.assertIn("> Upgrade Wavefoundry", ordinary)
+        exception = exception.split("</details>", 1)[0].strip()
+        for rel in (".wavefoundry/framework/seeds/160-upgrade-wavefoundry.prompt.md",
+                    "docs/prompts/upgrade-wavefoundry.prompt.md"):
+            with self.subTest(rel=rel):
+                self.assertIn(f"## {title}\n\n{exception}", (root / rel).read_text(encoding="utf-8"))
+
+        apply = 'python3 -I "<verified-pack.zip>" --root . --confirm-hosts-stopped'
+        before, after = exception.split(f"`{apply} --dry-run`")
+        approval, recovery = after.split(f"`{apply}`")
+        for condition in ("framework-managed", "before it checks the incoming pack",
+                          "ambiguous ownership", "unrelated failures", "pending upgrade",
+                          "`SHA256SUMS` separately", "missing, duplicate or mismatched",
+                          "stop the dashboard and every attached agent and MCP host",
+                          "operator must confirm shutdown", "only if that shell survives shutdown",
+                          "external terminal", "target repository root"):
+            self.assertIn(condition, before)
+        for condition in ("Stop on any refusal", "operator approval", "same project inputs",
+                          "Recheck", "approved release checksum", "Stop if anything changed"):
+            self.assertIn(condition, approval)
+        for condition in ("exact continuation", "retained pack identity", "Never replay the ZIP",
+                          "final audit", "Restart every attached host", "normally next time"):
+            self.assertIn(condition, recovery)
+
     def test_install_block_is_prepended_to_changelog_body(self):
         self._write_block("## Install\n\nDrop the zip.\n\n---\n\n")
         notes = build_pack._assemble_release_notes(

@@ -21,7 +21,21 @@ Have the agent verify the ZIP against the release’s `SHA256SUMS`. Confirm the 
 <details>
 <summary>If the upgrade pauses for a command</summary>
 
-Follow the shutdown instructions first. The agent runs the exact command it received in its ordinary non-MCP shell. The operator does not copy or type the command. Once it finishes, restart every attached host and resume the upgrade in the same project.
+Follow the shutdown instructions first. If the agent’s ordinary non-MCP shell survives shutdown and the handoff permits it, the agent runs the exact command after the operator confirms shutdown. In that case the operator does not copy or type the command. Otherwise the operator runs it in an external terminal. Restart every attached host when instructed and resume in the same project.
+
+</details>
+
+<details>
+<summary>If the installed runner rejects a managed shortcut row</summary>
+
+Start with **Upgrade Wavefoundry**. Use this one-time exception only if the installed runner refuses a recognizable, framework-managed Guru or Investigate row **before it checks the incoming pack**. For example, the installed preview may reject a four-column shortcut table in `docs/prompts/index.md`. Check `wf upgrade --status` first. Stop for ambiguous ownership, unrelated failures, unknown state or a pending upgrade. Preserve the table and any checkpoint. No table edits or intermediate release are needed.
+
+1. Obtain the target framework ZIP and the matching release’s `SHA256SUMS` separately. Use `shasum -a 256` on macOS, `sha256sum` on Linux or WSL, or `Get-FileHash -Algorithm SHA256 -LiteralPath` in PowerShell, followed by the quoted ZIP path. Before execution, compare the ZIP’s SHA-256 with the single published entry for that filename. Stop on a missing, duplicate or mismatched entry. The ZIP’s internal checks cannot establish its own identity.
+2. Even for preview, stop the dashboard and every attached agent and MCP host for this project, including the invoking host. The operator must confirm shutdown. The flag does not stop hosts. The agent may run commands in its ordinary non-MCP shell only if that shell survives shutdown. Otherwise the operator runs them in an external terminal.
+3. From the target repository root, use the platform’s supported `python3` and substitute the full quoted ZIP path. Preview with `python3 -I "<verified-pack.zip>" --root . --confirm-hosts-stopped --dry-run`. A preview installs nothing and requires no cleanup or post-upgrade restart. Read the verdict even if the command succeeds. Stop on any refusal.
+4. After a successful preview and operator approval, confirm the same project inputs and stopped hosts. Recheck the ZIP’s SHA-256 against the approved release checksum immediately before applying. Stop if anything changed. Run `python3 -I "<verified-pack.zip>" --root . --confirm-hosts-stopped`.
+5. If apply pauses or fails, preserve the original archive and follow only the exact continuation supported by the project checkpoint and retained pack identity. Never replay the ZIP over an open checkpoint or run a temporary runner. If evidence is missing or inconsistent, stop and report the blocker.
+6. Finish reconciliation, index checks and cleanup as directed. Verify the target version, final audit and absence of pending work. Restart every attached host when instructed. Use **Upgrade Wavefoundry** normally next time.
 
 </details>
 

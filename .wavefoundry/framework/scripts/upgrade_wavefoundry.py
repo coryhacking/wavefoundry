@@ -1740,6 +1740,12 @@ def phase_dry_run(root: Path, *, explicit_pack: Path | None = None,
     if retained is not None:
         return retained
 
+    preview_limits = (
+        "This preview checks the command table with the running renderer. "
+        "It cannot verify write access or rules from a different renderer. "
+        "Apply checks the table again before extraction."
+    )
+    _log(preview_limits)
     _check_installed_review_plan_prompt(root)
     if not _check_investigator_upgrade(root):
         return 3
@@ -1914,6 +1920,7 @@ def phase_dry_run(root: Path, *, explicit_pack: Path | None = None,
     dry_summary[SUMMARY_SCHEMA_KEY] = SUMMARY_SCHEMA_VERSION
     # Wave 200ey (200ev): additive, dry-run only; the schema version stays 1.
     dry_summary["preview_logs"] = list(preview_logs)
+    dry_summary["render_preview"] = preview_limits
     if isinstance(docs_preflight, dict):
         dry_summary["docs_preflight"] = docs_preflight
     _emit_summary_line(dry_summary)
@@ -1967,7 +1974,9 @@ def _clear_stale_upgrade_lock_for_preflight(root: Path, upgrade_lib: Any) -> Non
     existing_lock = upgrade_lib.read_upgrade_lock(root)
     if existing_lock is None or not upgrade_lib.is_lock_stale(root):
         return
-    if "index_guard_handoff" in existing_lock:
+    if "index_guard_handoff" in existing_lock or (
+        existing_lock.get("manifest_pack_sha256") and _read_old_manifest_snapshot(root) is not None
+    ):
         return
     if (
         existing_lock.get("failed_phase")
@@ -2366,6 +2375,44 @@ def _persist_skill_delivery(root: Path, payload: object) -> None:
         _log("  Skill delivery reporting could not be retained for cleanup; inspect the render output.")
 
 
+_WRITE_REMEDIES = {
+    "permission": "Check permissions or sandbox access for this file.",
+    "space": "Free disk space.",
+    "other": "Check the destination and preserve path protections.",
+}
+
+
+def _render_write_cause(output: str) -> dict | None:
+    """Keep only a bounded relative path and a known remedy from the writer."""
+    if not isinstance(output, str):
+        return None
+    for line in reversed(output.splitlines()):
+        match = re.search(r"refused to write ([\w. /@+-]{1,240}) \(([^()]{1,160})\)$", line)
+        if not match:
+            continue
+        name, reason = match.groups()
+        kind = "other"
+        if reason.startswith(("EPERM.", "EACCES.")):
+            kind = "permission"
+        elif reason.startswith("ENOSPC."):
+            kind = "space"
+        cause = {"path": name, "kind": kind}
+        return cause if _render_failure_message(cause) else None
+    return None
+
+
+def _render_failure_message(cause: object) -> str:
+    """Revalidate retained data and supply our own instructions."""
+    if not isinstance(cause, dict):
+        return ""
+    name, kind = cause.get("path"), cause.get("kind")
+    if (not isinstance(name, str) or not re.fullmatch(r"[\w. /@+-]{1,240}", name)
+            or name.startswith("/") or ".." in name.split("/")
+            or not isinstance(kind, str) or kind not in _WRITE_REMEDIES):
+        return ""
+    return f"Could not write {name}. {_WRITE_REMEDIES[kind]} "
+
+
 def phase_surface_rendering(root: Path) -> None:
     global _PERMISSIONS_DELTA
     _log("\n── Phase 1: Surface rendering ──")
@@ -2400,6 +2447,10 @@ def phase_surface_rendering(root: Path) -> None:
         except (OSError, ValueError, TypeError):
             skill_delivery = _skill_delivery_fields(None)
     if result.returncode != 0:
+        import upgrade_lib
+        cause = _render_write_cause(getattr(result, "stderr", "") or getattr(result, "tail", ""))
+        if cause:
+            upgrade_lib.update_upgrade_lock(root, render_failure=cause)
         _err(_child_failure("Surface rendering failed.", result))
         sys.exit(2)
     for line in (result.stderr or "").splitlines():
@@ -4154,7 +4205,10 @@ def phase_cleanup(
         summary[SUMMARY_SCHEMA_KEY] = SUMMARY_SCHEMA_VERSION
         _emit_summary_line(summary)
     finally:
-        _cleanup_verified_pack(zip_path, verified_pack_identity)
+        # Embedded archives have their own proof and were handled above.
+        # A distinct staged copy still needs its own identity check.
+        if not (isinstance(embedded_proof, dict) and embedded_proof.get("path") == str(zip_path)):
+            _cleanup_verified_pack(zip_path, verified_pack_identity)
 
 
 def _ensure_lifecycle_policy_backstop(root: Path) -> None:
@@ -5754,6 +5808,11 @@ def _finalize_failed_upgrade(root: Path, tree_mutated: bool, current_phase: str)
                 f"then run {_docs_resume_command()}; "
                 "it re-runs the docs gate and continues without re-extracting."
             )
+        elif current_phase == "surface_rendering":
+            pending = _render_recovery(root)
+            recovery = pending["guidance"]
+            _emit_summary_line({"pending_upgrade": pending})
+            print("WF_RENDER_RECOVERY=" + json.dumps(pending), file=sys.stderr)
         elif current_phase == "review_sidecar_cleanup":
             recovery = (
                 "Stop the dashboard and every attached MCP/agent host, then "
@@ -6026,6 +6085,35 @@ def materialize_lifecycle_policy(root: Path) -> str:
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
+def _installed_runner_matches(root: Path, pack: Path) -> bool:
+    """Only advertise the installed runner extracted from the verified target."""
+    member = ".wavefoundry/framework/scripts/upgrade_wavefoundry.py"
+    runner = root / member
+    try:
+        if runner.is_symlink() or not runner.is_file() or runner.resolve() != root.resolve() / member:
+            return False
+        with zipfile.ZipFile(pack) as archive:
+            info = archive.getinfo(member)
+            if not info.file_size or runner.stat().st_size != info.file_size:
+                return False
+            return runner.read_bytes() == archive.read(info)
+    except (OSError, KeyError, RuntimeError, zipfile.BadZipFile):
+        return False
+
+
+def _manifest_retry_digest(lock: dict) -> str:
+    proofs = [lock.get("manifest_pack_sha256")]
+    for field, key in (("index_guard_handoff", "pack_sha256"), ("embedded_source_proof", "sha256")):
+        if isinstance(lock.get(field), dict):
+            proofs.append(lock[field].get(key))
+    known = [digest for digest in proofs if digest is not None]
+    if not known or any(not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
+                        or value != known[0] for value in known):
+        raise ValueError("upgrade_manifest_recovery_pending: cannot verify original package identity. "
+                         "Preserve the package, checkpoint and MANIFEST snapshot for recovery.")
+    return known[0]
+
+
 def _pending_upgrade(root: Path, *, explicit_pack: Path | None = None,
                      confirm_hosts_stopped: bool = False) -> dict | None:
     """Read retained authority before default-run discovery or checkpoint writes.
@@ -6141,16 +6229,30 @@ def _pending_upgrade(root: Path, *, explicit_pack: Path | None = None,
         retained_pack = lock.get("zip_path")
         if not retained_pack:
             raise ValueError("upgrade_manifest_recovery_pending: original pack authority is missing; preserve checkpoint and MANIFEST snapshot")
-        if explicit_pack is not None:
-            # Snapshot authority permits the supported full repair, never a
-            # new pack or a phase-owned memory/docs/index continuation.
-            expected_digest = guard.get("pack_sha256") if isinstance(guard, dict) else migration._file_hash(Path(retained_pack))
-            if (_read_zip_version(explicit_pack) != snapshot["target_version"]
-                    or migration._file_hash(explicit_pack) != expected_digest):
-                raise ValueError("upgrade_manifest_pack_changed: explicitly retry the retained byte-identical target pack; preserve checkpoint and MANIFEST snapshot")
+        expected_digest = _manifest_retry_digest(lock)
+        candidate = explicit_pack or Path(retained_pack)
+        if (_read_zip_version(candidate) != snapshot["target_version"]
+                or migration._file_hash(candidate) != expected_digest):
+            raise ValueError("upgrade_manifest_pack_changed: restore the original byte-identical target pack and preserve the checkpoint and MANIFEST snapshot")
+        if explicit_pack is not None and confirm_hosts_stopped:
             return None
-        guidance = migration.restart_command(root, retained_pack)
-        guidance["guidance"] = "Preserve the original MANIFEST snapshot and retry its retained target pack after every Wavefoundry host is stopped: " + guidance["command"]
+        if lock.get("failed_phase") == "surface_rendering" and not _installed_runner_matches(root, candidate):
+            return {"code": "upgrade_recovery_unavailable", "failed_phase": "surface_rendering",
+                    "state": "surface_rendering", "to_version": lock.get("to_version"),
+                    "guidance": "Surface rendering failed. The installed upgrade runner is missing "
+                                "or does not match the retained package. Preserve the package, checkpoint "
+                                "and MANIFEST snapshot. Verify the installed runner before checking "
+                                "wf_upgrade_status again."}
+        guidance = migration.restart_command(root, str(candidate))
+        reason = ""
+        if lock.get("failed_phase") == "surface_rendering":
+            reason = "Surface rendering failed. "
+            reason += _render_failure_message(lock.get("render_failure"))
+        guidance["guidance"] = (
+            reason + "Preserve the original MANIFEST snapshot. Stop the dashboard and all attached "
+            "agent and MCP hosts because retry can replace files they have loaded. "
+            "Retry the retained pack in an external terminal: " + guidance["command"]
+        )
     if terminal:
         guidance = migration.resume_guidance(root, resume_flag="--cleanup")
     elif guidance is None and pending_receipt:
@@ -6184,6 +6286,19 @@ def _pending_upgrade(root: Path, *, explicit_pack: Path | None = None,
                                   if flag in migration._RESUME_FLAGS), "preflight_to_docs_gate"),
             "action_required": {**(action or {}), **guidance},
             "guidance": guidance["guidance"]}
+
+
+def _render_recovery(root: Path) -> dict:
+    """Use the same authority for the original failure and later inspection."""
+    try:
+        pending = _pending_upgrade(root)
+        if pending and pending.get("failed_phase") == "surface_rendering":
+            return pending
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError):
+        pass
+    return {"code": "upgrade_recovery_unavailable", "failed_phase": "surface_rendering",
+            "guidance": "Surface rendering failed. Cannot verify a continuation. Preserve the original "
+                        "package, checkpoint and MANIFEST snapshot and inspect wf_upgrade_status."}
 
 
 def _report_pending_upgrade(root: Path, *, explicit_pack: Path | None = None,
@@ -6456,6 +6571,20 @@ def main(argv: list[str] | None = None) -> int:
                                            confirm_hosts_stopped=args.confirm_hosts_stopped)
         if retained is not None:
             return retained
+        # Recheck the approved bytes while copying, closing the interval
+        # between the read-only decision and private staging.
+        prior = upgrade_lib.read_upgrade_lock(root) or {}
+        if args.pack and prior.get("failed_phase") in {"surface_rendering", "extract", "pruning"}:
+            import sqlite_storage_migration
+            if sqlite_storage_migration.discover_hosts(root)[0]:
+                _err("Stop the dashboard and attached repository hosts before retrying.")
+                return 3
+            if prior.get("manifest_pack_sha256"):
+                expected = prior["manifest_pack_sha256"]
+                if args.expected_pack_sha256 and args.expected_pack_sha256 != expected:
+                    _err("The selected pack does not match the retained MANIFEST recovery.")
+                    return 3
+                args.expected_pack_sha256 = expected
 
     if args.rebuild_storage:
         import sqlite_storage_migration
@@ -7029,9 +7158,10 @@ def main(argv: list[str] | None = None) -> int:
         try:
             _run_hook("post_preflight", ctx, ext_mod)
         except BaseException:
-            _cleanup_verified_pack(zip_path, _VERIFIED_PACK_IDENTITIES.get(str(zip_path)))
             if embedded_source_proof is not None:
                 embedded_model_bundle.cleanup(root, embedded_source_proof, preserve=preserved_source_proof)
+            else:
+                _cleanup_verified_pack(zip_path, _VERIFIED_PACK_IDENTITIES.get(str(zip_path)))
             raise
 
         # The complete review-policy/config/carrier/wave plan is a true preflight:

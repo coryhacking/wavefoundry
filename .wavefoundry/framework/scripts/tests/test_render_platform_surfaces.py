@@ -25,6 +25,34 @@ PROJECT_ROOT = TESTS_ROOT.parents[2]
 SCRIPT_PATH = PROJECT_ROOT / "framework" / "scripts" / "render_platform_surfaces.py"
 
 
+class RenderWriteRemedyTests(unittest.TestCase):
+    def test_containment_precedes_permission_and_space_remedies(self):
+        import errno
+        renderer = _load_render_module()
+        files = renderer.contained_files
+        cases = [
+            (files.ContainedFileRefused(files.CAUSE_LINK_COMPONENT), files.CAUSE_LINK_COMPONENT),
+            (PermissionError(errno.EPERM, 'private raw error'), 'EPERM'),
+            (PermissionError(errno.EACCES, 'private raw error'), 'EACCES'),
+            (OSError(errno.ENOSPC, 'private raw error'), 'Free disk space'),
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            dest = root / 'AGENTS.md'
+            dest.write_text('keep')
+            for error, label in cases:
+                with self.subTest(label=label), patch.object(files, 'write_contained_bytes', side_effect=error):
+                    with self.assertRaises(RuntimeError) as caught:
+                        renderer.write_text(dest, 'changed', root=root)
+                    message = str(caught.exception)
+                    self.assertIn('refused to write AGENTS.md', message)
+                    self.assertIn(label, message)
+                    self.assertEqual('sandbox' in message, isinstance(error, PermissionError))
+                    self.assertNotIn('private raw error', message)
+                    self.assertNotIn(str(root), message)
+                    self.assertEqual(dest.read_text(), 'keep')
+
+
 def _load_render_module():
     import importlib.util
 

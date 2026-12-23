@@ -58,6 +58,8 @@ runner.phase_pruning = lambda root: 0
 args = ["--root", str(root), "--pack", str(pack), "--yes"]
 if action == "dry":
     args += ["--dry-run"]
+if action == "confirmed-retry":
+    args += ["--confirm-hosts-stopped"]
 raise SystemExit(runner.main(args))
 """
 
@@ -349,6 +351,10 @@ class PackagedPreflightTests(unittest.TestCase):
         self.assertNotIn("docs_preflight_failed:", output)
         self.assertIn("docs_preflight_indeterminate", output)
         code, output = self.drive()
+        self.assertEqual(code, 5, output[-2000:])
+        self.assertIn("--confirm-hosts-stopped", output)
+        self.assertNotIn("EXTRACTION COMPLETE", output)
+        code, output = self.drive("confirmed-retry")
         self.assertIn("docs_preflight_indeterminate", output)
         self.assertIn("EXTRACTION COMPLETE", output)
         self.assertEqual(code, 77, output[-1800:])

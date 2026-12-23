@@ -530,14 +530,153 @@ def investigator_role_valid(text: str) -> bool:
     return True
 
 
+_COMMAND_HEADERS = {"phrase", "shortcut"}
+_ROLE_HEADERS = {"doc", "source"}
+_SHORTCUT = re.compile(
+    r"(?P<mark>\*\*|__|\*|_|`|)(?P<tick>`?)"
+    r"(?P<name>Guru|Ask codebase|Ask CIA|Investigate|/?wf-(?:guru|investigate))(?P=tick)(?P=mark)"
+)
+_ROLE_SOURCE = re.compile(
+    r"(?:(?P<tick>`?)docs/agents/(?P<file>guru|investigator)\.md(?P=tick)"
+    r"|\[[^\]]+\]\(\.\./agents/(?P<link>guru|investigator)\.md\))(?=\s|$)"
+)
+
+
+def _catalog_cells(line: str) -> list[slice]:
+    """Offsets into the visible line, also valid in the original unmasked row."""
+    # Consume escaped characters in pairs so an even run of backslashes
+    # before a pipe still ends the cell. Edge pipes are optional in GFM.
+    pipes = [m.start() for m in re.finditer(r"\\.|\|", line) if m[0] == "|"]
+    if not pipes:
+        return []
+    bounds = [-1, *pipes, len(line)]
+    cells = [slice(a + 1, b) for a, b in zip(bounds, bounds[1:])]
+    if not line[pipes[-1] + 1:].strip():
+        cells.pop()
+    if not line[:pipes[0]].strip():
+        cells.pop(0)
+    return cells
+
+
+def _catalog_shortcut(cell: str, location: str) -> str | None:
+    """Keep local aliases and the first spelling of each resulting command."""
+    parts = re.split(r"((?<!\s)\s*(?:,|/(?!wf-)|\bor\b)\s*)", cell)
+    seen = set()
+    result = []
+    for i in range(0, len(parts), 2):
+        alias = parts[i]
+        match = _SHORTCUT.fullmatch(alias)
+        if match:
+            name = match["name"]
+            canonical = name.replace("wf-guru", "wf-investigate") if "wf-" in name else "Investigate"
+            if canonical in seen:
+                continue
+            seen.add(canonical)
+            alias = alias[:match.start("name")] + canonical + alias[match.end("name"):]
+        elif (_SHORTCUT.fullmatch(alias.strip("*_` "))
+              or re.search(r"(?:\*\*|`)(?:Guru|Ask codebase|Ask CIA|Investigate)(?:\*\*|`)", alias)):
+            raise RuntimeError(f"{location} Separate shortcut aliases with a slash or comma and balance markup.")
+        if i:
+            result.append(parts[i - 1])
+        result.append(alias)
+    if not seen:
+        return None
+    if not all(parts[::2]):
+        raise RuntimeError(f"{location} Resolve empty shortcut aliases before rendering.")
+    return "".join(result)
+
+
+def _catalog_source(cell: str, location: str) -> str:
+    match = _ROLE_SOURCE.match(cell)
+    if not match or re.search(r"\]\s*[(\[]|\.md\b|://", cell[match.end():]):
+        raise RuntimeError(
+            f"{location} Set Doc/Source to the single role target docs/agents/investigator.md "
+            "or move the local command to its own row before rendering."
+        )
+    start, end = match.span("file" if match["file"] else "link")
+    return cell[:start] + "investigator" + re.sub(
+        r"(?<![\w./-])(/?)wf-guru(?![\w./-])", r"\1wf-investigate", cell[end:]
+    )
+
+
+def _catalog_rows(visible: list[str]):
+    """Resolve column ownership before looking at any role path."""
+    width = None
+    for i, line in enumerate(visible):
+        cells = _catalog_cells(line)
+        if not cells:
+            width = None
+            continue
+        values = [line[cell].strip() for cell in cells]
+        if width is None:
+            labels = [v.strip("*`").casefold() for v in values]
+            commands = [j for j, label in enumerate(labels) if label in _COMMAND_HEADERS]
+            sources = [j for j, label in enumerate(labels) if label in _ROLE_HEADERS]
+            following = visible[i + 1] if i + 1 < len(visible) else ""
+            bars = _catalog_cells(following)
+            separator = bool(bars) and all(re.fullmatch(r":?-+:?", following[b].strip()) for b in bars)
+            # An unknown header still rules out the legacy positional fallback.
+            if separator or ((commands or sources) and not _SHORTCUT.fullmatch(values[0])):
+                width = len(cells)
+                valid_separator = separator and len(bars) == width
+                continue
+
+        location = f"docs/prompts/index.md:{i + 1}"
+        for command in commands or [0]:
+            if command >= len(values):
+                continue
+            shortcut = _catalog_shortcut(values[command], location)
+            if shortcut is None:
+                continue
+            if width is not None:
+                if len(commands) != 1 or len(sources) != 1:
+                    raise RuntimeError(f"{location} Keep one Shortcut/Phrase and one Doc/Source header.")
+                if not valid_separator:
+                    raise RuntimeError(f"{location} Restore a Markdown separator for each header column.")
+                if len(cells) != width:
+                    raise RuntimeError(f"{location} Match the header column count and escape literal pipes.")
+                source = sources[0]
+            else:
+                if len(cells) != 3 or not line.strip().startswith("|"):
+                    raise RuntimeError(f"{location} Add a Shortcut and Doc header with a Markdown separator.")
+                source = 2
+            target = _catalog_source(values[source], location)
+            yield i, ((cells[command], shortcut), (cells[source], target))
+
+
+def investigator_catalog_update(text: str) -> str | None:
+    """Return the reconciled catalog, None if absent, or refuse an unsafe edit."""
+    from change_doc_checklist import comment_visible_lines
+
+    lines = text.splitlines(keepends=True)
+    bodies = [s.rstrip("\r\n") for s in lines]
+    if bodies and bodies[0].startswith("\ufeff"):
+        bodies[0] = " " + bodies[0][1:]
+    visible = comment_visible_lines(bodies, mask_literals_to_eof=True)
+    found = False
+    for i, changes in _catalog_rows(visible):
+        location = f"docs/prompts/index.md:{i + 1}"
+        if found:
+            raise RuntimeError(f"{location} Combine conflicting shortcut rows into one Investigate entry.")
+        found = True
+        for cell, replacement in sorted(changes, key=lambda change: change[0].start, reverse=True):
+            value = visible[i][cell].strip()
+            if replacement == value:
+                continue
+            start = visible[i].index(value, cell.start, cell.stop)
+            end = start + len(value)
+            if lines[i][start:end] != value:
+                raise RuntimeError(f"{location} Move comments outside the shortcut or Doc field before editing.")
+            lines[i] = lines[i][:start] + replacement + lines[i][end:]
+    return "".join(lines) if found else None
+
+
 def investigator_catalog_valid(text: str) -> bool:
-    """Require a single live shortcut and check the destination, never the link label."""
-    entries = [line.split("|") for line in _visible_instructions(text).splitlines()
-               if re.match(r"^\s*\|\s*[*` ]*Investigate\b", line, re.I)]
-    if len(entries) != 1 or len(entries[0]) < 4 or entries[0][1].strip(" *`") != "Investigate":
+    """Only an already canonical, unambiguous live row establishes coverage."""
+    try:
+        return investigator_catalog_update(text) == text
+    except RuntimeError:
         return False
-    return bool(re.match(r"(?:`docs/agents/investigator\.md`|docs/agents/investigator\.md|"
-                         r"\[[^\]]+\]\(\.\./agents/investigator\.md\))(?=\s|$)", entries[0][3].strip()))
 
 
 def _investigator_wrapper_valid(text: str, field: str, expected: str, role: str) -> bool:
@@ -597,8 +736,12 @@ def investigator_surface_problem(root: Path) -> str | None:
         return f"Restore {role} from seed 211 with its role header and full workflow. Preserve local edits."
 
     catalog = "docs/prompts/index.md"
-    if not investigator_catalog_valid(_install_text(root, catalog)):
-        return f"Repair {catalog} so exactly one Investigate entry points to {role}."
+    text = _install_text(root, catalog)
+    try:
+        if investigator_catalog_update(text) != text:
+            return f"Repair {catalog} so exactly one Investigate entry points to {role}."
+    except RuntimeError as exc:
+        return str(exc)
 
     guidance = _visible_instructions(_install_text(root, "AGENTS.md"))
     routing = re.search(r"^## [^\n]*\(auto-Investigate\).*?(?=^## |\Z)", guidance, re.M | re.S)

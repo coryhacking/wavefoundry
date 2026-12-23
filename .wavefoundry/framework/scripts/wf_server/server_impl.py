@@ -9888,6 +9888,13 @@ def _lifecycle_module() -> Any:
     return _load_script("lifecycle_id")
 
 
+def _require_mintable_change_kind(kind: str) -> None:
+    if kind in _vocab.RETIRED_CHANGE_KINDS:
+        raise ValueError(_vocab.retired_kind_message(kind))
+    if not isinstance(kind, str) or kind not in VALID_CHANGE_KINDS:
+        raise ValueError(f"Unsupported change kind '{kind}'.")
+
+
 def new_change(root: Path, kind: str, slug: str, change_id: str | None = None) -> dict:
     """Generate a lifecycle ID and scaffold a spec. Returns path and ID.
 
@@ -9896,10 +9903,20 @@ def new_change(root: Path, kind: str, slug: str, change_id: str | None = None) -
     ``change_create`` that already generated an id for the response would
     burn a second lifecycle slot here.
     """
+    _require_mintable_change_kind(kind)
     if change_id is None:
         # Wave 1p45b — pass repo_root so the on-disk dedup scan runs (else a
         # duplicate stem can be minted; observed: 1p44w handed out twice).
         change_id = _lifecycle_module().build_id(kind, slug, legacy=False, repo_root=root)
+    else:
+        # Reusing an ID still publishes a new spec. Check the embedded kind
+        # independently so an active argument cannot hide a retired ID.
+        if not is_change_id(change_id):
+            raise ChangeIdRejected("not a change id; no path is built from it")
+        id_kind = change_id.partition(" ")[0].partition("-")[2]
+        _require_mintable_change_kind(id_kind)
+        if id_kind != kind:
+            raise ValueError("The change ID kind does not match the requested kind.")
     plans_dir = record_paths.load_record_roots(root).plans
     plans_dir.mkdir(parents=True, exist_ok=True)
 
@@ -9926,8 +9943,7 @@ def new_change(root: Path, kind: str, slug: str, change_id: str | None = None) -
 
 
 def change_create(root: Path, kind: str, slug: str, mode: str = "create") -> dict[str, Any]:
-    if kind not in VALID_CHANGE_KINDS:
-        raise ValueError(f"Unsupported change kind '{kind}'.")
+    _require_mintable_change_kind(kind)
     norm_mode = "create" if mode == "apply" else mode
     if norm_mode not in {"dry_run", "create"}:
         raise ValueError(f"Unsupported mode '{mode}'.")
@@ -9985,9 +10001,10 @@ def _change_create_response(
     if mode_s == "apply":
         mode_s = "create"
     if kind_s in _vocab.RETIRED_CHANGE_KINDS:
-        # Wave 1zli8: refused before the slug check and before change_create,
-        # so no lifecycle slot is consumed and nothing is written. Never
-        # remapped: the planner decides whether the work is one change or several.
+        # Only feat has a fixed replacement tool. Distribution guidance is
+        # plain text, never a tool name or invocation.
+        tools = ["wf_new_enhancement"] if kind_s == "feat" else []
+        usage = "wf_new_enhancement(slug=...)" if kind_s == "feat" else ""
         return _response(
             "error",
             {"kind": kind_s, "slug": slug, "mode": mode_s},
@@ -9995,12 +10012,12 @@ def _change_create_response(
                 _diagnostic(
                     "change_kind_retired",
                     _vocab.retired_kind_message(kind_s),
-                    recovery_tools=["wf_new_enhancement"],
-                    recovery_usage="wf_new_enhancement(slug=...)",
+                    recovery_tools=tools,
+                    recovery_usage=usage,
                 )
             ],
-            next_tools=["wf_new_enhancement"],
-            usage="wf_new_enhancement(slug=...)",
+            next_tools=tools,
+            usage=usage,
         )
     if not slug_s:
         return _response(

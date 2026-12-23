@@ -1444,7 +1444,9 @@ class FinalizeFailedUpgradeTests(unittest.TestCase):
             self.mod._finalize_failed_upgrade(
                 self.root, tree_mutated=True, current_phase="surface_rendering"
             )
-        self.assertIn("re-run the full upgrade", stderr.getvalue())
+        self.assertIn("Cannot verify a continuation", stderr.getvalue())
+        self.assertIn("wf_upgrade_status", stderr.getvalue())
+        self.assertNotIn("re-run the full upgrade", stderr.getvalue())
         self.assertNotIn("--cleanup to acknowledge", stderr.getvalue())
 
     def test_pre_mutation_removes_lock(self):
@@ -2567,7 +2569,7 @@ class UpgradeManifestRecoveryTests(unittest.TestCase):
             stack.enter_context(contextlib.redirect_stdout(output if output is not None else io.StringIO()))
             stack.enter_context(contextlib.redirect_stderr(output if output is not None else io.StringIO()))
             try:
-                result = mod.main(["--root", str(root), "--pack", str(pack), "--yes"]
+                result = mod.main(["--root", str(root), "--pack", str(pack), "--yes", "--confirm-hosts-stopped"]
                                   + ([] if auto_cleanup else ["--no-auto-cleanup"]))
             except (SystemExit, OSError, RuntimeError) as exc:
                 result = exc
@@ -2824,6 +2826,9 @@ class UpgradeManifestRecoveryTests(unittest.TestCase):
         import upgrade_lib, sqlite_storage_migration
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)/"target"; pack = self._fixture(root)
+            with zipfile.ZipFile(pack, "a") as archive:
+                archive.write(SCRIPTS_ROOT / "upgrade_wavefoundry.py",
+                              ".wavefoundry/framework/scripts/upgrade_wavefoundry.py")
             mod = load_upgrade_module()
             first, _ = self._attempt(root, pack, "surface", mod)
             self.assertIsInstance(first, SystemExit)

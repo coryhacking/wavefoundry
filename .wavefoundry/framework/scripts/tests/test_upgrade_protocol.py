@@ -34,7 +34,7 @@ import upgrade_protocol
 
 
 class UpgradeProtocolTests(unittest.TestCase):
-    def _feature(self, root: Path) -> Path:
+    def _feature(self, root: Path, *, render_fixture=False) -> Path:
         fw = root / ".wavefoundry/framework"
         (fw / "scripts").mkdir(parents=True)
         for source in framework_source_files(include_aliases=True):
@@ -45,6 +45,33 @@ class UpgradeProtocolTests(unittest.TestCase):
         # consumers also need this lightweight package in the feature fixture.
         shutil.copytree(SCRIPTS / "wave_lint_lib", fw / "scripts" / "wave_lint_lib",
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        if render_fixture:
+            for directory in ("seeds", "install", "docs"):
+                shutil.copytree(SCRIPTS.parent / directory, fw / directory)
+            # Exercise the actual incoming and installed runners, renderer,
+            # pruning and cleanup without provisioning a venv or building an index.
+            with (fw / "scripts/upgrade_extensions.py").open("a", encoding="utf-8") as stream:
+                stream.write("""
+def post_extract(ctx):
+    pass
+
+def pre_surface_rendering(ctx):
+    if (ctx.root / 'before').exists():
+        raise SystemExit(2)
+
+def post_surface_rendering(ctx):
+    if (ctx.root / 'after').exists():
+        raise SystemExit(2)
+
+def pre_docs_gate(ctx):
+    sys.modules[type(ctx).__module__].phase_docs_gate = lambda root: None
+
+def pre_index_update(ctx):
+    sys.modules[type(ctx).__module__].phase_index_update = lambda root: True
+
+def post_index_update(ctx):
+    pass
+""")
         (fw / "VERSION").write_text("1.15.0+test\n", encoding="utf-8")
         return build_pack.build_zip(
             root,
@@ -627,19 +654,17 @@ class UpgradeProtocolTests(unittest.TestCase):
         self.assertIn("update_index", recovery["instruction"])
         self.assertIn("cleanup", recovery["instruction"])
 
-    def test_retained_checkpoint_recovery_assigns_agent_shell_and_multihost_restart(self):
+    def test_failed_upgrade_without_checkpoint_never_replays_the_zip(self):
         with tempfile.TemporaryDirectory() as tmp:
             recovery = upgrade_bundle._recovery(
                 Path(tmp),
                 {"next_argv": ["python3", "runner.py", "--yes"]},
                 "failed",
             )
-        self.assertEqual(recovery["kind"], "retained_checkpoint")
-        instruction = recovery["instruction"]
-        self.assertIn("agent execute the exact recovery argv", instruction)
-        self.assertIn("ordinary non-MCP shell", instruction)
-        self.assertIn("operator does not copy or type", instruction)
-        self.assertIn("Restart every attached host", instruction)
+        self.assertEqual(recovery["kind"], "upgrade_recovery_unavailable")
+        self.assertIn("checkpoint", recovery["instruction"])
+        self.assertNotIn("argv", recovery)
+        self.assertNotIn("runner.py", json.dumps(recovery))
 
     def test_a_post_docs_gate_checkpoint_recovers_through_resume_after_gate(self):
         # Wave 1zeyo (1zeyn): a crash after the docs gate gets the targeted
@@ -651,17 +676,20 @@ class UpgradeProtocolTests(unittest.TestCase):
         for label, lock in shapes.items():
             with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
-                (root / ".wavefoundry").mkdir()
+                runner = root / ".wavefoundry/framework/scripts/upgrade_wavefoundry.py"
+                runner.parent.mkdir(parents=True)
+                runner.touch()
+                lock.update(to_version="1.15.0", started_at="2026-12-23T00:00:00Z")
                 (root / ".wavefoundry" / "upgrade-in-progress.json").write_text(json.dumps(lock), encoding="utf-8")
                 recovery = upgrade_bundle._recovery(root, {"next_argv": ["python3", "runner.py", "--yes"]}, "failed")
                 self.assertIn("--resume-after-gate", recovery["argv"])
 
-    def test_the_bundle_predicate_matches_the_runners(self):
+    def test_the_handler_predicate_matches_the_runner(self):
         import importlib
 
         runner = importlib.import_module("upgrade_wavefoundry")
-        # The MCP handler keeps its own copy too (a reload does not refresh a
-        # cached runner module); all three must agree.
+        # The ZIP now uses the runner directly. The MCP handler keeps its
+        # own copy because a reload does not refresh a cached runner module.
         handlers = importlib.import_module("wf_server.upgrade_handlers")
         shapes = [
             {},
@@ -675,10 +703,6 @@ class UpgradeProtocolTests(unittest.TestCase):
         ]
         for shape in shapes:
             with self.subTest(shape=shape):
-                self.assertEqual(
-                    upgrade_bundle._post_docs_gate_failure(shape),
-                    runner._is_post_docs_gate_failure(shape),
-                )
                 self.assertEqual(
                     handlers._is_post_docs_gate_failure(shape),
                     runner._is_post_docs_gate_failure(shape),
@@ -784,6 +808,8 @@ class UpgradeProtocolTests(unittest.TestCase):
             # proves bridge dispatch plus that restart boundary, not completed
             # product publication (the target remains deliberately minimal).
             self.assertEqual(payload["feature_exit_code"], 3)
+            self.assertIn("--confirm-hosts-stopped", payload["recovery"]["argv"], payload)
+            self.assertEqual(payload["recovery"]["argv"][1], str(framework.resolve() / "scripts/upgrade_wavefoundry.py"))
             self.assertTrue(payload["restart_required"])
             index = target / ".wavefoundry/index"
             receipt = json.loads((index / "sqlite-migration.json").read_text("utf-8"))
@@ -893,6 +919,128 @@ class UpgradeProtocolTests(unittest.TestCase):
         # The retained source was owned by the run and cleaned after exit 0.
         self.assertFalse(pack.exists())
         self.assertEqual((target / ".wavefoundry/framework/VERSION").read_text("utf-8"), "1.51.0+q5hc\n")
+
+    def test_incoming_zip_preview_and_retained_render_retries(self):
+        import venv
+        from test_spec_tool_permissions import isolate_host_policy
+        from wf_server.upgrade_handlers import wf_upgrade_status_response
+
+        isolate_host_policy(self)
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        venv.EnvBuilder(system_site_packages=True, symlinks=os.name != "nt").create(base / "venv")
+        self.enterContext(patch.dict(os.environ, {"WAVEFOUNDRY_TOOL_VENV": str(base / "venv")}))
+        feature = self._feature(base, render_fixture=True)
+        artifacts = build_pack.build_protocol_bridge_artifacts(feature, version="1.15.0", build_prefix="test")
+        bundle = build_pack.build_upgrade_bundle(feature, artifacts, version="1.15.0", build_prefix="test")
+        catalog = ("| Shortcut | Purpose | Source | Owner |\n| --- | --- | --- | --- |\n"
+                   "| **Guru** / Local | Explain | `docs/agents/guru.md` · `/wf-guru` | Project |\n")
+        expected = catalog.replace("Guru", "Investigate").replace("agents/guru", "agents/investigator").replace(
+            "wf-guru", "wf-investigate")
+        scratch = base / "scratch"
+        scratch.mkdir()
+
+        def invoke(*argv):
+            result = subprocess.run(argv, cwd=target, text=True, capture_output=True, timeout=90,
+                                    env={**os.environ, "TMPDIR": str(scratch), "TEMP": str(scratch)})
+            self.assertFalse(list(scratch.glob("wf-incoming-runner-*")))
+            return result
+
+        for cut in ("ambiguous", "before", "after"):
+            with self.subTest(cut=cut):
+                target = base / f"operator's {cut} project"
+                fw = target / ".wavefoundry/framework"
+                (fw / "scripts").mkdir(parents=True)
+                shutil.copy2(SCRIPTS / "index_compatibility.py", fw / "scripts")
+                (fw / "VERSION").write_text("1.14.0+old")
+                (fw / "UPGRADE-PROTOCOL.json").write_text(json.dumps({"upgrade_protocol_version": 2}))
+                (fw / "MANIFEST").write_text("obsolete.txt\n")
+                (fw / "obsolete.txt").write_text("old")
+                index = target / "docs/prompts/index.md"
+                index.parent.mkdir(parents=True)
+                original = catalog.replace("agents/guru", "agents/local") if cut == "ambiguous" else catalog
+                index.write_text(original, encoding="utf-8")
+                command = [sys.executable, "-I", str(bundle), "--root", "."]
+                for flags in ([], ["--dry-run"]):
+                    denied = invoke(*command, *flags)
+                    self.assertEqual(denied.returncode, 2)
+                    self.assertIn("host_quiescence_required", denied.stdout)
+                command.append("--confirm-hosts-stopped")
+                before = {p: p.read_bytes() for p in target.rglob("*") if p.is_file()}
+                preview = invoke(*command, "--dry-run")
+                report = json.loads(preview.stdout)
+                self.assertTrue(report["dry_run"])
+                self.assertFalse(report["restart_required"])
+                self.assertEqual(report["feature_exit_code"], preview.returncode)
+                logs = {target / rel for rel in report["preview_logs"]}
+                self.assertTrue(all(p.name.endswith(".preview.log") and p.parent == target / ".wavefoundry/logs"
+                                    for p in logs))
+                self.assertEqual(before, {p: p.read_bytes() for p in target.rglob("*")
+                                          if p.is_file() and p not in logs})
+                self.assertNotIn("argv", report["recovery"])
+                for stale in ("wf-incoming-runner-", "preview.zip", "primary_phase_complete",
+                              "cleanup_complete", "zip_applied", "--update-index", "wf_upgrade("):
+                    self.assertNotIn(stale, preview.stdout)
+                self.assertEqual(index.read_text(encoding="utf-8"), original)
+                self.assertEqual((fw / "VERSION").read_text(), "1.14.0+old")
+                lock = target / ".wavefoundry/upgrade-in-progress.json"
+                self.assertFalse(lock.exists())
+                if cut == "ambiguous":
+                    self.assertNotEqual(preview.returncode, 0, report)
+                    self.assertEqual(report["feature_state"], "preview_refused")
+                    self.assertIn("docs/prompts/index.md", report["stderr"])
+                    denied = invoke(*command)
+                    self.assertNotEqual(denied.returncode, 0)
+                    self.assertEqual(index.read_text(encoding="utf-8"), original)
+                    self.assertFalse(lock.exists())
+                    continue
+                self.assertEqual(preview.returncode, 0, report)
+                self.assertEqual(report["feature_state"], "preview")
+                self.assertIn("checksum", report["recovery"]["instruction"])
+                self.assertIn("cannot verify write access", report["stdout"])
+                if cut == "before":
+                    # Apply must recheck ownership even after a successful preview.
+                    changed = original.replace("agents/guru", "agents/local")
+                    index.write_text(changed, encoding="utf-8")
+                    refused = invoke(*command)
+                    self.assertNotEqual(refused.returncode, 0)
+                    self.assertIn("docs/prompts/index.md", refused.stdout)
+                    self.assertEqual(index.read_text(encoding="utf-8"), changed)
+                    self.assertEqual((fw / "VERSION").read_text(), "1.14.0+old")
+                    self.assertFalse(lock.exists())
+                    index.write_text(original, encoding="utf-8")
+                (target / cut).touch()
+                failure = invoke(*command)
+                report = json.loads(failure.stdout)
+                self.assertEqual(failure.returncode, 2, report)
+                self.assertEqual(report["feature_state"], "failed:surface_rendering", report)
+                self.assertEqual(index.read_text(encoding="utf-8"), expected if cut == "after" else catalog)
+                recovery = report["recovery"]
+                self.assertIn("argv", recovery, report)
+                self.assertNotIn("wf-incoming-runner-", failure.stdout)
+                self.assertNotIn("WF_RENDER_RECOVERY=", failure.stdout)
+                self.assertNotIn("re-run the full upgrade", failure.stdout)
+                retry = recovery["argv"]
+                self.assertIn("--confirm-hosts-stopped", retry)
+                self.assertEqual(retry[1], str(fw / "scripts/upgrade_wavefoundry.py"))
+                state = lock.read_bytes()
+                self.assertEqual(retry[retry.index("--pack") + 1], json.loads(state)["zip_path"])
+                status = json.loads(invoke(*retry[:4], "--status").stdout)
+                for response in (status, wf_upgrade_status_response(target)["data"]):
+                    self.assertEqual(response["guidance"], recovery["instruction"])
+                    self.assertEqual(response["action_required"]["command_argv"], retry)
+                self.assertEqual(invoke(*command).returncode, 2)
+                self.assertEqual(lock.read_bytes(), state)
+                (target / cut).unlink()
+                resumed = invoke(*retry)
+                self.assertEqual(resumed.returncode, 0, resumed.stderr + resumed.stdout[-1500:])
+                self.assertIn("skipping re-extract", resumed.stdout)
+                self.assertNotIn("Verified private pack retained", resumed.stdout)
+                self.assertFalse(lock.exists())
+                self.assertFalse((target / ".wavefoundry/upgrade-manifest-old.json").exists())
+                self.assertFalse(Path(json.loads(state)["zip_path"]).exists())
+                self.assertEqual((fw / "VERSION").read_text().strip(), "1.15.0+test")
+                self.assertFalse((fw / "obsolete.txt").exists())
+                self.assertEqual(index.read_text(encoding="utf-8"), expected)
 
     def test_protocol_two_entry_reports_observed_cleanup_without_a_second_command(self):
         from test_spec_tool_permissions import isolate_host_policy

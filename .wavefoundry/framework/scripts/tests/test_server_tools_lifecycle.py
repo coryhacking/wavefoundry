@@ -816,7 +816,7 @@ class NewChangeTests(unittest.TestCase):
     def test_new_change_passes_repo_root_to_build_id(self):  # 1p45b AC-2
         lc = self.srv._lifecycle_module()
         with patch.object(lc, "build_id", wraps=lc.build_id) as spy:
-            self.srv.new_change(self.root, "feat", "dedup-x")
+            self.srv.new_change(self.root, "enh", "dedup-plan")
         self.assertEqual(spy.call_args.kwargs.get("repo_root"), self.root)
 
     def test_create_wave_passes_repo_root_to_build_id(self):  # 1p45b AC-2
@@ -826,14 +826,14 @@ class NewChangeTests(unittest.TestCase):
         self.assertEqual(spy.call_args.kwargs.get("repo_root"), self.root)
 
     def test_creates_change_doc_file(self):
-        result = self.srv.new_change(self.root, "feat", "my-feature")
+        result = self.srv.new_change(self.root, "enh", "search-filters")
         out_path = self.root / result["path"]
         self.assertTrue(out_path.exists())
 
     def test_id_has_kind_and_slug(self):
-        result = self.srv.new_change(self.root, "feat", "my-feature")
-        self.assertIn("feat", result["id"])
-        self.assertIn("my-feature", result["id"])
+        result = self.srv.new_change(self.root, "enh", "search-filters")
+        self.assertIn("-enh ", result["id"])
+        self.assertIn("search-filters", result["id"])
 
     def test_path_uses_forward_slashes(self):
         result = self.srv.new_change(self.root, "bug", "login-broken")
@@ -846,12 +846,12 @@ class NewChangeTests(unittest.TestCase):
             _loc("# Template\n\nChange ID: `<id>`\nCustom field: yes\n"),
             encoding="utf-8",
         )
-        result = self.srv.new_change(self.root, "feat", "from-template")
+        result = self.srv.new_change(self.root, "enh", "from-template")
         text = (self.root / result["path"]).read_text(encoding="utf-8")
         self.assertIn("Custom field: yes", text)
 
     def test_falls_back_to_default_template(self):
-        result = self.srv.new_change(self.root, "feat", "no-template")
+        result = self.srv.new_change(self.root, "enh", "no-template")
         text = (self.root / result["path"]).read_text(encoding="utf-8")
         self.assertIn("Acceptance Criteria", text)
         self.assertIn("## Agent Execution Graph", text)
@@ -915,22 +915,10 @@ class NewChangeTests(unittest.TestCase):
             packaged.read_text(encoding="utf-8"),
         )
 
-    def test_supports_all_lifecycle_change_kinds(self):
-        kind_slugs = {
-            "bug": "sample-bug",
-            "feat": "sample-feature",
-            "enh": "sample-enhancement",
-            "change": "sample-change",
-            "doc": "sample-documentation",
-            "debt": "sample-tech-debt",
-            "ref": "sample-refactor",
-            "task": "sample-task",
-            "maint": "sample-maintenance",
-            "ops": "sample-operations",
-        }
-        for kind, slug in kind_slugs.items():
+    def test_supports_all_mintable_change_kinds(self):
+        for kind in vocabulary_profile.MINTABLE_CHANGE_KINDS:
             with self.subTest(kind=kind):
-                result = self.srv.new_change(self.root, kind, slug)
+                result = self.srv.new_change(self.root, kind, f"sample-{kind}-plan")
                 self.assertIn(f"-{kind} ", result["id"])
                 self.assertTrue((self.root / result["path"]).exists())
 
@@ -7753,7 +7741,7 @@ class WaveLifecycleWithoutJournalTests(unittest.TestCase):
             self.root, "journal-free", mode="create"
         )["data"]
         wave_id = wave_response["wave_id"]
-        change_id = self.srv.new_change(self.root, "feat", "no-journal-needed")["id"]
+        change_id = self.srv.new_change(self.root, "enh", "no-journal-needed")["id"]
         self.srv.wf_add_change_response(self.root, wave_id, change_id, mode="create")
         result = self.srv.wf_prepare_wave_response(self.root, wave_id, mode="dry_run")
         combined = " ".join(
@@ -9878,7 +9866,7 @@ class WavePrepareSingleActiveGuardTests(unittest.TestCase):
         """Create a wave (fully scaffolded via scripts) with one admitted change."""
         wave_result = self.srv.wf_create_wave_response(self.root, slug, mode="create")
         wave_id = wave_result["data"]["wave_id"]
-        change = self.srv.new_change(self.root, "feat", f"{slug}-change")
+        change = self.srv.new_change(self.root, "enh", f"{slug}-change")
         change_id = change["id"]
         self.srv.wf_add_change_response(self.root, wave_id, change_id, mode="create")
         wave_md = _waves_dir(self.root) / wave_id / vocabulary_profile.RECORD_FILENAME
@@ -13244,7 +13232,7 @@ class WavePrepareCouncilGateTests(unittest.TestCase):
     def _make_wave(self, slug: str) -> str:
         wave_result = self.srv.wf_create_wave_response(self.root, slug, mode="create")
         wave_id = wave_result["data"]["wave_id"]
-        change = self.srv.new_change(self.root, "feat", f"{slug}-change")
+        change = self.srv.new_change(self.root, "enh", f"{slug}-change")
         self.srv.wf_add_change_response(self.root, wave_id, change["id"], mode="create")
         journal = self.root / "docs" / "agents" / "journals" / "wave-coordinator.md"
         prior = journal.read_text(encoding="utf-8") if journal.exists() else "# Journal\n"
@@ -13393,11 +13381,11 @@ class ReviewPhaseAliasTests(unittest.TestCase):
         from test_declared_wave_fixtures import fixture_doc_stubs
         stubs = fixture_doc_stubs()
         with declared_wave_doc_gates(self.srv, stubs):
-            made = self.srv.new_change(self.root, "feat", "sample", change_id="1200a-feat sample")
+            made = self.srv.new_change(self.root, "enh", "review-phases", change_id="1200a-enh review-phases")
         (self.root / made["path"]).write_text(
-            _loc("# Change\nChange ID: `1200a-feat sample`\n\n## Scope\n\nWork.\n"), encoding="utf-8")
+            _loc("# Change\nChange ID: `1200a-enh review-phases`\n\n## Scope\n\nWork.\n"), encoding="utf-8")
         self.wave_id, self.wave_md = make_declared_wave(self.srv, self.root, "sample",
-            status="implementing", change_ids=("1200a-feat sample",), doc_gate_stubs=stubs)
+            status="implementing", change_ids=("1200a-enh review-phases",), doc_gate_stubs=stubs)
 
     def _resolved(self, phase):
         return self.srv.wf_review_wave_response(self.root, self.wave_id, phase=phase)
@@ -13745,7 +13733,7 @@ class WaveImplementTests(unittest.TestCase):
     def _make_wave(self, slug: str, status: str = "active") -> str:
         wave_result = self.srv.wf_create_wave_response(self.root, slug, mode="create")
         wave_id = wave_result["data"]["wave_id"]
-        change = self.srv.new_change(self.root, "feat", f"{slug}-change")
+        change = self.srv.new_change(self.root, "enh", f"{slug}-change")
         self.srv.wf_add_change_response(self.root, wave_id, change["id"], mode="create")
         wave_md = _waves_dir(self.root) / wave_id / vocabulary_profile.RECORD_FILENAME
         if status != "planned":
@@ -14090,7 +14078,7 @@ class WaveImplementTests(unittest.TestCase):
         """AC-11: wf_add_spec includes wf_add_spec in next_tools."""
         wave_result = self.srv.wf_create_wave_response(self.root, "ac11-wave", mode="create")
         wave_id = wave_result["data"]["wave_id"]
-        change = self.srv.new_change(self.root, "feat", "ac11-change")
+        change = self.srv.new_change(self.root, "enh", "add-spec-hint")
         result = self.srv.wf_add_change_response(self.root, wave_id, change["id"], mode="create")
         self.assertIn("wf_add_spec", result.get("next_tools", []))
 

@@ -1233,6 +1233,35 @@ class InvestigatorAuditTests(unittest.TestCase):
         self.write(self.role, seed)
         self.blocked(self.audit(), self.role)
 
+    def test_catalog_audit_uses_the_named_destination(self):
+        header = "| Phrase | Doc | Purpose | Owner |\n| --- | --- | --- | --- |\n"
+        row = "| Local / **Investigate** | [role](../agents/investigator.md) | A \\| B | ops |\n"
+        for catalog in (
+            "| Shortcut | Purpose | Source |\n| --- | --- | --- |\n"
+            "| **Investigate** | Ask Guru | docs/agents/investigator.md |\n",
+            "| Phrase | Purpose | Owner | Doc |\n| --- | --- | --- | --- |\n"
+            "| **Investigate** / **Local lookup** | Find A \\| B | Search team | "
+            "`docs/agents/investigator.md` · `/wf-investigate` |\n",
+            header + row,
+        ):
+            with self.subTest(catalog=catalog):
+                self.write(self.catalog, catalog)
+                self.assertEqual(self.audit()["status"], "complete")
+        for changed in (
+            "| Investigate | private.md | docs/agents/investigator.md | ops |\n",
+            row.replace("Investigate", "Ask CIA"),
+            row + row.replace("Local / **Investigate**", "Ask codebase"),
+            row.replace("A \\| B", "A | B"),
+        ):
+            with self.subTest(row=changed):
+                self.write(self.catalog, header + changed)
+                result = self.audit()
+                self.blocked(result, self.catalog)
+                self.assertNotIn("private.md", result["next_action"])
+                if "private.md" in changed:
+                    self.assertIn(f"{self.catalog}:3", result["next_action"])
+                    self.assertIn("Doc", result["next_action"])
+
     def test_catalog_requires_one_live_label_and_exact_destination(self):
         row = "| **Investigate** | Ask | docs/agents/investigator.md |\n"
         valid = install_log_lib.investigator_catalog_valid

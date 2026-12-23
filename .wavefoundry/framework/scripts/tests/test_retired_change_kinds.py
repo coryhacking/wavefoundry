@@ -1,12 +1,4 @@
-"""Retired change kinds (wave 1zli8, change 1zlhx).
-
-``vocabulary_profile.RETIRED_CHANGE_KINDS`` names the kinds no creation path
-mints any more (``feat``). The kind stays in the grammar, so existing ids lint
-unchanged; ``wf_new_feature``, ``change_doc_response`` and the lifecycle-id CLI
-refuse it with one sentence, ``retired_kind_message``, naming the replacement.
-The scratch-tree single-source case (AC-6) and the lint case (AC-3) live in
-``test_change_kinds``, beside the scratch machinery they share.
-"""
+"""The default profile preserves historical feat IDs and refuses new ones."""
 from __future__ import annotations
 
 import asyncio
@@ -65,13 +57,16 @@ class _MintSpy:
 class RetiredKindDeclarationTests(unittest.TestCase):
     """Requirement 1: the retired set is declared once, beside the core kinds."""
 
-    def test_feat_is_the_retired_kind_and_stays_in_the_grammar(self):
-        self.assertEqual(vocabulary_profile.RETIRED_CHANGE_KINDS, ("feat",))
+    def test_core_and_distribution_retirements_stay_in_the_grammar(self):
+        expected = ("feat", *vocabulary_profile.EXTRA_RETIRED_CHANGE_KINDS)
+        self.assertEqual(vocabulary_profile.RETIRED_CHANGE_KINDS, expected)
+        self.assertTrue(set(expected).issubset(vocabulary_profile.CHANGE_KINDS))
         self.assertIn("feat", vocabulary_profile.CORE_CHANGE_KINDS)
         self.assertIn("feat", vocabulary_profile.CHANGE_KINDS)
 
     def test_mintable_kinds_are_the_change_kinds_without_the_retired_ones_in_order(self):
-        expected = tuple(k for k in vocabulary_profile.CHANGE_KINDS if k not in ("feat",))
+        retired = {"feat", *vocabulary_profile.EXTRA_RETIRED_CHANGE_KINDS}
+        expected = tuple(k for k in vocabulary_profile.CHANGE_KINDS if k not in retired)
         self.assertEqual(vocabulary_profile.MINTABLE_CHANGE_KINDS, expected)
 
     def test_the_message_names_the_kind_existing_ids_and_the_replacement(self):
@@ -117,6 +112,7 @@ class McpRefusalTests(unittest.TestCase):
         self.assertEqual(diagnostic["code"], "change_kind_retired")
         self.assertEqual(diagnostic["message"], vocabulary_profile.retired_kind_message("feat"))
         self.assertEqual(diagnostic["recovery_tools"], ["wf_new_enhancement"])
+        self.assertEqual(diagnostic["recovery_usage"], "wf_new_enhancement(slug=...)")
         self.assertEqual(result["next_tools"], ["wf_new_enhancement"])
         self.assertEqual(result["usage"], "wf_new_enhancement(slug=...)")
         # No file, no lifecycle mint.
@@ -165,7 +161,8 @@ class ChangeDocResponseRefusalTests(unittest.TestCase):
         # The refusal lists only the kinds that can be created.
         message = result["diagnostics"][0]["message"]
         self.assertIn(", ".join(vocabulary_profile.MINTABLE_CHANGE_KINDS), message)
-        self.assertNotIn("feat", message.split(";", 1)[1])
+        listed = message.split("kinds that can be created: ", 1)[1].rstrip(".").split(", ")
+        self.assertTrue(set(vocabulary_profile.RETIRED_CHANGE_KINDS).isdisjoint(listed))
 
     def test_the_shared_check_compares_the_normalized_kind_before_the_slug_check(self):
         for kind, slug in ((" Feat ", "x"), ("feat", ""), ("FEAT", "  ")):
@@ -179,6 +176,39 @@ class ChangeDocResponseRefusalTests(unittest.TestCase):
         result = self.srv._change_create_response(self.root, "feat", "x", mode="dry_run")
         self.assertEqual([d["code"] for d in result["diagnostics"]], ["change_kind_retired"])
         self.assertEqual(result["data"]["mode"], "dry_run")
+
+
+class DirectRefusalTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = load_server()
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def assert_refused(self, create, *args, **kwargs):
+        with mock.patch.object(self.srv, "_lifecycle_module") as allocator:
+            with self.assertRaises(ValueError) as refusal:
+                create(self.root, *args, **kwargs)
+            self.assertEqual(str(refusal.exception), vocabulary_profile.retired_kind_message("feat"))
+            allocator.assert_not_called()
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_change_create_refuses_before_mint_in_every_mode(self):
+        for mode in ("dry_run", "create", "apply"):
+            with self.subTest(mode=mode):
+                self.assert_refused(self.srv.change_create, "feat", "sample", mode=mode)
+
+    def test_new_change_refuses_before_mint(self):
+        self.assert_refused(self.srv.new_change, "feat", "sample")
+
+    def test_explicit_id_cannot_bypass_retirement(self):
+        for kind, change_id in (("feat", "00000-feat sample"), ("feat", "12345-enh sample"),
+                                ("enh", "00000-feat sample"), ("enh", "123456-feat sample")):
+            with self.subTest(kind=kind, change_id=change_id):
+                self.assert_refused(self.srv.new_change, kind, "sample", change_id=change_id)
 
 
 class CliRefusalTests(unittest.TestCase):
@@ -195,10 +225,12 @@ class CliRefusalTests(unittest.TestCase):
             )
 
     def test_feat_exits_2_with_the_message(self):
-        done = self._run("--kind", "feat", "--slug", "x")
-        self.assertEqual(done.returncode, 2, done.stderr)
-        self.assertEqual(done.stdout, "")
-        self.assertIn(f"lifecycle_id: error: {vocabulary_profile.retired_kind_message('feat')}", done.stderr)
+        for flags in ((), ("--legacy",)):
+            with self.subTest(flags=flags):
+                done = self._run("--kind", "feat", "--slug", "x", *flags)
+                self.assertEqual(done.returncode, 2, done.stderr)
+                self.assertEqual(done.stdout, "")
+                self.assertIn(f"lifecycle_id: error: {vocabulary_profile.retired_kind_message('feat')}", done.stderr)
 
     def test_the_refusal_comes_before_slug_validation(self):
         # An invalid slug with a retired kind reports the retirement, not the

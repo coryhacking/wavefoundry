@@ -612,6 +612,17 @@ def compute_v2_policy_fields(
 _UNSET = object()
 
 
+# Parsing retains retired kinds so the CLI can explain how to replace them.
+KIND_CHOICES = _vocab.CHANGE_KINDS + ("wave", _vocab.ARC_KIND, "contract", "adr")
+
+
+def _require_mintable_kind(kind: str) -> None:
+    if kind in _vocab.RETIRED_CHANGE_KINDS:
+        raise ValueError(_vocab.retired_kind_message(kind))
+    if kind not in KIND_CHOICES:
+        raise ValueError(f"Unsupported lifecycle kind {kind!r}.")
+
+
 def next_available_prefix(
     timestamp: datetime | None = None,
     *,
@@ -635,6 +646,10 @@ def next_available_prefix(
     ID equals its deterministic base absent a local same-day probe collision.
     """
     global _last_assigned_prefix, _last_assigned_policy
+    # The bare prefix utility and scanner findings don't mint lifecycle IDs
+    # through build_id. All other callers must supply a mintable kind.
+    if kind not in ("", "sec"):
+        _require_mintable_kind(kind)
     # Policy/dedup coherence: when the caller names a repo_root, the POLICY is
     # loaded from that same repo — not from ambient CWD/env discovery. A mint
     # scoped to repo X must encode under X's scheme/epoch/offset (the secrets
@@ -694,6 +709,7 @@ def build_id(
     """Build a full lifecycle ID. Passes ``commit`` through to
     ``next_available_prefix``; ``commit=False`` previews the ID without
     consuming the lifecycle slot (wave 1p3dk / 1p3ds)."""
+    _require_mintable_kind(kind)
     validated_slug = validate_slug(slug, legacy=legacy)
     if kind in ("contract", "adr"):
         if legacy:
@@ -711,10 +727,6 @@ def build_id(
         # Waves use `{prefix} {slug}` with no `-wave` token.
         return f"{prefix} {validated_slug}"
     return f"{prefix}-{kind} {validated_slug}"
-
-
-# Standalone artifacts never enter the delivery grammar.
-KIND_CHOICES = _vocab.CHANGE_KINDS + ("wave", _vocab.ARC_KIND, "contract", "adr")
 
 
 def _publish_artifact(root: Path, folder: Path, name: str, body: bytes) -> None:
@@ -751,6 +763,7 @@ def _create_artifact(root: Path | None, kind: str, destination: str, slug: str,
                      timestamp: datetime | None) -> str:
     import lifecycle_lock
 
+    _require_mintable_kind(kind)
     folder = Path(destination)
     if root is None or Path.cwd().resolve() != root:
         raise ValueError(f"run {kind} creation at the configured repository root")
@@ -843,10 +856,7 @@ def main(argv: list[str] | None = None) -> int:
             # it does NOT emit the MCP-first reminder (wave 1p45b decision).
             print(build_prefix(timestamp))
             return 0
-        # A retired kind stays a parseable --kind choice (existing ids are
-        # valid) but is refused here, before any slot is minted (wave 1zli8).
-        if args.kind in _vocab.RETIRED_CHANGE_KINDS:
-            raise ValueError(_vocab.retired_kind_message(args.kind))
+        _require_mintable_kind(args.kind)
         if args.create_in is not None:
             print(_create_artifact(repo_root, args.kind, args.create_in, args.slug, timestamp))
             return 0

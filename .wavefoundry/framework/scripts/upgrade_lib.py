@@ -181,7 +181,7 @@ def _project_retired_model_cleanup_fields(value: object) -> dict[str, Any]:
 
 
 def upgrade_status(root: Path) -> dict[str, Any]:
-    """Project a retained checkpoint without checking PID liveness or choosing a continuation."""
+    """Project a checkpoint without mutation, including verified render recovery."""
     state, lock, cause = _inspect_upgrade_lock(root)
     if state == "retained" and not (isinstance(lock.get("to_version"), str)
                                     and lock["to_version"] and lock.get("started_at")):
@@ -201,6 +201,11 @@ def upgrade_status(root: Path) -> dict[str, Any]:
                     failed_phase=None if isinstance(action, dict) else lock.get("failed_phase"),
                     failed_at=None if isinstance(action, dict) else lock.get("failed_at"),
                     action_required=action)
+    if state == "retained" and data.get("failed_phase") == "surface_rendering":
+        from upgrade_wavefoundry import _render_recovery
+        recovery = _render_recovery(root)
+        data["guidance"] = recovery["guidance"]
+        data["action_required"] = recovery.get("action_required")
     if cause is not None:
         data["lock_unreadable"] = upgrade_lock_unreadable_message(cause)
     return data
@@ -275,7 +280,10 @@ def write_upgrade_lock(
     prior_baseline_pack_sha = prior.get("lifecycle_baseline_drift_pack_sha256")
     requested_pack_sha = ""
     pack_hint = prior_pack_sha or prior_scalar_pack_sha or prior_baseline_pack_sha
-    if isinstance(pack_hint, str) and pack_hint and zip_path is not None:
+    # Bind the frozen input before extraction. The recovery locator alone
+    # cannot distinguish a later replacement with the same release version.
+    bind_manifest = runner_protocol == 2 and zip_path is not None and zip_path.is_file()
+    if zip_path is not None and (bind_manifest or (isinstance(pack_hint, str) and pack_hint)):
         digest = hashlib.sha256()
         try:
             with zip_path.open("rb") as handle:
@@ -283,7 +291,11 @@ def write_upgrade_lock(
                     digest.update(block)
             requested_pack_sha = digest.hexdigest()
         except OSError:
+            if bind_manifest:
+                raise
             requested_pack_sha = ""
+        if bind_manifest:
+            data["manifest_pack_sha256"] = requested_pack_sha
     if (
         isinstance(prior_snapshot, str)
         and prior_snapshot

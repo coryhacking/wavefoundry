@@ -83,6 +83,10 @@ ARCHIVE_PROFILE: "dict[str, str] | None" = None
 # removing one that existing records use makes those records fail lint by name.
 EXTRA_CHANGE_KINDS: tuple[str, ...] = ()
 
+# Keep retired kinds in EXTRA_CHANGE_KINDS for historical records. Map each
+# retired extra to one line of guidance for new work (at most 200 characters).
+EXTRA_RETIRED_CHANGE_KINDS: dict[str, str] = {}
+
 # Names of the tier-named lifecycle prompts (wave 1zyb4, change 1zxnw): a
 # mapping of a ``DEFAULT_PROMPT_NAMES`` key to ``{"slug": ..., "shortcut":
 # ..., "aliases": [...]}`` (aliases optional, default none). A key left out
@@ -211,20 +215,6 @@ CHANGE_KINDS = CORE_CHANGE_KINDS + (
     and all(isinstance(kind, str) for kind in EXTRA_CHANGE_KINDS) else ()
 )
 CHANGE_KIND_RE = "(?:" + "|".join(re.escape(kind) for kind in CHANGE_KINDS) + ")"
-# Kinds no creation path mints any more (wave 1zli8). They stay in
-# CHANGE_KINDS, so existing ids keep linting; the MCP tools, the extension
-# helper and the lifecycle-id CLI refuse them with ``retired_kind_message``.
-# Fixed, not a profile constant: EXTRA_CHANGE_KINDS cannot re-enable one.
-RETIRED_CHANGE_KINDS: tuple[str, ...] = ("feat",)
-MINTABLE_CHANGE_KINDS = tuple(kind for kind in CHANGE_KINDS if kind not in RETIRED_CHANGE_KINDS)
-
-
-def retired_kind_message(kind: str) -> str:
-    """The one refusal sentence for a retired change kind, on every surface."""
-    return (
-        f"Change kind {kind!r} is retired for new changes; existing {kind!r} ids stay valid. "
-        "Plan the work as one or more enhancement changes with kind 'enh' (wf_new_enhancement)."
-    )
 
 
 # The tier-named lifecycle prompts (wave 1zyb4, change 1zxnw). Fixed, not
@@ -857,6 +847,21 @@ def change_kind_errors(extra: object = None) -> list[str]:
     return errors
 
 
+def _retired_change_kind_errors() -> list[str]:
+    """Keep invalid profile text out of the diagnostic."""
+    label = "EXTRA_RETIRED_CHANGE_KINDS"
+    if not isinstance(EXTRA_RETIRED_CHANGE_KINDS, dict):
+        return [f"{label} must be a dict from extra change kinds to guidance"]
+    for index, (kind, remedy) in enumerate(EXTRA_RETIRED_CHANGE_KINDS.items(), 1):
+        if (not isinstance(kind, str) or not isinstance(EXTRA_CHANGE_KINDS, tuple)
+                or kind not in EXTRA_CHANGE_KINDS or kind in CORE_CHANGE_KINDS or kind in RESERVED_KIND_TOKENS):
+            return [f"{label} key {index} must name a non-reserved extra declared in EXTRA_CHANGE_KINDS"]
+        if (not isinstance(remedy, str) or len(remedy) > 200
+                or not remedy.isprintable() or not remedy.strip()):
+            return [f"{label} entry {index} needs a nonblank line of at most 200 printable characters"]
+    return []
+
+
 # The current council signoff keys (``review_evidence`` owns them; this module
 # cannot import it, and a test pins the copies together) and the framework's
 # built-in earlier spellings.
@@ -949,12 +954,12 @@ def validation_errors(fields: "dict[str, str] | None" = None) -> list[str]:
     """Every problem with a profile; empty when valid.
 
     With no argument, the live constants above (including the derived
-    ``PREVIOUS_STATUS_LABEL``) and ``EXTRA_CHANGE_KINDS`` (wave 1zimf). With a
+    ``PREVIOUS_STATUS_LABEL``) and the change kind declarations. With a
     mapping (``ARCHIVE_PROFILE``), exactly the ``FIELD_NAMES`` keys, and the
     previous-status label derived from it; change kinds are not part of it."""
     if fields is None:
         live = {name: globals()[name] for name in FIELD_NAMES}
-        return change_kind_errors() + _field_errors(live, PREVIOUS_STATUS_LABEL)
+        return change_kind_errors() + _retired_change_kind_errors() + _field_errors(live, PREVIOUS_STATUS_LABEL)
     if not isinstance(fields, dict):
         return ["the profile must be a dict of the field names"]
     errors: list[str] = []
@@ -1135,3 +1140,20 @@ def id_line(wave_id: str) -> str:
 
 
 validate()
+
+# Only validated extras can extend the fixed retirement policy. Historical
+# readers use CHANGE_KINDS, which still includes every retired kind.
+_EXTRA_REMEDIES = EXTRA_RETIRED_CHANGE_KINDS.copy()
+RETIRED_CHANGE_KINDS: tuple[str, ...] = ("feat", *_EXTRA_REMEDIES)
+MINTABLE_CHANGE_KINDS = tuple(kind for kind in CHANGE_KINDS if kind not in RETIRED_CHANGE_KINDS)
+
+
+def retired_kind_message(kind: str) -> str:
+    """The shared refusal and recovery guidance for a retired change kind."""
+    remedy = _EXTRA_REMEDIES.get(
+        kind, "Plan the work as one or more enhancement changes with kind 'enh' (wf_new_enhancement)."
+    )
+    return (
+        f"Change kind {kind!r} is retired for new changes; existing {kind!r} ids stay valid. "
+        f"{remedy}"
+    )

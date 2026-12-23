@@ -2,13 +2,35 @@ from __future__ import annotations
 
 import os
 import re
+import string
+from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import unquote
 
 from .helpers import read_doc_text, relative_to_root, resolve_record_roots
 
-# Matches [text](href) but NOT image links ![alt](src).
-_LINK_RE = re.compile(r"(?<!!)\[(?:[^\[\]]*)\]\(([^)]+)\)")
+_LINK_LABEL = r"\[[^\[\]]*\]\("
+# techdocs_audit_lib.page_links still reads the raw href from group 1.
+_LINK_RE = re.compile(r"(?<!!)" + _LINK_LABEL + r"([^)]+)\)")
+
+# Skip images and escaped labels. A pair of backslashes leaves the label active.
+_LINK_START_RE = re.compile(r"(?<![!\\])(?:\\\\)*" + _LINK_LABEL + r"[ \t]*(?:\n[ \t]*)?")
+_ANGLE_LINK_RE = re.compile(
+    r"""
+    <((?:[^<>\\\r\n]|\\[^\r\n])*+)>
+    (?:
+        (?:[ \t]+|[ \t]*\n[ \t]*)  # A title needs a separator.
+        (?:
+            "(?:[^"\\\n]|\\.|\n(?![ \t]*\n))*+"
+          | '(?:[^'\\\n]|\\.|\n(?![ \t]*\n))*+'
+          | \((?:[^()\\\n]|\\.|\n(?![ \t]*\n))*+\)
+        )
+    )?
+    [ \t]*(?:\n[ \t]*)?\)
+    """,
+    re.VERBOSE,
+)
+_PUNCTUATION_ESCAPE_RE = re.compile(r"\\([" + re.escape(string.punctuation) + r"])")
 
 # Triple-backtick fences (with optional language tag and content).
 _CODE_FENCE_RE = re.compile(r"```[^\n]*\n.*?```", re.DOTALL)
@@ -30,6 +52,27 @@ def _strip_code(text: str) -> str:
     text = _CODE_FENCE_RE.sub("", text)
     text = _INLINE_CODE_RE.sub("", text)
     return text
+
+
+def _link_destinations(text: str) -> Iterator[str]:
+    # An angle destination has its own delimiters. A quoted title can contain
+    # link-like text, so consume the whole valid match before scanning again.
+    links = _LINK_START_RE.finditer(text)
+    link = next(links, None)
+    while link:
+        start = link.end()
+        link = next(links, None)
+        if text.startswith("<", start):
+            match = _ANGLE_LINK_RE.match(text, start)
+            if match:
+                yield _PUNCTUATION_ESCAPE_RE.sub(r"\1", match.group(1))
+                while link and link.start() < match.end():
+                    link = next(links, None)
+        else:
+            limit = link.start() if link else len(text)
+            end = text.find(")", start, limit)
+            if end != -1:
+                yield text[start:end].strip()
 
 
 def check_markdown_links(root: Path, path: Path) -> list[str]:
@@ -61,9 +104,7 @@ def check_markdown_links(root: Path, path: Path) -> list[str]:
 
     seen: set[str] = set()
 
-    for match in _LINK_RE.finditer(stripped):
-        href = match.group(1).strip()
-
+    for href in _link_destinations(stripped):
         # Skip URLs and special schemes.
         if any(href.startswith(s) for s in _SKIP_SCHEMES):
             continue

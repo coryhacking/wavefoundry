@@ -5276,7 +5276,7 @@ class WaveAddChangeSectionPlacementTests(unittest.TestCase):
 
     def test_wf_add_change_inserts_inside_changes_section(self):
         wave_id = self._create_wave("placement-test")
-        change_id = self._create_change("feat", "first-change")
+        change_id = self._create_change("enh", "first-change")
         result = self.srv.wf_add_change_response(self.root, wave_id, change_id, mode="create")
         self.assertEqual(result["status"], "ok")
         wave_md = _waves_dir(self.root) / wave_id / _RECORD
@@ -5287,9 +5287,9 @@ class WaveAddChangeSectionPlacementTests(unittest.TestCase):
 
     def test_wf_add_change_preserves_order(self):
         wave_id = self._create_wave("order-test")
-        first = self._create_change("feat", "alpha")
-        second = self._create_change("feat", "bravo")
-        third = self._create_change("feat", "charlie")
+        first = self._create_change("enh", "alpha")
+        second = self._create_change("enh", "bravo")
+        third = self._create_change("enh", "charlie")
         for cid in (first, second, third):
             result = self.srv.wf_add_change_response(self.root, wave_id, cid, mode="create")
             self.assertEqual(result["status"], "ok", msg=f"admission failed for {cid}: {result}")
@@ -5316,7 +5316,7 @@ class WaveAddChangeSectionPlacementTests(unittest.TestCase):
         text = text.replace("## Dependencies", legacy_block + "## Dependencies", 1)
         wave_md.write_text(text, encoding="utf-8")
         # Also create a spec the admit path can find (so the admit doesn't fail).
-        new_change = self._create_change("feat", "freshly-admitted")
+        new_change = self._create_change("enh", "freshly-admitted")
         result = self.srv.wf_add_change_response(self.root, wave_id, new_change, mode="create")
         self.assertEqual(result["status"], "ok", msg=f"admission failed: {result}")
         text_after = wave_md.read_text(encoding="utf-8")
@@ -5334,7 +5334,7 @@ class WaveAddChangeSectionPlacementTests(unittest.TestCase):
         # Remove the ## Changes heading to simulate operator-edited wave.
         text = text.replace(f"{_V.MEMBER_HEADING}\n\n", "", 1)
         wave_md.write_text(text, encoding="utf-8")
-        change_id = self._create_change("feat", "guard-test")
+        change_id = self._create_change("enh", "restore-missing-heading")
         result = self.srv.wf_add_change_response(self.root, wave_id, change_id, mode="create")
         self.assertEqual(result["status"], "ok", msg=f"admission failed: {result}")
         text_after = wave_md.read_text(encoding="utf-8")
@@ -5368,7 +5368,7 @@ class WaveAddChangeBrokenLinksTests(unittest.TestCase):
 
     def test_broken_links_empty_when_no_relative_wave_links(self):
         wave_id = self._create_wave("my-wave")
-        change_id = self._create_change("feat", "clean-change")
+        change_id = self._create_change("enh", "clean-change")
         result = self.srv.wf_add_change_response(self.root, wave_id, change_id, mode="create")
         self.assertEqual(result["status"], "ok")
         self.assertIn("broken_links", result["data"])
@@ -5376,7 +5376,7 @@ class WaveAddChangeBrokenLinksTests(unittest.TestCase):
 
     def test_broken_links_detected_when_doc_has_waves_relative_link(self):
         wave_id = self._create_wave("my-wave")
-        change_id = self._create_change("feat", "linked-change")
+        change_id = self._create_change("enh", "linked-change")
         # Inject a ../waves/ link into the spec (simulates a doc written from docs/plans/)
         change_path = self.root / "docs" / "plans" / f"{change_id}.md"
         existing = change_path.read_text(encoding="utf-8")
@@ -5392,7 +5392,7 @@ class WaveAddChangeBrokenLinksTests(unittest.TestCase):
 
     def test_broken_links_present_in_dry_run_response(self):
         wave_id = self._create_wave("my-wave")
-        change_id = self._create_change("feat", "dry-check")
+        change_id = self._create_change("enh", "dry-check")
         result = self.srv.wf_add_change_response(self.root, wave_id, change_id, mode="dry_run")
         self.assertIn("broken_links", result["data"])
 
@@ -5716,7 +5716,7 @@ class McpResourceTemplateReadTests(unittest.TestCase):
         self.assertIn("Not Found", text)
 
     def test_change_template_returns_content_when_exists(self):
-        result = self.srv.new_change(self.root, "feat", "resource-read-test")
+        result = self.srv.new_change(self.root, "enh", "resource-read-test")
         change_id = result["id"]
         text = self._read_resource(f"wavefoundry://change/{change_id}")
         self.assertIn(_V.MEMBER_ID_LABEL, text)

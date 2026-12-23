@@ -1485,7 +1485,15 @@ def wf_upgrade_response(
     # Exit 5 is a read-only retained-run report, never the historical-memory
     # exit-4 handshake or this invocation's exit-3 restart checkpoint.
     pending = summary.get("pending_upgrade") if isinstance(summary, dict) else None
-    if (result.returncode == 5 and (mode == "dry_run" or phase == "preflight_to_docs_gate")
+    render_failure = (result.returncode != 0 and mode == "apply" and phase == "preflight_to_docs_gate"
+                      and isinstance(pending, dict) and pending.get("failed_phase") == "surface_rendering")
+    if ((render_failure or result.returncode == 5) and isinstance(pending, dict)
+            and pending.get("code") == "upgrade_recovery_unavailable"):
+        response = server_impl._response("error", data, diagnostics=[
+            _diagnostic("upgrade_recovery_unavailable", pending["guidance"])], next_tools=["wf_upgrade_status"])
+        response["next_step"] = pending["guidance"]
+        return _bounded_upgrade_response_envelope(response)
+    if ((result.returncode == 5 or render_failure) and (mode == "dry_run" or phase == "preflight_to_docs_gate")
             and isinstance(pending, dict) and pending.get("code") == "upgrade_pending"
             and isinstance(pending.get("action_required"), dict) and pending.get("guidance")):
         bounded_pending = _bounded_upgrade_summary(pending)

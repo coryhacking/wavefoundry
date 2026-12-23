@@ -171,6 +171,7 @@ _SHIPPED_VOCABULARY = {
 }
 SHIPPED_DEFAULTS: "dict[str, dict[str, Any]]" = {
     "vocabulary_profile": {**_SHIPPED_VOCABULARY, "ARCHIVE_PROFILE": None, "EXTRA_CHANGE_KINDS": (),
+                           "EXTRA_RETIRED_CHANGE_KINDS": {},
                            # Wave 1zyb4 (1zxnw): the lifecycle prompt-name override.
                            "PROMPT_NAME_OVERRIDES": {},
                            # Wave 200ey (200ew): a distribution's earlier council
@@ -463,7 +464,7 @@ def shipped_default_profile() -> dict:
     return {"description": "The shipped defaults.", "modules": json.loads(json.dumps(SHIPPED_DEFAULTS))}
 
 
-def with_vocabulary(profile: dict, **overrides: str) -> dict:
+def with_vocabulary(profile: dict, **overrides: Any) -> dict:
     """A copy of ``profile`` with some vocabulary constants replaced."""
     copied = json.loads(json.dumps(profile))
     copied["modules"].setdefault("vocabulary_profile", {}).update(overrides)

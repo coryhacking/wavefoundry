@@ -1,0 +1,99 @@
+{
+  "scope": "Local test archives on macOS. These checksums do not identify published assets.",
+  "source": "1.66.3 except old (1.64.3)",
+  "runs": [
+    {
+      "run": "results-5vod0vfh",
+      "sha256": {
+        "wavefoundry-1.66.4.test.zip": "59c98fc6e2a15916fb7d4512b1d1ade368cac452ddbbfce930e12840a6b732e4",
+        "wavefoundry-1.66.5.test.zip": "74f65ef078593d839e155fa77c9c7541a11bab5a11c50459779949f3173c04c2"
+      },
+      "cases": {
+        "after": "PASS",
+        "ambiguous": "PASS",
+        "baseline": "PASS",
+        "before": "PASS",
+        "incoming": "PASS",
+        "mutation": "PASS",
+        "old": "PASS",
+        "stock": "PASS"
+      },
+      "audit": {
+        "after/candidate-audit.json": {
+          "exit": 0,
+          "status": "ok",
+          "lock": "absent",
+          "in_progress": false
+        },
+        "before/candidate-audit.json": {
+          "exit": 0,
+          "status": "ok",
+          "lock": "absent",
+          "in_progress": false
+        },
+        "incoming/candidate-audit.json": {
+          "exit": 0,
+          "status": "ok",
+          "lock": "absent",
+          "in_progress": false
+        },
+        "incoming/next-audit.json": {
+          "exit": 0,
+          "status": "ok",
+          "lock": "absent",
+          "in_progress": false
+        },
+        "old/ordinary-audit.json": {
+          "exit": 0,
+          "status": "ok",
+          "lock": "absent",
+          "in_progress": false
+        },
+        "stock/ordinary-audit.json": {
+          "exit": 0,
+          "status": "ok",
+          "lock": "absent",
+          "in_progress": false
+        }
+      }
+    },
+    {
+      "run": "results-2bfr7zip",
+      "sha256": {
+        "wavefoundry-1.66.4.test.zip": "a1ec0998c01ea21f40fd7257726f64f0d67ad7f95a5828f33a78593ec7daa347",
+        "wavefoundry-1.66.5.test.zip": "59f9d9aed6aa21bb12d89b7582a7d999411ff7db1afb72bb46ce63786151c963"
+      },
+      "cases": {
+        "after": "PASS",
+        "before": "PASS",
+        "incoming": "PASS"
+      },
+      "audit": {
+        "after/candidate-audit.json": {
+          "exit": 0,
+          "status": "ok",
+          "lock": "absent",
+          "in_progress": false
+        },
+        "before/candidate-audit.json": {
+          "exit": 0,
+          "status": "ok",
+          "lock": "absent",
+          "in_progress": false
+        },
+        "incoming/candidate-audit.json": {
+          "exit": 0,
+          "status": "ok",
+          "lock": "absent",
+          "in_progress": false
+        },
+        "incoming/next-audit.json": {
+          "exit": 0,
+          "status": "ok",
+          "lock": "absent",
+          "in_progress": false
+        }
+      }
+    }
+  ]
+}

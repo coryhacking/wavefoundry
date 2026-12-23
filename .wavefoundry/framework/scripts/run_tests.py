@@ -189,7 +189,7 @@ _HASH_EXCLUDE_DIRS = {"index", "__pycache__", ".pytest_cache"}
 
 # Per-file worker timeout (seconds). Also the upper validity bound for
 # advisory ``durations_s`` values (Requirement 3 of 1tm6d).
-_FILE_TIMEOUT_SECONDS = 600
+_FILE_TIMEOUT_SECONDS = 900
 
 # Benchmark-only schedule-control modes (Requirement 4 of 1tm6d).
 _SCHEDULE_MODES = ("bootstrap", "alphabetical", "timing")
@@ -1401,8 +1401,7 @@ def _run_file(file_path: Path) -> FileResult:
     child elapsed seconds, skipped-test count).
     unittest writes its verbose output to stderr; stdout carries any print()
     calls made by tests themselves.  Both are captured and merged.
-    A 600 s per-file timeout prevents a hung test from blocking the whole run;
-    timeout is surfaced as a failure rather than propagating.
+    The runner reports a file that exceeds the per-file time limit as a failure.
     """
     env = os.environ.copy()
     env["WAVEFOUNDRY_SUPPRESS_DASHBOARD_BROWSER"] = "1"

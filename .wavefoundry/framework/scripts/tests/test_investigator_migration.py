@@ -631,6 +631,40 @@ class InvestigatorMigrationTests(unittest.TestCase):
                 self.assertIn("Investigator check failed", ctx.docs_preflight["findings"][0])
                 self.assertIn("broken", ctx.docs_preflight["findings"][1])
 
+    def test_catalog_refusal_precedes_legacy_role_publication(self):
+        index = self.root / "docs/prompts/index.md"
+        index.parent.mkdir(parents=True)
+        header = "| Phrase | Doc | Purpose | Owner |\n| --- | --- | --- | --- |\n"
+        row = "| **Guru** | docs/agents/guru.md | private | team |\n"
+        for catalog, line, field in (
+            (header + "| Investigate | private.md | docs/agents/investigator.md | team |\n", 3, "Doc"),
+            (header.replace("Owner", "Source") + row, 3, "header"),
+            (header.replace("Owner", "Shortcut") + row, 3, "header"),
+            ("| Command | Target | Purpose |\n| --- | --- | --- |\n"
+             "| Guru | private | docs/agents/guru.md |\n", 3, "header"),
+            (header.replace("---", "oops") + row, 3, "separator"),
+            (header + row.replace("private", "private | extra"), 3, "column"),
+            (header + row.replace("**Guru**", "**Guru** /"), 3, "shortcut"),
+            (header + row.replace("**Guru**", "**Guru*"), 3, "shortcut"),
+            (header + row + row.replace("Guru", "Ask CIA"), 4, "shortcut"),
+            (row, 1, "header"),
+            ("| **Guru** | private | docs/agents/guru.md [other](private.md) |\n", 1, "Source"),
+            ("| **Guru** | private | docs/agents/guru.md https://private.example |\n", 1, "Source"),
+        ):
+            with self.subTest(catalog=catalog):
+                index.write_bytes(catalog.encode())
+                before = self.snapshot()
+                for caller in (renderer.check_investigator_surfaces, renderer.preflight_investigator,
+                               renderer.render_agent_surfaces,
+                               lambda root: renderer.render_agent_surfaces(root, upgrade_baselines=True)):
+                    with self.assertRaises(RuntimeError) as error:
+                        caller(self.root)
+                    message = str(error.exception)
+                    self.assertIn(f"docs/prompts/index.md:{line}", message)
+                    self.assertIn(field.lower(), message.lower())
+                    self.assertNotIn("private", message)
+                    self.assertEqual(self.snapshot(), before)
+
     def test_full_render_retires_and_recreates_once(self):
         role = FILES[ROLE].replace(b"2026-11-30", b"2024-02-29").replace(b"\n", b"\r\n")
         (self.root / ROLE).write_bytes(role)

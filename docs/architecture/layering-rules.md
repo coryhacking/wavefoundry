@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-14
+Last verified: 2026-12-23
 
 ## Allowed Dependencies
 
@@ -131,15 +131,28 @@ change-kind token of a change id (`<prefix>-<kind> <slug>`) is one of
 `doc`, `debt`, `ref`, `task`, `maint`, `ops`) plus the distribution-edited
 `EXTRA_CHANGE_KINDS`, and docs-lint's change-id patterns, the server's
 `VALID_CHANGE_KINDS` and the `lifecycle_id` CLI's `--kind` choices derive from it.
-`RETIRED_CHANGE_KINDS` (wave 1zli8, `feat`), fixed beside the core kinds, names the
-kinds no creation path mints: they stay in `CHANGE_KINDS`, so existing ids lint
-unchanged, while `wf_new_<kind>`, `change_doc_response` and the CLI refuse them with
-`retired_kind_message`. A distribution cannot re-enable a retired kind, because
-`EXTRA_CHANGE_KINDS` refuses every core kind; this is intentional.
+A distribution can stop creating a kind while keeping its history readable.
+Keep the kind in `EXTRA_CHANGE_KINDS` and add an entry to
+`EXTRA_RETIRED_CHANGE_KINDS`. The shipped mapping is empty. For example, a
+distribution that used decision specs and now publishes ADRs could declare
+
+```python
+EXTRA_CHANGE_KINDS = ("decision",)
+EXTRA_RETIRED_CHANGE_KINDS = {"decision": "Publish a new ADR with wf_new_adr."}
+```
+
+`RETIRED_CHANGE_KINDS` combines the fixed core retirement of `feat` with the
+declared retirements. The profile rejects undeclared, reserved and core keys.
+Use one nonblank line of at most 200 printable characters for each remedy. The CLI and creation helpers
+show the message before allocating a slot or writing a spec. They never execute
+that text. Historical IDs still use `CHANGE_KINDS` for lookup, admission and
+lint. New specs use `MINTABLE_CHANGE_KINDS`. Publishing an ADR creates a separate
+`adr` record and leaves the old decision spec intact.
+
 Each extra kind must match `^[a-z][a-z0-9]{1,15}$` (lowercase ASCII, so a
 spec file name never differs only by case), may not repeat or equal a core
-kind, and may not be one of the reserved tokens `wave`, `mem`, `sec`, `adr` or
-`jrnl`, which name other lifecycle ids or record files; a non-tuple or non-string value is refused too.
+kind, and cannot use `wave`, `mem`, `sec`, `adr`, `contract`, `jrnl`, `arc` or the
+configured arc token. Declare extra kinds as a tuple of strings.
 Kinds apply to live and archived records alike (`ARCHIVE_PROFILE` stays the
 twelve field names), and they are additive: a change id whose kind is not
 declared lints as `uses undeclared change kind`. A census test

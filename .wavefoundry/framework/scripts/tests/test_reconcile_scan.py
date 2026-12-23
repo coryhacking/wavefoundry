@@ -25,7 +25,7 @@ BUILD_PACK_PATH = SCRIPTS_ROOT / "build_pack.py"
 for _p in (str(SCRIPTS_ROOT), str(SCRIPTS_ROOT / "tests")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
-from prompt_vocabulary_support import checkout_prompt_names
+from prompt_vocabulary_support import checkout_prompt_names, prime_profile_render
 from record_layout_support import waves_rel  # noqa: E402
 import vocabulary_profile  # noqa: E402
 SEED_160 = REPO_ROOT / ".wavefoundry" / "framework" / "seeds" / "160-upgrade-wavefoundry.prompt.md"
@@ -44,6 +44,140 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
+
+
+class InstallGuidanceTests(unittest.TestCase):
+    """Scan a rendered Investigator role alongside the project-authored catalog."""
+
+    role = "docs/agents/investigator.md"
+    catalog = "docs/prompts/index.md"
+    contributor = "docs/contributing/build-and-verification.md"
+    heading = "Git commits (operator-owned)"
+
+    def seed(self, number):
+        path, = SEED_160.parent.glob(f"{number}-*.prompt.md")
+        return path.read_text(encoding="utf-8")
+
+    def authored_catalog(self, skills):
+        text = (
+            "# Project commands\n\n| Shortcut | Purpose | Source |\n| --- | --- | --- |\n"
+            "| Investigate | Project help | [role](../agents/investigator.md) |\n"
+            "| Review plan | Check a proposal | `docs/prompts/review-plan.prompt.md` |\n"
+            "\n## Usage Notes\n\n- Preserve local review notes.\n"
+        )
+        if skills:
+            instruction, = (line for line in self.seed("100").splitlines()
+                            if line.startswith("- **index.md — Skills usage note**"))
+            self.assertNotIn("wf-interrogate-plan", instruction)
+            note = instruction.partition("“")[2].partition("”")[0]
+            for alias in ("/wf-review-plan", "Interrogate this plan", "Stress-test this plan"):
+                self.assertIn(alias, note)
+            text += (
+                "- Type `/wf` in Claude Code, Codex or Antigravity to find project skills. "
+                "Setup and upgrade render them. The same phrases work on every host. "
+                f"{note} See `docs/agents/platform-mapping.md` for details.\n"
+            )
+        return text
+
+    def assert_scan(self, root, expected):
+        import reconcile_scan
+
+        visited = set()
+        result = reconcile_scan.scan_repo_result(root, progress=lambda event: visited.add(
+            event["last_path"]) if event["last_stage"] == "file_done" else None)
+        self.assertEqual(result.state, "complete", result.reasons)
+        self.assertTrue({self.role, self.catalog} <= visited, visited)
+        self.assertFalse((root / "docs/reconcile-dispositions.json").exists())
+        for findings in (result.findings, result.reconciliation):
+            actual = [(ref.file, ref.retired_surface) for ref in findings
+                      if ref.retired_surface in {"docs/agents/journals", "wf-interrogate-plan"}]
+            self.assertEqual(actual, expected)
+
+    def test_rendered_guidance_and_independent_live_controls(self):
+        import render_agent_surfaces as render
+
+        for upgrade in (False, True):
+            for skills in (False, True):
+                with self.subTest(upgrade=upgrade, skills=skills), tempfile.TemporaryDirectory() as td:
+                    root = Path(td)
+                    if skills:
+                        (root / ".codex").mkdir()
+                    prime_profile_render(root)
+                    if not upgrade:
+                        log = root / ".wavefoundry/install-log.md"
+                        log.parent.mkdir(exist_ok=True)
+                        template = SCRIPTS_ROOT.parent / "install/install-log.template.md"
+                        before, row, after = template.read_text(encoding="utf-8").partition("- [ ] 2.9 ")
+                        self.assertTrue(row)
+                        log.write_text(before.replace("- [ ]", "- [x]") + row + after, encoding="utf-8")
+                    index = root / self.catalog
+                    index.parent.mkdir(parents=True, exist_ok=True)
+                    index.write_text(self.authored_catalog(skills), encoding="utf-8")
+                    original = index.read_bytes()
+                    written = render.render_agent_surfaces(root, upgrade_baselines=upgrade)
+                    self.assertIn(self.role, written)
+                    self.assertEqual(index.read_bytes(), original)
+                    self.assertEqual((root / ".codex/skills/wf-review-plan/SKILL.md").is_file(), skills)
+                    self.assertIn("| `journal` | Historical journal files only",
+                                  (root / self.role).read_text(encoding="utf-8"))
+                    self.assert_scan(root, [])
+                    for rel, obsolete, instruction in (
+                        (self.role, "docs/agents/journals", "Save notes in docs/agents/journals/now.md."),
+                        (self.catalog, "wf-interrogate-plan", "Run /wf-interrogate-plan before admission."),
+                    ):
+                        path = root / rel
+                        clean = path.read_bytes()
+                        path.write_bytes(clean + b"\n" + instruction.encode() + b"\n")
+                        self.assert_scan(root, [(rel, obsolete)])
+                        path.write_bytes(clean)
+
+    def assert_commit_policy(self, agents, contributor, seeds):
+        for page, title in ((agents, self.heading), (contributor, "Git commits")):
+            sections = re.split(r"(?m)^## ", page)[1:]
+            matches = [body for body in sections if body.startswith(title + "\n")]
+            self.assertEqual(len(matches), 1, title)
+            self.assertIn("must not run `git commit` unless the operator explicitly",
+                          matches[0].replace("**", ""))
+            self.assertIn("**current** request after reviewing the diff", matches[0])
+        for number, seed in seeds.items():
+            policy = [line for line in seed.splitlines() if self.heading in line]
+            self.assertTrue(any("`AGENTS.md`" in line for line in policy), number)
+            self.assertTrue(any(f"`{self.contributor}`" in line and "**Git commits**" in line
+                                for line in policy), number)
+            self.assertTrue(any("must not run `git commit` unless the operator explicitly" in line
+                                and "**current** request" in line for line in policy), number)
+            self.assertFalse(any("Start Here" in line for line in policy), number)
+        self.assertIn(f"`## {self.heading}`", seeds["050"])
+        for number in ("040", "100", "160"):
+            self.assertIn(f"`AGENTS.md` → **{self.heading}**", seeds[number])
+
+    def test_commit_policy_destinations_and_current_request(self):
+        import render_agent_surfaces as render
+
+        seeds = {number: self.seed(number) for number in ("040", "050", "100", "160")}
+        agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        contributor = (REPO_ROOT / self.contributor).read_text(encoding="utf-8")
+        self.assert_commit_policy(agents, contributor, seeds)
+        with self.assertRaises(AssertionError):
+            self.assert_commit_policy(agents.replace(f"## {self.heading}", "## Other"), contributor, seeds)
+        stale = seeds["100"].replace("`AGENTS.md` →", "`AGENTS.md` → Start Here →")
+        with self.assertRaises(AssertionError):
+            self.assert_commit_policy(agents, contributor, {**seeds, "100": stale})
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            prime_profile_render(root)
+            for rel, page, title in (("AGENTS.md", agents, self.heading),
+                                     (self.contributor, contributor, "Git commits")):
+                path = root / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                section = page.split(f"## {title}\n", 1)[1].split("\n\n", 1)[0]
+                path.write_text(f"# Project\n\n## {title}\n{section}\n## Local\nKeep me.\n", encoding="utf-8")
+            render.render_agent_surfaces(root, upgrade_baselines=True)
+            pages = [(root / rel).read_text(encoding="utf-8") for rel in ("AGENTS.md", self.contributor)]
+            self.assert_commit_policy(*pages, seeds)
+            for page in pages:
+                self.assertIn("## Local\nKeep me.", page)
 
 
 class BoundedReconciliationTests(unittest.TestCase):

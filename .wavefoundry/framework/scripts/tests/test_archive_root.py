@@ -315,7 +315,7 @@ class ArchiveUntouchedByLiveLifecycleTests(_ArchiveCase):
         )
         with patch.multiple(srv, **stubs):
             wave_id = ok("create", srv.wf_create_wave_response(root, "live-work", mode="create"))["wave_id"]
-            change_id = srv.new_change(root, "feat", "live-thing")["id"]
+            change_id = srv.new_change(root, "enh", "live-plan")["id"]
             plan = self.plans / f"{change_id}.md"
             text = plan.read_text(encoding="utf-8")
             for old, new in (("- [ ] AC-1: [Testable outcome]", "- [x] AC-1: Works."),

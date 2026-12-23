@@ -770,9 +770,9 @@ Agents running **Upgrade wave framework** must follow `docs/prompts/upgrade-wave
 
 **Install assets:** the framework-side install assets are consolidated under `.wavefoundry/framework/install/`; where every install-related asset (templates, the release-notes install block, the format specs, the install-flow seeds) lives and the source → ship → provision role it plays is mapped in `docs/references/install-assets.md`. Each shipped format-spec template must stay byte-identical to its `docs/references/` canonical copy (guarded by `test_shipped_reference_docs.py`).
 
-## Git Commits
+## Git commits
 
-**Operator-owned.** Agents must not run `git commit` unless the operator explicitly instructs them to finalize that commit in the **current** request after reviewing the diff. Default agent behavior is to hand off a suggested commit message and diff for the operator to commit locally.
+**Operator-owned.** Agents must not run `git commit` unless the operator explicitly instructs them to finalize that commit in the **current** request after reviewing the diff. Present or confirm the exact scope first. Approval to implement does not authorize a commit. By default, hand off a suggested commit message and diff for the operator to commit locally.
 
 This policy applies to all changes: framework source edits, self-hosted docs changes, platform surface renders, and packaging builds.
 

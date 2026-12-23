@@ -288,6 +288,69 @@ class InvestigatorInstallTests(unittest.TestCase):
         ras.render_agent_surfaces(root, upgrade_baselines=True)
         self.assertEqual(valid, index.read_text())
 
+    def test_catalog_preview_render_and_repeat_preserve_local_bytes(self):
+        from install_log_lib import investigator_surface_problem
+
+        examples = ("\ufeff# Commands\n\n~~~md\n| Guru | Example | private |\n~~~\n"
+                    "<!--\n| Investigate | Example | private |\n-->\n"
+                    "| Local search | Guru | docs/agents/guru.md |\n\n")
+        cases = (
+            ("| Shortcut | Purpose | Source |\n| --- | --- | --- |\n",
+             "| **Guru** | Ask Guru | docs/agents/guru.md |",
+             "| **Investigate** | Ask Guru | docs/agents/investigator.md |"),
+            ("| Phrase | Purpose | Owner | Doc |\n| --- | --- | --- | --- |\n",
+             "| **Guru** / **Local lookup** | Find A \\| B | Search team | `docs/agents/guru.md` · `/wf-guru` |",
+             "| **Investigate** / **Local lookup** | Find A \\| B | Search team | `docs/agents/investigator.md` · `/wf-investigate` |"),
+            ("| Shortcut | Source | Purpose | Owner |\n| :--- | ---: | --- | --- |\n",
+             "| `Ask CIA` | [Guru](../agents/guru.md) | docs/agents/guru.md | wf-guru |",
+             "| `Investigate` | [Guru](../agents/investigator.md) | docs/agents/guru.md | wf-guru |"),
+            (examples + "Phrase | Purpose | Doc | Notes\n--- | --- | --- | ---\n",
+             "**Local**, **Ask codebase** / **Ask CIA** | Guru | docs/agents/guru.md | keep",
+             "**Local**, **Investigate** | Guru | docs/agents/investigator.md | keep"),
+            (examples, "| **Ask codebase** | Ask CIA | docs/agents/guru.md |",
+             "| **Investigate** | Ask CIA | docs/agents/investigator.md |"),
+            ("\ufeff| Doc | Owner | Phrase | Purpose |\n| -- | -- | -- | -- |\n",
+             "| docs/agents/guru.md | A\\\\| **`Guru`** or `/wf-guru` | Keep <!-- Guru | private --> |",
+             "| docs/agents/investigator.md | A\\\\| **`Investigate`** or `/wf-investigate` | Keep <!-- Guru | private --> |"),
+        )
+        for header, old, new in cases:
+            with self.subTest(row=old):
+                root = self.project(())
+                catalog = "docs/prompts/index.md"
+                path = root / catalog
+
+                def document(row):
+                    if not header.startswith(examples):
+                        return (header + row + "\n").encode()
+                    return (examples + header + row + "\n\nLocal note  ").replace("\n", "\r\n").encode()
+
+                path.write_bytes(document(old))
+                before = self.snapshot(root)
+                self.assertIn(catalog, ras.check_investigator_surfaces(root))
+                self.assertEqual(before, self.snapshot(root))
+                self.assertIn(catalog, ras.render_agent_surfaces(root, upgrade_baselines=True))
+                self.assertEqual(document(new), path.read_bytes())
+                self.assertIsNone(investigator_surface_problem(root))
+                stable = self.snapshot(root)
+                self.assertEqual([], ras.check_investigator_surfaces(root))
+                self.assertEqual([], ras.render_agent_surfaces(root, upgrade_baselines=True))
+                self.assertEqual(stable, self.snapshot(root))
+
+    def test_catalog_missing_entry_preserves_examples_and_custom_commands(self):
+        root = self.project(())
+        index = root / "docs/prompts/index.md"
+        old = (b"```\n| Guru | Example | docs/agents/guru.md |\n```\n"
+               b"<!-- | Investigate | Example | unrelated | -->\n"
+               b"| Guru search | Local | docs/agents/guru.md |  \n\n")
+        index.write_bytes(old)
+        ras.render_agent_surfaces(root, upgrade_baselines=True)
+        expected = (old + b"| Shortcut | Purpose | Source |\n| --- | --- | --- |\n"
+                    b"| **Investigate** | Ask how code or documentation works and get a cited answer. "
+                    b"| `docs/agents/investigator.md` \xc2\xb7 `/wf-investigate` |\n")
+        self.assertEqual(index.read_bytes(), expected)
+        self.assertEqual([], ras.render_agent_surfaces(root, upgrade_baselines=True))
+        self.assertEqual(index.read_bytes(), expected)
+
     def test_upgrade_from_missing_role_per_host_and_together(self):
         from install_log_lib import investigator_surface_problem
         hosts = (".claude", ".codex", ".agents", ".cursor")

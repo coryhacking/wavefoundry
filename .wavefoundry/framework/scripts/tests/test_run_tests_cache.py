@@ -615,6 +615,14 @@ class RunFileTelemetryTests(unittest.TestCase):
         self.assertEqual(res.test_count, 3)
         self.assertEqual(res.returncode, 0)
 
+    def test_run_file_enforces_fifteen_minute_limit_and_reports_timeout(self):
+        with patch.object(run_tests.subprocess, "run",
+                          side_effect=subprocess.TimeoutExpired("worker", 900)) as worker:
+            res = run_tests._run_file(Path("test_x.py"))
+        self.assertEqual(worker.call_args.kwargs["timeout"], 900)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("test_x.py exceeded 900 s per-file limit", res.output)
+
     def test_run_file_parses_skip_count_from_result_tail(self):
         out = "test_a ... skipped 'no fixture'\nRan 5 tests in 0.010s\n\nOK (skipped=2)\n"
         with patch.object(run_tests.subprocess, "run", return_value=self._completed(out)):

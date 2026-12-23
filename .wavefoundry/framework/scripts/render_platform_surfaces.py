@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import errno
 import json
 import os
 import subprocess
@@ -167,7 +168,14 @@ def write_text(path: Path, content: str, executable: bool = False, *, root: Path
     except contained_files.ContainedFileRefused as exc:
         raise RuntimeError(f"refused to write {_rel_label(root, path)} ({exc.cause})") from None
     except OSError as exc:
-        raise RuntimeError(f"refused to write {_rel_label(root, path)} ({type(exc).__name__})") from None
+        # Containment refusals above also carry EPERM.
+        if exc.errno in (errno.EPERM, errno.EACCES):
+            reason = f"{errno.errorcode[exc.errno]}. Check host permissions or sandbox access for this file"
+        elif exc.errno == errno.ENOSPC:
+            reason = "ENOSPC. Free disk space before retrying"
+        else:
+            reason = type(exc).__name__
+        raise RuntimeError(f"refused to write {_rel_label(root, path)} ({reason})") from None
     # Wave 1zuq3: a byte-identical rewrite writes nothing (only a differing mode is set),
     # so the modification time does not churn; the manifest records changed content only.
     _manifest_record(path, changed)

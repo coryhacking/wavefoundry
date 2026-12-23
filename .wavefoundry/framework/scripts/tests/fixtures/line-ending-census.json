@@ -1250,7 +1250,8 @@
         "upgrade_wavefoundry:main._new_code_upgrade_backstop",
         "upgrade_wavefoundry:main._policy_checkpoint",
         "upgrade_wavefoundry:main._retain_post_docs_gate_failure",
-        "upgrade_wavefoundry:phase_cleanup"
+        "upgrade_wavefoundry:phase_cleanup",
+        "upgrade_wavefoundry:phase_surface_rendering"
       ],
       "class": "generated",
       "primitive_calls": 0,
