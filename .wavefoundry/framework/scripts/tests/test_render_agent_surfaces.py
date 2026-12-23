@@ -149,6 +149,206 @@ def assert_memory_review_contract(test: unittest.TestCase, text: str) -> None:
                     text.index('memory_consolidate(mode="dry_run")'))
 
 
+class InvestigatorInstallTests(unittest.TestCase):
+    def project(self, hosts):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        for host in hosts:
+            (root / host).mkdir()
+        prime_profile_render(root)
+        (root / "docs/prompts").mkdir(exist_ok=True, parents=True)
+        (root / "docs/prompts/index.md").write_text("# Project commands\n")
+        (root / "AGENTS.md").write_text("# Project rules\n")
+        return root
+
+    def resume(self, root):
+        log = root / ".wavefoundry/install-log.md"
+        log.parent.mkdir(exist_ok=True)
+        template = (SCRIPTS_ROOT.parent / "install/install-log.template.md").read_text()
+        before, separator, after = template.partition("- [ ] 2.9 ")
+        self.assertTrue(separator)
+        log.write_text(before.replace("- [ ]", "- [x]") + separator + after)
+
+    def snapshot(self, root):
+        return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+    def test_resume_checks_legacy_before_any_write(self):
+        root = self.project((".claude",))
+        self.resume(root)
+        path = root / ".claude/agents/guru.md"
+        path.parent.mkdir()
+        fixture = json.loads((TESTS_ROOT / "fixtures/guru-5852e869.fixture").read_text())
+        parts = fixture[".claude/agents/guru.md"]
+        stock = "".join([*parts["before"], parts["shortcut_line"]["stock"], *parts["after"]])
+        self.assertIn("tools: Read", stock)
+        path.write_text(stock.replace("tools: Read", "tools: Write, Read", 1))
+        before = self.snapshot(root)
+        with self.assertRaisesRegex(RuntimeError, "guru.md"):
+            ras.preflight_investigator(root)
+        self.assertEqual(before, self.snapshot(root))
+
+    def test_resume_requires_complete_seed_and_preserves_existing_role(self):
+        root = self.project(())
+        self.resume(root)
+        seed = root / ".wavefoundry/framework/seeds/211-investigator.prompt.md"
+        seed.parent.mkdir(parents=True, exist_ok=True)
+        full = (SCRIPTS_ROOT.parent / "seeds" / seed.name).read_text()
+        prefix, section, _ = full.partition("## Retrieval Loop")
+        self.assertTrue(section)
+        seed.write_text(prefix)
+        before = self.snapshot(root)
+        for check in (ras.preflight_investigator, ras.render_agent_surfaces):
+            with self.assertRaisesRegex(RuntimeError, "211"):
+                check(root)
+            self.assertEqual(before, self.snapshot(root))
+        seed.write_text(full)
+        ras.render_agent_surfaces(root)
+        role = root / ras.INVESTIGATOR_ROLE_REL
+        valid = role.read_text() + "\nLocal investigation instructions.\n"
+        role.write_text(valid)
+        seed.write_text(prefix)
+        ras.render_agent_surfaces(root)
+        self.assertEqual(valid, role.read_text())
+        role.write_text(valid.partition("## Retrieval Loop")[0] + "\nUse code_ask and docs_search.\n")
+        before = self.snapshot(root)
+        with self.assertRaisesRegex(RuntimeError, ras.INVESTIGATOR_ROLE_REL):
+            ras.preflight_investigator(root)
+        self.assertEqual(before, self.snapshot(root))
+
+    def test_seed_links_never_supply_a_role(self):
+        for part in ("framework", "seeds", "211-investigator.prompt.md"):
+            with self.subTest(part=part):
+                root = self.project(())
+                self.resume(root)
+                seed = root / ".wavefoundry/framework/seeds/211-investigator.prompt.md"
+                seed.parent.mkdir(parents=True, exist_ok=True)
+                seed.write_bytes((SCRIPTS_ROOT.parent / "seeds" / seed.name).read_bytes())
+                link = next(p for p in (seed, *seed.parents) if p.name == part)
+                target = link.rename(root / "redirect")
+                try:
+                    link.symlink_to(target, target_is_directory=target.is_dir())
+                except OSError as exc:
+                    self.skipTest(str(exc))
+                with self.assertRaisesRegex(RuntimeError, "211"):
+                    ras.render_agent_surfaces(root)
+                self.assertFalse((root / ras.INVESTIGATOR_ROLE_REL).exists())
+
+    def test_resume_refuses_to_replace_an_unrelated_role(self):
+        root = self.project((".cursor",))
+        self.resume(root)
+        role = root / ras.INVESTIGATOR_ROLE_REL
+        role.parent.mkdir(parents=True, exist_ok=True)
+        role.write_text("# Project specialist\n\nRole: local-search\n\nKeep these rules.\n")
+        before = self.snapshot(root)
+        with self.assertRaisesRegex(RuntimeError, ras.INVESTIGATOR_ROLE_REL):
+            ras.preflight_investigator(root)
+        self.assertEqual(before, self.snapshot(root))
+
+    def test_resume_checks_all_existing_native_wrappers(self):
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                self._check_resume_wrappers(missing)
+
+    def _check_resume_wrappers(self, missing):
+        root = self.project((".cursor", ".claude", ".agents", ".codex"))
+        self.resume(root)
+        ras.render_agent_surfaces(root)
+        role = root / ras.INVESTIGATOR_ROLE_REL
+        if missing:
+            role.unlink()
+        before = self.snapshot(root)
+        ras.preflight_investigator(root)
+        self.assertEqual(before, self.snapshot(root))
+        for rel in (".cursor/rules/auto-investigate.mdc", ".claude/agents/investigator.md",
+                    *(f"{folder}/wf-investigate/SKILL.md" for _, folder in ras.SKILL_HOSTS)):
+            with self.subTest(rel=rel):
+                path = root / rel
+                path.write_bytes(before[path] + b"\nProject-only routing instruction.\n")
+                edited = self.snapshot(root)
+                for check in (ras.preflight_investigator, ras.render_agent_surfaces):
+                    with self.assertRaisesRegex(RuntimeError, rel):
+                        check(root)
+                    self.assertEqual(edited, self.snapshot(root))
+                path.write_bytes(before[path])
+        ras.render_agent_surfaces(root)
+        self.assertTrue(role.is_file())
+        self.assertEqual(before, {p: p.read_bytes() for p in before})
+
+    def test_catalog_checks_destination_independently_of_label(self):
+        root = self.project(())
+        index = root / "docs/prompts/index.md"
+        index.write_text("| Investigate | Project help | [docs/agents/investigator.md](../agents/missing.md) |\n")
+        before = self.snapshot(root)
+        with self.assertRaisesRegex(RuntimeError, "docs/prompts/index.md"):
+            ras.render_agent_surfaces(root, upgrade_baselines=True)
+        self.assertEqual(before, self.snapshot(root))
+        valid = "| Investigate | Project help | [role](../agents/investigator.md) |\n"
+        index.write_text(valid)
+        ras.render_agent_surfaces(root, upgrade_baselines=True)
+        self.assertEqual(valid, index.read_text())
+
+    def test_upgrade_from_missing_role_per_host_and_together(self):
+        from install_log_lib import investigator_surface_problem
+        hosts = (".claude", ".codex", ".agents", ".cursor")
+        for enabled in ((), *((host,) for host in hosts), hosts):
+            with self.subTest(enabled=enabled):
+                root = self.project(enabled)
+                role = root / ras.INVESTIGATOR_ROLE_REL
+                self.assertIn(ras.INVESTIGATOR_ROLE_REL, ras.check_investigator_surfaces(root))
+                self.assertFalse(role.exists())
+                ras.render_agent_surfaces(root, upgrade_baselines=True)
+                self.assertIsNone(investigator_surface_problem(root))
+                self.assertNotIn("Generate the Investigator role", role.read_text())
+                self.assertIn("## When agents should route questions to me", role.read_text())
+                self.assertTrue((root / "AGENTS.md").read_text().startswith("# Project rules"))
+                role.write_text(role.read_text() + "\nLocal evidence.\n")
+                before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+                ras.render_agent_surfaces(root, upgrade_baselines=True)
+                self.assertEqual(before, {p: p.read_bytes() for p in root.rglob("*") if p.is_file()})
+
+    def test_install_resume_and_standalone(self):
+        root = self.project((".codex",))
+        role = root / ras.INVESTIGATOR_ROLE_REL
+        ras.render_agent_surfaces(root)
+        self.assertFalse(role.exists())
+        log = root / ".wavefoundry/install-log.md"
+        log.parent.mkdir(exist_ok=True)
+        template = (SCRIPTS_ROOT.parent / "install/install-log.template.md").read_text()
+        log.write_text(template)
+        ras.render_agent_surfaces(root)
+        self.assertFalse(role.exists())
+        for row in ("2.5", "2.13.6"):
+            before, separator, after = template.partition("- [ ] " + row + " ")
+            self.assertTrue(separator)
+            log.write_text(before.replace("- [ ]", "- [x]") + separator + after)
+            ras.render_agent_surfaces(root)
+            self.assertIn("Category: specialist", role.read_text())
+            self.assertTrue((root / ".codex/skills/wf-investigate/SKILL.md").is_file())
+            role.unlink()
+
+    def test_upgrade_reconciles_retired_names_without_replacing_project_notes(self):
+        root = self.project(())
+        index = root / "docs/prompts/index.md"
+        index.write_text("| **Guru** | Our local lookup | `docs/agents/guru.md` · `/wf-guru` |\n")
+        guide = root / "AGENTS.md"
+        guide.write_text("## Codebase and documentation questions (auto-Guru)\n"
+                         "Read `docs/agents/guru.md`.\n## History\nKept docs/agents/guru.md\n")
+        ras.render_agent_surfaces(root, upgrade_baselines=True)
+        self.assertIn("| **Investigate** | Our local lookup |", index.read_text())
+        self.assertIn("/wf-investigate", index.read_text())
+        self.assertIn("auto-Investigate", guide.read_text())
+        self.assertIn("Kept docs/agents/guru.md", guide.read_text())
+
+    def test_conflict_before_role_creation(self):
+        root = self.project(())
+        index = root / "docs/prompts/index.md"
+        index.write_text("| Investigate | local | docs/custom.md |\n")
+        with self.assertRaisesRegex(RuntimeError, "docs/prompts/index.md"):
+            ras.render_agent_surfaces(root, upgrade_baselines=True)
+        self.assertFalse((root / ras.INVESTIGATOR_ROLE_REL).exists())
+
+
 class LegacyAutoInvestigatorSectionTests(unittest.TestCase):
     def test_marker_boundary(self):
         for namespace in ("wave", "waveframework", "wavefoundry", "waveforge", "other"):
@@ -4204,7 +4404,7 @@ class RoutingGuidanceTextTests(unittest.TestCase):
                 line for line in self._read(".claude/agents/investigator.md").splitlines()
                 if line.startswith("description:")),
             "renderer wf-investigate skill description": investigator_skill.description,
-            "seed 050 Cursor template": self._between(seed050, "**Cursor** (optional)", "**Claude Code** (optional)"),
+            "seed 050 Cursor template": self._between(seed050, "**Cursor** (when enabled)", "**Claude Code** (when enabled)"),
             "seed 050 subagent description": next(
                 line for line in seed050.splitlines()
                 if line.startswith("description: PROACTIVELY use when the user asks how this repository")),

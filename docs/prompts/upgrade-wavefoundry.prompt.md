@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-20
+Last verified: 2026-12-22
 
 Shortcut: **`Upgrade Wavefoundry`** | Legacy: **`Upgrade wave framework`** / **`Upgrade wave context`**
 
@@ -563,7 +563,7 @@ python3 .wavefoundry/framework/scripts/render_agent_surfaces.py
    - `### Agent platform routing` (all hosts; tier 1–2 for Junie, Air, Windsurf, Copilot, Warp)
    - When `seed-050` changed, merge its whole changed auto-Investigate section (the direct-retrieval permission sentence, the pre-flight question, the "When the answer is yes" sentence, the examples table and the retrieval-intent reminder) and Implementation principle 1 into the existing `AGENTS.md`: replace text inherited from the earlier seed, preserve project additions such as extra tool names or project-specific examples, and present ambiguous or conflicting local text to the operator instead of choosing
 2. **Investigator role** — ensure `docs/agents/investigator.md` exists (`Role: investigator`); update the **Investigate** row in `docs/prompts/index.md` and remove old investigation aliases
-3. **Re-run renderer** after tier-1 backfill if those sections were just added
+3. **Re-run renderer** with `wf render-surfaces` after any role, catalog or tier-1 repair in this upgrade. Preserve local edits. Verify the files now and confirm host discovery after restart.
 4. **Tier 2–3 — generated files** (do not hand-edit `wave:auto-investigate` marker regions):
    - `.cursor/rules/auto-investigate.mdc`, `.codex/skills/wf-investigate/SKILL.md`; `.claude/agents/investigator.md` has a generated body with existing operator frontmatter preserved, except that a `description:` line equal to a previously shipped Investigator description is replaced with the current one and reported on stderr; a customized description is kept, and when it still names a retired phrase (the reconcile scan flags one) or routes code-location lookups such as "where to find implementation" to Investigator, edit that one line and keep every other frontmatter key
    - Marked blocks in `CLAUDE.md`, `.cursor/rules/project-context.mdc`, `.junie/guidelines.md`, `WARP.md`, `.github/copilot-instructions.md` when those files exist

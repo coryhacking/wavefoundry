@@ -2,11 +2,13 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-21
+Last verified: 2026-12-22
 
 ## Current state
 
-No wave is open. [26p38](../waves/26p38%20accurate-memory-review-reporting/wave.md) closed on 2026-12-21. Historical reporting excludes purged drafts and distinguishes missing records from candidates to validate. All ten criteria were met with no deferrals.
+No wave is open. [26p3c](../waves/26p3c%20reliable-installation-and-contract-identity/wave.md) closed on 2026-12-22 after independent delivery review and all three release profiles passed for 1.65.0. Phase 2 installs and checks Investigator, preserves prompt edits and supplies required contract review guidance. Contracts and architecture decisions share collision-checked publication.
+
+[26p38](../waves/26p38%20accurate-memory-review-reporting/wave.md) closed on 2026-12-21. Historical reporting excludes purged drafts and distinguishes missing records from candidates to validate. All ten criteria were met with no deferrals.
 
 On 2026-12-21 the operator approved closure of [26mjk](../waves/26mjk%20wave-evidence-lint/wave.md). Teams can save raw Markdown in a wave’s `evidence/` folder while retaining safety and incoming link checks. The docs gardener preserves captured dates.
 
@@ -37,6 +39,8 @@ Waves 268n4 and 268xe closed on 2026-12-17. [Checked Agent Work](../arcs/25lyh%2
 The operator closed 261bt, 262e2, 262iw, 262iy, 265la, 265lc and finally 265le on 2026-12-15. All nine deliveries in [arc 2633g](../arcs/2633g%20fast-reliable-project-initialization/arc.md) are closed. Fresh projects default to background code indexing and support two independent provisional drafts. Plain setup stays synchronous. The framework receipt used at close covered 14,215 tests.
 
 ## Open questions / Deferred decisions
+
+Track the remaining installation, upgrade and test reliability requests in the [downstream triage](../reports/waveforge-3.3.0-upstream-triage.md). The operator kept the uv fallback at 0.13.10 for 1.65.0. Revisit the installer and verified wheel hashes in a separate update.
 
 Revisit arc 26f2c only if a recurring implementation defect, missed dependency or review finding provides a reproducible case.
 

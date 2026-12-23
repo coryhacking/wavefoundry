@@ -6,6 +6,7 @@ Wave 1p35d (1p35h).
 from __future__ import annotations
 
 import ast
+import json
 import re
 import sys
 import tempfile
@@ -537,6 +538,7 @@ class FreshInstallContractParityTests(unittest.TestCase):
             "2.4.4",
             "2.13",
             "2.13.5",
+            "2.13.6",
             "2.13.7",
             "2.14",
             "2.15",
@@ -959,6 +961,320 @@ class InstallCoverageAuditTests(unittest.TestCase):
             self.assertEqual(overrides.read_text(), state)
         self.log.write_text("## Phase 2\n" + opening.replace("[x]", "[~]") + closure)
         self.assertNotIn("gate_reminder", self.audit())
+
+
+class InvestigatorAuditTests(unittest.TestCase):
+    """Drive the install handler with the shipped log and real rendered files."""
+
+    def setUp(self):
+        from unittest.mock import patch
+        import server_impl
+
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.log = self.root / install_log_lib.INSTALL_LOG_REL_PATH
+        self.clean = {"passed": True, "errors": [], "warnings": []}
+        lint = patch.object(server_impl, "run_validate", return_value=self.clean)
+        lint.start()
+        self.addCleanup(lint.stop)
+        self.checked = TEMPLATE_PATH.read_text(encoding="utf-8").replace("- [ ]", "- [x]")
+        self.checked += ("\nInstall baseline: full complete; scanned_at=2026-12-22T12:00:00Z; "
+                         "requested_files=1; scanner_version=1; rules_current=true\n")
+        for row in install_log_lib.parse_log(self.checked):
+            if row.artifact_path:
+                self.write(row.artifact_path, "")
+        self.write("docs/scan-rules.toml", "[policy]\nfalse_positive_confirmations_required=2\n"
+                                          "confirmation_valid_days=30\n")
+        self.write("src/main.py", "def main():\n    return 1\n")
+        self.role = "docs/agents/investigator.md"
+        self.catalog = "docs/prompts/index.md"
+        for path in (self.role, self.catalog, "AGENTS.md"):
+            self.write(path, (REPO_ROOT / path).read_text(encoding="utf-8"))
+        self.record = {
+            "host": "instruction-only", "route": "in-session", "reason": "no-native-support",
+            "code": "ready-current", "docs": "ready-current", "outcome": "verified",
+            "question": "How does this project turn its source or configuration into a working application or tool?",
+            "checked_citations": ["src/main.py:1-2"],
+        }
+
+    def write(self, name, body):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+
+    def audit(self, log=None, *, evidence=True, phase=None):
+        import server_impl
+
+        text = self.checked if log is None else log
+        if evidence:
+            text += "Investigator evidence: " + json.dumps(self.record) + "\n"
+        self.write(install_log_lib.INSTALL_LOG_REL_PATH, text)
+        result = server_impl.wf_audit_install_response(self.root, phase=phase)["data"]
+        self.assertEqual(self.log.read_text(encoding="utf-8"), text)
+        return result
+
+    def blocked(self, result, path=".wavefoundry/install-log.md"):
+        self.assertEqual(result["status"], "install_prerequisite", result)
+        self.assertEqual(result["row"]["number"], "2.13.6")
+        self.assertIn(path, result["next_action"])
+        self.assertIn("2.13.6", result["next_action"])
+
+    def test_required_once_before_closure_and_phase_one_isolated(self):
+        row = next(line for line in self.checked.splitlines() if line.startswith("- [x] 2.13.6 "))
+        absent = self.checked.replace(row, "")
+        for changed in ("", row.replace("[x]", "[~]"), row + "\n" + row,
+                        row.split(" — expects:")[0],
+                        row.replace("(verify)", "(instruction)"), row.replace("Verify Investigator", "Skip")):
+            with self.subTest(changed=changed):
+                self.blocked(self.audit(self.checked.replace(row, changed)))
+        self.blocked(self.audit(absent, evidence=False))
+        self.blocked(self.audit(absent + row + "\n"))
+        self.blocked(self.audit(absent + "## Phase 1\n" + row + "\n"))
+        self.blocked(self.audit(absent.replace("Schema version: 1.4", "Schema version: 1.3\nSchema version: 1.4"),
+                                evidence=False))
+        for number in ("2.13.5", "2.13.7"):
+            self.blocked(self.audit(self.checked.replace(f"[x] {number} ", "[x] 2.13.8 ")))
+        self.assertEqual(self.audit(absent, phase=1)["status"], "phase_complete")
+        earlier = self.checked.replace("[x] 2.9 ", "[ ] 2.9 ").replace("[x] 2.13.6 ", "[ ] 2.13.6 ")
+        self.assertEqual(self.audit(earlier, evidence=False)["row"]["number"], "2.9")
+
+    def test_blocking_lint_still_reports_the_first_broken_route(self):
+        self.clean["errors"] = ["Broken link in docs/prompts/index.md"]
+        (self.root / self.role).unlink()
+        result = self.audit()
+        self.assertEqual(result["status"], "lint_errors")
+        self.assertEqual(result["errors"], self.clean["errors"])
+        self.assertIn("2.13.6", result["next_action"])
+        self.assertIn(self.role, result["next_action"])
+        self.assertNotIn("2.13.6", self.audit(phase=1)["next_action"])
+
+    def test_crlf_and_relative_catalog_link(self):
+        role = self.root / self.role
+        role.write_bytes(role.read_bytes().replace(b"\n", b"\r\n"))
+        original = (self.root / self.catalog).read_text(encoding="utf-8")
+        for link, expected in (("[role](../agents/investigator.md)", "complete"),
+                               ("[docs/agents/investigator.md](../agents/missing.md)", "install_prerequisite")):
+            with self.subTest(link=link):
+                self.write(self.catalog, original.replace("`docs/agents/investigator.md`", link))
+                self.assertEqual(self.audit()["status"], expected)
+
+    def test_historical_complete_and_in_progress_recovery(self):
+        old = re.sub(r"(?m)^- \[x\] 2\.13\.6 .*\n", "", self.checked).replace(
+            "Schema version: 1.4", "Schema version: 1.3")
+        (self.root / self.role).unlink()
+        complete = self.audit(old, evidence=False)
+        self.assertEqual(complete["status"], "complete")
+        self.assertEqual(complete["investigator_coverage"], "historical_unverified")
+        partial = old.replace("[x] 2.13.7 ", "[ ] 2.13.7 ")
+        result = self.audit(partial, evidence=False)
+        self.blocked(result)
+        self.assertIn("Insert", result["next_action"])
+        self.assertIn("Preserve", result["next_action"])
+        restored = self.checked.replace("Schema version: 1.4", "Schema version: 1.3")
+        self.blocked(self.audit(restored), self.role)
+        self.write(self.role, (REPO_ROOT / self.role).read_text(encoding="utf-8"))
+        self.assertEqual(self.audit(restored)["status"], "complete")
+
+    def test_pending_index_retry_and_saved_record(self):
+        pending = self.checked.replace("[x] 2.13.6 ", "[ ] 2.13.6 ").replace("[x] 2.13.7 ", "[ ] 2.13.7 ")
+        result = self.audit(pending, evidence=False)
+        self.assertEqual(result["row"]["number"], "2.13.6")
+        self.assertIn("index_health", result["instructions"])
+        self.assertIn("index_build_status", result["instructions"])
+        self.assertIn("saved", self.audit(pending)["instructions"])
+        self.assertEqual(self.audit(pending.replace("[ ] 2.13.6 ", "[x] 2.13.6 "))["row"]["number"], "2.13.7")
+        self.assertEqual(self.audit()["investigator_coverage"], "record_and_files_verified")
+        self.record.update(code="out-of-scope", checked_citations=["docs/README.md:1"])
+        self.write("docs/README.md", "Use the published build instructions.\n")
+        self.assertEqual(self.audit()["status"], "complete")
+
+    def test_false_claims_do_not_complete(self):
+        self.assertEqual(self.audit()["status"], "complete")
+        example = "Investigator evidence: " + json.dumps(self.record)
+        for start, end in (("<!--", "-->"), ("```md", "```"), ("~~~", "~~~")):
+            with self.subTest(start=start):
+                fragment = f"\n{start}\n{example}\n{end}\n"
+                self.blocked(self.audit(self.checked + fragment, evidence=False))
+                self.assertEqual(self.audit(self.checked + fragment)["status"], "complete")
+        self.blocked(self.audit(evidence=False))
+        self.record.update(route="native", reason="")
+        self.blocked(self.audit())
+        self.record.update(route="in-session", reason="no-native-support")
+        self.blocked(self.audit(self.checked + "Investigator evidence: {}\n"))
+        self.blocked(self.audit(self.checked + "Investigator evidence: " + json.dumps(self.record) + "\n"))
+        self.blocked(self.audit(self.checked + "Investigator evidence: {\n", evidence=False))
+        duplicate = json.dumps(self.record).replace("{", '{"route":"lead",', 1)
+        self.blocked(self.audit(self.checked + "Investigator evidence: " + duplicate + "\n", evidence=False))
+        original = self.record.copy()
+        for key in original:
+            with self.subTest(missing=key):
+                self.record = {k: v for k, v in original.items() if k != key}
+                self.blocked(self.audit())
+        for key, values in {
+            "host": [" ", "Claude Code"], "route": ["lead", "native", "skill", []],
+            "reason": ["", "unavailable"], "question": ["List commands"],
+            "docs": ["building", "out-of-scope"], "code": ["stale", "pending"],
+            "outcome": ["listed"], "checked_citations": [
+                [], "src/main.py:1", [str(self.root / "src/main.py") + ":1"], ["src/../src/main.py:1"],
+                ["missing.py:1"], ["src/main.py"], ["src/main.py:0"], ["src/main.py:2-1"],
+                ["src/main.py:1-3"], ["src/main.py:1", "../outside:1"], [None]],
+        }.items():
+            for value in values:
+                with self.subTest(key=key, value=value):
+                    self.record = {**original, key: value}
+                    self.blocked(self.audit())
+
+    def render_wrappers(self):
+        import render_agent_surfaces
+
+        for host in (".claude", ".codex", ".agents", ".cursor"):
+            (self.root / host).mkdir()
+        self.write("CLAUDE.md", "# Local rules\n")
+        self.write("docs/agents/specialists/council-chair.md", "# Council Chair\n\nRole: council-chair\n")
+        self.write("docs/prompts/prompt-surface-manifest.json", "{}\n")
+        self.write("docs/workflow-config.json", "{}\n")
+        self.write("docs/repo-profile.json", "{}\n")
+        self.write(".cursor/rules/project-context.mdc", "# Project\n")
+        for rel in ("WARP.md", ".github/copilot-instructions.md", ".junie/guidelines.md"):
+            self.write(rel, "# Project\n")
+        render_agent_surfaces.render_agent_surfaces(self.root)
+        self.record.update(host="Claude Code", route="native", reason="")
+        self.assertEqual(self.audit()["status"], "complete")
+
+    def test_each_rendered_wrapper_is_required_and_checked(self):
+        self.render_wrappers()
+        self.record.update(reason="no-native-support")
+        self.blocked(self.audit())
+        self.record.update(route="in-session", reason="delegation-disallowed")
+        self.assertEqual(self.audit()["status"], "complete")
+        for rel in (".claude/agents/investigator.md", ".cursor/rules/auto-investigate.mdc",
+                    ".codex/skills/wf-investigate/SKILL.md", ".agents/skills/wf-investigate/SKILL.md",
+                    ".claude/skills/wf-investigate/SKILL.md", "CLAUDE.md", ".cursor/rules/project-context.mdc",
+                    "WARP.md", ".github/copilot-instructions.md", ".junie/guidelines.md"):
+            with self.subTest(rel=rel):
+                path = self.root / rel
+                original = path.read_bytes()
+                if rel.endswith(("SKILL.md", "/investigator.md", "auto-investigate.mdc")):
+                    path.unlink()
+                    self.blocked(self.audit(), rel)
+                self.write(rel, "# Stub\n")
+                self.blocked(self.audit(), rel)
+                if b"name: " in original:
+                    path.write_bytes(original.replace(b"name: ", b"name: wrong-", 1))
+                    self.blocked(self.audit(), rel)
+                if b"alwaysApply: true" in original:
+                    path.write_bytes(original.replace(b"alwaysApply: true", b"alwaysApply: false"))
+                    self.blocked(self.audit(), rel)
+                path.write_bytes(original)
+        self.assertEqual(self.audit()["status"], "complete")
+
+    def test_wrapper_header_and_destination_must_be_live(self):
+        self.render_wrappers()
+        for rel, field in (
+            (".codex/skills/wf-investigate/SKILL.md", "name: wf-investigate"),
+            (".agents/skills/wf-investigate/SKILL.md", "name: wf-investigate"),
+            (".claude/agents/investigator.md", "name: investigator"),
+            (".cursor/rules/auto-investigate.mdc", "alwaysApply: true"),
+        ):
+            original = (self.root / rel).read_text(encoding="utf-8")
+            example = f"\n```yaml\n{field}\n{self.role}\n```\n"
+            cases = {
+                "missing opener": original.replace("---\n", "\n", 1),
+                "bad description": original.replace("description: ", 'description: "', 1),
+                "missing description": original.replace("description: ", "other: ", 1),
+                "continuation": original.replace(field, field + "\n  old", 1),
+                "missing closer": original.replace("\n---\n", "\n", 1),
+                "example": original.replace(field, field + "-old") + example,
+                "duplicate": original.replace(field, field + "\n" + field + "-old"),
+                "suffix": original.replace(self.role, self.role + ".backup") + example,
+                "one stale route": original.replace(self.role, self.role + ".backup", 1),
+                "link label": original.replace(f"`{self.role}`", f"[`{self.role}`](wrong.md)"),
+            }
+            for case, changed in cases.items():
+                with self.subTest(rel=rel, case=case):
+                    self.assertNotEqual(original, changed)
+                    self.write(rel, changed)
+                    self.blocked(self.audit(), rel)
+            self.write(rel, original)
+        self.assertEqual(self.audit()["status"], "complete")
+
+    def test_workflow_required_outside_examples_comments_and_managed_regions(self):
+        role = (self.root / self.role).read_text(encoding="utf-8")
+        header, workflow = role.split("Shortcut:", 1)
+        marker = "<!-- wave:executable-review-evidence begin"
+        workflow, managed = workflow.split(marker, 1)
+        stub = header + "Use code_ask and docs_search.\n"
+        for case, changed in {
+            "managed review only": stub + marker + managed,
+            "truncated": role.split("## Retrieval Loop")[0],
+            "comment": stub + "<!--\n" + workflow + "\n-->",
+            "managed": stub + "<!-- wave:local begin -->\n" + workflow + "<!-- wave:local end -->",
+            "example": stub + "~~~~\n" + workflow + "\n~~~~",
+            "missing validation": role.replace("### Pass 3", "### Removed"),
+            "keywords only": re.sub(r"(?s)(### Pass 3 [^\n]*\n).*?(?=### )",
+                                    r"\1code_outline code_read\n", role),
+            "empty broad pass": re.sub(r"(?s)(### Pass 2 [^\n]*\n).*?(?=### )", r"\1", role),
+        }.items():
+            with self.subTest(case=case):
+                self.write(self.role, changed)
+                self.blocked(self.audit(), self.role)
+        self.write(self.role, role + "\n## Local conventions\n\nRead the project guide.\n")
+        self.assertEqual(self.audit()["status"], "complete")
+
+    def test_role_and_seed_share_workflow_checks(self):
+        seed = (SEEDS_DIR / "211-investigator.prompt.md").read_text(encoding="utf-8")
+        for source in (seed, (self.root / self.role).read_text(encoding="utf-8")):
+            self.assertTrue(install_log_lib.investigator_role_valid(source))
+            local = source.replace("## Retrieval Loop", "## Retrieval Loop\n\nRead the local guide.")
+            self.assertTrue(install_log_lib.investigator_role_valid(local.replace("specific symbols", "specific\nsymbols")))
+            self.assertFalse(install_log_lib.investigator_role_valid(source.split("## Retrieval Loop")[0]))
+            self.assertFalse(install_log_lib.investigator_role_valid(source.replace("Role: investigator", "Role: old")))
+        self.write(self.role, seed)
+        self.blocked(self.audit(), self.role)
+
+    def test_catalog_requires_one_live_label_and_exact_destination(self):
+        row = "| **Investigate** | Ask | docs/agents/investigator.md |\n"
+        valid = install_log_lib.investigator_catalog_valid
+        self.assertTrue(valid(row))
+        self.assertTrue(valid(row.replace(self.role, "[role](../agents/investigator.md)")))
+        for changed in (row * 2, row.replace("Investigate", "Investigate-old"),
+                        row.replace(self.role, self.role + ".backup"),
+                        row.replace(self.role, "[role](../agents/investigator.md.backup)"),
+                        row.replace(self.role, f"[{self.role}](../agents/wrong.md)"),
+                        f"<!--\n{row}-->", f"```\n{row}```"):
+            with self.subTest(changed=changed):
+                self.assertFalse(valid(changed))
+
+    def test_role_catalog_and_routing_are_checked_again_on_disk(self):
+        self.assertEqual(self.audit()["status"], "complete")
+        for rel in (self.role, self.catalog, "AGENTS.md"):
+            path = self.root / rel
+            original = path.read_text(encoding="utf-8")
+            path.unlink()
+            self.blocked(self.audit(), rel)
+            self.write("linked.md", original)
+            path.symlink_to(self.root / "linked.md")
+            self.blocked(self.audit(), rel)
+            path.unlink()
+            variants = [original.replace(self.role, "docs/agents/wrong.md"), "# Stub\n"]
+            if rel == self.role:
+                variants = [original.replace("Role: investigator", "Role: other"),
+                            original.replace("Category: specialist", "Category: other"),
+                            original.replace("Role: investigator", "Role: investigator\nRole: other"),
+                            original.replace("docs_search", "missing_tool"),
+                            original.split("Shortcut:")[0], "# Investigator\n"]
+            if rel == "AGENTS.md":
+                variants.extend([original.replace("auto-Investigate", "old route"),
+                                 original.replace("direct lookup", "other").replace("Direct lookup", "Other")])
+            if rel == self.catalog:
+                variants.append(original + "\n| **Investigate** | Duplicate | `docs/agents/investigator.md` |\n")
+            for variant in variants:
+                with self.subTest(rel=rel, start=variant[:90]):
+                    self.write(rel, variant)
+                    self.blocked(self.audit(), rel)
+            self.write(rel, original + "\nLocal additions.\n")
+        self.assertEqual(self.audit()["status"], "complete")
 
 
 class InstallPendingLintClassifierTests(unittest.TestCase):

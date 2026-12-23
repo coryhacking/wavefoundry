@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import posixpath
+import stat
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping
+from urllib.parse import unquote
 
 import change_doc_checklist
 from gardener_metadata import _fenced_line_flags, canonical_review_policy_body
@@ -328,6 +331,57 @@ TOOL_CONTRACT = "docs/architecture/contracts/mcp-tool-surface.md"
 LEGACY_TOOL_CONTRACT = "docs/specs/mcp-tool-surface.md"
 TOOL_CONTRACT_PATHS = (TOOL_CONTRACT, LEGACY_TOOL_CONTRACT)
 
+
+_CONTRACT_TARGET = re.compile(
+    r"docs/(?:architecture/contracts/|specs/(?!changes/))(?:[^/]+/)*"
+    r"[a-z0-9]{5,6}-contract [a-z0-9]+(?:-[a-z0-9]+)*\.md"
+)
+
+
+def tool_contract_candidates(root: Path) -> tuple[str, ...]:
+    """Find the exact MCP boundary in either collection, including ID filenames."""
+    candidates = []
+    from path_containment import contained_path
+
+    for default in TOOL_CONTRACT_PATHS:
+        collection = root / Path(default).parent
+        if contained_path(root, Path(default).parent, refuse_symlink_components=True) is None:
+            raise RuntimeError(f"{default}: unsafe or unreadable contract collection")
+        pending = [collection]
+        while pending:
+            directory = pending.pop()
+            try:
+                children = list(directory.iterdir())
+            except (FileNotFoundError, NotADirectoryError):
+                if directory == collection:
+                    continue
+                raise
+            for path in children:
+                rel = path.relative_to(root).as_posix()
+                if rel == "docs/specs/changes":
+                    continue
+                mode = path.lstat().st_mode
+                if stat.S_ISDIR(mode):
+                    pending.append(path)
+                elif path.name == "mcp-tool-surface.md" or (
+                    path.name.endswith(" mcp-tool-surface.md") and _CONTRACT_TARGET.fullmatch(rel)
+                ):
+                    if not stat.S_ISREG(mode):
+                        raise RuntimeError(f"{rel}: expected a regular MCP tool contract")
+                    candidates.append(rel)
+    return tuple(sorted(candidates))
+
+
+def active_tool_contract(root: Path) -> str | None:
+    """The old two-page deferred migration has a known owner. Never guess otherwise."""
+    paths = tool_contract_candidates(root)
+    if set(paths) == set(TOOL_CONTRACT_PATHS):
+        return LEGACY_TOOL_CONTRACT
+    if len(paths) > 1:
+        raise ValueError(f"ambiguous MCP tool contract: {', '.join(paths)}")
+    return paths[0] if paths else None
+
+
 def _assessment_handoff(phase: str, when: str) -> str:
     return f"""At {when}, read the current `docs/workflow-config.json`.
 Run **{phase}** and **Report** under **Honest assessment pilot** in
@@ -366,6 +420,14 @@ unclosed without saying so.""",
 review-policy receipt. After a repair, search the same root cause and adjacent
 repair class before focused reverification; broaden review only when a
 load-bearing boundary changed.
+
+When the roster requires `docs-contract-reviewer`, follow seed 007. Brief an
+independent reviewer with the project’s designated instructions and existing
+role first. If neither exists, use the complete installed
+`.wavefoundry/framework/seeds/241-docs-contract-reviewer.prompt.md` without
+writing to the reviewed tree. Report conflicting mappings or unusable sources
+and leave the lane outstanding. Only the coordinator records results under
+seed 209. A TechDocs page check cannot satisfy this lane.
 
 {_COMPLETION_GUIDANCE} A change to scope, requirements, acceptance, task meaning,
 priority, review targets or authority must amend its owning digested section
@@ -498,6 +560,11 @@ class ReviewPolicyCarrier:
     create_if_missing: bool = True
 
 
+DOCS_CONTRACT_ROLE = "docs/agents/docs-contract-reviewer.md"
+DOCS_CONTRACT_SEED = "241-docs-contract-reviewer.prompt.md"
+_DOCS_CONTRACT_SEED_PATH = f".wavefoundry/framework/seeds/{DOCS_CONTRACT_SEED}"
+
+
 REVIEW_POLICY_CARRIER_REGISTRY = (
     ReviewPolicyCarrier("lifecycle:prepare-wave.prompt.md", _prepare_doc, "renderer", ("policy", "receipt", "reprepare")),
     ReviewPolicyCarrier("lifecycle:review-wave.prompt.md", _review_doc, "renderer", ("policy", "shared_evaluator", "repair_census")),
@@ -535,7 +602,7 @@ REVIEW_POLICY_CARRIER_REGISTRY = (
     ReviewPolicyCarrier("212-performance-reviewer.prompt.md", "docs/agents/performance-reviewer.md", "renderer", ("executable_review",)),
     ReviewPolicyCarrier("221-code-reviewer.prompt.md", "docs/agents/code-reviewer.md", "renderer", ("executable_review",)),
     ReviewPolicyCarrier("213-security-reviewer.prompt.md", "docs/agents/security-reviewer.md", "renderer", ("executable_review",)),
-    ReviewPolicyCarrier("050-agent-entry-surface-bootstrap.prompt.md", "docs/agents/docs-contract-reviewer.md", "renderer", ("executable_review",), True, False),
+    ReviewPolicyCarrier(DOCS_CONTRACT_SEED, DOCS_CONTRACT_ROLE, "renderer", ("executable_review",), True, False),
     ReviewPolicyCarrier("050-agent-entry-surface-bootstrap.prompt.md", "docs/agents/release-reviewer.md", "renderer", ("executable_review",), True, False),
     ReviewPolicyCarrier("225-red-team.prompt.md", "docs/agents/specialists/red-team.md", "renderer", ("executable_review",)),
     ReviewPolicyCarrier("216-reality-checker.prompt.md", "docs/agents/specialists/reality-checker.md", "renderer", ("executable_review",)),
@@ -715,6 +782,128 @@ def project_lanes_for_phase(config: Mapping[str, Any], phase: str) -> list[str]:
     if isinstance(extra, list):
         lanes.extend(lane.strip() for lane in extra if isinstance(lane, str) and lane.strip())
     return list(dict.fromkeys(lanes))
+
+
+def _review_source(root: Path, rel: str) -> str:
+    import contained_files
+
+    try:
+        return contained_files.read_contained_bytes(
+            root, rel, max_bytes=contained_files.DEFAULT_MAX_BYTES,
+            follow_links=(root / rel) != (root / _DOCS_CONTRACT_SEED_PATH),
+        ).decode("utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f"docs-contract-reviewer: cannot read {rel} ({exc})") from exc
+
+
+def _docs_contract_catalog_roles(lines: list[str]) -> Iterable[str]:
+    """Read the agent catalog's Role and Doc columns, resolving links from the catalog."""
+    role_col, doc_col = 0, 1
+    for line in lines:
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) < 2:
+            role_col, doc_col = 0, 1
+            continue
+        labels = [cell.strip(" *`").casefold() for cell in cells]
+        if "role" in labels and "doc" in labels:
+            role_col, doc_col = labels.index("role"), labels.index("doc")
+            continue
+        if max(role_col, doc_col) >= len(cells) or labels[role_col] != "docs-contract-reviewer":
+            continue
+        doc = cells[doc_col]
+        link = re.fullmatch(r"\[[^\]]*\]\(([^)]+)\)", doc)
+        if link:
+            target = unquote(link[1].split("#", 1)[0].strip("<>"))
+            rel = posixpath.normpath(posixpath.join("docs/agents", target))
+        else:
+            rel = doc.strip("`")
+        if not rel.endswith(".md") or rel.startswith(("/", "../")) or "\\" in rel:
+            raise ValueError("docs-contract-reviewer: invalid Doc in docs/agents/README.md")
+        yield rel
+
+
+def docs_contract_brief(root: Path, *, designated: str | None = None) -> tuple[str, str]:
+    """Resolve instructions after selection. Never create a role during dispatch."""
+    roles: set[str] = {designated} if designated else set()
+    catalog_roles: set[str] = set()
+    for folder in ("docs/agents", "docs/reviews"):
+        for path in (root / folder).glob("*.md"):
+            rel = path.relative_to(root).as_posix()
+            if rel == DOCS_CONTRACT_ROLE:
+                roles.add(rel)
+                continue
+            lines = _review_source(root, rel).splitlines()
+            catalog = rel == "docs/agents/README.md"
+            visible = change_doc_checklist.comment_visible_lines(
+                lines if catalog else lines[:20], mask_literals_to_eof=True
+            )
+            if catalog:
+                catalog_roles.update(_docs_contract_catalog_roles(visible))
+            if any(line.strip() == "Role: docs-contract-reviewer" for line in visible[:20]):
+                roles.add(rel)
+    # A stock catalog may already name the role that installation must create.
+    if roles or catalog_roles != {DOCS_CONTRACT_ROLE}:
+        roles.update(catalog_roles)
+    # A dispatch-only choice cannot be discovered at install time. A generated
+    # default is a fallback, while any local edits still require reconciliation.
+    if (designated and designated != DOCS_CONTRACT_ROLE
+            and roles == {designated, DOCS_CONTRACT_ROLE}
+            and DOCS_CONTRACT_ROLE not in catalog_roles):
+        from render_agent_surfaces import _upsert_review_protocol_region
+
+        def outside_protocol(rel: str) -> str | None:
+            return _upsert_review_protocol_region(_review_source(root, rel).replace("\r\n", "\n"), "")
+
+        baseline = outside_protocol(_DOCS_CONTRACT_SEED_PATH)
+        if baseline is not None and outside_protocol(DOCS_CONTRACT_ROLE) == baseline:
+            roles.remove(DOCS_CONTRACT_ROLE)
+    if len(roles) > 1:
+        raise ValueError(f"docs-contract-reviewer: conflicting mappings {sorted(roles)}")
+    source = next(iter(roles), _DOCS_CONTRACT_SEED_PATH)
+    text = _review_source(root, source)
+    if source == _DOCS_CONTRACT_SEED_PATH:
+        required = ("Role: docs-contract-reviewer", "Category: review", "## Tool posture",
+                    "## Scope and independence", "## Check the promise", "## Verdict")
+        if not set(required).issubset(text.splitlines()) or not text.partition("## Verdict")[2].strip():
+            raise ValueError(f"docs-contract-reviewer: incomplete seed {source}")
+    body = text
+    if ":executable-review-evidence " in text:
+        # Share the renderer’s disposition, including legacy marker spellings.
+        from render_agent_surfaces import (
+            REVIEW_PROTOCOL_MARKER_BEGIN, REVIEW_PROTOCOL_MARKER_END,
+            _canonicalize_owned_markers, _upsert_review_protocol_region,
+        )
+        body = _canonicalize_owned_markers(text)
+        if (_upsert_review_protocol_region(body, "") is None
+                or REVIEW_PROTOCOL_MARKER_BEGIN not in body):
+            raise ValueError(f"docs-contract-reviewer: malformed protocol markers in {source}")
+        body = body.partition(REVIEW_PROTOCOL_MARKER_BEGIN)[0] + body.partition(REVIEW_PROTOCOL_MARKER_END)[2]
+    metadata = ("#", "Role:", "Category:", "Owner:", "Status:", "Last verified:",
+                "Canonical framework source:", "<!--")
+    if "This minimum carrier was materialized" in body or not any(
+        line.strip() and not line.strip().startswith(metadata)
+        for line in change_doc_checklist.comment_visible_lines(body.splitlines(), mask_literals_to_eof=True)
+    ):
+        raise ValueError(f"docs-contract-reviewer: unusable instructions in {source}")
+    return source, text
+
+
+def configured_docs_contract_text(root: Path, *, designated: str | None = None) -> str | None:
+    """Only explicit phase requirements can provision the missing canonical role."""
+    rel = "docs/workflow-config.json"
+    if not (root / rel).is_file():
+        return None
+    try:
+        config = json.loads(_review_source(root, rel))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{rel}: {exc}") from exc
+    if not isinstance(config, dict):
+        raise ValueError(f"{rel}: expected an object")
+    if not any("docs-contract-reviewer" in project_lanes_for_phase(config, phase)
+               for phase in ("prepare", "close")):
+        return None
+    source, text = docs_contract_brief(root, designated=designated)
+    return text if source == _DOCS_CONTRACT_SEED_PATH else None
 
 
 def migrate_wave_review_policy(value: object) -> dict[str, Any]:
@@ -925,14 +1114,14 @@ def _span_bullet_targets(line: str) -> tuple[str, ...]:
         # cannot be reused here because it has no space in its character
         # class, so the space tolerance is spent deliberately: a DIRECTORY
         # segment may contain spaces (this project's `<id> <slug>` artifacts),
-        # a basename may not, and an extension is never followed by more text.
+        # a basename may only use the contract ID separator in a maintained
+        # contract collection. An extension is never followed by more text.
+        basename = candidate.rsplit("/", 1)[-1]
         if (
             "/" not in candidate
             or not _is_declared_target(candidate)
             or _EXTENSION_THEN_MORE_RE.search(candidate) is not None
-            or (not candidate.endswith("/") and _WHITESPACE_RE.search(
-                candidate.rsplit("/", 1)[-1]
-            ) is not None)
+            or (_WHITESPACE_RE.search(basename) and not _CONTRACT_TARGET.fullmatch(candidate))
         ):
             return ()
         found.append(candidate)

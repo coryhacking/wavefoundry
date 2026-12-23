@@ -135,6 +135,50 @@ class ReviewPolicyReconcilerTests(unittest.TestCase):
                 self.assertIn("both tool-contract destinations exist", error.getvalue())
                 self.assertEqual([page.read_bytes(), sibling.read_bytes()], before)
 
+    def test_mcp_contract_name_drift_and_repair(self):
+        import contextlib
+        import io
+        from wave_lint_lib.core_validators import check_review_policy_carrier_parity
+
+        skip = frozenset(set(review_policy.REVIEW_POLICY_SURFACE_BLOCKS) - set(review_policy.TOOL_CONTRACT_PATHS))
+        for folder in ("docs/specs", "docs/architecture/contracts", "docs/architecture/contracts/sub"):
+            for prefix in ("", "26abc-contract "):
+                rel = f"{folder}/{prefix}mcp-tool-surface.md"
+                with self.subTest(rel=rel), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    page = root / rel
+                    page.parent.mkdir(parents=True)
+                    page.write_text("# Local promise  \n", encoding="utf-8")
+                    prepare = root / vocabulary_profile.prompt_doc("prepare-wave")
+                    prepare.parent.mkdir(parents=True, exist_ok=True)
+                    prepare.write_text(
+                        review_policy.REVIEW_POLICY_SURFACE_MARKER_BEGIN + "\n"
+                        + review_policy.REVIEW_POLICY_SURFACE_BLOCKS[vocabulary_profile.prompt_doc("prepare-wave")]
+                        + "\n" + review_policy.REVIEW_POLICY_SURFACE_MARKER_END + "\n", encoding="utf-8",
+                    )
+                    self.assertTrue(any(rel in error for error in check_review_policy_carriers(root)))
+
+                    def render():
+                        return render_agent_surfaces.reconcile_review_policy_surfaces(root, skip_paths=skip)
+                    self.assertEqual(render(), [rel])
+                    self.assertFalse(any(rel in error for error in check_review_policy_carriers(root)))
+                    clean = page.read_bytes() + b"Local appendix.  \n"
+                    self.assertIn(b"# Local promise  \n", clean)
+                    page.write_bytes(clean.replace(b"## Review-policy tool baseline", b"## Wrong"))
+                    self.assertTrue(any(rel in issue for issue in check_review_policy_carrier_parity(root)))
+                    self.assertEqual(render(), [rel])
+                    self.assertEqual(page.read_bytes(), clean)
+                    self.assertEqual(check_review_policy_carrier_parity(root), [])
+                    self.assertEqual(render(), [])
+                    other = page.with_name("27def-contract mcp-tool-surface.md")
+                    other.write_text("independent", encoding="utf-8")
+                    with contextlib.redirect_stderr(io.StringIO()) as error:
+                        self.assertEqual(render(), [])
+                    self.assertIn("Resolve", error.getvalue())
+                    self.assertIn("ambiguous", " ".join(check_review_policy_carrier_parity(root)))
+                    self.assertEqual(other.read_text(encoding="utf-8"), "independent")
+                    self.assertEqual(page.read_bytes(), clean)
+
     def test_direct_doc_policy_baselines_have_marker_owned_renderer_companions(self):
         direct_destinations = {
             carrier.destination
@@ -1767,6 +1811,27 @@ class ReviewLoopFrictionPolicyTests(unittest.TestCase):
             for doc in (self._PROSE_DOC.format(body=f"- `{path}`"), f"## Scope\n\nUpdates {path}.\n"):
                 with self.subTest(path=path, doc=doc):
                     self.assertEqual("docs-contract-reviewer" in self._lanes(doc), "contracts-old" not in root)
+
+    def test_mixed_contract_targets_keep_direct_selection(self):
+        marker = "**Review targets (repo-relative paths):**"
+        for folder in ("docs/specs", "docs/architecture/contracts", "docs/architecture/contracts/sub"):
+            for filename in ("checkout-api.md", "26abc-contract checkout-api.md"):
+                path = f"{folder}/{filename}"
+                for separator in ("\n- ", ", "):
+                    doc = self._PROSE_DOC.format(body=f"{marker}\n- `src/app.py`{separator}`{path}`")
+                    with self.subTest(path=path, separator=separator):
+                        self.assertEqual(review_policy.serialization_point_paths(doc), ("src/app.py", path))
+                        lanes, reasons = review_policy.select_required_review_lanes(
+                            requested_lanes=(), project_lanes=(), change_texts=(doc,))
+                        self.assertIn("code-reviewer", lanes)
+                        self.assertIn("docs-contract-reviewer", lanes)
+                        self.assertTrue(reasons["docs-contract-reviewer"][0].startswith("risk trigger:"))
+        for path in ("other/26abc-contract checkout-api.md", "docs/specs/file.md note",
+                     "docs/specs/changes/26abc-contract checkout-api.md",
+                     "docs/specs/26abc-contract invalid slug.md", "docs/specs/26abc-contract a.py",
+                     "docs/specs/26abc-contract a--b.md", "docs/specs/26abc-contract a.md extra"):
+            doc = self._PROSE_DOC.format(body=f"{marker}\n- `src/app.py`\n- `{path}`")
+            self.assertEqual(review_policy.serialization_point_paths(doc), ("src/app.py",), path)
 
     def test_prose_naming_a_directory_never_confers_adoption(self):
         """Field report: one sentence of prose emptied a required-lane roster.

@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-17
+Last verified: 2026-12-22
 
 Maps Wave Framework agent docs, personas, specialists, and factor agents to native agent platform files.
 
@@ -14,7 +14,11 @@ For a Codex or Claude Code assignment, consult the [model starting points and li
 
 For the tested Claude Code and Codex CLI dispatch modes, see the [reviewer context qualification results](../contributing/review-and-evals.md#reviewer-context-qualification), including the separate project-instruction observations.
 
+Use the local docs-contract reviewer when project policy requires this lane. Explicit lane configuration enables creation from seed 241. When a request or risk first selects the lane later, brief the independent reviewer from the full installed seed 241 if the role is absent. Keep the reviewed tree read-only.
+
 ## Auto-Investigate routing (code and documentation Q&A)
+
+Phase 2 installs Investigator at 2.5 and verifies it at 2.13.6 using a cited answer. Use the native Investigator subagent when the host supports delegation and permits it. Otherwise follow the role in session and record why. Keep direct lookups in the main session. Restore missing roles from seed 211 and run `wf render-surfaces` after repairing a role or shortcut. Check loaded commands separately after a host restart. Seed 241 supplies the docs-contract reviewer only where project policy selects it.
 
 **Canonical (all hosts):** `AGENTS.md` § **Codebase and documentation questions (auto-Investigate)** + `docs/agents/investigator.md`.
 

@@ -106,6 +106,9 @@ for _wll_key in list(sys.modules):
             "gen_codebase_map",
             "reconcile_scan",
             "render_platform_surfaces",
+            "install_prompt_manifest",
+            "docs_gardener",
+            "review_policy_reconcile",
             "sensor_runner",
             "index_source_guard",
             "path_containment",
@@ -3705,58 +3708,31 @@ class WaveIndex:
         return results, agent_reranked, vector_ms, rerank_ms, definition_boosted, second_hop_symbols, symbol_extraction_method, graph_related
 
     def get_seed(self, name: str) -> Optional[dict]:
+        """Only installed seeds carry text. An index-only candidate carries identity."""
         self._ensure_loaded()
-        name_lower = name.lower().strip()
-        # First: query the project SQLite docs layer for seed chunks (1p4ww: folded layer).
-        for table in filter(None, [
-            getattr(self, "_proj_docs_vector_layer", None),
-        ]):
-            try:
-                rows = _load_script("sqlite_vector_store").payload_rows(
-                    self.index_dir, table, predicate="kind = 'seed'"
-                )
-            except Exception:
-                rows = []
-            for row in rows:
-                chunk = {k: v for k, v in row.items() if k != "vector"}
-                path = chunk.get("path", "")
-                section = chunk.get("section") or ""
-                if name_lower in path.lower() or name_lower in section.lower():
-                    chunk["path"] = self._qualify_index_path(path)
-                    return chunk
+        path = _installed_seed_path(self.root, name)
+        if path is not None:
+            return {
+                "path": path.relative_to(self.root).as_posix(),
+                "kind": "seed",
+                "section": "preamble",
+                "text": _read_repo_text_checked(self.root, path, exact_file=True),
+                "_source": "disk_fallback",
+            }
 
-        # Wave 1p35d (1p35j): disk fallback. The index can be incomplete (some
-        # seed files exist in file_meta but never produce chunks — root cause
-        # in the chunker is out of scope for this change; this fallback makes
-        # seed_get robust regardless). Scan the seeds directory directly for a
-        # filename match. Match precedence: exact-number-prefix > substring.
-        seed_dirs: list[Path] = []
-        fw_dir = Path(self.root) / ".wavefoundry" / "framework" / "seeds"
-        if fw_dir.is_dir():
-            seed_dirs.append(fw_dir)
-        for seed_dir in seed_dirs:
-            try:
-                candidates = sorted(seed_dir.glob("*.prompt.md")) + sorted(seed_dir.glob("*.md"))
-            except OSError:
-                continue
-            # Dedupe by absolute path while preserving order.
-            seen: set[Path] = set()
-            ordered: list[Path] = []
-            for p in candidates:
-                if p in seen:
-                    continue
-                seen.add(p)
-                ordered.append(p)
-            # Pass 1: exact-number-prefix match (e.g., name='216' matches '216-reality-checker.prompt.md').
-            if name_lower and name_lower[0].isdigit():
-                for p in ordered:
-                    stem = p.name
-                    if stem.lower().startswith(name_lower + "-") or stem.lower().startswith(name_lower + "."):
-                        return _seed_chunk_from_disk(p, self.root)
-            # Pass 2: substring match on filename.
-            for p in ordered:
-                if name_lower in p.name.lower():
-                    return _seed_chunk_from_disk(p, self.root)
+        # Index consumers can still identify a unique named row in an
+        # index-only project. Never return indexed instructions or resolve
+        # numbers from a row. Only installed files can supply content.
+        query = name.strip().casefold()
+        table = getattr(self, "_proj_docs_vector_layer", None)
+        if table and query and not query.isdigit() and not (self.root / _SEED_DIRECTORY).exists():
+            rows = _load_script("sqlite_vector_store").payload_rows(
+                self.index_dir, table, predicate="kind = 'seed'"
+            )
+            matches = [row for row in rows if query in Path(row.get("path") or "").name.casefold()]
+            if len(matches) == 1:
+                row = matches[0]
+                return {"id": row["id"], "path": row["path"], "kind": "seed"}
         return None
 
     def closest_seed_names(self, name: str, limit: int = 3) -> list[str]:
@@ -3767,11 +3743,8 @@ class WaveIndex:
         directly so the suggestion works even when the index is empty/stale.
         """
         import difflib
-        fw_dir = Path(self.root) / ".wavefoundry" / "framework" / "seeds"
-        if not fw_dir.is_dir():
-            return []
         try:
-            stems = [p.name for p in fw_dir.glob("*.md")]
+            stems = [p.name for p in _seed_files(self.root)]
         except OSError:
             return []
         return difflib.get_close_matches(name, stems, n=limit, cutoff=0.4)
@@ -4423,6 +4396,10 @@ class McpRepoCache:
         runtime lock is not cached, so the next call runs the lookup again and
         reports the refusal again through ``refused``.
         """
+        # The role and its lookup conflicts live outside the prompt fingerprint.
+        # Recheck both on every request, including after a cached miss.
+        if shortcut.strip().casefold() in _INVESTIGATION_NAMES:
+            return get_prompt(self.root, shortcut, refused=refused)
         key = self._prompts_fingerprint()
         if self._prompt_key != key:
             self._prompt_cache = {}
@@ -4594,6 +4571,46 @@ def get_change(root: Path, change_id_prefix: str) -> Optional[str]:
 
 
 _PROMPT_SURFACE_MANIFEST_NAME = "prompt-surface-manifest.json"
+_INVESTIGATOR_ROLE = "docs/agents/investigator.md"
+_INVESTIGATION_NAMES = {"investigate", "wf-investigate"}
+_RETIRED_INVESTIGATION_NAMES = {"guru", "wf-guru", "auto-guru"}
+
+
+class _AmbiguousPrompt(ValueError):
+    """A fixed role name also identifies a project prompt."""
+
+
+def _check_role_collision(manifest: dict, wanted: str, names: dict) -> None:
+    def matches(phrases):
+        return any(isinstance(p, str) and p.strip().casefold() == wanted for p in phrases)
+
+    conflict = _AmbiguousPrompt(
+        f"Ambiguous prompt '{wanted}'. Rename the project shortcut or slug that conflicts "
+        f"with {_INVESTIGATOR_ROLE}."
+    )
+    for row in names.values():
+        if matches((row["slug"], row["shortcut"], *row["aliases"])):
+            raise conflict
+    # Check raw registrations too. Profile validation can reject a conflicting
+    # manifest before it reaches the resolved name table.
+    for key in ("public_prompt_surface", "public_prompts"):
+        rows = manifest.get(key)
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            doc = row.get("doc", row.get("path"))
+            if doc == _INVESTIGATOR_ROLE:
+                continue
+            aliases = row.get("aliases")
+            if (matches((row.get("shortcut"), row.get("command")))
+                    or isinstance(aliases, list) and matches(aliases)
+                    or doc == f"docs/prompts/{wanted}.prompt.md"):
+                raise conflict
+    applied = manifest.get("prompt_names")
+    if isinstance(applied, dict) and matches(applied.values()):
+        raise conflict
 
 
 def _profile_prompt_path(root: Path, shortcut: str) -> Optional[Path]:
@@ -4625,6 +4642,9 @@ def _profile_prompt_path(root: Path, shortcut: str) -> Optional[Path]:
         names = _vocab.repository_prompt_names(manifest if isinstance(manifest, dict) else {})
     except ValueError:
         names = _vocab.PROMPT_NAMES
+    if wanted in _INVESTIGATION_NAMES:
+        _check_role_collision(manifest if isinstance(manifest, dict) else {}, wanted, names)
+        return root / _INVESTIGATOR_ROLE
     key = next((key for key, row in names.items()
                 if wanted in (phrase.casefold() for phrase in
                               (row["shortcut"], *row["aliases"]))), None)
@@ -4640,6 +4660,9 @@ def _profile_prompt_path(root: Path, shortcut: str) -> Optional[Path]:
 def get_prompt(root: Path, shortcut: str, refused: Optional[list[str]] = None) -> Optional[str]:
     """The first prompt matching ``shortcut``, or ``None``.
 
+    The two fixed Investigator names resolve only to the project role.
+    Neither retired names nor a missing role fall through to migration prose.
+
     Wave 2134s (change 2134p): a shortcut or alias the vocabulary profile
     declares resolves to its own prompt first; a missing file there falls
     through silently to the file-name and content search below.
@@ -4652,24 +4675,28 @@ def get_prompt(root: Path, shortcut: str, refused: Optional[list[str]] = None) -
     special or oversized file) is skipped and recorded the same way.
     """
     shortcut_lower = shortcut.lower().strip()
-    prompts_dir = root / "docs" / "prompts"
-    if not prompts_dir.exists():
+    if shortcut_lower in _RETIRED_INVESTIGATION_NAMES:
         return None
+    prompts_dir = root / "docs" / "prompts"
 
-    def read(p: Path) -> Optional[str]:
+    def read(p: Path, *, exact_file: bool = False) -> Optional[str]:
         try:
-            return _read_repo_text_checked(root, p)
+            return _read_repo_text_checked(root, p, exact_file=exact_file)
+        except FileNotFoundError:
+            return None
         except RuntimeLockTargetRefused as exc:
             if refused is not None and exc.rel_path not in refused:
                 refused.append(exc.rel_path)
             return None
-        except contained_files.ContainedFileRefused:
+        except (OSError, UnicodeError):
             rel = _runtime_lock_target_rel(root, p)
             if refused is not None and rel not in refused:
                 refused.append(rel)
             return None
 
     declared = _profile_prompt_path(root, shortcut)
+    if declared == root / _INVESTIGATOR_ROLE:
+        return read(declared, exact_file=True)
     if declared is not None and declared.is_file():
         text = read(declared)
         if text is not None:
@@ -6766,29 +6793,70 @@ def code_search_response(index: WaveIndex, query: str, language: str = "", limit
     )
 
 
-def _seed_chunk_from_disk(path: Path, repo_root: Path) -> dict[str, Any]:
-    """Build a get_seed-shaped chunk by reading a seed file directly from disk.
+_SEED_DIRECTORY = ".wavefoundry/framework/seeds"
 
-    Used as fallback when the index doesn't have the seed (wave 1p35d / 1p35j).
-    """
+
+class _AmbiguousSeed(ValueError):
+    def __init__(self, matches: list[Path]):
+        self.names = sorted(p.name for p in matches)
+        super().__init__("Ambiguous seed. Use an exact filename from " + ", ".join(self.names))
+
+
+def _seed_files(root: Path) -> list[Path]:
+    """Enumerate only the installed directory, including for miss suggestions."""
+    directory = root / _SEED_DIRECTORY
     try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        text = ""
-    rel_path = str(path.relative_to(repo_root)) if path.is_absolute() and repo_root else str(path)
-    rel_path = rel_path.replace("\\", "/")
-    return {
-        "path": rel_path,
-        "kind": "seed",
-        "section": "preamble",
-        "text": text,
-        "_source": "disk_fallback",
-    }
+        fd = contained_files.open_contained_dir(root, _SEED_DIRECTORY, refuse_reparse=True)
+        if fd is None:
+            names = os.listdir(directory)
+        else:
+            try:
+                names = os.listdir(fd)
+            finally:
+                os.close(fd)
+    except FileNotFoundError:
+        return []
+    return [directory / name for name in names if name.endswith(".md")]
+
+
+def _installed_seed_path(root: Path, name: str) -> Optional[Path]:
+    query = name.strip().replace("\\", "/").casefold()
+    if not query:
+        return None
+    files = _seed_files(root)
+    if query.isdigit():
+        matches = [p for p in files if p.name.startswith((query + "-", query + "."))]
+    elif "/" in query:
+        matches = [p for p in files if query in
+                   (p.relative_to(root).as_posix().casefold(), p.as_posix().casefold())]
+    else:
+        matches = []
+        for path in files:
+            stem = path.stem.casefold()
+            slug = stem.removesuffix(".prompt")
+            if query in (path.name.casefold(), stem, slug, re.sub(r"^[0-9]+-", "", slug)):
+                matches.append(path)
+        if not matches:
+            matches = [p for p in files if query in p.name.casefold()]
+    if len(matches) > 1:
+        raise _AmbiguousSeed(matches)
+    return matches[0] if matches else None
 
 
 def seed_get_response(index: WaveIndex, name: str) -> dict[str, Any]:
     try:
         chunk = index.get_seed(name)
+    except _AmbiguousSeed as exc:
+        return _response(
+            "ok", {"name": name, "seed": None, "suggestions": exc.names},
+            diagnostics=[_diagnostic("seed_ambiguous", str(exc))],
+            next_tools=["seed_get"], usage=f"seed_get(name={exc.names[0]!r})",
+        )
+    except (OSError, UnicodeError, RuntimeLockTargetRefused) as exc:
+        diagnostic = (_runtime_lock_target_refused_diagnostic(exc.rel_path)
+                      if isinstance(exc, RuntimeLockTargetRefused)
+                      else _contained_refused_diagnostic(exc))
+        return _response("error", {"name": name, "seed": None}, diagnostics=[diagnostic])
     except IndexNotReadyError as exc:
         return _response(
             "error",
@@ -6804,7 +6872,7 @@ def seed_get_response(index: WaveIndex, name: str) -> dict[str, Any]:
             next_tools=["wf_help"],
             usage="wf_help(goal='search_docs')",
         )
-    if chunk is None:
+    if not chunk or not chunk.get("text"):
         # Wave 1p35d (1p35j): surface closest-name suggestions when a seed isn't found.
         suggestions = index.closest_seed_names(name)
         suggestion_msg = (
@@ -6832,6 +6900,9 @@ def seed_get_response(index: WaveIndex, name: str) -> dict[str, Any]:
                 "result_id": _result_id("seed", chunk),
                 "path": chunk["path"],
                 "trust_label": TRUSTED_FRAMEWORK,
+                # Put the check and fallback before the body for clients with display limits.
+                "content_bytes": len(chunk["text"].encode("utf-8")),
+                "recovery": f"If the client clips the content, read {chunk['path']} in full.",
                 "content": chunk["text"],
             },
         },
@@ -7392,15 +7463,31 @@ def _archived_wave_response(root: Path, wave_id_s: str, archived_waves: list[dic
     )
 
 
+def _prompt_refused_diagnostic(rel: str) -> dict[str, Any]:
+    if rel == _INVESTIGATOR_ROLE:
+        return _diagnostic(
+            "repo_file_refused",
+            f"Refused {rel}. Restore a nonempty UTF-8 role in an ordinary file "
+            "without links or runtime lock targets.",
+        )
+    return _runtime_lock_target_refused_diagnostic(rel)
+
+
 def wf_get_prompt_response(root: Path, shortcut: str, cache: Optional[McpRepoCache] = None) -> dict[str, Any]:
     # Wave 1zxnz (1zx02): candidates that resolve to a runtime lock are skipped
     # and reported, on a miss beside ``prompt_not_found`` and on a hit as a warning.
     refused: list[str] = []
-    text = (
-        cache.get_prompt_text_cached(shortcut, refused=refused)
-        if cache
-        else get_prompt(root, shortcut, refused=refused)
-    )
+    try:
+        text = (
+            cache.get_prompt_text_cached(shortcut, refused=refused)
+            if cache
+            else get_prompt(root, shortcut, refused=refused)
+        )
+    except _AmbiguousPrompt as exc:
+        return _response(
+            "ok", {"shortcut": shortcut, "prompt": None},
+            diagnostics=[_diagnostic("prompt_ambiguous", str(exc))],
+        )
     if text is None:
         return _response(
             "ok",
@@ -7412,7 +7499,7 @@ def wf_get_prompt_response(root: Path, shortcut: str, cache: Optional[McpRepoCac
                     recovery_tools=["docs_search"],
                     recovery_usage=f"docs_search(query={shortcut!r}, kind='prompt')",
                 ),
-                *(_runtime_lock_target_refused_diagnostic(rel) for rel in refused),
+                *(_prompt_refused_diagnostic(rel) for rel in refused),
             ],
             next_tools=["docs_search"],
             usage=f"docs_search(query={shortcut!r}, kind='prompt')",
@@ -17121,7 +17208,7 @@ def _refuse_runtime_lock_target(root: Path, path: Path) -> None:
         raise RuntimeLockTargetRefused(_runtime_lock_target_rel(root, path))
 
 
-def _read_repo_text_checked(root: Path, path: Path) -> str:
+def _read_repo_text_checked(root: Path, path: Path, *, exact_file: bool = False) -> str:
     """Read ``path`` as UTF-8 text unless it resolves to a runtime lock.
 
     Wave 1zxnz (1zx02): the one checked reader for the handoff, prompt and
@@ -17132,19 +17219,25 @@ def _read_repo_text_checked(root: Path, path: Path) -> str:
     special file or an oversized file raises ``ContainedFileRefused`` (an
     ``OSError`` with a path-free cause), and a missing file raises
     ``FileNotFoundError``. Text decodes as ``read_text`` did (strict UTF-8,
-    universal newlines).
+    universal newlines). For fixed role and seed files, refuse links and
+    blank documents and preserve the original line endings.
     """
-    return _read_repo_text_and_stat(root, path)[0]
+    return _read_repo_text_and_stat(root, path, exact_file=exact_file)[0]
 
 
-def _read_repo_text_and_stat(root: Path, path: Path) -> "tuple[str, os.stat_result]":
+def _read_repo_text_and_stat(
+    root: Path, path: Path, *, exact_file: bool = False
+) -> "tuple[str, os.stat_result]":
     """``_read_repo_text_checked`` plus the ``fstat`` of the descriptor read
     (the handoff's mtime comes from the file read, not a following ``stat``)."""
     _refuse_runtime_lock_target(root, path)
     data, opened = contained_files.read_contained(
-        root, path, max_bytes=contained_files.DEFAULT_MAX_BYTES
+        root, path, max_bytes=contained_files.DEFAULT_MAX_BYTES, follow_links=not exact_file
     )
-    return _decode_repo_text(data), opened
+    text = data.decode("utf-8") if exact_file else _decode_repo_text(data)
+    if exact_file and not text.strip():
+        raise contained_files.ContainedFileRefused("empty document")
+    return text, opened
 
 
 def _decode_repo_text(data: bytes) -> str:
@@ -25347,6 +25440,10 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
     def seed_get(name: str, **kwargs: Any) -> dict[str, Any]:
         """Retrieve a framework seed prompt by name or partial slug.
 
+        Use the exact installed number or filename for a specific seed. Compare
+        the UTF-8 length with content_bytes. If the client clips the result,
+        read the complete installed file at the returned path.
+
         Prefer when: you know the seed name or number. Use docs_search instead when searching for seed content by concept.
 
         Args:
@@ -25358,9 +25455,7 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
                 bad["data"].setdefault("search_mode", None)
                 bad["data"].setdefault("fallback_reason", None)
             return bad
-        # 1sed6 seqlock read (review fix): seed_get reads indexed chunks (with
-        # a sanctioned disk fallback), so it takes the same whole-operation
-        # fence as docs_search — unconditional post-compare, None pre allowed.
+        # Preserve the whole-operation epoch fence even for installed file reads.
         import sqlite_runtime as runtime
         try:
             _tok = _epoch_state(get_handler().root, propagate_runtime_errors=True)
@@ -29481,11 +29576,15 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
     def resource_prompt(slug: str) -> str:
         """Return the prompt document matching the given slug."""
         refused: list[str] = []
-        text = get_prompt(get_handler().root, slug, refused=refused)
+        try:
+            text = get_prompt(get_handler().root, slug, refused=refused)
+        except _AmbiguousPrompt as exc:
+            return f"# Ambiguous prompt\n\n{exc}\n"
         if text is None:
             refused_note = "".join(
                 f"\n`{rel}` was refused and not opened (it resolves to a framework runtime "
                 "lock, a link leaving the repository, or a special or oversized file).\n"
+                if rel != _INVESTIGATOR_ROLE else f"\n{_prompt_refused_diagnostic(rel)['message']}\n"
                 for rel in refused
             )
             return f"# Not Found\n\nNo prompt found matching `{slug}`. Use `wf_get_prompt(shortcut=...)` for structured lookup.\n" + refused_note
@@ -29505,27 +29604,17 @@ def register_mcp_surface(mcp: Any, get_handler: Any) -> None:
         which also removes it from the epoch-fencing surface entirely
         (resources have no envelope to carry a discard).
         """
-        seeds_dir = get_handler().root / ".wavefoundry" / "framework" / "seeds"
-        if seeds_dir.exists():
-            slug_lower = slug.lower().strip()
-            # Exact stem match first, then substring.
-            candidates = sorted(seeds_dir.glob("*.md"))
-            for p in candidates:
-                if p.stem.lower() == slug_lower:
-                    try:
-                        return _read_repo_text_checked(get_handler().root, p)
-                    except RuntimeLockTargetRefused as exc:
-                        return _runtime_lock_refused_markdown(exc.rel_path)
-                    except contained_files.ContainedFileRefused as exc:
-                        return _contained_refused_markdown(exc)
-            for p in candidates:
-                if slug_lower in p.stem.lower():
-                    try:
-                        return _read_repo_text_checked(get_handler().root, p)
-                    except RuntimeLockTargetRefused as exc:
-                        return _runtime_lock_refused_markdown(exc.rel_path)
-                    except contained_files.ContainedFileRefused as exc:
-                        return _contained_refused_markdown(exc)
+        root = get_handler().root
+        try:
+            path = _installed_seed_path(root, slug)
+            if path is not None:
+                return _read_repo_text_checked(root, path, exact_file=True)
+        except _AmbiguousSeed as exc:
+            return f"# Ambiguous seed\n\n{exc}\n"
+        except RuntimeLockTargetRefused as exc:
+            return _runtime_lock_refused_markdown(exc.rel_path)
+        except (OSError, UnicodeError) as exc:
+            return _contained_refused_markdown(exc)
         return f"# Not Found\n\nNo seed found matching `{slug}`. Use `seed_get(name=...)` for structured lookup.\n"
 
     @mcp.resource(

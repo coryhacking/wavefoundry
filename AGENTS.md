@@ -16,13 +16,15 @@ Before editing any repository code or framework seeds, read the **Stage Gate (re
 
 ## Codebase and documentation questions (auto-Investigate)
 
-Operators do **not** need to say **Investigate** or **Ask codebase** for questions about how this repository's **code** or **documentation** works.
+Operators do **not** need to say **Investigate** for questions about how this repository's **code** or **documentation** works.
 
 You may call the `code_*` retrieval tools directly at any time. The question is whether a user's question also needs the Investigator workflow.
 
 **Pre-flight question — ask this before responding to any user message:** *does answering this need an investigation of how code or documentation works: a how-or-why question about a mechanism, usually across files?* If yes, use the Investigator workflow below. If a direct lookup answers it (where something is defined, the value of one setting), call the `code_*` tools directly. Surface forms vary infinitely ("how does X work", "tell me about X", "walk me through X", "I want to understand X", "describe the Y flow"); intent does not. Apply the intent check on every message, not just messages that obviously match a phrase pattern.
 
 When the answer is yes (the message is primarily about **understanding or explaining** how source code or project docs work — including architecture, behavior contracts, framework scripts, seeds, and `docs/` content) and is **not** a wave lifecycle shortcut from `docs/prompts/index.md` (**Plan spec**, **Implement wave**, **Close wave**, etc.), adopt the **Investigate** workflow:
+
+Use the native Investigator subagent when the host supports delegation and permits it. Otherwise follow the role in session and record why. Keep direct lookups in the main session.
 
 1. Read and follow `docs/agents/investigator.md` (question classification, retrieval loop, mechanism completeness, citations).
 2. When MCP is available, use `code_ask(question)` for cross-cutting code questions and `docs_search` for documentation-heavy questions per Investigator's classification table.
@@ -58,11 +60,11 @@ Explicit shortcut **Investigate** remains available in `docs/prompts/index.md` w
 |------|-----|-------------------|
 | **1 — Canonical** | All hosts (Cursor, Claude Code, Codex, Copilot, Windsurf, Junie, Air, Warp, Antigravity, …) | This section + `docs/agents/investigator.md`; Wavefoundry MCP when attached (`code_ask`, `docs_search`, …) |
 | **2 — Thin pointer** | Each host's entry file (`CLAUDE.md`, `.cursor/rules/project-context.mdc`, `.junie/guidelines.md`, `.github/copilot-instructions.md`, `WARP.md`, …) | One guardrail bullet pointing at tier 1 — no duplicated workflow text |
-| **3 — Optional native** | Only when the host supports that affordance | Extra routing (rules, subagents, skills) — **enhances** tier 1; does not replace it |
+| **3 — Host native** | Only when the host supports that affordance | Extra routing (rules, subagents, skills) — **enhances** tier 1; does not replace it |
 
-**Optional native surfaces** (Investigator surfaces seed when `docs/agents/investigator.md` exists; see `docs/agents/platform-mapping.md`):
+**Native surfaces** (install Investigator in Phase 2 and render supported wrappers for enabled hosts; see `docs/agents/platform-mapping.md`):
 
-| Host | Optional surface | MCP registration |
+| Host | Native surface | MCP registration |
 |------|------------------|------------------|
 | Cursor | `.cursor/rules/auto-investigate.mdc` | `.cursor/mcp.json` |
 | Claude Code | `.claude/agents/investigator.md` | `.mcp.json` (repo root) |

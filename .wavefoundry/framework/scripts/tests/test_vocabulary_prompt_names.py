@@ -517,6 +517,15 @@ class ValidationTests(unittest.TestCase):
         self.assertIn(repr(key), message)
         return message
 
+    def test_investigator_lookup_names_cannot_be_reassigned(self):
+        key = "prepare-wave"
+        good = {"slug": "prepare-task", "shortcut": "Prepare task"}
+        self.assertEqual(vocabulary_profile.prompt_name_errors({key: good}), [])
+        for name in ("investigate", "wf-investigate"):
+            for override in ({"slug": name}, {"shortcut": name.upper()}, {"aliases": [name]}):
+                with self.subTest(override=override):
+                    self._refused({key: {**good, **override}}, key)
+
     def test_each_rule_is_refused(self) -> None:
         good = {"slug": "plan-task", "shortcut": "Plan task"}
         cases = {

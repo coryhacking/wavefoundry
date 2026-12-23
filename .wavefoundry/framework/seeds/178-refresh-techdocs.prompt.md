@@ -45,7 +45,7 @@ The `technical-writer` specialist coordinates this step (its role doc: precision
 | `software-architect` or `architecture-reviewer` | The current-state and boundary narrative; verification of every dogfood edit under `docs/architecture/` | The writer restates only what `docs/ARCHITECTURE.md` and its children already state, with citations |
 | `security-reviewer` | The security posture summary, sourced from `docs/SECURITY.md` and the threat model when present; never inventing controls | Omit the posture section rather than guessing; say so |
 | `qa-reviewer` or `reality-checker` | Verification of every claim that names behavior | The writer verifies against the tree and marks each claim as writer-verified |
-| `docs-contract-reviewer` (existing-only per seed 100) | Signoff that the pages match the code and the behavior contracts, including the audience invariant below | `qa-reviewer` or the writer performs and names the docs-contract check |
+| `docs-contract-reviewer` (when available) | Check the pages against the code, behavior contracts and audience invariant below | `qa-reviewer` or the writer performs and names the docs-contract check for these pages only |
 
 The writer then authors or refreshes the published pages: `docs/index.md` (landing narrative), `docs/references/project-overview.md`, `docs/ARCHITECTURE.md` and its `docs/architecture/*` children, `docs/references/*`. Rules:
 
@@ -68,6 +68,8 @@ These required checks stay inside Wavefoundry's declared Python tool environment
 - Report what was written, what each supplier verified, which lanes degraded and how, and what remains for the operator (the checklist below).
 
 ### Recording boundary
+
+If the current roster requires independent docs-contract review, follow seed 007 to brief that reviewer separately. Neither the writer’s nor QA’s page check satisfies the required lane.
 
 The writer and every supplier return facts to the coordinating agent; none of them writes wave state. Outside an open wave, the docs-contract check is reported to the operator as a fact. Inside an open wave, the lifecycle coordinator records the facts through `wf_review_event`: inside the `observed` / `artifact_or_test_id` of that lane's whole-wave delivery approval, or as a `finding` record that states how the fact was verified (`evidence.execution_status`) when there is a proposition to record. Never record a standalone page-only `approval:docs-contract-reviewer` for this workflow, which would pre-satisfy a required lane, and never treat a `run` event as evidence (it is an empty cycle marker).
 

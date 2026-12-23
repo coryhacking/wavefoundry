@@ -17,6 +17,7 @@ import investigator_migration as migration
 import render_agent_surfaces as renderer
 import upgrade_extensions as extension
 import upgrade_wavefoundry as upgrade
+import vocabulary_profile
 
 ROLE = "docs/agents/guru.md"
 TARGET = "docs/agents/investigator.md"
@@ -32,6 +33,134 @@ FILES = {
 }
 
 
+def _snapshot(root):
+    return {
+        path: path.readlink() if path.is_symlink() else path.read_bytes() if path.is_file() else None
+        for path in root.rglob("*")
+    }
+
+
+class HistoricalGuruTests(unittest.TestCase):
+    """Full render at 5852e869 with docs/agents/guru.md and four host directories.
+
+    The fixture stores the one varying line per file for each original render.
+    Use tests/record_layout_support.apply_profile on separate scripts copies
+    for second and prompt-names. The custom overrides are below.
+    """
+
+    def project(self, profile):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        fixture = Path(__file__).parent / "fixtures/guru-5852e869.fixture"
+        files = json.loads(fixture.read_text(encoding="utf-8"))
+        # Claude and shared skills were byte-identical in each capture.
+        files[SKILLS[0]] = files[SKILLS[1]]
+        for rel, parts in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes("".join([
+                *parts["before"], parts["shortcut_line"][profile], *parts["after"]
+            ]).encode())
+        (root / ROLE).parent.mkdir(parents=True)
+        (root / ROLE).write_bytes(
+            b"# Guru\n\nOwner: Engineering\nStatus: active\nRole: guru\nCategory: specialist\n"
+            b"Last verified: 2026-11-30\n\nShortcut: **`Guru`** | MCP tool: **`code_ask`**\n"
+            b"\n## Project notes\n\nKeep GuruService intact.\n"
+        )
+        return root
+
+    def check_render(self, root):
+        before = _snapshot(root)
+        preview = renderer.check_investigator_surfaces(root)
+        self.assertEqual(before, _snapshot(root))
+        self.assertCountEqual(preview, FILES)
+        written = renderer.render_agent_surfaces(root, upgrade_baselines=True)
+        for rel in preview:
+            self.assertIn(rel, written)
+            self.assertFalse((root / rel).exists())
+        for rel in [".claude/agents/investigator.md", ".cursor/rules/auto-investigate.mdc",
+                    *(s.replace("wf-guru", "wf-investigate") for s in SKILLS)]:
+            self.assertIn(rel, written)
+            self.assertIn(b"docs/agents/investigator.md", (root / rel).read_bytes())
+        role = (root / TARGET).read_bytes()
+        self.assertIn(b"Role: investigator\n", role)
+        self.assertIn(b"## Project notes\n\nKeep GuruService intact.\n", role)
+        stable = _snapshot(root)
+        self.assertEqual([], renderer.check_investigator_surfaces(root))
+        self.assertEqual([], renderer.render_agent_surfaces(root, upgrade_baselines=True))
+        self.assertEqual(stable, _snapshot(root))
+
+    def test_pre_rename_profiles(self):
+        for profile in ("stock", "second", "prompt-names"):
+            with self.subTest(profile=profile):
+                self.check_render(self.project(profile))
+
+    def check_refusal(self, root, rel):
+        before = _snapshot(root)
+        for caller in (renderer.check_investigator_surfaces,
+                       lambda path: renderer.render_agent_surfaces(path, upgrade_baselines=True)):
+            with self.assertRaises(RuntimeError) as error:
+                caller(root)
+            self.assertIn(rel, str(error.exception))
+            self.assertIn("rerun", str(error.exception))
+            self.assertEqual(before, _snapshot(root))
+
+    def test_only_recognized_shortcuts(self):
+        root = self.project("custom")
+        self.check_refusal(root, CLAUDE)
+        overrides = {key: {"slug": "my-" + key, "shortcut": "My " + key}
+                     for key in ("plan-change", "implement-wave", "close-wave", "prepare-wave")}
+        with patch.multiple(vocabulary_profile, PROMPT_NAME_OVERRIDES=overrides,
+                            PROMPT_NAMES=vocabulary_profile.derive_prompt_names(overrides)):
+            self.check_render(root)
+
+    def test_repository_planning_name_in_preview_and_apply(self):
+        # The second profile can retain a registered project planning name.
+        root = self.project("manifest")
+        manifest = root / "docs/prompts/prompt-surface-manifest.json"
+        manifest.parent.mkdir()
+        manifest.write_text(json.dumps({
+            "prompt_names": {"plan-change": "plan-rollout"},
+            "public_prompt_surface": [
+                {"doc": "docs/prompts/plan-rollout.prompt.md", "shortcut": "Plan rollout"},
+            ],
+        }), encoding="utf-8")
+        with patch.multiple(vocabulary_profile, ITEM_NAME="Wave", CONTAINER_NAME="Set",
+                            PROMPT_NAME_OVERRIDES={}):
+            self.check_render(root)
+
+    def test_one_edited_line_blocks_every_write(self):
+        for rel, old, new in [
+            (CLAUDE, b"tools: Read", b"tools: Write, Read"),
+            (CURSOR, b"Plan task", b"Plan local task"),
+            (SKILLS[0], b"Implement parcel", b"Implement wave"),
+            (SKILLS[1], b"## Trigger", b"## Local trigger"),
+            (SKILLS[2], b"## Instructions", b"## Local instructions"),
+        ]:
+            with self.subTest(rel=rel):
+                root = self.project("prompt-names")
+                path = root / rel
+                data = path.read_bytes()
+                self.assertIn(old, data)
+                path.write_bytes(data.replace(old, new, 1))
+                self.check_refusal(root, rel)
+
+    def test_conflicting_destination(self):
+        root = self.project("second")
+        rel = ".cursor/rules/auto-investigate.mdc"
+        (root / rel).write_bytes(b"local rule")
+        self.check_refusal(root, rel)
+
+    def test_linked_native_source(self):
+        root = self.project("second")
+        path = root / SKILLS[-1]
+        path.rename(root / "outside-skill")
+        try:
+            path.symlink_to(root / "outside-skill")
+        except OSError as exc:
+            self.skipTest(str(exc))
+        self.check_refusal(root, SKILLS[-1])
+
+
 class InvestigatorMigrationTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -45,10 +174,7 @@ class InvestigatorMigrationTests(unittest.TestCase):
         }))
 
     def snapshot(self):
-        return {
-            path: path.readlink() if path.is_symlink() else path.read_bytes() if path.is_file() else None
-            for path in self.root.rglob("*")
-        }
+        return _snapshot(self.root)
 
     def assert_blocked(self, rel):
         before = self.snapshot()
@@ -298,14 +424,17 @@ class InvestigatorMigrationTests(unittest.TestCase):
     def test_fresh_and_already_migrated_render(self):
         for rel in FILES:
             (self.root / rel).unlink()
-        self.assertEqual(renderer.check_investigator_surfaces(self.root), [])
-        (self.root / TARGET).write_bytes(b"# Investigator\nProject investigation policy.\n")
+        self.assertEqual(renderer.check_investigator_surfaces(self.root), [TARGET])
+        self.assertFalse((self.root / TARGET).exists())
+        policy = (b"# Investigator\n\nOwner: Engineering\nStatus: active\nRole: investigator\n"
+                  b"Category: specialist\nLast verified: 2026-12-15\n\nProject investigation policy.\n")
+        (self.root / TARGET).write_bytes(policy)
         renderer.render_agent_surfaces(self.root)
         state = self.snapshot()
         self.assertEqual(renderer.check_investigator_surfaces(self.root), [])
         renderer.render_agent_surfaces(self.root)
         self.assertEqual(self.snapshot(), state)
-        self.assertTrue((self.root / TARGET).read_bytes().startswith(b"# Investigator\nProject investigation policy."))
+        self.assertTrue((self.root / TARGET).read_bytes().startswith(policy))
         self.assertFalse((self.root / ROLE).exists())
 
     def test_comments_and_fences_preserve_examples_and_report_live_callers(self):
@@ -552,7 +681,8 @@ class InvestigatorMigrationTests(unittest.TestCase):
         destination.unlink()
         renderer.render_agent_surfaces(self.root, upgrade_baselines=True)
         self.assertEqual([], renderer.render_agent_surfaces(self.root))
-        self.assertEqual(b"local rule", guidance.read_bytes())
+        self.assertTrue(guidance.read_bytes().startswith(b"local rule\n\n## Codebase and documentation questions"))
+        self.assertEqual(1, guidance.read_bytes().count(b"local rule"))
 
     def test_local_routing_guidance_outside_markers_blocks_migration(self):
         for rel in ("CLAUDE.md", ".cursor/rules/project-context.mdc", ".junie/guidelines.md",

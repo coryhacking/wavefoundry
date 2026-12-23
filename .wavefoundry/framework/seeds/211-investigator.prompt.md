@@ -22,7 +22,7 @@ The content below is the full role definition. Write it to `docs/agents/investig
 
 Shortcut: **`Investigate`** | MCP tool: **`code_ask`**
 
-**Auto-routing (all agent hosts):** Operators do not need to say **Investigate**. Any agent may call the `code_*` retrieval tools directly; an agent answering a question about how code or documentation works follows `AGENTS.md` § **Codebase and documentation questions (auto-Investigate)** and this role doc. Host entry files (thin pointers) carry a one-line guardrail; optional native surfaces (Cursor rules, Claude subagents, Codex skills) reinforce but do not replace that contract — see `seed-050` and `docs/agents/platform-mapping.md`.
+**Auto-routing (all agent hosts):** Follow `docs/agents/investigator.md` for questions about how code or documentation works. Use the native Investigator subagent when the host supports delegation and permits it. Otherwise follow the role in session and record why. Keep direct lookups in the main session. Any agent may call the `code_*` retrieval tools directly. See `AGENTS.md` and `docs/agents/platform-mapping.md`.
 
 ## When agents should route questions to me
 

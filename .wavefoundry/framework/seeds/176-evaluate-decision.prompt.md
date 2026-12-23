@@ -96,7 +96,13 @@ This either confirms the future path is low-friction, or surfaces hidden couplin
 
 ### Phase 5 — ADR
 
-Write the ADR after the operator interview and feasibility check, not before. The interview frequently changes the framing materially.
+After the operator interview and feasibility check, consult `docs/architecture/decisions/README.md`. Keep an existing decision's ID and path on revision.
+
+For a new decision, choose a kebab-case slug. `wf lifecycle-id --kind adr --slug <slug>` previews a stem without reserving an ID or writing a file.
+
+Complete a separate draft from `docs/architecture/decisions/template.md`, leaving `<id>` in the `# <id>-adr` heading. From the repository root, pipe the finished Markdown to `wf lifecycle-id --kind adr --slug <slug> --create-in docs/architecture/decisions`. Under the lifecycle lock the command rechecks prefixes, fills in the heading and saves the page without overwriting.
+
+Use the final stem printed on success, which may differ from the preview. Append only `.md` to locate `docs/architecture/decisions/<prefix>-adr <slug>.md`. Link that saved file from the README index using `%20` for the space. On failure or interruption, check the directory and index before retrying. Repair a missing link without publishing again.
 
 A complete ADR from this process includes:
 

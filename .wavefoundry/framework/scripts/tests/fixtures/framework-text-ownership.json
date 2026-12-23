@@ -85,6 +85,7 @@
     "scripts/inference_provider.py",
     "scripts/install_audit.py",
     "scripts/install_log_lib.py",
+    "scripts/install_prompt_manifest.py",
     "scripts/investigator_migration.py",
     "scripts/lexical_ranking_eval.py",
     "scripts/lifecycle_gate_support.py",
@@ -292,6 +293,8 @@
     "scripts/tests/test_distribution_seams.py",
     "scripts/tests/test_doc_drift.py",
     "scripts/tests/test_docs_constants_lint.py",
+    "scripts/tests/test_docs_contract_lifecycle.py",
+    "scripts/tests/test_docs_contract_reviewer.py",
     "scripts/tests/test_docs_gardener.py",
     "scripts/tests/test_docs_lint.py",
     "scripts/tests/test_events_only_residue_census.py",
@@ -567,6 +570,7 @@
     "seeds/238-framework-config-review.prompt.md",
     "seeds/239-qa-reviewer.prompt.md",
     "seeds/240-memory-review.prompt.md",
+    "seeds/241-docs-contract-reviewer.prompt.md",
     "seeds/250-migrate-existing-wave-project.prompt.md"
   ]
 }

@@ -10,6 +10,7 @@ import stat
 import sys
 
 import contained_files
+import vocabulary_profile
 
 _ROLE = "docs/agents/guru.md"
 LEGACY_CODEX = ".codex/skills/auto-guru/SKILL.md"
@@ -27,7 +28,17 @@ _NATIVE = {
 # In particular, neither a matching description nor a recognizable tool list
 # proves ownership of the surrounding host file.
 _SKILL = "1191f7205ae0ca8a8f894aa7fa61224e874764d96c878a0b12896af6bba760a5"
+# Stock output of render_agent_surfaces at 5852e869. Only these whole files
+# have verified shortcut variants. Older hashes below remain exact matches.
+_PRE_RENAME = {
+    ".claude/agents/guru.md": "82f83d5ccf0b34776f3b8df5452081d9a7eec9b9da0d1de2a034133972ee3a37",
+    ".cursor/rules/auto-guru.mdc": "6fafeb2a7aae0c41a06189d9c93c33fa2fdc1ac4b03f9c76d51c65aaf4d00bbc",
+    ".agents/skills/wf-guru/SKILL.md": _SKILL,
+    ".claude/skills/wf-guru/SKILL.md": _SKILL,
+    ".codex/skills/wf-guru/SKILL.md": "ec70232fcf24db89449a1912dc4c872c8a045dbd221e36ffcdfc584954a0b570",
+}
 _SHIPPED = {
+    **{rel: {digest} for rel, digest in _PRE_RENAME.items()},
     # Pre-namespace Codex versions from 07e9dd17 through 3870201b.
     LEGACY_CODEX: {
         "fdb313e8ee3df4d83a698a0e98e85df26d5b496dc8b1ad955321f58a7727d945",
@@ -38,22 +49,9 @@ _SHIPPED = {
         "314ca2c2a0fde8ec482a1f5573617abc587cc877e50b9356977ec14f513bf17d",
     },
     _ROLE: {"31797840f7422f1393fa1f4abcba29bda7b94d10fe35d5dd9453ec2042319889"},
-    ".claude/agents/guru.md": {
-        "82f83d5ccf0b34776f3b8df5452081d9a7eec9b9da0d1de2a034133972ee3a37",
-        "cbc943959af45bc6066ec87e70634cb2c34f1a57f4d5cc3e8ef33f087a5793cc",
-    },
-    ".cursor/rules/auto-guru.mdc": {
-        "6fafeb2a7aae0c41a06189d9c93c33fa2fdc1ac4b03f9c76d51c65aaf4d00bbc",
-    },
-    ".agents/skills/wf-guru/SKILL.md": {_SKILL},
-    ".claude/skills/wf-guru/SKILL.md": {
-        _SKILL,
-        "b58c1bfc6a11dae35a2e2e15287bb1ace78dd7ac74f1b2ae829db8e147837540",
-    },
-    ".codex/skills/wf-guru/SKILL.md": {
-        "ec70232fcf24db89449a1912dc4c872c8a045dbd221e36ffcdfc584954a0b570",
-    },
 }
+_SHIPPED[".claude/agents/guru.md"].add("cbc943959af45bc6066ec87e70634cb2c34f1a57f4d5cc3e8ef33f087a5793cc")
+_SHIPPED[".claude/skills/wf-guru/SKILL.md"].add("b58c1bfc6a11dae35a2e2e15287bb1ace78dd7ac74f1b2ae829db8e147837540")
 
 
 def _blocked(rel: str, reason: str) -> RuntimeError:
@@ -76,7 +74,35 @@ def _read(root: Path, rel: str) -> tuple[bytes, os.stat_result] | None:
         raise _blocked(rel, "unreadable, linked or non-regular path") from exc
 
 
-def _digest(rel: str, data: bytes) -> str:
+def _active_shortcuts() -> tuple[str, ...]:
+    return tuple(vocabulary_profile.shortcut(key) for key in
+                 ("plan-change", "implement-wave", "close-wave", "prepare-wave"))
+
+
+def _historical_shortcuts(rel: str, lf: bytes, shortcuts: tuple[str, ...]) -> bytes:
+    """Reverse only the exact lifecycle list rendered for a known vocabulary."""
+    def clause(plan, implement, close, prepare):
+        if rel == ".cursor/rules/auto-guru.mdc":
+            return f"(**{plan}**, **{implement}**, **{close}**, etc.).".encode()
+        extra = f", {prepare}" if rel == ".claude/agents/guru.md" else ""
+        return f"({plan}, {implement}, {close}{extra}, etc.).".encode()
+
+    stock = clause("Plan spec", "Implement wave", "Close wave", "Prepare wave")
+    # The departing profile can differ from the installed one. Never infer
+    # arbitrary shortcut text from the native file that would be deleted.
+    for variant in (
+        clause("Plan wave doc", "Implement wave", "Close wave", "Prepare wave"),
+        clause("Plan task", "Implement parcel", "Close parcel", "Prepare batch"),
+        clause(*shortcuts),
+    ):
+        if variant != stock and variant in lf:
+            canonical = lf.replace(variant, stock, 1)
+            if hashlib.sha256(canonical).hexdigest() == _PRE_RENAME[rel]:
+                return canonical
+    return lf
+
+
+def _digest(rel: str, data: bytes, shortcuts: tuple[str, ...] = ()) -> str:
     lf = data.replace(b"\r\n", b"\n")
     if rel == _ROLE:
         # Only the installation date varies. Compare against the shipped date
@@ -96,6 +122,8 @@ def _digest(rel: str, data: bytes) -> str:
         while lines and not lines[-1].strip(b" \t"):
             lines.pop()
         lf = b"\n".join(lines) + b"\n"
+        if rel in _PRE_RENAME:
+            lf = _historical_shortcuts(rel, lf, shortcuts or _active_shortcuts())
     return hashlib.sha256(lf).hexdigest()
 
 
@@ -495,7 +523,15 @@ def _verify_target(root, target, replacement, identity, owner, mode):
 def migrate_investigator(root: Path, *, dry_run: bool = False,
                          notices: list[str] | None = None) -> list[str]:
     """Preflight the entire rename, leaving native replacements to the renderer."""
+    from render_agent_surfaces import _repository_prompt_scope
+
+    # A standalone upgrade preview needs the same registered names as apply.
+    @_repository_prompt_scope
+    def shortcuts_for(repo_root):
+        return _active_shortcuts()
+
     legacy = legacy_codex_bytes(root)
+    shortcuts = ()
     replacement = None
     sources = {}
     folders = {}
@@ -503,7 +539,9 @@ def migrate_investigator(root: Path, *, dry_run: bool = False,
         source = _read(root, rel)
         if source is None:
             continue
-        shipped = _digest(rel, source[0]) in _SHIPPED[rel]
+        if rel in _NATIVE and not shortcuts:
+            shortcuts = shortcuts_for(root)
+        shipped = _digest(rel, source[0], shortcuts) in _SHIPPED[rel]
         if rel == _ROLE:
             replacement = _rewrite(source[0]) if shipped else _custom_role(source[0], notices)
             owner = _protection(root, rel, source[1])

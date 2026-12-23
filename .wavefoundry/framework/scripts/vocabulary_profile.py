@@ -200,7 +200,7 @@ CORE_CHANGE_KINDS = ("bug", "feat", "enh", "change", "doc", "debt", "ref", "task
 # Fixed historical kinds remain reserved after an arc rename so old record
 # IDs can never be minted as delivery items. The configured arc kind is also
 # reserved. Arc validation uses the same fixed set minus its own legacy token.
-_FIXED_ARTIFACT_KIND_TOKENS = frozenset({"wave", "mem", "sec", "adr", "jrnl", "arc"})
+_FIXED_ARTIFACT_KIND_TOKENS = frozenset({"wave", "mem", "sec", "adr", "contract", "jrnl", "arc"})
 RESERVED_KIND_TOKENS = frozenset(_FIXED_ARTIFACT_KIND_TOKENS
                                  | ({ARC_KIND} if isinstance(ARC_KIND, str) else set()))
 _EXTRA_CHANGE_KIND_RE = re.compile(r"[a-z][a-z0-9]{1,15}")
@@ -301,6 +301,8 @@ FIXED_SKILL_NAMES: tuple[str, ...] = (
     "wf-stats", "wf-upgrade", "wf-package", "wf-code-cleanup", "wf-techdocs", "wf-envision", "wf-explain", "wf-contract",
 )
 FIXED_STALE_SKILL_NAMES: tuple[str, ...] = ("auto-guru", "wf-interrogate-plan", "wf-plan-feature", "wf-plan-initiative")
+# The Investigator role has lookup names but no prompt file in the manifest.
+_INVESTIGATOR_LOOKUPS = ("investigate", "wf-investigate")
 # The framework's untiered public shortcuts (a test pins them to the manifest).
 FIXED_PROMPT_SHORTCUTS: tuple[str, ...] = (
     "Init Wavefoundry", "Start dashboard", "Stop dashboard", "Restart dashboard",
@@ -440,7 +442,7 @@ def prompt_name_errors(overrides: object = None, *, manifest: dict | None = None
             errors.append(f"{label}[{key!r}] slug {slug!r} must match "
                           f"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$ and be at most {_PROMPT_NAME_MAX} characters")
         elif isinstance(slug, str):
-            if slug in FIXED_PROMPT_SLUGS:
+            if slug in FIXED_PROMPT_SLUGS or slug in _INVESTIGATOR_LOOKUPS:
                 errors.append(f"{label}[{key!r}] slug {slug!r} is a fixed framework prompt slug")
             skill = f"wf-{slug}"
             if skill in FIXED_SKILL_NAMES or skill in FIXED_STALE_SKILL_NAMES:
@@ -470,7 +472,7 @@ def prompt_name_errors(overrides: object = None, *, manifest: dict | None = None
             errors.append(f"{label} key(s) {', '.join(map(repr, named))}: slug {slug!r} is used by "
                           f"{' and '.join(map(repr, keys))}")
     phrases: "dict[str, list[tuple[str, str]]]" = {}
-    for shortcut_text in FIXED_PROMPT_SHORTCUTS:
+    for shortcut_text in FIXED_PROMPT_SHORTCUTS + _INVESTIGATOR_LOOKUPS:
         phrases.setdefault(shortcut_text.casefold(), []).append(("a fixed framework shortcut", shortcut_text))
     for key, entry in names.items():
         for phrase in (entry["shortcut"], *entry["aliases"]):
@@ -846,7 +848,8 @@ def change_kind_errors(extra: object = None) -> list[str]:
         if kind in RESERVED_KIND_TOKENS:
             errors.append(
                 f"EXTRA_CHANGE_KINDS entry {kind!r} is reserved (it names another lifecycle id: "
-                f"{', '.join(sorted(RESERVED_KIND_TOKENS))})"
+                f"{', '.join(sorted(RESERVED_KIND_TOKENS))}). Choose a distinct delivery token "
+                "and review historical IDs before changing the profile."
             )
         if kind in seen:
             errors.append(f"EXTRA_CHANGE_KINDS entry {kind!r} is declared twice")
@@ -1111,7 +1114,8 @@ def arc_vocabulary_errors() -> list[str]:
     if not isinstance(ARC_KIND, str) or not _EXTRA_CHANGE_KIND_RE.fullmatch(ARC_KIND):
         errors.append("ARC_KIND must be 2 to 16 lowercase ASCII letters/digits, starting with a letter")
     elif ARC_KIND in CHANGE_KINDS or ARC_KIND in (_FIXED_ARTIFACT_KIND_TOKENS - {"arc"}):
-        errors.append("ARC_KIND collides with an existing lifecycle artifact kind")
+        errors.append(f"ARC_KIND collides with an existing lifecycle artifact kind {ARC_KIND!r}. "
+                      "Choose a distinct arc token and review historical IDs before changing the profile.")
     problem = _shortcut_problem(ARC_NAME)
     if problem:
         errors.append(f"ARC_NAME {problem}")

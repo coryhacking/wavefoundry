@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-20
+Last verified: 2026-12-22
 
 Shortcut: **`Review wave`**
 
@@ -122,6 +122,14 @@ Review Wave consumes the shared delivery evaluator selected by the current
 review-policy receipt. After a repair, search the same root cause and adjacent
 repair class before focused reverification; broaden review only when a
 load-bearing boundary changed.
+
+When the roster requires `docs-contract-reviewer`, follow seed 007. Brief an
+independent reviewer with the project’s designated instructions and existing
+role first. If neither exists, use the complete installed
+`.wavefoundry/framework/seeds/241-docs-contract-reviewer.prompt.md` without
+writing to the reviewed tree. Report conflicting mappings or unusable sources
+and leave the lane outstanding. Only the coordinator records results under
+seed 209. A TechDocs page check cannot satisfy this lane.
 
 Record test observations, repair progress, evidence locations, retries and
 completion notes in the canonical `## Progress Log`. For session continuity,

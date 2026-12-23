@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from .constants import (
     PROMPT_SURFACE_FILES,
     WORKFLOW_REQUIRED_KEYS,
 )
+from .docs_constants_validators import lint_tool_contract, read_tool_contract
 from .helpers import read_doc_text, doc_entry_is_regular, load_json, read_record_text, record_entry_is_regular, resolve_record_roots
 from record_paths import validate_record_layout
 import vocabulary_profile as _vocab  # lifecycle prompt names (wave 1zyb4)
@@ -22,7 +24,7 @@ from review_policy import (
     REVIEW_POLICY_SURFACE_MARKER_BEGIN,
     RETIRED_LIFECYCLE_TOKENS,
     TOOL_CONTRACT,
-    LEGACY_TOOL_CONTRACT,
+    TOOL_CONTRACT_PATHS,
     UPGRADE_POLICY_MARKER_BEGIN,
     ProjectLanesConfigError,
     normalize_wave_review_policy,
@@ -430,27 +432,32 @@ def check_review_policy_carriers(root: Path) -> list[str]:
         if policy_surface_active
         else review_policy_carriers("lifecycle_reconciler")
     )
+    contract = lint_tool_contract(root, failures) if policy_surface_active else None
     for carrier in carriers:
-        # With a destination collision the upgrade keeps the legacy page in
-        # place. The colliding page has never assumed its policy obligations.
-        if carrier.destination == TOOL_CONTRACT and doc_entry_is_regular(root, root / LEGACY_TOOL_CONTRACT):
-            continue
-        path = root / carrier.destination
-        paths = (
-            sorted(item for item in path.rglob("*.md") if doc_entry_is_regular(root, item))
-            if path.is_dir()
-            else [path] if doc_entry_is_regular(root, path) else []
-        )
-        if not paths:
-            continue
-        try:
-            texts = [read_doc_text(root, item) for item in paths]
-            if any(text is None for text in texts):
+        if carrier.destination in TOOL_CONTRACT_PATHS:
+            if not contract or carrier.destination != TOOL_CONTRACT:
                 continue
-            text = "\n".join(texts)
-        except (OSError, UnicodeError) as exc:
-            failures.append(f"{carrier.destination}: review-policy carrier unreadable ({exc})")
-            continue
+            carrier = replace(carrier, destination=contract)
+            text = read_tool_contract(root, contract, failures)
+            if text is None:
+                continue
+        else:
+            path = root / carrier.destination
+            paths = (
+                sorted(item for item in path.rglob("*.md") if doc_entry_is_regular(root, item))
+                if path.is_dir()
+                else [path] if doc_entry_is_regular(root, path) else []
+            )
+            if not paths:
+                continue
+            try:
+                texts = [read_doc_text(root, item) for item in paths]
+                if any(text is None for text in texts):
+                    continue
+                text = "\n".join(texts)
+            except (OSError, UnicodeError) as exc:
+                failures.append(f"{carrier.destination}: review-policy carrier unreadable ({exc})")
+                continue
         lowered = text.lower()
         if carrier.owner == "lifecycle_reconciler":
             matches = [token for token in RETIRED_LIFECYCLE_TOKENS if token in lowered]
@@ -499,6 +506,7 @@ def _check_marker_family_parity(
     marker_end: str,
     upsert: Callable[[str, str], str | None],
     entries: Iterable[tuple[str, str]],
+    tool_contract: str | None = None,
 ) -> list[str]:
     """The one disposition every rendered-content marker family gets.
 
@@ -538,16 +546,21 @@ def _check_marker_family_parity(
             # (dangling link, .git target, escaping link) instead of raising.
             failures.append(f"{destination}: {family} carrier refused ({exc})")
             continue
-        if not path.is_file():
+        if destination != tool_contract and not path.is_file():
             continue
         if only_resolved is not None and path.resolve() not in only_resolved:
             continue
-        try:
-            with path.open("r", encoding="utf-8", newline="") as handle:
-                text = handle.read()
-        except (OSError, UnicodeError) as exc:
-            failures.append(f"{destination}: {family} carrier unreadable ({exc})")
-            continue
+        if destination == tool_contract:
+            text = read_tool_contract(root, destination, failures)
+            if text is None:
+                continue
+        else:
+            try:
+                with path.open("r", encoding="utf-8", newline="") as handle:
+                    text = handle.read()
+            except (OSError, UnicodeError) as exc:
+                failures.append(f"{destination}: {family} carrier unreadable ({exc})")
+                continue
         has_begin = marker_begin in text
         has_end = marker_end in text
         if not has_begin and not has_end:
@@ -603,11 +616,15 @@ def check_review_policy_carrier_parity(
     entries = [
         (carrier.destination, block)
         for carrier in REVIEW_POLICY_CARRIER_REGISTRY
-        if carrier.owner == "renderer"
+        if carrier.owner == "renderer" and carrier.destination not in TOOL_CONTRACT_PATHS
         and (block := REVIEW_POLICY_SURFACE_BLOCKS.get(carrier.destination))
         is not None
     ]
-    return _check_marker_family_parity(
+    failures: list[str] = []
+    contract = lint_tool_contract(root, failures)
+    if contract and (block := REVIEW_POLICY_SURFACE_BLOCKS.get(TOOL_CONTRACT)) is not None:
+        entries.append((contract, block))
+    return failures + _check_marker_family_parity(
         root,
         only,
         family="review-policy",
@@ -616,6 +633,7 @@ def check_review_policy_carrier_parity(
         marker_end=REVIEW_POLICY_SURFACE_MARKER_END,
         upsert=_upsert_review_policy_region,
         entries=entries,
+        tool_contract=contract,
     )
 
 

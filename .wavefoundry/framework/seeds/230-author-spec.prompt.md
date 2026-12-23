@@ -62,12 +62,16 @@ Cross-reference the test file (`*Test.java`, `*Spec.groovy`, etc.) to identify b
 
 ### 3. Determine behavior contract type and placement
 
+For a new boundary, prepare the complete Markdown page with one owner, status and verification date block. Cite the source, verification method and tests. From the repository root preview a name with `wf lifecycle-id --kind contract --slug checkout-api`. A preview reserves nothing. To publish, pipe the finished Markdown to `wf lifecycle-id --kind contract --slug checkout-api --create-in docs/architecture/contracts`. Use the established collection or a subfolder under it, including maintained `docs/specs` where applicable. Use the returned stem and append `.md` once. The filename is the permanent ID source. Keep a single index link such as `[26abc-contract · Checkout API](26abc-contract%20checkout-api.md)`. Preserve publication exclusions.
+
+Before retrying, check the collection and index. Repair an interrupted index update without allocating again. Edit existing contracts in place, including project-numbered, legacy or externally maintained pages. Keep the ID, slug and links through revisions. Stop if two pages claim authority. Link related changes when useful and known. For cross-project references pair the issuing repository with the ID, for example `billing-service/26abc-contract`, and link the maintained page.
+
 Use the established collection for new pages. The fresh-install default is `docs/architecture/contracts/`. Update an existing canonical page where its owner maintains it.
 
-- Simple utility (validator, serializer, formatter) → single file, e.g. `docs/architecture/contracts/<slug>.md`
+- Simple utility (validator, serializer, formatter) → single file, e.g. `docs/architecture/contracts/<prefix>-contract <descriptive-slug>.md`
 - Multi-class boundary (e.g., a subsystem's public API) → single file describing the boundary, not each class
-- Attribute key contract (span output) → create or extend `span-attribute-keys.md` in the maintained collection
-- Configuration contract → create or extend `configuration-properties.md` in the maintained collection
+- Attribute key contract (span output) → extend an existing `span-attribute-keys.md` or allocate a new page in the maintained collection
+- Configuration contract → extend an existing `configuration-properties.md` or allocate a new page in the maintained collection
 
 Do not create one behavior contract file per class unless the classes represent distinct, independently-consumed contracts.
 
@@ -78,12 +82,9 @@ Use this structure:
 ```markdown
 # Behavior Contract: <Component Name>
 Owner: <team>
-Status: current
+Status: active
 Last verified: <YYYY-MM-DD>
 
-**Owner:** <team>
-**Status:** active
-**Last verified:** <YYYY-MM-DD>
 **Verification method:** Derived from `<source file path>` (and `<test file path>` if applicable)
 
 ## Purpose

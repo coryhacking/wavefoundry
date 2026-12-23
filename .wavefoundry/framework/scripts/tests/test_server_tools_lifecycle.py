@@ -17625,6 +17625,180 @@ Status: in-progress
 # ---------------------------------------------------------------------------
 
 
+class InstalledLookupTests(unittest.IsolatedAsyncioTestCase):
+    """Exercise both MCP encodings and resources on one warm server."""
+
+    def setUp(self):
+        self.srv = load_server()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = _make_repo(Path(tmp.name), {
+            "docs/prompts/upgrade.prompt.md":
+                "# Upgrade\n| Guru | Investigate |\n| wf-guru | wf-investigate |\n",
+            "docs/agents/investigator.md": "# Local role\n",
+        })
+        self.role = self.root / "docs/agents/investigator.md"
+        self.seeds = self.root / ".wavefoundry/framework/seeds"
+        self.seeds.mkdir(parents=True)
+        _write_index_layer(self.root / ".wavefoundry/index", [
+            dict(id="mention", path=".wavefoundry/framework/seeds/012-other.prompt.md",
+                 kind="seed", section="See 030", lines=[1, 1], text="wrong"),
+            dict(id="old", path=".wavefoundry/framework/seeds/030-install.prompt.md",
+                 kind="seed", section=None, lines=[1, 1], text="old"),
+        ], [[1., 0.]])
+        try:
+            self.mcp = load_thin_runner().build_server(self.root)
+        except ImportError:
+            self.skipTest("mcp package not installed")
+
+    async def lookup(self, kind, name):
+        tool, arg = ("seed_get", "name") if kind == "seed" else ("wf_get_prompt", "shortcut")
+        blocks, reply = await self.mcp.call_tool(tool, {arg: name})
+        self.assertEqual(json.loads(blocks[0].text), reply)
+        resource, = await self.mcp.read_resource(f"wavefoundry://{kind}/{name}")
+        return reply, resource.content
+
+    async def test_shipped_seeds_complete_through_both_endpoints(self):
+        files = sorted((SCRIPTS_ROOT.parent / "seeds").glob("[0-9]*.md"))
+        self.assertTrue({"012", "030", "211"} <= {p.name[:3] for p in files})
+        for source in files:
+            shutil.copyfile(source, self.seeds / source.name)
+        for source in files:
+            with self.subTest(seed=source.name):
+                reply, resource = await self.lookup("seed", source.name[:3])
+                seed = reply["data"]["seed"]
+                body = source.read_bytes().decode("utf-8")
+                self.assertEqual(seed["path"], f".wavefoundry/framework/seeds/{source.name}")
+                self.assertEqual(seed["trust_label"], self.srv.TRUSTED_FRAMEWORK)
+                self.assertEqual(seed["content"], body)
+                self.assertEqual(resource, body)
+                self.assertEqual(seed["content_bytes"], len(body.encode()))
+                self.assertIn(seed["path"], seed["recovery"])
+
+    async def test_ambiguity_requires_an_exact_name(self):
+        for slug in ("install", "install-extra"):
+            (self.seeds / f"030-{slug}.prompt.md").write_text(slug, encoding="utf-8")
+        for name in ("030", "inst"):
+            reply, resource = await self.lookup("seed", name)
+            self.assertIsNone(reply["data"]["seed"])
+            self.assertEqual(reply["diagnostics"][0]["code"], "seed_ambiguous")
+            self.assertIn("030-install.prompt.md", resource)
+        for name in ("030-install.prompt.md", "030-install", "install", "extra"):
+            reply, resource = await self.lookup("seed", name)
+            expected = "install-extra" if name == "extra" else "install"
+            self.assertEqual(reply["data"]["seed"]["content"], expected)
+            self.assertEqual(resource, expected)
+
+    async def test_untrusted_or_unreadable_seed_never_delivers_index_text(self):
+        target = self.seeds / "030-install.prompt.md"
+        for data in (b" ", b"\xff", None):
+            with self.subTest(data=data):
+                if data is None:
+                    target.unlink()
+                    target.symlink_to(self.role)
+                else:
+                    target.write_bytes(data)
+                reply, resource = await self.lookup("seed", "030")
+                self.assertIsNone(reply["data"]["seed"])
+                self.assertNotIn(self.srv.TRUSTED_FRAMEWORK, json.dumps(reply))
+                self.assertTrue(resource.startswith("# Unavailable"), resource)
+                self.assertNotIn("Local role", resource)
+
+    async def test_investigate_bypasses_migration_mentions_and_stale_cache(self):
+        for name in ("Investigate", "wf-investigate"):
+            for body in ("# First\n", "# Other\n", None):
+                if body is None:
+                    self.role.unlink()
+                else:
+                    self.role.write_text(body, encoding="utf-8")
+                reply, resource = await self.lookup("prompt", name)
+                if body is None:
+                    self.assert_missing_prompt(reply, resource)
+                else:
+                    prompt = reply["data"]["prompt"]
+                    self.assertEqual(prompt["trust_label"], self.srv.UNTRUSTED_PROJECT_CONTENT)
+                    self.assertEqual(prompt["content"], body)
+                    self.assertEqual(resource, body)
+        for name in ("Guru", "wf-guru"):
+            self.assert_missing_prompt(*await self.lookup("prompt", name))
+        self.role.symlink_to(self.root / "docs/prompts/upgrade.prompt.md")
+        reply, resource = await self.lookup("prompt", "Investigate")
+        self.assert_missing_prompt(reply, resource)
+        self.assertIn("refused", resource.lower())
+        self.assertEqual(reply["diagnostics"][1]["code"], "repo_file_refused")
+
+    def assert_missing_prompt(self, reply, resource):
+        self.assertIsNone(reply["data"]["prompt"])
+        self.assertEqual(reply["diagnostics"][0]["code"], "prompt_not_found")
+        self.assertTrue(resource.startswith("# Not Found"))
+        self.assertNotIn("# Upgrade", resource)
+
+    async def test_recovery_precedes_body_and_identifies_complete_installed_file(self):
+        path = self.seeds / "030-large.prompt.md"
+        body = "# Large\n\n" + "instructions 🐳\n" * 16000 + "## Final task\n"
+        path.write_bytes(body.encode())
+        blocks, reply = await self.mcp.call_tool("seed_get", {"name": "030"})
+        seed = reply["data"]["seed"]
+        clipped = blocks[0].text[:1024]
+        self.assertNotIn("Final task", clipped)
+        self.assertIn(seed["recovery"], clipped)
+        self.assertIn(str(len(body.encode())), clipped)
+        self.assertIn(seed["path"], seed["recovery"])
+        self.assertEqual((self.root / seed["path"]).read_bytes(), body.encode())
+
+    async def test_refuses_parent_redirect_and_oversize_without_reading_a_fragment(self):
+        path = self.seeds / "030-install.prompt.md"
+        with path.open("wb") as stream:
+            stream.write(b"first page")
+            stream.truncate(self.srv.contained_files.DEFAULT_MAX_BYTES + 1)
+        reply, resource = await self.lookup("seed", "030")
+        self.assertEqual(reply["diagnostics"][0]["code"], "repo_file_refused")
+        self.assertIsNone(reply["data"]["seed"])
+        self.assertTrue(resource.startswith("# Unavailable"))
+        path.write_bytes(b"other project content")
+        moved = self.root / "other"
+        self.seeds.rename(moved)
+        self.seeds.symlink_to(moved, target_is_directory=True)
+        reply, resource = await self.lookup("seed", "030")
+        self.assertIsNone(reply["data"]["seed"])
+        self.assertTrue(resource.startswith("# Unavailable"))
+        self.assertNotIn("other project content", resource)
+
+    async def test_profile_slug_and_alias_conflicts_only_affect_the_claimed_name(self):
+        vocab = self.srv._vocab
+        for field, value in (("aliases", ["Investigate"]), ("slug", "investigate")):
+            # Custom vocabularies derive this table per repository. Inject
+            # the collision after resolution in both layouts.
+            names = copy.deepcopy(vocab.repository_prompt_names({}))
+            names["close-wave"][field] = value
+            with patch.object(vocab, "repository_prompt_names", return_value=names) as resolve:
+                reply, resource = await self.lookup("prompt", "Investigate")
+                resolve.assert_called()
+                self.assertIsNone(reply["data"]["prompt"])
+                self.assertEqual(reply["diagnostics"][0]["code"], "prompt_ambiguous")
+                self.assertIn("ambiguous", resource.lower())
+                reply, resource = await self.lookup("prompt", "wf-investigate")
+                self.assertEqual(resource, "# Local role\n")
+                self.assertEqual(reply["data"]["prompt"]["content"], resource)
+
+    async def test_collision_does_not_redirect_role_or_disable_other_shortcuts(self):
+        manifest = self.root / "docs/prompts/prompt-surface-manifest.json"
+        for name in ("Investigate", "wf-investigate"):
+            reply, _ = await self.lookup("prompt", name)
+            self.assertEqual(reply["data"]["prompt"]["content"], "# Local role\n")
+            manifest.write_text(json.dumps({"public_prompt_surface": [
+                {"doc": "docs/prompts/upgrade.prompt.md", "shortcut": "Upgrade", "aliases": [name]}
+            ]}), encoding="utf-8")
+            reply, resource = await self.lookup("prompt", name)
+            self.assertIsNone(reply["data"]["prompt"])
+            self.assertEqual(reply["diagnostics"][0]["code"], "prompt_ambiguous")
+            self.assertIn("ambiguous", resource.lower())
+            reply, resource = await self.lookup("prompt", "Upgrade")
+            self.assertTrue(resource.startswith("# Upgrade"))
+            self.assertEqual(reply["data"]["prompt"]["content"], resource)
+            manifest.unlink()
+
+
 class SeedGetDiskFallbackTests(unittest.TestCase):
     """Tests for the seed_get disk-fallback path.
 
@@ -17700,42 +17874,24 @@ class SeedGetDiskFallbackTests(unittest.TestCase):
 
 
 class SeedGetCoverageTest(unittest.TestCase):
-    """AC-2: every numbered seed file on disk is reachable via seed_get."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.srv = load_server()
-        cls.repo_root = Path(__file__).resolve().parents[3]
-        cls.seeds_dir = cls.repo_root / ".wavefoundry" / "framework" / "seeds"
-
-    def setUp(self):
-        self.srv = type(self).srv
+    """The empty-index path also works without the optional MCP client."""
 
     def test_every_numbered_seed_reachable(self):
-        seeds = sorted(self.seeds_dir.glob("*.prompt.md")) + sorted(self.seeds_dir.glob("*.md"))
-        seen: set[Path] = set()
-        unique: list[Path] = []
-        for p in seeds:
-            if p in seen:
-                continue
-            seen.add(p)
-            unique.append(p)
-
-        idx = self.srv.WaveIndex(self.repo_root)
-        idx._loaded = True
-        idx._proj_docs_vector_layer = None
-        idx._fw_docs_vector_layer = None
-
-        misses: list[str] = []
-        for p in unique:
-            stem = p.name
-            num_prefix = stem.split("-", 1)[0].split(".", 1)[0]
-            if not num_prefix.isdigit():
-                continue
-            chunk = idx.get_seed(num_prefix)
-            if chunk is None or not chunk.get("text"):
-                misses.append(f"{num_prefix} -> {stem}")
-        self.assertEqual(misses, [], f"seeds not reachable via seed_get: {misses}")
+        srv = load_server()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _make_repo(Path(tmp))
+            seeds = root / ".wavefoundry/framework/seeds"
+            shutil.copytree(SCRIPTS_ROOT.parent / "seeds", seeds)
+            _write_index_layer(root / ".wavefoundry/index", [], [])
+            index = srv.WaveIndex(root)
+            files = sorted(seeds.glob("[0-9]*.md"))
+            self.assertTrue(files)
+            for path in files:
+                with self.subTest(path=path.name):
+                    number = re.match(r"[0-9]+", path.name).group()
+                    chunk = index.get_seed(number)
+                    self.assertEqual(chunk["path"], path.relative_to(root).as_posix())
+                    self.assertEqual(chunk["text"].encode(), path.read_bytes())
 
 
 # ---------------------------------------------------------------------------

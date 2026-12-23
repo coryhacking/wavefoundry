@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-20
+Last verified: 2026-12-22
 
 ## Review Lane Summary
 
@@ -77,7 +77,8 @@ Use the seed when [selecting fast contract checks](../../.wavefoundry/framework/
 | Seed 237 | `docs/prompts/council-review.prompt.md` | Seed 100 + public renderer | Seeds 150 / 160 + public renderer | `ReviewProtocolCarrierRegistryTests` |
 | Seed 239 | `docs/agents/qa-reviewer.md` | Seeds 050 / 100 + public renderer | Seeds 150 / 160 + public renderer | `PublicSetupReviewProtocolIntegrationTests`; `PublicUpgradeReviewProtocolIntegrationTests` |
 | Seed 100 | `docs/prompts/review-wave.prompt.md`; `docs/prompts/agents/review-wave.prompt.md`; `docs/prompts/create-wave.prompt.md` | Seed 100 + public renderer | Seeds 150 / 160 + public renderer | `PublicSetupReviewProtocolIntegrationTests`; `PublicUpgradeReviewProtocolIntegrationTests` |
-| Seeds 050 + 209 | Existing/enabled `docs/agents/docs-contract-reviewer.md`; `docs/agents/release-reviewer.md` | Seed 050 + public renderer | Seeds 150 / 160 + public renderer | `ReviewProtocolCarrierRegistryTests` |
+| Seeds 241 + 209 | `docs/agents/docs-contract-reviewer.md` when configured or present | Seed 050 + public renderer | Seeds 150 / 160 + public renderer | `DocsContractReviewerTests` |
+| Seeds 050 + 209 | Existing/enabled `docs/agents/release-reviewer.md` | Seed 050 + public renderer | Seeds 150 / 160 + public renderer | `ReviewProtocolCarrierRegistryTests` |
 | Seed 209 | `docs/contributing/review-and-evals.md` | Public renderer | Seeds 150 / 160 + public renderer | `ReviewProtocolCarrierRegistryTests` |
 | Registered canonical role | Existing/enabled `.claude/agents/<role>.md`; `.codex/skills/agent-role-<role>/SKILL.md`; canonical Investigator wrappers `.claude/agents/investigator.md` and `.codex/skills/wf-investigate/SKILL.md` | Seed 050 + public renderer | Seeds 150 / 160 + public renderer | `ReviewProtocolCarrierRegistryTests` |
 | Seed 209 + `review_evidence.py` + `wf_review_wave` + `wf_review_event` | Seed 209 owns the human protocol and bounded same-root-cause review rule. `review_evidence.py` owns typed state, vocabulary, and the one structured authority/action projection. `wf_review_wave` is the sole guided inspection entry point and full-validation owner. `wf_review_event` owns typed writes, the post-commit continuation, and the forensic `list` presentation. The fixed sibling `events.jsonl` remains the sole machine authority; generated Markdown is presentation only. | Seed 100 / `wf_create_wave`; framework MCP server | Direct-ledger validation (missing/noncanonical/schema/relationship failures reject without Git); typed append; Prepare-owned policy receipt in the same ledger; protocol-2 upgrade reprojects only non-closed waves; successful writes derive continuation without rerunning validation | `ReviewEvidenceStateMachineTests`; `GuidedReviewAuthorityProjectionTests`; `ReviewEvidenceListEventTests`; `WaveLifecycleMutationTests`; `WaveCreateScaffoldAlignmentTests`; build-pack/setup/upgrade distribution fixtures; rollback-boundary negative control; live-surface deletion census |
@@ -460,7 +461,11 @@ Lance/FTS hybrid response-path gate.
 
 ## Docs-Contract Review
 
-At wave closure: if any `docs/architecture/contracts/` or legacy `docs/specs/*.md` behavioral contract changed during the wave, record a docs-contract review with findings in `## Review Checkpoints`. If no behavior contracts changed, record `Docs-contract review: not applicable` with a one-line rationale.
+Check the roster for the current phase. A contract target, explicit request or project policy can require review. Installing a role or keeping an index adds no lane. When the base, Prepare or Close configuration requires the lane, the renderer supplies a missing role from seed 241. It preserves existing project instructions outside the executable evidence region.
+
+Follow seed 007 to brief an independent reviewer. Use the project designation and local role first. If neither exists, supply the full installed seed 241 without writing to the reviewed tree. Report conflicting mappings or unusable instructions and leave the lane outstanding. Only the coordinator records the result through `wf_review_event`. A TechDocs page check cannot satisfy a required review.
+
+At closure, summarize any contract findings in `## Review Checkpoints`. Use `Docs-contract review: not applicable` with a rationale only when no contract changed and the roster does not require this lane.
 
 <!-- wavefoundry:review-policy:begin -->
 ## Review-policy evidence baseline

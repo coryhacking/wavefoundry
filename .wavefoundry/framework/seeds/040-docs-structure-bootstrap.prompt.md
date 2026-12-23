@@ -45,7 +45,10 @@ Tasks:
     - `## Session Handoff` — pointer to `docs/agents/session-handoff.md`
     - `## Risks` — risk and mitigation list
     - do NOT include a `## Spec Refs` section pointing at a separate `docs/specs/changes/` package
-12. Ensure `docs/architecture/decisions/template.md` exists as a copy-paste skeleton for new ADR files, with sections aligned to `docs/architecture/decisions/README.md`; link the template from README when README is seeded or refreshed. ADR files use the naming convention `<id>-adr <slug>.md` where `<id>` is a lifecycle ID from the same base-36 system as wave and change IDs (generate with `wf lifecycle-id`).
+12. Create or refresh `docs/architecture/decisions/README.md` and its linked `template.md`. Keep the template sections aligned with the README. Preserve project guidance, existing decisions and their index links. Bootstrap creates no ADR and allocates no ID. Include this guidance in the README and as a removable author note in the template:
+
+    > After the operator interview and feasibility check, choose a kebab-case slug. `wf lifecycle-id --kind adr --slug <slug>` previews a stem without reserving an ID or writing a file. Complete a separate draft from `template.md`, leaving `<id>` in the `# <id>-adr` heading. From the repository root, pipe the finished Markdown to `wf lifecycle-id --kind adr --slug <slug> --create-in docs/architecture/decisions`. Under the lifecycle lock the command rechecks prefixes, fills in the heading and saves the page without overwriting. Use the final stem printed on success, which may differ from the preview. Append only `.md` to locate `docs/architecture/decisions/<prefix>-adr <slug>.md`. Link that saved file from the README index using `%20` for the space. On failure or interruption, check the directory and index before retrying. Repair a missing link without publishing again. Keep the ID and path on revision.
+
     Set the skeleton's `Last verified` field to the actual date you checked it. A literal `YYYY-MM-DD` fails the metadata check.
 13. Seed `docs/design-system/design-language.md` when `docs/repo-profile.json` `design_system.design_evidence.detected` is `true`. The file must use the following stack-neutral canonical structure:
    - **Title and metadata** — `# Design Language` header; `Owner:`, `Status:`, `Last verified:` metadata fields

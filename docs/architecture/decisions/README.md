@@ -2,13 +2,17 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-19
+Last verified: 2026-12-22
 
 Architecture Decision Records (ADRs) capture significant design decisions made for Wavefoundry.
 
 ## Naming Convention
 
-Files use the pattern `<id>-adr <slug>.md` — a lifecycle ID (same base-36 system as wave and change IDs), hyphen, `adr`, space, kebab-case slug. Example: `12dzj-adr embedding-model-and-format.md`. Generate a new ID with the MCP `wf_new_spec` tool (preferred — it dedupes against existing IDs, including ADR stems); CLI fallback when MCP is unavailable: `wf lifecycle-id` (or the `lifecycle_id.py` script).
+After the operator interview and feasibility check, choose a kebab-case slug. `wf lifecycle-id --kind adr --slug <slug>` previews a stem without reserving an ID or writing a file.
+
+Complete a separate draft from [the template](template.md), leaving `<id>` in the `# <id>-adr` heading. From the repository root, pipe the finished Markdown to `wf lifecycle-id --kind adr --slug <slug> --create-in docs/architecture/decisions`. Under the lifecycle lock the command rechecks prefixes, fills in the heading and saves the page without overwriting.
+
+Use the final stem printed on success, which may differ from the preview. Append only `.md` to locate `docs/architecture/decisions/<prefix>-adr <slug>.md`. Link that saved file from the README index using `%20` for the space. On failure or interruption, check the directory and index before retrying. Repair a missing link without publishing again. Keep the ID and path on revision.
 
 ## When to Create an ADR
 
@@ -20,7 +24,7 @@ Create an ADR when a decision:
 
 ## Template
 
-Copy `template.md` and fill in all sections. Link new ADRs from `docs/ARCHITECTURE.md`.
+Fill in all sections. Link the saved file from the index below and `docs/ARCHITECTURE.md` using `%20` for the space.
 
 ## Index
 

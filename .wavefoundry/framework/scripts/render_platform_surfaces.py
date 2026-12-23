@@ -3296,7 +3296,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"render_platform_surfaces: ERROR — {exc.strerror if isinstance(exc, OSError) else exc}", file=sys.stderr)
                 return 1
         return 0
-    from render_agent_surfaces import preflight_agent_surface_paths, render_agent_surfaces
+    from render_agent_surfaces import (
+        preflight_agent_surface_paths, preflight_investigator, preflight_investigator_install,
+        render_agent_surfaces,
+    )
+    from install_prompt_manifest import MANIFEST, reconcile_install_manifest
 
     # Wave 1skt1: containment is an orchestration precondition, not a late
     # writer check.  Validate every platform root and registered/native agent
@@ -3304,7 +3308,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         _preflight_platform_render_paths(repo_root, platforms, detected_platforms)
         preflight_agent_surface_paths(repo_root)
-    except RuntimeError as exc:
+        preflight_investigator(repo_root)
+        if args.include_permissions and args.manifest:
+            preflight_investigator_install(repo_root, upgrade=True)
+        manifest_changed = not args.include_permissions and reconcile_install_manifest(repo_root)
+    except (RuntimeError, contained_files.ContainedFileRefused) as exc:
         print(f"render_platform_surfaces: ERROR — {exc}", file=sys.stderr)
         return 1
 
@@ -3316,6 +3324,7 @@ def main(argv: list[str] | None = None) -> int:
         remove_copilot_artifacts(repo_root)
     if args.manifest:
         _manifest_start()
+        _manifest_record(repo_root / MANIFEST, manifest_changed)
     # Wave 200ey (1zyv2): a contained read or write refusal (a link leaving the
     # repository, a special or oversized file) stops the render with a message
     # naming only the repository-relative path and the cause class.

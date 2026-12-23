@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-21
+Last verified: 2026-12-22
 
 Behavioral contract for the Wavefoundry local MCP server. This behavior contract covers the
 tool names, response conventions, safety rules, and compatibility expectations that
@@ -1772,7 +1772,7 @@ once envelope migration is complete.
 
 `seed_get(name: str)`
 
-- Resolves a framework seed by name or partial slug.
+- Resolves the exact installed seed number before considering name or partial slug matches. A heading that mentions another seed cannot win. Successful retrieval returns the whole file. Check `content_bytes` and follow `recovery` if a client clips the response. Ambiguous requests return `seed_ambiguous` and candidate names. Missing requests return `seed_not_found`.
 - Returns canonical seed content and labels it as trusted framework content.
 
 `code_ask(question: str, rerank: str = "agent")`
@@ -1987,7 +1987,7 @@ Both `wf_current_wave` and `wf_list_waves` expose `waves[].changes[].spec_id` al
 
 `wf_get_prompt(shortcut: str)`
 
-- Resolves a Wave Framework shortcut phrase to rendered prompt content.
+- Resolves a Wave Framework shortcut phrase to rendered prompt content. `Investigate` and `wf-investigate` resolve to the current project role at `docs/agents/investigator.md`. A missing role or retired Guru name cannot fall through to upgrade prose. The resource uses the same resolution. Conflicting shortcuts return `prompt_ambiguous`. Missing and retired names return `prompt_not_found`.
 
 `wf_get_handoff()`
 
@@ -2758,7 +2758,7 @@ Creation prefers the project-local `plan-template.md` under the declared plans r
 
 `wf_audit_install(phase: int | None = None)`
 
-- Audits the live `.wavefoundry/install-log.md` without executing steps or mutating the log.
+- Audits the live `.wavefoundry/install-log.md` without executing steps or mutating the log. Phase 2 row 2.13.6 checks Investigator metadata, catalog, routing, applicable wrappers and recorded index and citation evidence. The installer verifies the live answer. Audit never invokes a model.
 - The registered MCP call has one monotonic deadline from dispatch. Work ends after the effective full docs-lint timeout plus 60 seconds. Cleanup has at most 10 more seconds. Once the worker result is accepted, flushing terminal progress and diagnostics uses the cleanup budget and cannot change the verdict. Cancellation revokes a pending launch or terminates the owned process tree. Lint keeps its own timeout starting at `lint`, subject to the overall deadline. Progress never extends either limit.
 - With or without a progress token, inspect `.wavefoundry/cache/install-audit/<slot>.json` for `call_id`, the total `bound_seconds` including cleanup, and ordered `stages` entries with `stage` and `elapsed_seconds`. Slots are reused. Match the call ID before comparing observations. With a token, MCP also reports increasing progress numbers with the stage name as the message. A final `response` means the tool returned an audit verdict. Only `complete` confirms the full installation.
 - If supervision ends the call without a verdict, the terminal stage matches `data.status`. For `audit_busy`, wait for the competing audit to finish. For `audit_changed`, reread the live log. For `audit_timeout` or `audit_failed`, inspect the preceding stage and timing. Before terminal publication, cancellation records `audit_cancelled` and propagates to the caller. Once the terminal stage is queued, cancellation only shortens the remaining notification or trace wait. The handler retains its verdict even if a disconnected client misses it. Retry the same audit against current state before advancing. Never check off a row based on progress or a client timeout.
@@ -2840,6 +2840,7 @@ Creation prefers the project-local `plan-template.md` under the declared plans r
 
 `wf_sync_surfaces(mode: str = "dry_run")`
 
+- During pending Phase 2 row 2.9, run mode reconciles the manifest and missing lifecycle baselines. It preserves project registrations and reports conflicting paths before writing. Ordinary sync outside the row leaves that install work alone.
 - With `mode='run'`, regenerates agent/platform surfaces after required prompt and role sources exist. This includes renderer-owned upgrade-policy regions in local prompt docs; empty marker pairs alone are incomplete. The CLI fallback is `wf render-surfaces`. Do not hand-copy the renderer's block or overwrite project-authored prose outside its markers.
 - The default `dry_run` skips rendering and reports `skipped: true`; it does not preview changes. Run mode reports files changed.
 - Successful upgrade summaries inspect open records for current council delivery approvals and operator signoffs that lack criterion comparison evidence. `delivery_coverage_state` reports complete, incomplete or not_assessed. The affected list identifies the record and signoffs to refresh if a later deferral changes the criteria. Limitations identify unreadable records or malformed comparison evidence. A bounded MCP response retains total and omitted counts and points to the full log. Older summaries without this field supply no assessment.

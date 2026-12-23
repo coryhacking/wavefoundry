@@ -25,7 +25,7 @@ import stat
 from pathlib import Path
 
 from .helpers import read_record_text, record_entry_is_regular, resolve_record_roots
-from review_policy import LEGACY_TOOL_CONTRACT, TOOL_CONTRACT
+from review_policy import TOOL_CONTRACT, TOOL_CONTRACT_PATHS, active_tool_contract
 import record_paths  # errno cause label (wave 1zrak, 1zu4y)
 import vocabulary_profile as _vocab  # record markers are vocabulary (wave 1z8mm)
 
@@ -132,6 +132,43 @@ def docs_lint_input_unreadable(rel: str, exc: OSError) -> str:
     )
 
 
+def lint_tool_contract(root: Path, failures: list[str]) -> str | None:
+    """Keep discovery failures on the same diagnostic path as claim reads."""
+    try:
+        return active_tool_contract(root)
+    except OSError as exc:
+        # A failed listing names the collection, before we know its page.
+        # Preserve the established claim path for either collection root.
+        rel = "docs"
+        if exc.filename:
+            path = Path(os.fsdecode(exc.filename))
+            if path.is_relative_to(root / "docs") and ".." not in path.parts:
+                rel = path.relative_to(root).as_posix()
+                for default in TOOL_CONTRACT_PATHS:
+                    if path == (root / default).parent:
+                        rel = default
+                        break
+        failures.append(docs_lint_input_unreadable(rel, exc))
+    except (ValueError, RuntimeError) as exc:
+        failures.append(f"Cannot resolve MCP tool contract: {exc}")
+    return None
+
+
+def read_tool_contract(root: Path, rel: str, failures: list[str]) -> str | None:
+    """Recheck the lexical path at open, preserving newlines for marker parity."""
+    from contained_files import DEFAULT_MAX_BYTES, read_contained_bytes
+
+    try:
+        return read_contained_bytes(
+            root, rel, max_bytes=DEFAULT_MAX_BYTES, follow_links=False
+        ).decode("utf-8")
+    except OSError as exc:
+        failures.append(docs_lint_input_unreadable(rel, exc))
+    except UnicodeError as exc:
+        failures.append(f"{rel}: MCP tool contract unreadable ({exc})")
+    return None
+
+
 def input_lstat(path: Path, rel: str, failures: list[str]):
     """``os.lstat`` under the errno rule (wave 1zrak, 1zu4y): the stat result,
     or ``None`` when absent (``FileNotFoundError``/``NotADirectoryError``). Any
@@ -180,34 +217,36 @@ def _framework_internal_constants_enabled(root: Path) -> tuple[bool, list[str]]:
 def check_docs_constants(root: Path) -> list[str]:
     """Assert documented facts match their owning code constants."""
     enabled, failures = _framework_internal_constants_enabled(root)
-    # A deferred migration leaves the legacy page authoritative on collision.
-    tool_contract = TOOL_CONTRACT
-    if enabled:
-        try:
-            if stat.S_ISREG(os.stat(root / LEGACY_TOOL_CONTRACT).st_mode):
-                tool_contract = LEGACY_TOOL_CONTRACT
-        except (FileNotFoundError, NotADirectoryError):
-            pass
-        except OSError as exc:
-            failures.append(docs_lint_input_unreadable(LEGACY_TOOL_CONTRACT, exc))
+    tool_contract = lint_tool_contract(root, failures) if enabled else None
     for rel, label, pattern, expected_fn in (_claims(tool_contract) if enabled else ()):
+        if rel is None:
+            continue
         doc = root / rel
         # Wave 1zrak (1zu4y): presence under the errno rule (``os.stat``,
         # following links as ``is_file()`` did); an uninspectable or unreadable
         # claims doc is a blocking failure, not a silent skip.
         try:
             if not stat.S_ISREG(os.stat(doc).st_mode):
+                if rel == tool_contract:
+                    failures.append(f"{rel}: expected a regular MCP tool contract")
                 continue
-        except (FileNotFoundError, NotADirectoryError):
-            continue  # target repos without the doc are out of scope
+        except (FileNotFoundError, NotADirectoryError) as exc:
+            if rel == tool_contract:  # Already discovered, then disappeared.
+                failures.append(docs_lint_input_unreadable(rel, exc))
+            continue
         except OSError as exc:
             failures.append(docs_lint_input_unreadable(rel, exc))
             continue
-        try:
-            text = doc.read_text(encoding="utf-8")
-        except OSError as exc:
-            failures.append(docs_lint_input_unreadable(rel, exc))
-            continue
+        if rel == tool_contract:
+            text = read_tool_contract(root, rel, failures)
+            if text is None:
+                continue
+        else:
+            try:
+                text = doc.read_text(encoding="utf-8")
+            except OSError as exc:
+                failures.append(docs_lint_input_unreadable(rel, exc))
+                continue
         expected = expected_fn()
         if expected is None:
             failures.append(

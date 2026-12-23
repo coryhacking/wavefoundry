@@ -5,13 +5,18 @@ import importlib.util
 import io
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import unquote
 
 
 TESTS_ROOT = Path(__file__).resolve().parent
@@ -21,7 +26,7 @@ if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 if str(TESTS_ROOT.parent) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT.parent))
-from record_layout_support import waves_dir  # noqa: E402
+from record_layout_support import apply_profile, copy_scripts_tree, shipped_default_profile, waves_dir  # noqa: E402
 import vocabulary_profile  # noqa: E402
 
 
@@ -119,6 +124,366 @@ class LifecycleIdScriptTests(unittest.TestCase):
             mod.build_prefix(ts, policy=base_policy),
             mod.build_prefix(ts, policy=shifted),
         )
+
+
+class InstalledArtifactTests(unittest.TestCase):
+    """Exercise a target's own launcher, policy, profile and filesystem in fresh processes."""
+
+    clock = 1735691400
+    collection = "docs/architecture/contracts"
+    decisions = "docs/architecture/decisions"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        installed = self.root / ".wavefoundry"
+        self.scripts = copy_scripts_tree(installed / "framework", with_support=False)
+        apply_profile(self.scripts, shipped_default_profile(), modules=("vocabulary_profile", "record_paths"))
+        shutil.copytree(PROJECT_ROOT / "bin", installed / "bin")
+        self.launcher = installed / "bin" / ("wf.cmd" if os.name == "nt" else "wf")
+        self.config = self.root / "docs/workflow-config.json"
+        self.config.parent.mkdir()
+        self.policy("v1")
+        self.mod = _load_module()
+
+    def policy(self, scheme):
+        self.config.write_text(json.dumps({"lifecycle_id_policy": {
+            "scheme_version": scheme, "epoch_utc": "2020-02-02T02:02:00Z", "offset": 80000,
+        }}), encoding="utf-8")
+
+    def cli(self, *args, body=""):
+        env = {k: v for k, v in os.environ.items() if k not in ("PROJECT_ROOT", "REPO_ROOT", "PYTHONPATH")}
+        return subprocess.run([str(self.launcher), "lifecycle-id", *args, "--unix-seconds", str(self.clock)],
+                              cwd=self.root, env=env, input=body, text=True, capture_output=True, timeout=60)
+
+    def mint(self, kind, slug="sample-decision"):
+        result = self.cli("--kind", kind, "--slug", slug)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout, rf"^[0-9a-z]{{5,6}}-{kind} {slug}\n\Z")
+        if kind in ("contract", "adr"):
+            self.assertNotIn("wf_new_", result.stderr)
+            self.assertNotIn("wf_create_wave", result.stderr)
+        else:
+            self.assertIn("wf_new_", result.stderr)
+        return result.stdout.rstrip()
+
+    def refused(self, result):
+        self.assertEqual(result.returncode, 2, result)
+        self.assertEqual(result.stdout, "")
+        self.assertTrue(result.stderr)
+
+    def test_preview_and_cross_process_collisions(self):
+        sources = [(self.decisions, "adr"), (self.collection + "/nested", "contract"),
+                   ("docs/specs/old", "contract"), ("docs/plans", "doc")]
+        for scheme in ("v1", "v2"):
+            self.policy(scheme)
+            for kind in ("adr", "contract", "doc"):
+                with self.subTest(scheme=scheme, kind=kind):
+                    args = dict(legacy=False, timestamp=self.mod.build_timestamp(self.clock),
+                                repo_root=self.root, commit=False)
+                    stem = self.mod.build_id(kind, "sample-decision", **args)
+                    self.assertEqual(stem, self.mod.build_id(kind, "sample-decision", **args))
+                    self.assertEqual(self.mint(kind), stem)
+                    self.assertEqual(list((self.root / "docs").rglob("*.md")), [])
+                    prefix = stem.split("-")[0]
+                    for source, owner in sources:
+                        record = self.root / source / f"{prefix}-{owner} taken.md"
+                        record.parent.mkdir(parents=True, exist_ok=True)
+                        record.write_bytes(b"keep")
+                        try:
+                            self.assertNotEqual(self.mint(kind), stem, record)
+                            self.assertEqual(record.read_bytes(), b"keep")
+                        finally:
+                            record.unlink()
+
+    def test_unrelated_markdown_and_old_packages_do_not_claim_prefixes(self):
+        for rel in ("docs/specs/changes/old/0b2w6-contract taken.md",
+                    "docs/specs/0b2w6-doc taken.md", self.collection + "/0b2w6-contract bad--slug.md",
+                    "docs/other/0b2w6-contract other.md"):
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        self.assertEqual(self.mint("contract"), "0b2w6-contract sample-decision")
+
+    def test_reparse_directory_is_not_a_contract_source(self):
+        import record_paths
+
+        target = self.root / self.collection
+        nested = target / "nested"
+        nested.mkdir(parents=True)
+        (nested / "0b2w6-contract sample.md").touch()
+        self.assertIn("0b2w6", self.mod._existing_prefixes(self.root))
+        real = record_paths._scandir
+        # Model a Windows junction, whose mode still describes a directory.
+        info = SimpleNamespace(st_mode=nested.stat().st_mode, st_reparse_tag=0xA0000003)
+        entry = SimpleNamespace(name=nested.name, stat=lambda **kwargs: info)
+        with patch.object(record_paths, "_scandir", lambda path: [entry] if path == target else real(path)):
+            self.assertNotIn("0b2w6", self.mod._existing_prefixes(self.root))
+
+    def test_help_and_invalid_arguments(self):
+        help_text = self.cli("--help").stdout
+        for kind in ("contract", "adr"):
+            self.assertIn(kind, help_text)
+            self.refused(self.cli("--kind", kind))
+            for slug in ("bad slug", "x--y", "x-", "../x"):
+                self.refused(self.cli("--kind", kind, "--slug", slug))
+            self.refused(self.cli("--kind", kind, "--slug", "valid", "--legacy"))
+        self.refused(self.cli("--kind", "decision", "--slug", "sample-decision"))
+
+    def test_unreadable_prefix_sources_fail_closed(self):
+        import record_paths
+
+        real = record_paths._scandir
+        def denied(path):
+            if path == target:
+                raise PermissionError()
+            return real(path)
+
+        for folder in (self.decisions, self.collection, "docs/specs", "docs/specs/nested"):
+            target = self.root / folder
+            target.mkdir(parents=True, exist_ok=True)
+            out, err = io.StringIO(), io.StringIO()
+            with patch.object(record_paths, "_scandir", denied), patch.object(
+                    self.mod, "discover_repo_root", return_value=self.root), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(self.mod.main(["--kind", "adr", "--slug", "sample-decision"]), 2)
+            self.assertEqual(out.getvalue(), "")
+            self.assertIn(folder, err.getvalue())
+
+    def create(self, folder, body="# Checkout API", slug="checkout-api"):
+        return self.cli("--kind", "contract", "--slug", slug, "--create-in", folder, body=body)
+
+    def test_locked_creation_and_interrupted_index_retry(self):
+        from lifecycle_lock import lifecycle_mutation_lock
+
+        folder = self.collection + "/nested"
+        target = self.root / folder
+        target.mkdir(parents=True)
+        with lifecycle_mutation_lock(self.root):
+            busy = self.create(folder)
+            self.refused(busy)
+            self.assertIn("LifecycleLockBusy", busy.stderr)
+            self.assertEqual(list(target.iterdir()), [])
+        result = self.create(folder)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "0b2w6-contract checkout-api\n")
+        page = target / (result.stdout.strip() + ".md")
+        self.refused(self.create(self.collection, body="replacement"))
+        self.assertEqual(list((self.root / "docs").rglob("*.md")), [page])
+        self.assertEqual(page.read_bytes(), b"# Checkout API")
+        self.assertEqual(self.mint("doc"), "0b2w7-doc sample-decision")
+        second = self.create("docs/architecture/contracts", slug="order-api")
+        self.assertEqual(second.stdout, "0b2w7-contract order-api\n", second.stderr)
+        self.assertEqual(page.read_bytes(), b"# Checkout API")
+
+    def test_legacy_and_linked_destinations(self):
+        old = self.root / "docs/specs/checkout-api.md"
+        old.parent.mkdir()
+        old.write_bytes(b"legacy")
+        target = self.root / self.collection
+        target.mkdir(parents=True)
+        self.refused(self.create(self.collection))
+        self.assertEqual(old.read_bytes(), b"legacy")
+        self.assertEqual(list(target.iterdir()), [])
+        outside = self.root / "other"
+        outside.mkdir()
+        try:
+            (target / "linked").symlink_to(outside, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(str(exc))
+        self.refused(self.create(self.collection + "/linked", slug="orders"))
+        self.assertEqual(list(outside.iterdir()), [])
+        (outside / "0b2w6-contract unrelated.md").touch()
+        self.assertEqual(self.mint("adr"), "0b2w6-adr sample-decision")
+        (target / "linked").unlink()
+        target.rmdir()
+        target.symlink_to(outside, target_is_directory=True)
+        self.refused(self.cli("--kind", "adr", "--slug", "sample-decision"))
+
+    def test_publication_never_replaces_late_arrival(self):
+        target = self.root / self.collection
+        target.mkdir(parents=True)
+        name = "0b2w6-contract checkout-api.md"
+        page = target / name
+        page.write_bytes(b"winner")
+        with self.assertRaises(FileExistsError):
+            self.mod._publish_artifact(self.root, Path(self.collection), name, b"loser")
+        self.assertEqual(page.read_bytes(), b"winner")
+        self.assertEqual(list(target.iterdir()), [page])
+
+    def test_competing_publishers_leave_one_complete_page(self):
+        target = self.root / self.collection
+        target.mkdir(parents=True)
+        pages = ["# Checkout API\n\nReject expired carts.", "# Checkout API\n\nRefresh expired carts."]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda text: self.create(self.collection, text), pages))
+        self.assertEqual(sorted(r.returncode for r in results), [0, 2], results)
+        winner = next(i for i, result in enumerate(results) if result.returncode == 0)
+        page = target / (results[winner].stdout.strip() + ".md")
+        self.assertEqual(list(target.iterdir()), [page])
+        self.assertEqual(page.read_text(encoding="utf-8"), pages[winner])
+        self.assertEqual(results[1 - winner].stdout, "")
+
+    def test_invalid_destinations_and_empty_draft(self):
+        (self.root / self.collection).mkdir(parents=True)
+        (self.root / "docs/specs/changes").mkdir(parents=True)
+        self.refused(self.create(self.collection, body="  "))
+        for folder in ("docs", "docs/specs/changes", "docs/specs/../specs", "docs/specs/missing"):
+            self.refused(self.create(folder))
+        self.refused(self.cli("--kind", "adr", "--slug", "valid", "--create-in", self.collection, body="text"))
+        self.refused(self.cli("--kind", "contract", "--slug", "valid", "--legacy",
+                             "--create-in", self.collection, body="text"))
+        with self.assertRaisesRegex(ValueError, "repository root"):
+            self.mod._create_artifact(self.root, "contract", self.collection, "valid", None)
+        self.assertEqual(list((self.root / "docs").rglob("*.md")), [])
+
+    def test_overlapping_adr_and_contract_publication(self):
+        decisions = self.root / self.decisions
+        contracts = self.root / self.collection
+        decisions.mkdir(parents=True)
+        contracts.mkdir()
+        # Warm the installed launcher and force all three previews into one v1 bucket.
+        for kind, slug in (("adr", "checkout-storage"), ("adr", "order-storage"), ("contract", "checkout-api")):
+            self.assertEqual(self.mint(kind, slug), f"0b2w6-{kind} {slug}")
+        self.assertEqual(list((self.root / "docs").rglob("*.md")), [])
+
+        def publish_order():
+            return self.cli("--kind", "adr", "--slug", "order-storage", "--create-in", self.decisions,
+                            body="# <id>-adr — Orders")
+
+        # Force contention at both ends of the scan-to-publication interval.
+        scan = self.mod._existing_prefixes
+        link = os.link
+
+        def scan_while_busy(root):
+            result = publish_order()
+            self.refused(result)
+            self.assertIn("LifecycleLockBusy", result.stderr)
+            return scan(root)
+
+        def compete(*args, **kwargs):
+            for result in (publish_order(), self.create(self.collection)):
+                self.refused(result)
+                self.assertIn("LifecycleLockBusy", result.stderr)
+            self.assertEqual(list((self.root / "docs").rglob("*.md")), [])
+            return link(*args, **kwargs)
+
+        draft = b"# <id>-adr Checkout\r\n\r\nKeep <id> here.\r\n"
+        out = io.StringIO()
+        with (
+            contextlib.chdir(self.root),
+            patch.object(self.mod, "discover_repo_root", return_value=self.root),
+            patch.object(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(draft))),
+            contextlib.redirect_stdout(out),
+            patch.object(self.mod, "_existing_prefixes", side_effect=scan_while_busy) as scanned,
+            patch.object(os, "link", side_effect=compete) as publish,
+        ):
+            self.assertEqual(self.mod.main(["--kind", "adr", "--slug", "checkout-storage",
+                                            "--create-in", self.decisions, "--unix-seconds", str(self.clock)]), 0)
+        scanned.assert_called()
+        publish.assert_called_once()
+        self.assertEqual(out.getvalue(), "0b2w6-adr checkout-storage\n")
+        order = publish_order()
+        self.assertEqual(order.stdout, "0b2w7-adr order-storage\n", order.stderr)
+        contract = self.create(self.collection)
+        self.assertEqual(contract.stdout, "0b2w8-contract checkout-api\n", contract.stderr)
+        self.refused(publish_order())  # An interrupted index update must not duplicate the decision.
+        self.assertEqual({p.name: p.read_bytes() for p in decisions.iterdir()}, {
+            "0b2w6-adr checkout-storage.md": draft.replace(b"<id>", b"0b2w6", 1),
+            "0b2w7-adr order-storage.md": "# 0b2w7-adr — Orders".encode(),
+        })
+        self.assertEqual((contracts / "0b2w8-contract checkout-api.md").read_bytes(), b"# Checkout API")
+
+    def test_adr_publication_requires_completed_page_and_decisions_root(self):
+        args = ("--kind", "adr", "--slug", "sample-decision", "--create-in")
+        self.refused(self.cli(*args, self.decisions, body="# Missing folder"))
+        nested = self.root / self.decisions / "nested"
+        nested.mkdir(parents=True)
+        self.refused(self.cli(*args, self.decisions, body="  "))
+        self.refused(self.cli(*args, self.decisions + "/nested", body="# Wrong folder"))
+        self.refused(self.cli(*args, self.decisions, "--legacy", body="# Legacy"))
+        self.assertEqual(list((self.root / "docs").rglob("*.md")), [])
+
+    def test_custom_profile_keeps_artifacts_separate(self):
+        profile = shipped_default_profile()
+        profile["modules"]["vocabulary_profile"].update(ARC_KIND="goal", EXTRA_CHANGE_KINDS=["spike"])
+        apply_profile(self.scripts, profile, modules=("vocabulary_profile",))
+        for kind in ("adr", "contract", "goal", "spike"):
+            self.mint(kind)
+        self.refused(self.cli("--kind", "arc", "--slug", "sample"))
+
+    def test_conflicting_profiles_keep_historical_records(self):
+        historical = self.root / "docs/plans/00001-contract original.md"
+        historical.parent.mkdir()
+        historical.write_bytes(b"existing delivery record")
+        profile = self.scripts / "vocabulary_profile.py"
+        original = profile.read_text(encoding="utf-8")
+        for token in ("contract", "adr"):
+            for field, value in (("EXTRA_CHANGE_KINDS", (token,)), ("ARC_KIND", token)):
+                with self.subTest(token=token, field=field):
+                    changed, count = re.subn(rf"(?m)^{field}\b.*$", f"{field} = {value!r}", original)
+                    self.assertEqual(count, 1)
+                    profile.write_text(changed, encoding="utf-8")
+                    result = self.cli("--kind", token, "--slug", "sample")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("vocabulary_profile_invalid", result.stderr)
+                    self.assertIn(field, result.stderr)
+                    self.assertIn(repr(token), result.stderr)
+                    self.assertEqual(historical.read_bytes(), b"existing delivery record")
+
+    def test_decision_authoring_commands(self):
+        seeds = PROJECT_ROOT / "framework/seeds"
+        docs = PROJECT_ROOT.parent / "docs"
+        bootstrap = (seeds / "040-docs-structure-bootstrap.prompt.md").read_text(encoding="utf-8")
+        note = next(line.strip()[2:] for line in bootstrap.splitlines()
+                    if line.strip().startswith("> ") and "lifecycle-id" in line)
+        folder = self.root / self.decisions
+        folder.mkdir(parents=True)
+        index, template = folder / "README.md", folder / "template.md"
+        index.write_text("# Decisions\n\n[Template](template.md)\n\n" + note + "\n", encoding="utf-8")
+        template.write_text("# <id>-adr — [Decision Title]\n\n<!-- " + note + " -->\n", encoding="utf-8")
+        self.assertEqual(set(folder.iterdir()), {template, index})
+        local = PROJECT_ROOT.parent / self.decisions
+        sources = [index, template, seeds / "176-evaluate-decision.prompt.md",
+                   docs / "prompts/evaluate-decision.prompt.md", local / "README.md", local / "template.md"]
+        drafts = []
+        for i, source in enumerate(sources):
+            with self.subTest(source=source.name):
+                guidance = source.read_text(encoding="utf-8")
+                commands = re.findall(r"`wf lifecycle-id ([^`]+)`", guidance)
+                preview = "--kind adr --slug <slug>"
+                self.assertEqual(commands, [preview, f"{preview} --create-in {self.decisions}"])
+                self.assertNotIn("wf_new_spec", guidance)
+                self.assertIn("<prefix>-adr <slug>.md`", guidance)
+                self.assertIn("final stem", guidance)
+                self.assertIn("README index", guidance)
+                self.assertIn("%20", guidance)
+                slug = f"sample-decision-{i}"
+                args = commands[0].replace("<slug>", slug).split()
+                result = self.cli(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, f"0b2w6-adr {slug}\n")
+                drafts.append((slug, commands[1].replace("<slug>", slug).split()))
+        self.assertEqual(set(folder.iterdir()), {template, index})
+        # Another author takes the previewed prefix before any draft is ready.
+        (self.root / self.collection).mkdir()
+        self.assertEqual(self.create(self.collection).stdout, "0b2w6-contract checkout-api\n")
+        title = template.read_text(encoding="utf-8").splitlines()[0]
+        for slug, args in drafts:
+            result = self.cli(*args, body=title.replace("[Decision Title]", slug))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            stem = result.stdout.rstrip()
+            self.assertRegex(stem, rf"^[0-9a-z]{{5,6}}-adr {slug}$")
+            identifier = stem.split()[0]
+            self.assertNotEqual(identifier, "0b2w6-adr")
+            with index.open("a", encoding="utf-8") as output:
+                output.write(f"[{identifier}]({stem.replace(' ', '%20')}.md)\n")
+            link = re.search(rf"\[{identifier}\]\(([^)]+)\)", index.read_text(encoding="utf-8"))
+            self.assertEqual((folder / unquote(link[1])).read_text(encoding="utf-8"),
+                             f"# {identifier} — {slug}")
+        self.assertFalse((self.root / "docs/plans").exists())
 
 
 class DecodeBase36Tests(unittest.TestCase):

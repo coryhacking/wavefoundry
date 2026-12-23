@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -366,6 +367,46 @@ def build_prefix(
 # Width 5-6: 5 is the standard width; 6 is the graceful post-horizon overflow
 # (a 6-char value is always > every 5-char value, so dedup stays sound).
 _PREFIX_RE = re.compile(r"^([0-9a-z]{5,6})[-\s]")
+_ADR_ROOT = Path("docs/architecture/decisions")
+_CONTRACT_ROOTS = (Path("docs/architecture/contracts"), Path("docs/specs"))
+_CHANGE_PACKAGES = Path("docs/specs/changes")
+_ARTIFACT_SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+_CONTRACT_STEM = re.compile(rf"([0-9a-z]{{5,6}})-contract ({_ARTIFACT_SLUG})")
+
+
+def _contract_stems(root: Path):
+    """Walk maintained contract collections by name, excluding legacy change packages."""
+    from path_containment import contained_path
+
+    for collection in _CONTRACT_ROOTS:
+        if not record_paths.record_root_is_dir(root / collection, collection.as_posix()):
+            continue
+        if contained_path(root, collection, refuse_symlink_components=True) is None:
+            raise record_paths.RecordRootUnreadable(
+                record_paths.RECORD_ROOT_UNREADABLE_CODE, collection.as_posix(), "unsafe contract root")
+        pending = [collection]
+        while pending:
+            folder = pending.pop()
+            try:
+                for entry in record_paths._scandir(root / folder):
+                    rel = folder / entry.name
+                    if rel == _CHANGE_PACKAGES:
+                        continue
+                    info = entry.stat(follow_symlinks=False)
+                    if record_paths._is_link_metadata(info):
+                        continue
+                    if stat.S_ISDIR(info.st_mode):
+                        pending.append(rel)
+                    elif stat.S_ISREG(info.st_mode) and rel.suffix == ".md":
+                        yield rel.stem
+            except OSError as exc:
+                if folder == collection:
+                    raise record_paths.RecordRootUnreadable(
+                        record_paths.RECORD_ROOT_UNREADABLE_CODE, folder.as_posix(),
+                        record_paths._cause_label(exc)) from None
+                raise record_paths.RecordRootUnreadable(
+                    record_paths.RECORD_FOLDER_UNREADABLE_CODE, folder.as_posix(),
+                    record_paths._cause_label(exc), root_rel=collection.as_posix()) from None
 
 
 def _md_stems(directory: Path) -> list[str]:
@@ -380,7 +421,7 @@ def _md_stems(directory: Path) -> list[str]:
 
 def _existing_prefixes(repo_root: Path) -> set[str]:
     """Every lifecycle prefix already in use under the plans root, the waves
-    and archive roots, and the decision records.
+    and archive roots, decision records and maintained behavior contracts.
 
     Fail-closed (wave 1zrak, change 1zu4y): a prefix source that is present but
     cannot be inspected or listed refuses through
@@ -450,11 +491,14 @@ def _existing_prefixes(repo_root: Path) -> set[str]:
     # Wave 1p45b — also dedup against ADR stems so a new mint never collides with
     # an existing architecture-decision record. A prefix-source root like the
     # plans root: it refuses as ``record_root_unreadable`` (wave 1zrak, 1zu4y).
-    adr_rel = "docs/architecture/decisions"
-    adr_dir = repo_root / "docs" / "architecture" / "decisions"
+    adr_rel = _ADR_ROOT.as_posix()
+    adr_dir = repo_root / _ADR_ROOT
     if record_paths.record_root_is_dir(adr_dir, adr_rel):
         for stem in list_root(adr_dir, adr_rel):
             add(stem)
+    for stem in _contract_stems(repo_root):
+        if match := _CONTRACT_STEM.fullmatch(stem):
+            prefixes.add(match[1])
     return prefixes
 
 
@@ -643,6 +687,11 @@ def build_id(
     ``next_available_prefix``; ``commit=False`` previews the ID without
     consuming the lifecycle slot (wave 1p3dk / 1p3ds)."""
     validated_slug = validate_slug(slug, legacy=legacy)
+    if kind in ("contract", "adr"):
+        if legacy:
+            raise ValueError("contracts and ADRs require a generated lifecycle prefix")
+        if not re.fullmatch(_ARTIFACT_SLUG, validated_slug):
+            raise ValueError("use a kebab-case slug with single dashes between words")
     if legacy:
         prefix = "00000"
     else:
@@ -656,9 +705,68 @@ def build_id(
     return f"{prefix}-{kind} {validated_slug}"
 
 
-# The --kind choices: every change kind (core plus a distribution's declared
-# extra kinds, vocabulary_profile.CHANGE_KINDS) and the wave kind (wave 1zimf).
-KIND_CHOICES = _vocab.CHANGE_KINDS + ("wave", _vocab.ARC_KIND)
+# Standalone artifacts never enter the delivery grammar.
+KIND_CHOICES = _vocab.CHANGE_KINDS + ("wave", _vocab.ARC_KIND, "contract", "adr")
+
+
+def _publish_artifact(root: Path, folder: Path, name: str, body: bytes) -> None:
+    """Publish the complete page with a no-replace hard link in the same directory."""
+    import contained_files
+
+    parent = root / folder
+    directory = contained_files.open_contained_dir(root, folder)
+    try:
+        temporary, fd = contained_files._create_temporary(
+            "artifact", 0o666, dir_fd=directory, parent=parent)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(body)
+            if directory is None:
+                os.link(parent / temporary, parent / name)
+            else:
+                os.link(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+        finally:
+            contained_files._remove_temporary(temporary, dir_fd=directory, parent=parent)
+    finally:
+        if directory is not None:
+            os.close(directory)
+
+
+def _create_artifact(root: Path | None, kind: str, destination: str, slug: str,
+                     timestamp: datetime | None) -> str:
+    import lifecycle_lock
+
+    folder = Path(destination)
+    if root is None or Path.cwd().resolve() != root:
+        raise ValueError(f"run {kind} creation at the configured repository root")
+    if kind == "adr":
+        if folder != _ADR_ROOT:
+            raise ValueError("publish ADRs in docs/architecture/decisions")
+    elif (".." in folder.parts or _CHANGE_PACKAGES in (folder, *folder.parents)
+          or not any(folder.is_relative_to(base) for base in _CONTRACT_ROOTS)):
+        raise ValueError("choose an existing contract folder under docs/architecture/contracts or docs/specs")
+    body = sys.stdin.buffer.read()
+    if not body.decode("utf-8").strip():
+        raise ValueError("supply the completed Markdown page on stdin")
+    try:
+        with lifecycle_lock.lifecycle_mutation_lock(root):
+            if kind == "contract":
+                for existing in _contract_stems(root):
+                    match = _CONTRACT_STEM.fullmatch(existing)
+                    if existing == slug or (match and match[2] == slug):
+                        raise ValueError("contract already exists. Check the maintained page and its index entry")
+            stem = build_id(kind, slug, legacy=False, timestamp=timestamp, repo_root=root)
+            if kind == "adr":
+                if any(re.fullmatch(rf"[0-9a-z]{{5,6}}-adr {slug}", s) for s in _md_stems(root / folder)):
+                    raise ValueError("ADR already exists. Check the decision and its index entry")
+                # Only the template heading depends on the final allocation.
+                if body.startswith(b"# <id>-adr "):
+                    body = body.replace(b"<id>", stem.partition("-")[0].encode("ascii"), 1)
+            _publish_artifact(root, folder, stem + ".md", body)
+            return stem
+    except (lifecycle_lock.LifecycleLockBusy, lifecycle_lock.LifecycleLockUnavailable, OSError) as exc:
+        raise ValueError(f"{kind} creation failed ({type(exc).__name__}). "
+                         "Check the destination and index before retrying") from None
 
 
 def build_timestamp(unix_seconds: int | None) -> datetime | None:
@@ -671,10 +779,15 @@ def build_timestamp(unix_seconds: int | None) -> datetime | None:
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Generate shared lifecycle IDs for delivery and optional outcome records.",
+        description="Generate IDs for delivery records, arcs, behavior contracts and ADRs. "
+                    "A printed ID alone does not reserve a prefix.",
     )
     parser.add_argument("--kind", choices=KIND_CHOICES, help="Lifecycle artifact type to generate.")
     parser.add_argument("--slug", help="Kebab-case topic slug to append to the generated ID.")
+    parser.add_argument("--create-in", metavar="DIRECTORY",
+                        help="Publish completed Markdown from stdin without overwriting. Use an existing "
+                             "contract directory for --kind contract or docs/architecture/decisions "
+                             "for --kind adr. Print the saved stem.")
     parser.add_argument(
         "--legacy",
         action="store_true",
@@ -695,6 +808,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Override the current UTC time with a specific Unix timestamp in seconds. Intended for deterministic tests and tooling.",
     )
     args = parser.parse_args(argv)
+    if args.create_in is not None and (args.kind not in ("contract", "adr") or args.legacy):
+        parser.error("--create-in requires --kind contract or --kind adr without --legacy")
 
     if args.prefix_only:
         if args.slug or args.kind or args.legacy:
@@ -720,10 +835,19 @@ def main(argv: list[str] | None = None) -> int:
         # valid) but is refused here, before any slot is minted (wave 1zli8).
         if args.kind in _vocab.RETIRED_CHANGE_KINDS:
             raise ValueError(_vocab.retired_kind_message(args.kind))
+        if args.create_in is not None:
+            print(_create_artifact(repo_root, args.kind, args.create_in, args.slug, timestamp))
+            return 0
 
         # stdout stays the bare minted ID (machine-parseable); the MCP-first
         # nudge goes to stderr so it never pollutes a `$(...)` capture (wave 1p45b).
         print(build_id(args.kind, args.slug, legacy=args.legacy, timestamp=timestamp, repo_root=repo_root))
+        if args.kind == "contract":
+            print("lifecycle_id: preview only. Use --create-in DIRECTORY with the completed page "
+                  "on stdin to allocate and publish under the lifecycle lock.", file=sys.stderr)
+            return 0
+        if args.kind == "adr":
+            return 0
         print(
             "lifecycle_id: note — when the Wavefoundry MCP server is available, prefer the "
             "MCP minting tools (wf_new_<kind> / wf_create_wave); they dedupe against "

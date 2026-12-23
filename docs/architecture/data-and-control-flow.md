@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-20
+Last verified: 2026-12-22
 
 ## Runtime advisory boundary
 
@@ -137,14 +137,14 @@ The child uses `docs-lint --read-only` with bytecode disabled and no inherited c
 
 1. Operator mints an ID via the MCP `wf_create_wave` / `wave_new_<kind>` tools (preferred — they dedupe against on-disk IDs), or, when MCP is unavailable, the CLI `python3 .wavefoundry/framework/scripts/lifecycle_id.py --kind wave --slug <slug>`
 2. Script reads `docs/workflow-config.json` for the `lifecycle_id_policy` block (`scheme_version`, `epoch_utc`, `offset`, `hour_offset`) once per mint
-3. Encodes the base value per scheme — `v2`: `offset + days_since_epoch × 4096 + blake2s-hash entropy(kind, slug)`, min-width-5 base36, no modulo (values past 36^5 widen gracefully to 6 chars); `v1`/absent: `(days_since_epoch × 288 + bucket_5min) mod 36^5`, 5 base36 chars — then linear-probes past on-disk IDs to the final prefix. The on-disk IDs come from the plans root, every candidate wave and archive folder and `docs/architecture/decisions`; minting never mints blind (wave 1zrak): a prefix source that is present but cannot be inspected or listed refuses with `record_root_unreadable` (the plans, waves or archive root, or the decisions directory) or `record_folder_unreadable` (a candidate wave or archive folder), path-free, instead of being read as empty, while a dot-prefixed or symlinked candidate folder it cannot list is skipped, as discovery skips it. The refusal reaches `wf_new_*` and `wf_create_wave` as a structured error, and the CLI prints `lifecycle_id: error: <diagnostic>` and exits 2. The local dashboard's document endpoint answers the same refusal with `503` and the diagnostic.
-4. Prints ID to stdout for operator to use in wave or specs
+3. Encodes the base value per scheme — `v2`: `offset + days_since_epoch × 4096 + blake2s-hash entropy(kind, slug)`, min-width-5 base36, no modulo (values past 36^5 widen gracefully to 6 chars); `v1`/absent: `(days_since_epoch × 288 + bucket_5min) mod 36^5`, 5 base36 chars — then linear-probes past on-disk IDs to the final prefix. The on-disk IDs come from the plans root, every candidate wave and archive folder, `docs/architecture/decisions` and the maintained contract roots; minting never mints blind (wave 1zrak): a prefix source that is present but cannot be inspected or listed refuses with `record_root_unreadable` (the plans, waves or archive root, or the decisions directory) or `record_folder_unreadable` (a candidate wave or archive folder), path-free, instead of being read as empty, while a dot-prefixed or symlinked candidate folder it cannot list is skipped, as discovery skips it. The refusal reaches `wf_new_*` and `wf_create_wave` as a structured error, and the CLI prints `lifecycle_id: error: <diagnostic>` and exits 2. The local dashboard's document endpoint answers the same refusal with `503` and the diagnostic.
+4. The CLI prints a preview without reserving the ID. For a completed ADR or behavior contract, pass the draft on standard input with `--create-in` and an existing destination directory. The publisher rechecks the prefix under the lifecycle lock, creates a new file exclusively and prints the saved stem. Use that final stem to update the index. If publication stops midway, check for the saved page before retrying.
 
 The `scheme_version: "v2"` policy is provisioned by code, not agents: fresh installs auto-provision via `wf setup` Step 0 (`setup_wavefoundry._provision_lifecycle_policy_if_absent`, repo-root-anchored, absent-block-only); upgrades run `upgrade_wavefoundry.py` Phase 2c (`materialize_lifecycle_policy`) automatically and re-verify at cleanup via the reconciliation backstop; the standalone `wf upgrade --materialize-lifecycle-policy` command is the recovery fallback. All paths are idempotent — a repo already on v2 is never re-provisioned.
 
 **State read:** `docs/workflow-config.json`
-**State written:** none (ID is printed only)
-**Domain owner of mutation:** operator (manually inserts ID into docs)
+**State written:** Preview writes no record. Publication writes the completed page.
+**Domain owner of mutation:** The allocator owns publication. The author maintains the index.
 
 ### Path 2: Docs Lint Gate
 
@@ -188,6 +188,8 @@ The worker is a cost/ownership boundary, not a security sandbox. Its runtime use
 Completion evidence reuses `scanner_skips.py` and its atomic guard-history record. CLI/MCP return bounded incomplete-file evidence; docs recording and close reject an unfinished eligible scan even when no secret finding was produced. Outstanding failures survive unrelated runs and cache hits. Complete coverage, proven removal or a currently applicable explicit exclusion resolves them. The close reader exposes `scanner_completion` and refuses `secret_scan_incomplete`; malformed coverage blocks completion, while missing history proves no prior whole-tree coverage. Findings and their dispositions remain separate from operational scan success.
 
 ### Path 3: Platform Surface Rendering
+
+In Phase 2 the renderer restores a missing Investigator role from seed 211 starting at 2.5. During pending row 2.9, sync reconciles the layout-specific manifest before generating missing baselines, owned regions and eligible wrappers. It preserves local registrations, refuses conflicts before writing and reports changed paths. Dry runs and ordinary renders outside 2.9 skip the manifest bootstrap. The permission boundary stays the same.
 
 1. Operator or init process runs `python3 .wavefoundry/framework/scripts/render_platform_surfaces.py`
 2. Before cleanup or the first write, the orchestration layer resolves every selected platform write root (`.claude`, `.cursor`, `.github`, `.junie`, `.windsurf`, `.agents` as applicable), unconditional launcher/ignore roots, every registered review carrier, and every enabled native/Investigator destination against the resolved repository root. Any pre-existing/static final, parent, or common-ancestor symlink escape in the repository state presented to the command returns nonzero with no platform/agent mutation; fresh `wf setup` therefore stops before `setup_index.py`, and upgrade stops before pruning, the docs gate, and index update. Rendering assumes exclusive control of these path namespaces for the duration of the command; concurrent local filesystem substitution after preflight is outside the supported threat model and is not claimed race-safe
@@ -363,6 +365,8 @@ For paused waves, lifecycle discovery and the dashboard derive the next action f
 11. **Operations tools** (`wf_validate_docs`, `wf_garden_docs`, `wf_sync_surfaces`): invoke `docs_lint.py`, `docs_gardener.py`, `render_platform_surfaces.py` as subprocesses and return structured pass/fail. Once prompt and role sources exist, `wf_sync_surfaces(mode='run')` fills renderer-owned upgrade-policy regions along with agent/platform surfaces; empty markers alone are incomplete. Its permission-rendering switch remains off. A partially authored install row 2.9 resumes by inventorying actual prompt files and the manifest against the conditional catalog, rendering, then auditing before marking complete. `wf_techdocs_baseline` is the one in-process exception (it calls `render_agent_surfaces.render_techdocs_baseline` directly, Path 3a, and is a registered `fail_fast` publisher). The read-tier `wf_techdocs_audit` calls `techdocs_audit_lib.run_techdocs_audit`, which isolates the raw audit behind a ten-second worker deadline and constructs expiry reports without repository I/O; it takes no lock, registers no publisher and writes nothing (Path 3b).
 
 ### Path 6 install audit
+
+Audit reads the log and lints the rendered files. Only the installer advances 2.9 after checking authored prompts and the manifest. At 2.13.6 audit checks Investigator files and recorded evidence of routing and checked citations. It never renders a repair or runs the question.
 
 1. The registered `wf_audit_install` handler runs asynchronously inside the existing telemetry and setup middleware. At dispatch, the server starts a monotonic clock and supervises a worker so other tools can respond. The work budget is the effective full lint timeout plus 60 seconds, with up to 10 additional seconds for cleanup. Lint starts its own timer at lint entry. Neither progress nor lock waits reset the budget.
 2. The worker acquires the audit lock for the canonical project root and runs the synchronous audit. Two servers targeting that root contend for the same lock. Other roots proceed independently. The worker checks for a changed log before returning a result. The installer still owns log updates.

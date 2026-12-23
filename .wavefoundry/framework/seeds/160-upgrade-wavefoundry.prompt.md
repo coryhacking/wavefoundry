@@ -28,6 +28,8 @@ Use this route only for `upgrade_protocol_invalid: cannot freeze selected featur
 
 For any other build, unexpected file change, hash mismatch, missing continuation or repeated refusal, stop and contact release support. Preserve the archive, logs, backup and any receipts. Obtain a verified replacement before retrying from the recorded phase. Do not patch the runner, delete proof or bypass validation.
 
+Use the local docs-contract reviewer when project policy requires this lane. Explicit lane configuration enables creation from seed 241. When a request or risk first selects the lane later, brief the independent reviewer from the full installed seed 241 if the role is absent. Keep the reviewed tree read-only.
+
 ## Behavior contract layout
 
 Inventory the maintained indexes, linked pages and effective TechDocs publication rules before reconciling contract guidance. The fresh-install default is `docs/architecture/contracts/index.md`. An established collection may still use `docs/specs/`. Its `changes/` packages are historical change records outside the contract migration. A curated index may link to authoritative pages elsewhere.
@@ -910,8 +912,8 @@ Agents performing **Upgrade Wavefoundry** in a target repository must apply **al
    - When `050` changed, merge its whole changed auto-Investigate section (the direct-retrieval permission sentence, the pre-flight question, the "When the answer is yes" sentence, the examples table and the retrieval-intent reminder) and Implementation principle 1 into the existing `AGENTS.md`: replace text inherited from the earlier seed, preserve project additions such as extra tool names or project-specific examples, and present ambiguous or conflicting local text to the operator instead of choosing
 5. **Ensure Investigator role doc exists** (`seed-211`):
    - Target: `docs/agents/investigator.md` with `Role: investigator` in metadata
-   - Update `docs/prompts/index.md` **Investigate** row and legacy aliases
-6. **Regenerate tier 2–3 agent routing** (required when `docs/agents/investigator.md` exists):
+   - Update `docs/prompts/index.md` **Investigate** row to point to the role. Remove retired aliases. Preserve local edits and use seed 241 for a missing project-enabled docs-contract reviewer.
+6. **Regenerate tier 2–3 agent routing**. Run `wf render-surfaces` within this upgrade even if only the role changed. Migrate before filling missing roles. Preserve project edits. Verify the resulting files separately from host discovery after restart.
    ```bash
    python3 .wavefoundry/framework/scripts/render_agent_surfaces.py
    ```
@@ -993,7 +995,7 @@ Validation areas that should be checked explicitly:
 - `AGENTS.md` contains **Implementation guard (product code)** when `docs/repo-profile.json` / `docs/repo-index.md` indicates shipped product code, per `seed-050`; backfill the section and thin-pointer startup lines when missing but the project is not documentation-only
 - `AGENTS.md` contains **Codebase and documentation questions (auto-Investigate)** and **Agent platform routing** per `seed-050`; backfill when missing or when `050` changed
 - `AGENTS.md` is compact: scan for planning sections that predate the current implementation (dot-notation API calls, milestone lists, MVP definition-of-done blocks) and for inline MCP tool-detail prose that belongs in the project's maintained MCP tool-surface contract; remove stale planning sections outright and replace inline tool-detail blocks with a one-line pointer to the behavior contract; target file length ≤ 320 lines after compaction
-- `docs/agents/investigator.md` exists when the project uses Investigator (`seed-211`)
+- `docs/agents/investigator.md` exists with `Role: investigator` and `Category: specialist` (`seed-211`)
 - `wf render-surfaces` ran during upgrade (hooks + MCP + bin launchers + `render_agent_surfaces.py`)
 - review-protocol reconciliation ran through that public renderer path even when Investigator is absent; `docs/agents/qa-reviewer.md` reflects seed 239, every enabled registry destination has one valid owned marker pair, and project prose outside markers was preserved
 - when `docs/agents/investigator.md` exists: `.codex/skills/wf-investigate/SKILL.md` present (registry-rendered; a leftover pre-namespace `.codex/skills/auto-guru/` is stale-cleaned by the render pass); `.cursor/rules/auto-investigate.mdc` when `.cursor/` exists; `.claude/agents/investigator.md` when `.claude/` exists; tier-2 `wave:auto-investigate` marker blocks on `CLAUDE.md` and each enabled thin pointer (`project-context.mdc`, `.junie/guidelines.md`, `WARP.md`, `.github/copilot-instructions.md`) with no duplicate unmarked bullets outside markers

@@ -22,6 +22,7 @@ matching ``## Phase N`` (case-insensitive).
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -424,16 +425,11 @@ def _install_artifact_problem(root: Path, number: str) -> str | None:
     return None
 
 
-def install_prerequisites(
-    root: Path, log_text: str, rows: list[Row], next_row: Row | None, phase: int | None
+def _scan_prerequisites(
+    root: Path, log_text: str, rows: list[Row], next_row: Row | None, modern: bool
 ) -> dict:
-    """Return phase-two baseline fields or the action needed to advance this audit."""
-    if phase == 1 or (next_row is not None and next_row.phase == 1):
-        return {}
     by_number = {row.number: row for row in rows if row.phase == 2}
     required = (*_INSTALL_ARTIFACTS, _BASELINE_ROW)
-    schema = re.search(r"^Schema version: (\d{1,8})\.(\d{1,8})[ \t]*$", log_text, re.MULTILINE)
-    modern = schema is not None and tuple(map(int, schema.groups())) >= (1, 3)
     if not (modern or "2.4" in by_number or any(number in by_number for number in required)):
         return {}
     missing = [number for number in required if number not in by_number]
@@ -464,6 +460,275 @@ def install_prerequisites(
             return {"status": "install_prerequisite", "row": {"number": number},
                     "next_action": problem}
     return {}
+
+
+_INVESTIGATOR_ROW = "2.13.6"
+_INVESTIGATOR_SEED_START = "# Investigator\n\n**Output path:**"
+_EVIDENCE_PREFIX = "Investigator evidence:"
+_QUESTION = "How does this project turn its source or configuration into a working application or tool?"
+
+
+def _install_text(root: Path, rel: str) -> str:
+    import contained_files
+
+    try:
+        return contained_files.read_contained_bytes(
+            root, root / rel, max_bytes=contained_files.DEFAULT_MAX_BYTES, follow_links=False
+        ).decode("utf-8-sig").replace("\r\n", "\n")
+    except (OSError, ValueError):
+        return ""
+
+
+def _visible_instructions(text: str) -> str:
+    """Ignore examples and comments, including unterminated ones."""
+    from change_doc_checklist import comment_visible_lines
+
+    return "\n".join(comment_visible_lines(text.splitlines(), mask_literals_to_eof=True))
+
+
+def investigator_role_valid(text: str) -> bool:
+    """Check the rendered role or seed 211 without comparing local prose byte for byte."""
+    text = text.replace("\r\n", "\n").removeprefix("\ufeff")
+    # Review instructions belong to the renderer and cannot establish role coverage.
+    text = re.sub(r"<!--\s*(wave(?:framework|foundry)?:[\w-]+)\s+begin\b.*?"
+                  r"(?:<!--\s*\1\s+end\s*-->|\Z)", "", text, flags=re.S)
+    if text.startswith(_INVESTIGATOR_SEED_START):
+        preamble, _, body = text.partition("\n---\n")
+        header = re.search(r"^```\n(# Investigator\n.+?)\n```$", preamble, re.M | re.S)
+        if not header:
+            return False
+        text = header[1] + "\n\n" + body.lstrip()
+
+    title, _, rest = _visible_instructions(text).partition("\n")
+    metadata, _, body = rest.lstrip().partition("\n\n")
+    if (title.strip() != "# Investigator"
+            or re.findall(r"^Role: (.*)$", metadata, re.M) != ["investigator"]
+            or re.findall(r"^Category: (.*)$", metadata, re.M) != ["specialist"]):
+        return False
+
+    # Require instructions in their own sections. Tool names also occur in the
+    # shortcut, the classification table and generated review guidance.
+    parts = re.split(r"^## +(.+?) *$", body, flags=re.M)
+    sections = dict(zip(parts[1::2], parts[2::2]))
+    loop = sections.get("Retrieval Loop", "")
+    passes = re.split(r"^### +(.+?) *$", loop, flags=re.M)
+    steps = {heading.split(" — ")[0]: content
+             for heading, content in zip(passes[1::2], passes[2::2])}
+    checks = (
+        (sections.get("Question Classification", ""), ("classify", "explanatory", "docs_search")),
+        (loop, ("code_ask", "docs_search")),
+        (steps.get("Pass 1", ""), ("orientation", "proceed", "Pass 3")),
+        (steps.get("Pass 2", ""), ("Run when", "orientation", "results")),
+        (steps.get("Pass 3", ""), ("specific symbols", "code_outline", "code_read")),
+        (sections.get("Answer synthesis", ""), ("citation", "code_read")),
+        (sections.get("Citation Format", ""), ("claim", "trace", "path:start-end")),
+    )
+    for section, required in checks:
+        prose = " ".join(section.split())
+        if not all(term in prose for term in required):
+            return False
+    return True
+
+
+def investigator_catalog_valid(text: str) -> bool:
+    """Require a single live shortcut and check the destination, never the link label."""
+    entries = [line.split("|") for line in _visible_instructions(text).splitlines()
+               if re.match(r"^\s*\|\s*[*` ]*Investigate\b", line, re.I)]
+    if len(entries) != 1 or len(entries[0]) < 4 or entries[0][1].strip(" *`") != "Investigate":
+        return False
+    return bool(re.match(r"(?:`docs/agents/investigator\.md`|docs/agents/investigator\.md|"
+                         r"\[[^\]]+\]\(\.\./agents/investigator\.md\))(?=\s|$)", entries[0][3].strip()))
+
+
+def _investigator_wrapper_valid(text: str, field: str, expected: str, role: str) -> bool:
+    """Read the renderer's single-line scalar from the leading frontmatter only."""
+    if not text.startswith("---\n"):
+        return False
+    header, closing, body = text[4:].partition("\n---\n")
+    if not closing:
+        return False
+    # The generated frontmatter uses one key per line. Refuse continuations
+    # and ambiguous scalars rather than guessing how a host will load them.
+    fields = {}
+    for line in header.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        pair = re.fullmatch(r"""(['"]?)([\w-]+)\1:[ \t]+(.+)""", line)
+        if not pair or pair[2] in fields:
+            return False
+        key, value = pair[2], pair[3].strip()
+        if value.startswith('"'):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                return False
+        elif value.startswith("'"):
+            if not re.fullmatch(r"'(?:[^']|'')*'", value):
+                return False
+            value = value[1:-1].replace("''", "'")
+        else:
+            value = re.split(r"[ \t]+#", value, maxsplit=1)[0].strip()
+            if (not value or value[0] in "|>&*!#%@`" or ": " in value
+                    or (key == "description" and value[0] in "[{")):
+                return False
+        fields[key] = value
+    if fields.get(field) != expected or fields.get("description", "").strip().lower() in {
+        "", "null", "~", "true", "false"
+    }:
+        return False
+    instructions = _visible_instructions(body)
+    return (_has_investigator_target(instructions, role)
+            and "code_ask" in instructions and "docs_search" in instructions)
+
+
+def _has_investigator_target(instructions: str, path: str) -> bool:
+    # Rendered routes name the repository path in a code span. A Markdown
+    # link can display that same span while sending the reader elsewhere.
+    remaining, count = re.subn(rf"(?<!\[)`{re.escape(path)}`(?!\])", "", instructions)
+    return count > 0 and path not in remaining
+
+
+def investigator_surface_problem(root: Path) -> str | None:
+    """Check the role, its public route and only the wrappers the renderer targets."""
+    from render_agent_surfaces import INVESTIGATOR_ROLE_REL as role, SKILL_HOSTS
+
+    text = _install_text(root, role)
+    if text.startswith(_INVESTIGATOR_SEED_START) or not investigator_role_valid(text):
+        return f"Restore {role} from seed 211 with its role header and full workflow. Preserve local edits."
+
+    catalog = "docs/prompts/index.md"
+    if not investigator_catalog_valid(_install_text(root, catalog)):
+        return f"Repair {catalog} so exactly one Investigate entry points to {role}."
+
+    guidance = _visible_instructions(_install_text(root, "AGENTS.md"))
+    routing = re.search(r"^## [^\n]*\(auto-Investigate\).*?(?=^## |\Z)", guidance, re.M | re.S)
+    if (not routing or not _has_investigator_target(routing[0], role)
+            or not all(token in routing[0] for token in ("code_ask", "docs_search"))
+            or "direct lookup" not in routing[0].lower()):
+        return "Restore the auto-Investigate routing and direct lookup rule in AGENTS.md from seed 050."
+
+    required = {}
+    for host, folder in SKILL_HOSTS:
+        if (root / host).is_dir():
+            required[f"{folder}/wf-investigate/SKILL.md"] = ("name", "wf-investigate")
+    if (root / ".claude").exists():
+        required[".claude/agents/investigator.md"] = ("name", "investigator")
+    if (root / ".cursor").exists():
+        required[".cursor/rules/auto-investigate.mdc"] = ("alwaysApply", "true")
+    for rel, (field, expected) in required.items():
+        if not _investigator_wrapper_valid(_install_text(root, rel), field, expected, role):
+            return f"Restore Investigator routing in {rel}."
+    for rel in ("CLAUDE.md", ".junie/guidelines.md", "WARP.md", ".github/copilot-instructions.md",
+                ".cursor/rules/project-context.mdc"):
+        if (root / rel).exists() or (root / rel).is_symlink():
+            surface = _visible_instructions(_install_text(root, rel))
+            target = ".cursor/rules/auto-investigate.mdc" if rel.startswith(".cursor") else role
+            if not _has_investigator_target(surface, target) or (target == role and "auto-Investigate" not in surface):
+                return f"Restore Investigator routing in {rel}."
+    return None
+
+
+def _citation_valid(root: Path, citation: object) -> bool:
+    if not isinstance(citation, str):
+        return False
+    match = re.fullmatch(r"([^:\r\n]+):([1-9]\d{0,8})(?:-([1-9]\d{0,8}))?", citation)
+    if not match or Path(match[1]).is_absolute() or ".." in Path(match[1]).parts:
+        return False
+    lines = _install_text(root, match[1]).splitlines()
+    return int(match[2]) <= int(match[3] or match[2]) <= len(lines)
+
+
+def _verified_investigation(root: Path, log_text: str) -> bool:
+    def unique_fields(pairs):
+        record = dict(pairs)
+        if len(record) != len(pairs):
+            raise ValueError("Conflicting Investigator evidence")
+        return record
+
+    records = [line.removeprefix(_EVIDENCE_PREFIX) for line in _visible_instructions(log_text).splitlines()
+               if line.startswith(_EVIDENCE_PREFIX)]
+    if len(records) != 1:
+        return False
+    try:
+        evidence = json.loads(records[0], object_pairs_hook=unique_fields)
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(evidence, dict) or set(evidence) != {
+        "host", "route", "reason", "docs", "code", "question", "checked_citations", "outcome"
+    }:
+        return False
+    host = evidence["host"]
+    if not isinstance(host, str) or not host.strip():
+        return False
+    host = host.strip().casefold()
+    reason = evidence["reason"]
+    if evidence["route"] == "native":
+        if reason != "" or host in ("instruction-only", "instruction only"):
+            return False
+    elif evidence["route"] == "in-session":
+        if reason != "delegation-disallowed" and (
+            reason != "no-native-support" or "claude" in host
+        ):
+            return False
+    else:
+        return False
+    citations = evidence["checked_citations"]
+    return (evidence["docs"] == "ready-current" and evidence["code"] in ("ready-current", "out-of-scope")
+            and evidence["question"] == _QUESTION and evidence["outcome"] == "verified"
+            and isinstance(citations, list) and bool(citations)
+            and all(_citation_valid(root, item) for item in citations))
+
+
+def install_prerequisites(
+    root: Path, log_text: str, rows: list[Row], next_row: Row | None, phase: int | None
+) -> dict:
+    """Preserve the first pending row while checking saved Phase 2 claims on every audit."""
+    if phase == 1 or (next_row is not None and next_row.phase == 1):
+        return {}
+    versions = re.findall(r"^Schema version: (\d{1,8})\.(\d{1,8})[ \t]*$", log_text, re.MULTILINE)
+    version = max(((int(a), int(b)) for a, b in versions), default=(0, 0))
+    scan = _scan_prerequisites(root, log_text, rows, next_row, version >= (1, 3))
+    if scan.get("status") or scan.get("instructions"):
+        return scan
+
+    def blocked(action: str) -> dict:
+        return {"status": "install_prerequisite", "row": {"number": _INVESTIGATOR_ROW},
+                "next_action": f"Row 2.13.6 in {INSTALL_LOG_REL_PATH}. {action} Retry wf_audit_install."}
+
+    numbers = [row.number for row in rows]
+    checks = [row for row in rows if row.number == _INVESTIGATOR_ROW]
+    if not checks and version < (1, 4) and _EVIDENCE_PREFIX not in log_text:
+        if not versions and "2.4" not in numbers:
+            return scan  # Older fragments without a Phase 2 installation sequence.
+        if is_complete(rows):
+            return {**scan, "investigator_coverage": "historical_unverified"}
+    if not checks:
+        return blocked("Insert the pending Verify Investigator row from install-log.template.md "
+                       "after 2.13.5 and before 2.13.7. Preserve all prior markers and approvals.")
+    row = checks[0]
+    if (len(checks) != 1 or row.phase != 2 or row.kind != "verify" or row.slug != "Verify Investigator"
+            or row.field != "expects"
+            or numbers.count("2.13.5") != 1 or numbers.count("2.13.7") != 1
+            or not numbers.index("2.13.5") < rows.index(row) < numbers.index("2.13.7")):
+        return blocked("Restore exactly one Verify Investigator row between 2.13.5 and 2.13.7 "
+                       "from install-log.template.md. Preserve approvals.")
+    if row.is_not_applicable:
+        return blocked("Investigator is required. Restore [ ] and follow seed 012.")
+    if row.is_pending and row != next_row:
+        return scan
+    problem = investigator_surface_problem(root)
+    if problem:
+        return blocked(f"{problem} Run wf render-surfaces before verification.")
+    if _verified_investigation(root, log_text):
+        if row.is_pending:
+            return {"instructions": "Investigator evidence is saved. Mark 2.13.6 [x] and retry wf_audit_install."}
+        return {**scan, "investigator_coverage": "record_and_files_verified"}
+    action = ("Check index_build_status() and index_health(). Wait for current indexes in scope. "
+              "Follow seed 012 to verify the route and citations and save one Investigator evidence: "
+              "line in .wavefoundry/install-log.md before marking 2.13.6 [x].")
+    if row.is_done:
+        return blocked(f"Restore [ ]. {action}")
+    return {"instructions": action}
 
 
 def is_complete(rows: list[Row]) -> bool:

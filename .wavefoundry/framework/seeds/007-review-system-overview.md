@@ -84,8 +84,18 @@ The framework commonly expects some combination of these lanes in seeded reposit
 - architecture and boundary review
 - security review
 - performance review
-- docs-contract review
+- docs-contract review (`241-docs-contract-reviewer.prompt.md`)
 - release / packaging review
+
+## Brief the docs-contract reviewer
+
+Use the current phase’s roster. A role file or contracts index alone adds no obligation. During install or refresh, the renderer supplies a missing canonical role from seed 241 when `required_review_lanes`, `phase_gates.prepare.required_lanes` or `phase_gates.close.required_lanes` requires `docs-contract-reviewer`. Preserve any project designation and local instructions. The renderer owns only the executable review evidence region in an existing registered role.
+
+When the roster selects the lane, including by request or risk, the coordinator briefs a fresh independent reviewer. Supply the project’s designated instructions first, including the local role at `docs/agents/docs-contract-reviewer.md` when applicable. If the project has no role, supply the entire installed `.wavefoundry/framework/seeds/241-docs-contract-reviewer.prompt.md`. Dispatch never creates files. The read-only helper `review_policy.docs_contract_brief(root, designated=...)` returns the source path and full instructions. Pass the project’s repository-relative role path when it designates one.
+
+To keep a project designation through installation, list the reviewer and its document in the Role and Doc columns of `docs/agents/README.md`, or declare `Role: docs-contract-reviewer` near the top of the role file in `docs/agents/` or `docs/reviews/`. A path supplied only at dispatch takes precedence over an unmodified generated default. Rendering cannot discover that one-time choice.
+
+If designations conflict or the chosen instructions are missing, incomplete or unreadable, report the source and leave the lane outstanding. Resolve the conflict or restore the source before retrying. Only the coordinator records the result under seed 209. A writer’s or QA reviewer’s TechDocs page check cannot satisfy this lane.
 
 ## Agent Harness Core
 

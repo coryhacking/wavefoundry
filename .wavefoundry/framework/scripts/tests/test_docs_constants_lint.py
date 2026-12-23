@@ -338,6 +338,43 @@ class DocsConstantsLintTests(unittest.TestCase):
             self.assertEqual(len(issues), 1)
             self.assertIn(new.relative_to(root).as_posix(), issues[0])
 
+    def test_mcp_outcomes_follow_unique_contract_identity(self):
+        for folder in ("docs/specs", "docs/architecture/contracts", "docs/architecture/contracts/sub"):
+            for prefix in ("", "26abc-contract "):
+                rel = f"{folder}/{prefix}mcp-tool-surface.md"
+                with self.subTest(rel=rel), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    self._source(root)
+                    doc = root / rel
+                    doc.parent.mkdir(parents=True)
+                    doc.write_text("configured_gates outcomes: `wrong`", encoding="utf-8")
+                    issues = check_docs_constants(root)
+                    self.assertEqual(len(issues), 1, issues)
+                    self.assertIn(rel, issues[0])
+                    self.assertIn("does not match", issues[0])
+                    valid = "/".join(public_contract.CONFIGURED_GATE_OUTCOMES)
+                    doc.write_text(f"configured_gates outcomes: `{valid}`", encoding="utf-8")
+                    self.assertEqual(check_docs_constants(root), [])
+                    conflict = doc.with_name("27def-contract mcp-tool-surface.md")
+                    conflict.write_text("Other contract", encoding="utf-8")
+                    issues = check_docs_constants(root)
+                    self.assertTrue(any("ambiguous" in issue and rel in issue for issue in issues), issues)
+
+    def test_contract_lookup_excludes_change_packages_and_refuses_linked_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._source(root)
+            archived = root / "docs/specs/changes/one/26abc-contract mcp-tool-surface.md"
+            archived.parent.mkdir(parents=True)
+            archived.write_text("configured_gates outcomes: `wrong`", encoding="utf-8")
+            self.assertEqual(check_docs_constants(root), [])
+            page = root / "docs/specs/26abc-contract mcp-tool-surface.md"
+            try:
+                page.symlink_to(archived)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks unavailable")
+            self.assertIn("expected a regular MCP tool contract", " ".join(check_docs_constants(root)))
+
     def test_real_docs_lint_cli_respects_source_opt_in(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

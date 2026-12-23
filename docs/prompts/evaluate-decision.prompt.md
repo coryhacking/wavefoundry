@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-14
+Last verified: 2026-12-22
 
 Shortcut: **`Evaluate decision`** | Aliases: **`Evaluate option`** / **`Compare options`** / **`Architecture evaluation`**
 
@@ -31,11 +31,13 @@ Follows the seven-phase contract in `.wavefoundry/framework/seeds/176-evaluate-d
 
 ## ADR
 
-Use the template at `docs/architecture/decisions/template.md`. Generate a lifecycle ID for the filename:
+After the operator interview and feasibility check, consult `docs/architecture/decisions/README.md`. Keep an existing decision's ID and path on revision.
 
-```bash
-wf lifecycle-id --kind doc --slug <short-name>
-```
+For a new decision, choose a kebab-case slug. `wf lifecycle-id --kind adr --slug <slug>` previews a stem without reserving an ID or writing a file.
+
+Complete a separate draft from `docs/architecture/decisions/template.md`, leaving `<id>` in the `# <id>-adr` heading. From the repository root, pipe the finished Markdown to `wf lifecycle-id --kind adr --slug <slug> --create-in docs/architecture/decisions`. Under the lifecycle lock the command rechecks prefixes, fills in the heading and saves the page without overwriting.
+
+Use the final stem printed on success, which may differ from the preview. Append only `.md` to locate `docs/architecture/decisions/<prefix>-adr <slug>.md`. Link that saved file from the README index using `%20` for the space. On failure or interruption, check the directory and index before retrying. Repair a missing link without publishing again.
 
 ## Example
 

@@ -159,6 +159,8 @@ print(json.dumps({
     "created_exists": (root / created.get("data", {}).get("path", "missing")).is_file(),
     "refused": refused,
     "upper": upper,
+    "adr": server_impl.change_doc_response(root, "adr", "not-delivery"),
+    "contract": server_impl.change_doc_response(root, "contract", "not-delivery"),
     "core": core,
     "retired": retired,
     "feat_files": sorted(p.name for p in plans.glob("*-feat retired-kind.md")),
@@ -186,13 +188,13 @@ corpus = [f"{v.MEMBER_ID_LABEL}: `{body}`" for body in (
     "1abcd-feat a", "1abcd-bug x-y", "00000-change z", "1abcde-ops 9", "1abcd-ref r", "1abcd-task t",
     "1abcd-maint m", "1abcd-debt d", "1abcd-doc d", "1abcd-enh e",
     "1abcd-decision a", "1abcd-feature a", "1abcd-Feat a", "1abcd-feat A", "1abcd-feat", "1abc-feat a",
-    "1abcd-wave a", "1abcd-mem a", "1abcd-sec a", "1abcd-adr a", "1abcd-feat  a", "1abcd--feat a",
+    "1abcd-contract a", "1abcd-wave a", "1abcd-mem a", "1abcd-sec a", "1abcd-adr a", "1abcd-feat  a", "1abcd--feat a",
     "1abcd-featx a", "1abcd-xfeat a", "1abcd-feat a b", "1abcd-feat a-", "1abcd-feat\ta",
 )] + ["Change ID: `1abcd-feat a`", "Item ID: `1abcd-feat a`", f"{v.MEMBER_ID_LABEL}:  `1abcd-feat a`"]
 def accepts(pattern):
     return [bool(pattern.match(line)) for line in corpus]
 choices = []
-for kind in list(v.CORE_CHANGE_KINDS) + ["wave", "arc", "decision"]:
+for kind in list(v.CORE_CHANGE_KINDS) + ["wave", "arc", "contract", "adr", "decision"]:
     try:
         lifecycle_id.parse_args(["--kind", kind, "--slug", "s"])
         choices.append(kind)
@@ -225,8 +227,8 @@ print(json.dumps({
         self.assertEqual(self.out["kind_re"], FROZEN_KIND_PATTERN)
         self.assertEqual(self.out["valid"], sorted(FROZEN_KINDS))
         self.assertEqual(self.out["valid_type"], "frozenset")
-        self.assertEqual(self.out["cli_choices"], list(FROZEN_KINDS) + ["wave", "arc"])
-        self.assertEqual(self.out["cli_accepts"], list(FROZEN_KINDS) + ["wave", "arc"])
+        self.assertEqual(self.out["cli_choices"], list(FROZEN_KINDS) + ["wave", "arc", "contract", "adr"])
+        self.assertEqual(self.out["cli_accepts"], list(FROZEN_KINDS) + ["wave", "arc", "contract", "adr"])
 
     def test_the_retired_kinds_are_frozen_and_stay_in_the_grammar(self):
         self.assertEqual(self.out["retired"], list(FROZEN_RETIRED))
@@ -260,6 +262,7 @@ class ExtraKindValidationTests(unittest.TestCase):
         "mem": (("mem",), "is reserved"),
         "sec": (("sec",), "is reserved"),
         "adr": (("adr",), "is reserved"),
+        "contract": (("contract",), "is reserved"),
         "jrnl": (("jrnl",), "is reserved"),
         "trailing newline": (("decision\n",), "must match"),
     }
@@ -353,7 +356,7 @@ class DeclaredKindTests(unittest.TestCase):
         self.assertEqual(self.out["feat_files"], [])
 
     def test_other_kinds_are_refused_with_invalid_arguments(self):
-        for label in ("refused", "upper"):
+        for label in ("refused", "upper", "adr", "contract"):
             with self.subTest(case=label):
                 result = self.out[label]
                 self.assertEqual(result["status"], "error")

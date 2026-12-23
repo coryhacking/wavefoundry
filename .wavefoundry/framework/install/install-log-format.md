@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-11-28
+Last verified: 2026-12-22
 
 The canonical schema for the **Wavefoundry install log**, the markdown-native state machine that gates Wavefoundry's two-phase install.
 
@@ -44,7 +44,7 @@ The slug + source-tag combination means the install log stays terse and scannabl
 
 - **`[ ]` pending** — step has not been executed. `wf_audit_install` returns this row as the `next_step` once all preceding rows are `[x]` or `[~]`.
 - **`[x]` done** — step has been executed AND the agent confirms the artifact exists. `wf_audit_install`'s check 2 verifies the artifact actually exists on disk; mismatch → `checked_but_missing` diagnostic.
-- **`[~]` not applicable** — step genuinely doesn't fit this project (e.g., design-system row in a CLI-only project). Operator-authoritative; the tool trusts the marker. Treated as terminal (not pending, not validated by artifact check). Matches the `[~]` convention from wave 1p32k.
+- **`[~]` not applicable** — use only for an optional step that does not apply. The audit skips its artifact check. A required step marked `[~]` blocks completion.
 
 ## Phases
 
@@ -58,6 +58,28 @@ The log is divided into two sections by H2 headings: `## Phase 1 — Harness (no
 - When an older install is still in progress, follow the audit instructions to add the required rows while preserving existing markers. A terminal historical log reports `baseline_coverage: historical_unverified` for the scope of its original schema. Upgrade preserves the live log.
 - The final two Phase 2 rows are executable `(instruction)` rows: 2.14 removes the consumed bootstrap and 2.15 prepares the structured operator summary. After 2.15 is prepared and marked terminal, `wf_audit_install()` performs the end-to-end completion check; the prepared summary is delivered only after the audit returns `complete`.
 - The observable final-tail transitions are `next_step` for 2.14, then `next_step` for 2.15, then `complete`. A pending verification row must never expect its own terminal result, because it would return itself as `next_step` until marked.
+
+## Verify Investigator at row 2.13.6
+
+Schema 1.4 requires one verification row between 2.13.5 and 2.13.7. For an older installation still in progress, insert the following line there. Preserve the previous markers and approvals. Leave completed historical logs unchanged. For those logs the audit reports `investigator_coverage: historical_unverified`.
+
+```text
+- [ ] 2.13.6 — Verify Investigator (verify) — expects: one checked Investigator evidence record in this log
+```
+
+At 2.5 create `docs/agents/investigator.md` from seed 211 even if the role list omits it. At 2.9 link **Investigate** to that file once in `docs/prompts/index.md`. Before verification, check the role, routing in `AGENTS.md` and each active host's files. Restore missing sources, preserve local edits and run `wf render-surfaces` after repairs. Retry the audit before closing any install gate.
+
+Check `index_build_status()` and `index_health()`. Wait for background work and refresh stale layers. Ask the question below once and verify the answer against the cited project lines. Save one line beginning with `Investigator evidence:` followed by a JSON object. Replace the example with actual observations. Omit secrets and transcripts.
+
+```text
+Investigator evidence: {"host":"Claude Code","route":"native","reason":"","docs":"ready-current","code":"ready-current","question":"How does this project turn its source or configuration into a working application or tool?","checked_citations":["src/main.py:1-4"],"outcome":"verified"}
+```
+
+- Record the host you used. Use `native` and an empty reason only when you observed Investigator delegation. For the canonical workflow in session, use `in-session` and either `delegation-disallowed` or `no-native-support`. Claude Code supports native delegation.
+- Require `ready-current` for both indexes. Only an explicitly docs-only project may record `out-of-scope` for code. Check a cited explanation from the current docs index in that case.
+- List each checked citation as `path:line` or `path:first-last` relative to the project root. Record `verified` only after checking the answer. A command listing cannot establish the route.
+
+Leave 2.13.6 pending while evidence is missing. Replace invalid evidence and retain a valid saved record on resume. Mark the row `[x]` and call `wf_audit_install` again. The audit reports `investigator_coverage: record_and_files_verified` after checking the record, cited line ranges and installed files. The installer verifies delegation and meaning. The audit runs no model.
 
 ## Trustworthy-invariant rule
 

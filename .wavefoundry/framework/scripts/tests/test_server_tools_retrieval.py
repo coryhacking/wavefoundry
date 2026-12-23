@@ -461,6 +461,34 @@ class LayeredIndexTests(unittest.TestCase):
         self.assertIn("docs/project.md", paths)
         self.assertIn(".wavefoundry/framework/seeds/010-install-wavefoundry.prompt.md", paths)
 
+    def test_number_uses_installed_source_regardless_of_row_order_or_mentions(self):
+        base = ".wavefoundry/framework/seeds/"
+        path = base + "030-inventory.prompt.md"
+        mention = dict(id="012", path=base + "012-other-030.md", section="See 030",
+                       kind="seed", lines=[1, 1], text="mention")
+        partial = dict(id="030", path=path, section="Tasks:", kind="seed",
+                       lines=[1, 1], text="Tasks:")
+        body = "# Inventory\r\nTasks:\r\n```sh\r\nrun\r\n```\r\n## Last\r\n"
+        _make_repo(self.root, {mention["path"]: "See 030"})
+        target = self.root / path
+        target.write_bytes(body.encode())
+        for rows in ([mention, partial], [partial, mention], [mention], []):
+            with self.subTest(rows=[row["id"] for row in rows]):
+                _write_index_layer(self.root / ".wavefoundry/index", rows, [[1, 0]])
+                index = self.srv.WaveIndex(self.root)
+                for name in ("030", path, "030-inventory.prompt.md"):
+                    seed = self.srv.seed_get_response(index, name)["data"]["seed"]
+                    self.assertEqual((seed["path"], seed["content"]), (path, body))
+        _write_index_layer(self.root / ".wavefoundry/index", [mention, partial], [[1, 0]])
+        index = self.srv.WaveIndex(self.root)
+        target.write_bytes(b"changed")
+        self.assertEqual(index.get_seed("030")["text"], "changed")
+        target.unlink()
+        for name in ("030", "inventory", "03", "999"):
+            reply = self.srv.seed_get_response(index, name)
+            self.assertIsNone(reply["data"]["seed"])
+            self.assertEqual(reply["diagnostics"][0]["code"], "seed_not_found")
+
     def test_folded_framework_seed_satisfies_seed_lookup(self):
         # 1p4ww: framework seeds live in the project docs index (folded, not a separate layer).
         _write_index_layer(

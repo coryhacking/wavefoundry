@@ -277,7 +277,17 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None, *, stage=
             if pending_warnings else ""
         ),
     }
+    scope_rows = install_log_lib.filter_phase(rows, phase)
+    next_row = install_log_lib.first_unchecked_row(scope_rows)
     if blocking:
+        # A broken Investigator link can fail lint before the prerequisite
+        # check. Keep the lint verdict and include the same recovery path.
+        repair = ""
+        if phase != 1 and any(r.phase == 2 and r.number == "2.13.6" and (r.is_done or r == next_row)
+                              for r in scope_rows):
+            problem = install_log_lib.investigator_surface_problem(root)
+            if problem:
+                repair = f"Row 2.13.6. {problem} Run wf render-surfaces before verification. "
         return server_impl._response(
             "error",
             {
@@ -287,7 +297,7 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None, *, stage=
                 "warnings": lint_result.get("warnings", []),
                 "pending_lint": pending_lint,
                 "next_action": (
-                    "Fix the blocking docs-lint errors above before advancing the install log. "
+                    f"{repair}Fix the blocking docs-lint errors above before advancing the install log. "
                     "After fixing, re-call wf_audit_install."
                 ),
             },
@@ -302,8 +312,6 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None, *, stage=
             next_tools=["wf_audit_install"],
             usage="wf_audit_install()",
         )
-
-    scope_rows = install_log_lib.filter_phase(rows, phase)
 
     # CHECK 2 — checked-row artifact validation. Block on missing artifacts.
     report("artifacts")
@@ -349,7 +357,6 @@ def wf_audit_install_response(root: Path, phase: Optional[int] = None, *, stage=
         )
 
     # CHECK 3 — first unchecked row, or complete.
-    next_row = install_log_lib.first_unchecked_row(scope_rows)
     report("baseline")
     from render_platform_surfaces import codex_stop_guidance
     baseline = install_log_lib.install_prerequisites(root, log_text, rows, next_row, phase)

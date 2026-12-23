@@ -45,6 +45,10 @@ class InstallScanBaselineTests(unittest.TestCase):
                         "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture"],
                        check=True)
         template = (SCRIPTS.parent / "install/install-log.template.md").read_text(encoding="utf-8")
+        # Schema 1.3 isolates the scan prerequisite from later routing evidence.
+        # Current-schema verification is exercised in test_install_log_lib.
+        template = template.replace("Schema version: 1.4", "Schema version: 1.3")
+        template = "\n".join(line for line in template.splitlines() if not line.startswith("- [ ] 2.13.6 "))
         self.checked = template.replace("- [ ]", "- [x]")
         for row in install_log_lib.parse_log(self.checked):
             if row.artifact_path:

@@ -46,6 +46,9 @@ from review_policy import (
     REVIEW_POLICY_CARRIER_REGISTRY,
     REVIEW_POLICY_SURFACE_BLOCKS,
     TOOL_CONTRACT_PATHS,
+    DOCS_CONTRACT_ROLE,
+    configured_docs_contract_text,
+    tool_contract_candidates,
     REVIEW_POLICY_SURFACE_MARKER_BEGIN,
     REVIEW_POLICY_SURFACE_MARKER_END,
 )
@@ -243,7 +246,8 @@ class ReviewProtocolCarrier:
 
     ``conditional_existing`` is reserved for repo-local reviewers whose role
     documents are intentionally project-defined.  The reconciler updates
-    those files only when the project has enabled them by creating the file.
+    those files when present. Only configured docs-contract review also
+    enables creation from a dedicated seed.
     """
 
     source_seed: str
@@ -829,8 +833,8 @@ WF_UPGRADE_SKILL_BODY = dedent(
     ## Verification sequence
 
     1. Run framework tests when the test suite is present (development installs only — not included in distribution packs): `python3 -B .wavefoundry/framework/scripts/run_tests.py` (skip if `run_tests.py` does not exist)
-    2. `wf render-surfaces` (hooks, MCP, bin launchers, and `render_agent_surfaces.py` when `docs/agents/investigator.md` exists)
-    3. Backfill `AGENTS.md` auto-Investigate tier-1 sections per `seed-050` when missing; ensure `docs/agents/investigator.md` exists; re-run step 2 if tier-1 was just added
+    2. `wf render-surfaces` (hooks, MCP, bin launchers, and `render_agent_surfaces.py` including Investigator on upgrade)
+    3. Backfill `AGENTS.md` auto-Investigate tier-1 sections per `seed-050` when missing; ensure `docs/agents/investigator.md` exists; re-run step 2 after any role, catalog or routing repair
     4. `./.wavefoundry/bin/wf docs-gardener` — native Windows: `.\\.wavefoundry\\bin\\wf.cmd docs-gardener` (or MCP `wf_garden_docs`)
     5. `./.wavefoundry/bin/wf docs-lint` — native Windows: `.\\.wavefoundry\\bin\\wf.cmd docs-lint` (or MCP `wf_validate_docs`)
 
@@ -4907,7 +4911,7 @@ def _stale_operator_skill_policy_paths(repo_root: Path) -> list[str]:
     return paths
 
 
-def _agent_surface_output_destinations(repo_root: Path) -> list[str]:
+def _agent_surface_output_destinations(repo_root: Path, *, installing: bool = False) -> list[str]:
     """Return every non-registry agent destination this pass may write.
 
     Skill paths are not listed here: the skill registry pass owns them and
@@ -4916,7 +4920,7 @@ def _agent_surface_output_destinations(repo_root: Path) -> list[str]:
     """
 
     destinations = ["CLAUDE.md"] if (repo_root / "CLAUDE.md").is_file() else []
-    if not investigator_available(repo_root):
+    if not installing and not investigator_available(repo_root):
         return destinations
     if (repo_root / ".cursor").exists():
         destinations.append(".cursor/rules/auto-investigate.mdc")
@@ -5040,9 +5044,9 @@ def reconcile_review_protocol_surfaces(
     """Reconcile framework-owned protocol regions without replacing project prose.
 
     The public setup/upgrade renderer materializes missing canonical minimums
-    for enabled framework carriers and repairs their protocol section. Investigator,
-    repo-local reviewers, and native wrappers remain explicitly existing-only
-    so rendering cannot silently enable optional capabilities. A malformed
+    for enabled framework carriers and repairs their protocol section. Only
+    explicit project lane configuration enables a missing docs-contract role.
+    Native reviewer wrappers remain existing-only. A malformed
     marker pair fails safe and leaves the file untouched with a loud diagnostic.
     A carrier in ``skip_paths`` is neither created nor edited this render.
     """
@@ -5055,10 +5059,20 @@ def reconcile_review_protocol_surfaces(
             continue
         path = _contained_review_carrier_path(repo_root, carrier.destination)
         if not path.is_file():
-            if carrier.conditional_existing or not carrier.create_if_missing:
+            if carrier.destination == DOCS_CONTRACT_ROLE:
+                try:
+                    initial = configured_docs_contract_text(repo_root)
+                except ValueError as exc:
+                    print(f"render_agent_surfaces: WARNING — {exc}", file=sys.stderr)
+                    continue
+                if initial is None:
+                    continue
+            elif carrier.conditional_existing or not carrier.create_if_missing:
                 continue
+            else:
+                initial = _initial_review_carrier_text(repo_root, carrier)
             disk = ""  # a new carrier is LF (wave 244in, change 244fj)
-            original = line_endings.to_lf(_initial_review_carrier_text(repo_root, carrier))
+            original = line_endings.to_lf(initial)
             # Fresh-only: guarantee a docs/agents/** carrier carries the Role:/Category:
             # frontmatter the pack's own docs-lint requires, even if the seed omits it.
             original = _ensure_agent_frontmatter(original, carrier.destination)
@@ -5855,19 +5869,23 @@ def reconcile_review_policy_surfaces(
     """
 
     written: list[str] = []
-    if not all(rel in skip_paths for rel in TOOL_CONTRACT_PATHS) and all(
-        _migration_entry_exists(repo_root, rel) for rel in TOOL_CONTRACT_PATHS
-    ):
+    contracts = () if set(TOOL_CONTRACT_PATHS) <= skip_paths else tool_contract_candidates(repo_root)
+    if len(contracts) > 1:
         print(
-            "render_agent_surfaces: WARNING — both tool-contract destinations exist. "
-            f"Resolve the contract location before rendering either page: {', '.join(TOOL_CONTRACT_PATHS)}",
+            "render_agent_surfaces: WARNING — both tool-contract destinations exist "
+            f"or multiple pages claim the same contract. Resolve before rendering: {', '.join(contracts)}",
             file=sys.stderr,
         )
-        skip_paths = skip_paths.union(TOOL_CONTRACT_PATHS)
     for carrier in REVIEW_POLICY_CARRIER_REGISTRY:
         block = REVIEW_POLICY_SURFACE_BLOCKS.get(carrier.destination)
         if carrier.owner != "renderer" or block is None or carrier.destination in skip_paths:
             continue
+        if carrier.destination in TOOL_CONTRACT_PATHS:
+            if len(contracts) != 1 or contracts[0] in skip_paths:
+                continue
+            if not contracts[0].startswith(Path(carrier.destination).parent.as_posix() + "/"):
+                continue
+            carrier = _dataclass_replace(carrier, destination=contracts[0])
         path = _contained_review_carrier_path(repo_root, carrier.destination)
         if not path.is_file():
             if carrier.conditional_existing or not carrier.create_if_missing:
@@ -5934,8 +5952,174 @@ def reconcile_context_efficiency_surface(
 
 
 @_repository_prompt_scope
-def check_investigator_surfaces(repo_root: Path, *, dry_run: bool = True,
-                                notices: list[str] | None = None) -> list[str]:
+def _phase_two_roles_started(root: Path) -> bool:
+    from install_log_lib import first_unchecked_row, parse_log, read_install_log
+
+    rows = parse_log(read_install_log(root) or "")
+    pending = first_unchecked_row(rows)
+    if not pending or pending.phase != 2:
+        return False
+    steps = [row.number for row in rows]
+    return (steps[:3] == ["1.1", "1.2", "1.3"] and steps.count("2.5") == 1
+            and steps.index("2.5") <= rows.index(pending))
+
+
+def _role_seed(root: Path, name: str) -> str:
+    asset = Path("seeds") / name
+    installed = Path(".wavefoundry/framework") / asset
+    try:
+        try:
+            data = contained_files.read_contained_bytes(
+                root, installed, max_bytes=contained_files.DEFAULT_MAX_BYTES, follow_links=False
+            )
+        except FileNotFoundError:
+            # A standalone renderer can supply assets absent from the target.
+            # Never fall back on a refused link, including a dangling one.
+            data = contained_files.read_contained_bytes(
+                Path(__file__).resolve().parents[1], asset,
+                max_bytes=contained_files.DEFAULT_MAX_BYTES, follow_links=False,
+            )
+        return _universal_newlines(data.decode("utf-8"))
+    except (OSError, UnicodeError) as exc:
+        raise RuntimeError(f"Restore {installed} as a readable, unlinked UTF-8 seed.") from exc
+
+
+def _investigator_baseline(root: Path) -> str:
+    from install_log_lib import investigator_role_valid
+
+    seed = _role_seed(root, "211-investigator.prompt.md")
+    header = re.search(r"^\x60{3}\n(# Investigator\n.+?)\n\x60{3}$", seed, re.M | re.S)
+    body = seed.partition("\n---\n")[2].strip()
+    if not header or not body.startswith("Shortcut:") or not investigator_role_valid(seed):
+        raise RuntimeError("Restore the complete installed seed 211 before rendering Investigator.")
+    role = header[1].replace("<YYYY-MM-DD>", time.strftime("%Y-%m-%d")) + "\n\n" + body + "\n"
+    if not investigator_role_valid(role):
+        raise RuntimeError("Restore the complete workflow in seed 211 before rendering Investigator.")
+    return role
+
+
+def _investigator_guidance(root: Path, rel: str, old: str) -> str:
+    """Reconcile only the shortcut row and missing routing guidance on upgrade."""
+    if rel == "AGENTS.md":
+        heading = "## Codebase and documentation questions (auto-Investigate)"
+        routing = re.search(r"^## Codebase and documentation questions \(auto-(?:Guru|Investigate)\).*?(?=^## |\Z)",
+                            old, re.M | re.S)
+        if routing:
+            body = routing[0].replace("docs/agents/guru.md", INVESTIGATOR_ROLE_REL)
+            body = body.replace("wf-guru", "wf-investigate").replace("auto-Guru", "auto-Investigate")
+            body = body.replace("**Guru**", "**Investigate**").replace("`guru`", "`investigator`")
+            for alias in ("Ask codebase", "Ask CIA"):
+                body = body.replace(f" or **{alias}**", "")
+            if INVESTIGATOR_ROLE_REL not in body:
+                body = body.rstrip() + "\n\nFollow `docs/agents/investigator.md` for how-and-why questions. " \
+                    "Use `code_ask` or `docs_search` and verify citations. Keep direct lookups direct.\n\n"
+            return old[:routing.start()] + body + old[routing.end():]
+        seed = _role_seed(root, "050-agent-entry-surface-bootstrap.prompt.md")
+        _, marker, rest = seed.partition("\n" + heading + "\n")
+        section, end, _ = rest.partition("\n```")
+        if not marker or not end or INVESTIGATOR_ROLE_REL not in section:
+            raise RuntimeError("Restore the routing instructions in seed 050 before rendering AGENTS.md.")
+        return old.rstrip() + "\n\n" + heading + "\n" + section.rstrip() + "\n"
+
+    from install_log_lib import investigator_catalog_valid
+
+    entry = ("| **Investigate** | Ask how code or documentation works and get a cited answer. "
+             "| `docs/agents/investigator.md` · `/wf-investigate` |")
+    rows = list(re.finditer(r"^[ \t]*\|[ \t]*[*` ]*(?:Guru|Investigate)[*` ]*(?:\||/|,).*", old, re.M))
+    if len(rows) > 1:
+        raise RuntimeError(f"Reconcile conflicting Investigate entries in {rel} before rendering.")
+    if rows:
+        row = rows[0]
+        if (investigator_catalog_valid(old) and not any(
+                name in row[0] for name in ("Guru", "Ask codebase", "Ask CIA", "wf-guru"))):
+            return old
+        cells = row[0].split("|")
+        if len(cells) != 5:
+            raise RuntimeError(f"Reconcile the custom shortcut row in {rel} before rendering.")
+        cells[1] = " **Investigate** "
+        cells[3] = (cells[3].replace("docs/agents/guru.md", INVESTIGATOR_ROLE_REL)
+                    .replace("(../agents/guru.md)", "(../agents/investigator.md)")
+                    .replace("wf-guru", "wf-investigate"))
+        updated = old[:row.start()] + "|".join(cells) + old[row.end():]
+    else:
+        updated = old.rstrip() + "\n\n| Shortcut | Purpose | Source |\n| --- | --- | --- |\n" + entry + "\n"
+    if not investigator_catalog_valid(updated):
+        raise RuntimeError(f"Resolve the custom Investigate destination in {rel} before rendering.")
+    return updated
+
+
+def _check_investigator_wrappers(root: Path) -> None:
+    """A missing role does not establish ownership of existing host files."""
+    skill = next(item for item in _skill_registry() if item.name == "wf-investigate")
+    carriers = {carrier.destination for carrier in review_protocol_carriers(root)}
+    wrappers = {
+        ".cursor/rules/auto-investigate.mdc": _investigator_shortcuts(_CURSOR_INVESTIGATOR_TEMPLATE),
+        ".claude/agents/investigator.md": _investigator_shortcuts(_CLAUDE_INVESTIGATOR_TEMPLATE),
+        **{f"{folder}/wf-investigate/SKILL.md": skill_document(skill, folder)
+           for host, folder in SKILL_HOSTS if (root / host).is_dir()},
+    }
+    for rel, template in wrappers.items():
+        path = root / rel
+        if not path.is_file():
+            continue
+        existing = _read_repo_text(root, path)
+        if rel == ".claude/agents/investigator.md":
+            # The renderer preserves project-owned frontmatter, including tool restrictions.
+            template = _merge_claude_agent(existing, template, Path(rel))
+        if template is not None and existing == template:
+            continue
+        if (template is not None and rel in carriers
+                and existing == _upsert_review_protocol_region(template, REVIEW_PROTOCOL_CARRIER_BLOCK)):
+            continue
+        raise RuntimeError(
+            f"Investigator wrapper conflict in {rel}. Back up local edits and reconcile "
+            "the file with the shipped wrapper before resuming."
+        )
+
+
+@_repository_prompt_scope
+def preflight_investigator_install(root: Path, *, upgrade: bool, preview: bool = False) -> dict[str, str]:
+    """Preview checks paths before extraction. Only the render reads incoming seed bodies."""
+    installing = _phase_two_roles_started(root)
+    if not upgrade and not installing:
+        return {}
+    changes = {}
+    for rel in (*_agent_surface_output_destinations(root, installing=True),
+                *(f"{folder}/wf-investigate/SKILL.md" for host, folder in SKILL_HOSTS
+                  if (root / host).is_dir()), INVESTIGATOR_ROLE_REL, "docs/prompts/index.md", "AGENTS.md"):
+        path = root / rel
+        _contained_review_carrier_path(root, rel)
+        if _skill_path_has_symlink_component(root.resolve(), root.resolve() / rel):
+            raise RuntimeError(f"Replace the linked path {rel} before installing Investigator.")
+        if path.exists() and not path.is_file():
+            raise RuntimeError(f"Resolve the non-file destination {rel} before installing Investigator.")
+        if rel == INVESTIGATOR_ROLE_REL:
+            if path.is_file():
+                from install_log_lib import investigator_role_valid
+
+                local = _read_repo_text(root, path)
+                if (not re.search(r"^Role: investigator\s*$", local, re.M)
+                        or (installing and not investigator_role_valid(local))):
+                    raise RuntimeError(f"Reconcile the existing role in {rel} before rendering.")
+                if installing:
+                    _check_investigator_wrappers(root)
+            elif not (root / "docs/agents/guru.md").is_file():
+                _check_investigator_wrappers(root)
+                changes[rel] = "" if preview else _investigator_baseline(root)
+        elif upgrade and rel in {"docs/prompts/index.md", "AGENTS.md"} and path.is_file():
+            old = _read_repo_text(root, path)
+            if preview and rel == "AGENTS.md" and not re.search(
+                    r"^## Codebase and documentation questions \(auto-(?:Guru|Investigate)\)", old, re.M):
+                changes[rel] = ""
+                continue
+            updated = _investigator_guidance(root, rel, old)
+            if updated != old:
+                changes[rel] = updated
+    return changes
+
+
+def _investigator_migration(repo_root: Path, *, dry_run: bool,
+                            notices: list[str] | None = None) -> list[str]:
     from investigator_migration import migrate_investigator
 
     # A hand-written routing section has no trustworthy end boundary.
@@ -5958,6 +6142,23 @@ def check_investigator_surfaces(repo_root: Path, *, dry_run: bool = True,
     return migrate_investigator(repo_root, dry_run=dry_run, notices=notices)
 
 
+def preflight_investigator(root: Path) -> None:
+    """Check migration and Phase 2 recovery before any platform or manifest writes."""
+    try:
+        _investigator_migration(root, dry_run=True)
+        preflight_investigator_install(root, upgrade=False)
+    except (OSError, UnicodeError) as exc:
+        raise RuntimeError(f"Cannot read Investigator surfaces safely: {exc}") from exc
+
+
+def check_investigator_surfaces(repo_root: Path, *, dry_run: bool = True,
+                                notices: list[str] | None = None) -> list[str]:
+    paths = _investigator_migration(repo_root, dry_run=dry_run, notices=notices)
+    if dry_run:
+        paths.extend(preflight_investigator_install(repo_root, upgrade=True, preview=True))
+    return paths
+
+
 @_repository_prompt_scope
 def render_agent_surfaces(repo_root: Path, *, upgrade_baselines: bool = False) -> list[str]:
     """Render auto-Investigate tier 2–3 surfaces. Returns paths written or updated."""
@@ -5969,7 +6170,16 @@ def render_agent_surfaces(repo_root: Path, *, upgrade_baselines: bool = False) -
     # resolve the project-owned old/new prompt state before a renamed skill can
     # point at it and before missing-only baselines can materialize beside it.
     notices = []
+    install = preflight_investigator_install(repo_root, upgrade=upgrade_baselines)
     investigation_paths = check_investigator_surfaces(repo_root, dry_run=False, notices=notices)
+    for rel, content in install.items():
+        path = repo_root / rel
+        creating = rel == INVESTIGATOR_ROLE_REL
+        disk = "" if creating else _read_repo_text(repo_root, path, translate_newlines=False)
+        _write_review_carrier_text(
+            path, line_endings.encode(line_endings.merge(disk, content)), exclusive=creating, root=repo_root
+        )
+        investigation_paths.append(rel)
     for notice in notices:
         print(f"Investigator migration: {notice}", file=sys.stderr)
     replaced, protected = replace_upgrade_baselines(repo_root) if upgrade_baselines else ([], set())

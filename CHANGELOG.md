@@ -8,6 +8,22 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.65.0] - 2026-12-22
+
+### Added
+- New behavior contracts keep a permanent ID and a descriptive filename. Authors can preview a name or publish the completed page with collision checks. Existing links and filenames stay valid.
+- Use `wf lifecycle-id --kind adr --slug sample-decision` to preview a decision name. Evaluate decision now explains how to publish a completed ADR with collision checks and link it in the index.
+- Projects that require docs-contract review get a reviewer role. A reviewer can also use the installed instructions when a change first triggers that lane.
+
+### Changed
+- Phase 2 creates Investigator, renders supported host integrations and verifies a cited answer. Upgrades restore a missing role and preserve valid local customizations.
+- At install step 2.9, surface sync fills missing prompt baselines and reconciles the project manifest. Authors still supply project guidance and verify the result.
+- **Resuming a partial installation** — insert the Investigator verification row 2.13.6 from the new install log template before continuing. Keep prior approvals. Completed installations need no log edits.
+
+### Fixed
+- Numbered seed lookups return the complete installed seed even when another document mentions its number. Investigate and wf-investigate resolve to the project role, and retired Guru names no longer return unrelated upgrade instructions.
+- Upgrades recognize historical routing files generated with supported alternate vocabularies and stop for unrecognized local edits.
+
 ## [1.64.3] - 2026-12-21
 
 ### Fixed

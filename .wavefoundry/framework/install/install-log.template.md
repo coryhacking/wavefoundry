@@ -2,7 +2,7 @@
 
 Owner: operator
 Status: in-progress
-Schema version: 1.3
+Schema version: 1.4
 Initial MCP vocabulary: spec-tools-v1
 Last verified: {{generated_at}}
 
@@ -19,7 +19,7 @@ Each row is one of four kinds, distinguished by the parenthesized source:
 - **Verification:** `(verify)` — call the named tool/check; expected return shape follows `expects:`
 - **Instruction:** `(instruction)` — operator/agent action with no on-disk artifact (e.g., restart the agent)
 
-Mark a row `[~]` (not applicable) when the step genuinely doesn't fit this project. `wf_audit_install` treats optional `[~]` rows as terminal. Rows 2.4.1 through 2.4.4 are required for every new installation.
+Mark only optional rows `[~]` when they do not apply. Rows 2.4.1 through 2.4.4 and 2.13.6 are required. Record Investigator evidence as directed in seed 012 before marking 2.13.6 complete.
 
 For full schema (row format, trustworthy-invariant rule, parser semantics), see `docs/references/install-log-format.md` (created during Phase 2 step 2.4.1).
 
@@ -46,15 +46,16 @@ After every step, call `wf_audit_install` — it reports expected missing artifa
 - [ ] 2.4.2 — Provision the scan-findings format reference (seed-012) — artifact: `docs/references/scan-findings-format.md`
 - [ ] 2.4.3 — Provision the project scan policy (seed-012) — artifact: `docs/scan-rules.toml`
 - [ ] 2.4.4 — Record the full secrets baseline (verify) — expects: `wf_audit_install()` supplies the baseline record for this log
-- [ ] 2.5 — Generate per-role agent docs INCLUDING the three councils as specialists (seed-050) — artifact: `docs/agents/specialists/council-chair.md`
+- [ ] 2.5 — Generate Investigator and per-role agent docs including the three councils as specialists (seed-050) — artifact: `docs/agents/specialists/council-chair.md`
 - [ ] 2.6 — Map architecture, boundaries, and integration contracts (seed-060) — artifact: `docs/ARCHITECTURE.md`
 - [ ] 2.7 — Establish quality, reliability, security, performance posture (seed-070) — artifact: `docs/QUALITY_SCORE.md`
 - [ ] 2.8 — Wire docs gate mechanics (seed-080 + seed-090) — artifact: `docs/contributing/build-and-verification.md`
-- [ ] 2.9 — Generate repo-local prompt surface (seed-100) — artifact: `docs/prompts/prompt-surface-manifest.json`
+- [ ] 2.9 — Generate repo-local prompt surface and link Investigate to the role (seed-100) — artifact: `docs/prompts/prompt-surface-manifest.json`
 - [ ] 2.10 — Bootstrap wave artifacts (seed-110) — artifact: `docs/waves/README.md`
 - [ ] 2.11 — Synthesize project-specific personas (seed-120) — artifact: `docs/agents/personas/README.md`
 - [ ] 2.13 — Register drift and reindex expectations (seed-140) — artifact: drift entries in `docs/workflow-config.json`
 - [ ] 2.13.5 — Generate the Backstage catalog and TechDocs baseline via Refresh TechDocs (seed-178) — artifact: `catalog-info.yaml`
+- [ ] 2.13.6 — Verify Investigator (verify) — expects: one checked Investigator evidence record in this log
 - [ ] 2.13.7 — Verify the install gates are closed (verify) — expects: `wf_gate_status()` reports the gates opened for this install closed
 - [ ] 2.14 — Remove the consumed bootstrap file (instruction)
 - [ ] 2.15 — Prepare the structured operator summary (instruction)

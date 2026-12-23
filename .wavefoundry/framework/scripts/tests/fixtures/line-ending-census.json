@@ -369,6 +369,11 @@
       "primitive_calls": 1,
       "wrapper_calls": 0
     },
+    "install_prompt_manifest:reconcile_install_manifest": {
+      "class": "in_place",
+      "primitive_calls": 1,
+      "wrapper_calls": 0
+    },
     "lexical_ranking_eval:write_report": {
       "callers": [
         "lexical_ranking_eval:main"
@@ -647,7 +652,7 @@
     "render_agent_surfaces:render_agent_surfaces": {
       "class": "in_place",
       "primitive_calls": 0,
-      "wrapper_calls": 2
+      "wrapper_calls": 3
     },
     "render_agent_surfaces:render_agent_surfaces._tier3_write": {
       "class": "in_place",
@@ -1596,6 +1601,15 @@
       "primitive_calls": 2,
       "reason": "The host response stream and null device are process I/O, outside the repository.",
       "wrapper_calls": 0
+    },
+    "lifecycle_id:_publish_artifact": {
+      "class": "exempt",
+      "primitive_calls": 1,
+      "reason": "Publishes an operator-authored Markdown byte stream verbatim by exclusive hard link. It neither edits nor generates text.",
+      "wrapper_calls": 0,
+      "callers": [
+        "lifecycle_id:_create_artifact"
+      ]
     }
   },
   "wrapper_call_sites": {
@@ -1874,6 +1888,9 @@
       "class": "in_place"
     },
     "render_platform_surfaces:render_codex_hooks -> render_platform_surfaces:write_text #1": {
+      "class": "in_place"
+    },
+    "render_agent_surfaces:render_agent_surfaces -> render_agent_surfaces:_write_review_carrier_text #1": {
       "class": "in_place"
     }
   }
