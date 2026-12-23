@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/design-system/logos/crest-dark.svg"><img src="docs/design-system/logos/crest.svg" width="42" height="42" align="absmiddle" alt=""></picture> Wavefoundry
 
-[![Version](https://img.shields.io/badge/version-1.66.2-064766)](https://github.com/coryhacking/wavefoundry/releases)
+[![Version](https://img.shields.io/badge/version-1.66.3-064766)](https://github.com/coryhacking/wavefoundry/releases)
 [![MCP](https://img.shields.io/badge/MCP-local_server-006D91)](https://modelcontextprotocol.io)
 [![Hosts](https://img.shields.io/badge/hosts-Claude_Code_%C2%B7_Codex_%C2%B7_Antigravity_%C2%B7_Cursor-064766)](https://github.com/coryhacking/wavefoundry)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.11-006A59)](https://www.python.org/downloads/)
