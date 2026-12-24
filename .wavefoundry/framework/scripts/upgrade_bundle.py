@@ -358,6 +358,27 @@ def _preview(code: int, stdout: str, stderr: str, stage: Path, bundle: Path) -> 
     }
 
 
+def _bridge_preflight(root: Path, scripts: Path, feature: Path) -> None:
+    # Isolate imports from both the old installation and the zipapp itself.
+    check = """import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from upgrade_wavefoundry import check_bridge_preflight
+check_bridge_preflight(Path.cwd(), Path(sys.argv[2]))
+"""
+    result = subprocess_util.isolated_run(
+        [subprocess_util.windowless_pythonw() or sys.executable, "-I", "-B", "-c",
+         check, str(scripts), str(feature)],
+        cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+    )
+    if result.returncode:
+        reason = result.stderr.strip() if result.returncode == 3 else "Incoming checks could not run."
+        raise upgrade_bridge_bootstrap.BridgeError(
+            "bridge_preflight_failed: The original framework and project documents are unchanged. "
+            "Correct the issue and retry the same verified ZIP.\n" + _bounded(reason)
+        )
+
+
 def run(bundle: Path, root: Path, *, hosts_stopped: bool, dry_run: bool = False) -> tuple[int, dict]:
     if not hosts_stopped:
         raise upgrade_bridge_bootstrap.BridgeError(
@@ -376,7 +397,8 @@ def run(bundle: Path, root: Path, *, hosts_stopped: bool, dry_run: bool = False)
         bridge, runner_stage, retained = _incoming_runner(bundle, root, dry_run=dry_run)
     else:
         bridge = upgrade_bridge_bootstrap.install(
-            root, None, hosts_stopped=True, materialize=_materializer(bundle))
+            root, None, hosts_stopped=True, materialize=_materializer(bundle),
+            preflight=_bridge_preflight)
         if declaration is not None:
             retained = envelope.retain(root, bundle)
             argv = bridge["next_argv"]

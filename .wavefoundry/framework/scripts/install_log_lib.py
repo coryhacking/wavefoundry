@@ -479,11 +479,17 @@ def _install_text(root: Path, rel: str) -> str:
         return ""
 
 
-def _visible_instructions(text: str) -> str:
-    """Ignore examples and comments, including unterminated ones."""
+def visible_investigator_lines(lines: list[str]) -> list[str]:
+    """Mask examples and comments for both the renderer and the install audit."""
     from change_doc_checklist import comment_visible_lines
 
-    return "\n".join(comment_visible_lines(text.splitlines(), mask_literals_to_eof=True))
+    # An indented example can itself contain a comment opener or a fence.
+    active = ["" if line[:4].expandtabs(4).startswith("    ") else line for line in lines]
+    return comment_visible_lines(active, mask_literals_to_eof=True)
+
+
+def _visible_instructions(text: str) -> str:
+    return "\n".join(visible_investigator_lines(text.removeprefix("\ufeff").splitlines()))
 
 
 def investigator_role_valid(text: str) -> bool:
@@ -532,10 +538,10 @@ def investigator_role_valid(text: str) -> bool:
 
 _COMMAND_HEADERS = {"phrase", "shortcut"}
 _ROLE_HEADERS = {"doc", "source"}
-_SHORTCUT = re.compile(
-    r"(?P<mark>\*\*|__|\*|_|`|)(?P<tick>`?)"
-    r"(?P<name>Guru|Ask codebase|Ask CIA|Investigate|/?wf-(?:guru|investigate))(?P=tick)(?P=mark)"
-)
+_SHORTCUT_MARKUP = r"(?P<mark>\*\*|__|\*|_|`|)(?P<tick>`?)(?P<name>{})(?P=tick)(?P=mark)"
+_SHORTCUT_NAMES = r"Guru|Ask codebase|Ask CIA|Investigate|/?wf-(?:guru|investigate)"
+_SHORTCUT = re.compile(_SHORTCUT_MARKUP.format(_SHORTCUT_NAMES))
+_LEGACY_SHORTCUT = re.compile(_SHORTCUT_MARKUP.format(_SHORTCUT_NAMES + "|Code insight"))
 _ROLE_SOURCE = re.compile(
     r"(?:(?P<tick>`?)docs/agents/(?P<file>guru|investigator)\.md(?P=tick)"
     r"|\[[^\]]+\]\(\.\./agents/(?P<link>guru|investigator)\.md\))(?=\s|$)"
@@ -558,23 +564,28 @@ def _catalog_cells(line: str) -> list[slice]:
     return cells
 
 
-def _catalog_shortcut(cell: str, location: str) -> str | None:
-    """Keep local aliases and the first spelling of each resulting command."""
+def _catalog_shortcut(cell: str, location: str, *, legacy: bool) -> str | None:
+    """Preserve historical phrases verbatim. Normalize and deduplicate live commands only."""
+    pattern = _LEGACY_SHORTCUT if legacy else _SHORTCUT
     parts = re.split(r"((?<!\s)\s*(?:,|/(?!wf-)|\bor\b)\s*)", cell)
     seen = set()
     result = []
     for i in range(0, len(parts), 2):
         alias = parts[i]
-        match = _SHORTCUT.fullmatch(alias)
+        match = pattern.fullmatch(alias)
         if match:
             name = match["name"]
+            if legacy:
+                seen.add(name)
+                continue
             canonical = name.replace("wf-guru", "wf-investigate") if "wf-" in name else "Investigate"
             if canonical in seen:
                 continue
             seen.add(canonical)
             alias = alias[:match.start("name")] + canonical + alias[match.end("name"):]
-        elif (_SHORTCUT.fullmatch(alias.strip("*_` "))
-              or re.search(r"(?:\*\*|`)(?:Guru|Ask codebase|Ask CIA|Investigate)(?:\*\*|`)", alias)):
+        elif (pattern.fullmatch(alias.strip("*_` "))
+              or re.search(r"(?:\*\*|`)(?:Guru|Ask codebase|Ask CIA|Investigate)(?:\*\*|`)", alias)
+              or legacy and re.search(r"(?:\*\*|`)Code insight(?:\*\*|`)", alias)):
             raise RuntimeError(f"{location} Separate shortcut aliases with a slash or comma and balance markup.")
         if i:
             result.append(parts[i - 1])
@@ -583,7 +594,15 @@ def _catalog_shortcut(cell: str, location: str) -> str | None:
         return None
     if not all(parts[::2]):
         raise RuntimeError(f"{location} Resolve empty shortcut aliases before rendering.")
-    return "".join(result)
+    return cell if legacy else "".join(result)
+
+
+def _catalog_route(cell: str, location: str) -> str:
+    match = _SHORTCUT.fullmatch(cell)
+    if not match or match["name"] not in {"Guru", "Investigate"}:
+        raise RuntimeError(f"{location} Set the Routes To field to Investigate "
+                           "or move the local alias to its own row before rendering.")
+    return cell[:match.start("name")] + "Investigate" + cell[match.end("name"):]
 
 
 def _catalog_source(cell: str, location: str) -> str:
@@ -612,53 +631,67 @@ def _catalog_rows(visible: list[str]):
             labels = [v.strip("*`").casefold() for v in values]
             commands = [j for j, label in enumerate(labels) if label in _COMMAND_HEADERS]
             sources = [j for j, label in enumerate(labels) if label in _ROLE_HEADERS]
+            aliases = [j for j, label in enumerate(labels) if label == "legacy phrase"]
+            routes = [j for j, label in enumerate(labels) if label == "routes to"]
+            legacy = False
             following = visible[i + 1] if i + 1 < len(visible) else ""
             bars = _catalog_cells(following)
             separator = bool(bars) and all(re.fullmatch(r":?-+:?", following[b].strip()) for b in bars)
             # An unknown header still rules out the legacy positional fallback.
-            if separator or ((commands or sources) and not _SHORTCUT.fullmatch(values[0])):
+            if separator or ((commands or sources or aliases or routes) and not _SHORTCUT.fullmatch(values[0])):
                 width = len(cells)
+                legacy = bool(aliases or routes)
                 valid_separator = separator and len(bars) == width
                 continue
 
         location = f"docs/prompts/index.md:{i + 1}"
-        for command in commands or [0]:
+        for command in aliases + commands or [0]:
             if command >= len(values):
                 continue
-            shortcut = _catalog_shortcut(values[command], location)
+            shortcut = _catalog_shortcut(values[command], location, legacy=legacy)
             if shortcut is None:
                 continue
             if width is not None:
-                if len(commands) != 1 or len(sources) != 1:
+                if legacy:
+                    if len(aliases) != 1 or len(routes) != 1 or commands or sources:
+                        raise RuntimeError(f"{location} Keep one Legacy Phrase and one Routes To header "
+                                           "and separate the live command table.")
+                    source = routes[0]
+                elif len(commands) != 1 or len(sources) != 1:
                     raise RuntimeError(f"{location} Keep one Shortcut/Phrase and one Doc/Source header.")
+                else:
+                    source = sources[0]
                 if not valid_separator:
                     raise RuntimeError(f"{location} Restore a Markdown separator for each header column.")
                 if len(cells) != width:
                     raise RuntimeError(f"{location} Match the header column count and escape literal pipes.")
-                source = sources[0]
             else:
                 if len(cells) != 3 or not line.strip().startswith("|"):
                     raise RuntimeError(f"{location} Add a Shortcut and Doc header with a Markdown separator.")
                 source = 2
-            target = _catalog_source(values[source], location)
-            yield i, ((cells[command], shortcut), (cells[source], target))
+            if legacy:
+                yield i, False, ((cells[source], _catalog_route(values[source], location)),)
+            else:
+                target = _catalog_source(values[source], location)
+                yield i, True, ((cells[command], shortcut), (cells[source], target))
 
 
-def investigator_catalog_update(text: str) -> str | None:
-    """Return the reconciled catalog, None if absent, or refuse an unsafe edit."""
-    from change_doc_checklist import comment_visible_lines
-
+def _reconcile_catalog(text: str) -> tuple[str, bool]:
+    """Return the reconciled catalog and whether it contains a live registration."""
     lines = text.splitlines(keepends=True)
     bodies = [s.rstrip("\r\n") for s in lines]
-    if bodies and bodies[0].startswith("\ufeff"):
-        bodies[0] = " " + bodies[0][1:]
-    visible = comment_visible_lines(bodies, mask_literals_to_eof=True)
+    bom = bool(bodies and bodies[0].startswith("\ufeff"))
+    if bom:
+        bodies[0] = bodies[0][1:]
+    visible = visible_investigator_lines(bodies)
+    if bom:
+        visible[0] = " " + visible[0]  # Keep offsets into the original row.
     found = False
-    for i, changes in _catalog_rows(visible):
+    for i, live, changes in _catalog_rows(visible):
         location = f"docs/prompts/index.md:{i + 1}"
-        if found:
+        if live and found:
             raise RuntimeError(f"{location} Combine conflicting shortcut rows into one Investigate entry.")
-        found = True
+        found = found or live
         for cell, replacement in sorted(changes, key=lambda change: change[0].start, reverse=True):
             value = visible[i][cell].strip()
             if replacement == value:
@@ -666,15 +699,40 @@ def investigator_catalog_update(text: str) -> str | None:
             start = visible[i].index(value, cell.start, cell.stop)
             end = start + len(value)
             if lines[i][start:end] != value:
-                raise RuntimeError(f"{location} Move comments outside the shortcut or Doc field before editing.")
+                raise RuntimeError(f"{location} Move comments outside the edited catalog field before rendering.")
             lines[i] = lines[i][:start] + replacement + lines[i][end:]
-    return "".join(lines) if found else None
+    return "".join(lines), found
+
+
+def investigator_catalog_update(text: str) -> str:
+    """Reconcile aliases and live commands, adding a separate command table if needed."""
+    updated, found = _reconcile_catalog(text)
+    if found:
+        return updated
+
+    newline = "\r\n" if "\r\n" in updated else "\n"
+    if updated and not updated.endswith("\n"):
+        updated += newline
+    if updated and not updated.endswith(newline * 2):
+        updated += newline
+    updated += newline.join((
+        "| Shortcut | Purpose | Source |",
+        "| --- | --- | --- |",
+        "| **Investigate** | Ask how code or documentation works and get a cited answer. "
+        "| `docs/agents/investigator.md` · `/wf-investigate` |",
+        "",
+    ))
+    if not investigator_catalog_valid(updated):
+        line = len(text.splitlines()) or 1
+        raise RuntimeError(f"docs/prompts/index.md:{line} Close any open fence or comment "
+                           "before adding the Investigate shortcut.")
+    return updated
 
 
 def investigator_catalog_valid(text: str) -> bool:
     """Only an already canonical, unambiguous live row establishes coverage."""
     try:
-        return investigator_catalog_update(text) == text
+        return _reconcile_catalog(text) == (text, True)
     except RuntimeError:
         return False
 
@@ -738,7 +796,7 @@ def investigator_surface_problem(root: Path) -> str | None:
     catalog = "docs/prompts/index.md"
     text = _install_text(root, catalog)
     try:
-        if investigator_catalog_update(text) != text:
+        if _reconcile_catalog(text) != (text, True):
             return f"Repair {catalog} so exactly one Investigate entry points to {role}."
     except RuntimeError as exc:
         return str(exc)

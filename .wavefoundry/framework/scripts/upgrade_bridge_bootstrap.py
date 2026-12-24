@@ -500,6 +500,7 @@ def install(
     *,
     hosts_stopped: bool,
     materialize: Callable[[Path], Path] | None = None,
+    preflight: Callable[[Path, Path, Path], None] | None = None,
 ) -> dict:
     if not hosts_stopped:
         raise BridgeError(
@@ -555,9 +556,6 @@ def install(
             )
             if metadata.get("build_id") != selection["bridge_build_id"]:
                 raise BridgeError("upgrade_protocol_invalid: bridge build identity mismatch")
-            retained_feature = _retain_feature_archive(
-                wavefoundry_dir, feature, str(selection["feature_sha256"])
-            )
             incoming = stage_root / ".wavefoundry/framework"
             with zipfile.ZipFile(staged_bridge, "r") as archive:
                 for info in archive.infolist():
@@ -565,6 +563,13 @@ def install(
             if not incoming.is_dir():
                 raise BridgeError("bridge_integrity_failed: framework tree missing after staging")
             (incoming / "VERSION").write_bytes(current_version)
+            # Check the verified runner under the existing locks, while the
+            # original installation is still the only published framework.
+            if preflight is not None:
+                preflight(root, incoming / "scripts", feature)
+            retained_feature = _retain_feature_archive(
+                wavefoundry_dir, feature, str(selection["feature_sha256"])
+            )
             os.replace(current, rollback)
             moved = True
             os.replace(incoming, current)

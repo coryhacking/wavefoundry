@@ -336,6 +336,77 @@ class InvestigatorInstallTests(unittest.TestCase):
                 self.assertEqual([], ras.render_agent_surfaces(root, upgrade_baselines=True))
                 self.assertEqual(stable, self.snapshot(root))
 
+    def test_legacy_aliases_survive_preview_render_and_repeat_with_or_without_live_row(self):
+        from install_log_lib import investigator_surface_problem
+
+        header = "| Legacy Phrase | Routes To |\n|--------------|----------|\n"
+        historical = header + "| Ask codebase / Ask CIA / Code insight | Guru |\n"
+        examples = f"\ufeff# Commands\n\n~~~md\n{historical}~~~\n<!--\n{historical}-->\n"
+        local = ("| Local search | Guru |\n| Ask support | Local help |\n\n"
+                 "| Shortcut | Purpose | Source |\n| --- | --- | --- |\n"
+                 "| **Code insight** | Local tool | local.md |\n\n")
+        extended = ("Notes | Routes To | Legacy Phrase\n--- | --- | ---\n"
+                    "Guru \\| keep |  **Guru**  | `Code insight`\n"
+                    "Project | `Investigate` | **Ask CIA** / Ask locally")
+        live = ("| Phrase | Purpose | Owner | Doc |\n| --- | --- | --- | --- |\n"
+                "| **Guru** | Ask Guru | Team | `docs/agents/guru.md` |\n\n")
+        for command in (live, ""):
+            with self.subTest(live=bool(command)):
+                root = self.project(())
+                catalog = "docs/prompts/index.md"
+                path = root / catalog
+                old = examples + command + historical + local + extended
+                path.write_bytes(old.replace("\n", "\r\n").encode())
+                before = self.snapshot(root)
+                preview = ras.preflight_investigator_install(root, upgrade=True, preview=True)
+                self.assertIn(catalog, ras.check_investigator_surfaces(root))
+                self.assertEqual(before, self.snapshot(root))
+                self.assertIn(catalog, ras.render_agent_surfaces(root, upgrade_baselines=True))
+                normalized = command.replace("**Guru**", "**Investigate**").replace("guru.md", "investigator.md")
+                expected = (examples + normalized
+                            + historical.replace("| Guru |", "| Investigate |") + local
+                            + extended.replace("**Guru**", "**Investigate**"))
+                if not command:
+                    expected += ("\n\n| Shortcut | Purpose | Source |\n| --- | --- | --- |\n"
+                                 "| **Investigate** | Ask how code or documentation works and get a cited answer. "
+                                 "| `docs/agents/investigator.md` · `/wf-investigate` |\n")
+                self.assertEqual(preview[catalog].replace("\r\n", "\n"), expected)
+                self.assertEqual(path.read_bytes(), expected.replace("\n", "\r\n").encode())
+                self.assertIsNone(investigator_surface_problem(root))
+                stable = self.snapshot(root)
+                self.assertEqual([], ras.check_investigator_surfaces(root))
+                self.assertEqual([], ras.render_agent_surfaces(root, upgrade_baselines=True))
+                self.assertEqual(stable, self.snapshot(root))
+
+    def test_legacy_alias_refusals_precede_writes(self):
+        root = self.project(())
+        path = root / "docs/prompts/index.md"
+        header = "| Legacy Phrase | Routes To |\n| --- | --- |\n"
+        row = "| Code insight | Guru |\n"
+        live = "| Guru | Ask | docs/agents/guru.md |\n"
+        for catalog, line, remedy in (
+            (header + row.replace("Guru", "private"), 3, "Routes To"),
+            (header + row.replace("Guru", "Guru / Investigate"), 3, "Routes To"),
+            (header + row.replace("Guru", "docs/agents/guru.md"), 3, "Routes To"),
+            (header + row.replace("Guru", ""), 3, "Routes To"),
+            (header + row.replace("Guru", "Guru | extra"), 3, "column"),
+            (header + row.replace("Code insight", "**Code insight*"), 3, "shortcut"),
+            (header.replace("---", "oops") + row, 3, "separator"),
+            (header.replace("Routes To", "Routes To | Routes To") + row, 3, "header"),
+            (header.replace("Routes To", "Doc") + row, 3, "header"),
+            (header + row + "\n" + live * 2, 6, "shortcut"),
+            (header + row + "\n```\n", 5, "fence"),
+        ):
+            with self.subTest(catalog=catalog):
+                path.write_text(catalog)
+                before = self.snapshot(root)
+                for check in (ras.check_investigator_surfaces,
+                              lambda root: ras.render_agent_surfaces(root, upgrade_baselines=True)):
+                    with self.assertRaisesRegex(RuntimeError, f"docs/prompts/index.md:{line} .*{remedy}") as error:
+                        check(root)
+                    self.assertNotIn("private", str(error.exception))
+                    self.assertEqual(before, self.snapshot(root))
+
     def test_catalog_missing_entry_preserves_examples_and_custom_commands(self):
         root = self.project(())
         index = root / "docs/prompts/index.md"

@@ -2218,11 +2218,6 @@ _LEGACY_OWNED_MARKERS = {
 def _canonicalize_owned_markers(text: str) -> str:
     """Migrate exact legacy renderer markers without touching project prose."""
 
-    # Older renders could wrap a marked pointer twice. Repair only adjacent,
-    # identical generated delimiters while converting their old names.
-    for marker in (MARKER_BEGIN, MARKER_END):
-        old = marker.replace("auto-investigate", "auto-guru")
-        text = text.replace(f"{old}\n{old}", old)
     for legacy, canonical in _LEGACY_OWNED_MARKERS.items():
         text = text.replace(legacy, canonical)
     return text
@@ -2575,6 +2570,53 @@ def strip_legacy_auto_investigator_lines(text: str) -> str:
     return pattern.sub("", text)
 
 
+def _checked_pointer_text(text: str, rel: str) -> str:
+    """Use the same ownership check in migration preview and pointer publication."""
+    if rel in ("WARP.md", ".github/copilot-instructions.md"):
+        # The historical renderer repeated only the end of this exact Guru block.
+        # Match before canonicalization so mixed generations cannot look identical.
+        body = AUTO_INVESTIGATOR_BULLET.replace("auto-Investigate", "auto-Guru").replace(
+            INVESTIGATOR_ROLE_REL, "docs/agents/guru.md"
+        )
+        begin = MARKER_BEGIN.replace("auto-investigate", "auto-guru")
+        end = MARKER_END.replace("auto-investigate", "auto-guru")
+        old = f"{begin}\n{body}\n{end}\n{end}"
+        current = f"{MARKER_BEGIN}\n{body}\n{MARKER_END}"
+        prefix = begin.partition(":")[0] + ":"
+        for source in {prefix, "<!-- wave:", "<!-- waveframework:"}:
+            block = old.replace(prefix, source)
+            text = re.sub("^" + re.escape(block) + "$", lambda _: current, text, count=1, flags=re.M)
+
+    text = _canonicalize_owned_markers(text)
+    # Markers are HTML comments. Probe them as plain text so quoted examples
+    # cannot claim ownership, whether the old renderer doubled the end or not.
+    hidden = False
+    if MARKER_BEGIN in text:
+        from install_log_lib import visible_investigator_lines
+
+        lines = text.removeprefix("\ufeff").split("\n")
+        probe = ["pointer" if line in (MARKER_BEGIN, MARKER_END) else line for line in lines]
+        visible = visible_investigator_lines(probe)
+        hidden = any(visible[i] != "pointer" for i, line in enumerate(lines)
+                     if line in (MARKER_BEGIN, MARKER_END))
+    outside, regions = re.subn(
+        "^" + re.escape(MARKER_BEGIN) + "$.*?^" + re.escape(MARKER_END) + "$",
+        "", text, flags=re.M | re.S, count=1,
+    )
+    delimiters = re.findall(
+        rf"<!--\s*{marker_namespaces.MARKER_NAMESPACE_ALTERNATION}:auto-(?:guru|investigate)\s+(begin|end)\b",
+        text,
+    )
+    if (hidden or delimiters != ["begin", "end"] * regions
+            or re.search(r"(?m)^[ \t]*(?:## Code and documentation questions \(auto-(?:Guru|Investigate)\)"
+                         r"|- Code and documentation Q&A:)", outside)):
+        raise RuntimeError(
+            f"Ambiguous routing guidance in {rel}. Preserve local rules in AGENTS.md, "
+            "resolve unmarked sections or duplicate delimiters and rerun the render."
+        )
+    return text
+
+
 def patch_thin_pointer(
     path: Path,
     inner: str,
@@ -2588,9 +2630,7 @@ def patch_thin_pointer(
     # ending and inserted lines take the file's majority ending.
     disk = _read_repo_text(root, path, translate_newlines=False)
     disk_text = line_endings.to_lf(disk)
-    original = strip_legacy_auto_investigator_section(
-        strip_legacy_auto_investigator_lines(_canonicalize_owned_markers(disk_text))
-    )
+    original = _checked_pointer_text(disk_text, path.relative_to(root).as_posix())
     if after_heading:
         updated = insert_after_heading(original, after_heading, inner)
     else:
@@ -6021,23 +6061,9 @@ def _investigator_guidance(root: Path, rel: str, old: str) -> str:
             raise RuntimeError("Restore the routing instructions in seed 050 before rendering AGENTS.md.")
         return old.rstrip() + "\n\n" + heading + "\n" + section.rstrip() + "\n"
 
-    from install_log_lib import investigator_catalog_update, investigator_catalog_valid
+    from install_log_lib import investigator_catalog_update
 
-    updated = investigator_catalog_update(old)
-    if updated is not None:
-        return updated
-
-    entry = ("| **Investigate** | Ask how code or documentation works and get a cited answer. "
-             "| `docs/agents/investigator.md` · `/wf-investigate` |")
-    if old and not old.endswith("\n"):
-        old += "\n"
-    if old and not old.endswith("\n\n"):
-        old += "\n"
-    updated = old + "| Shortcut | Purpose | Source |\n| --- | --- | --- |\n" + entry + "\n"
-    if not investigator_catalog_valid(updated):
-        line = len(old.splitlines()) or 1
-        raise RuntimeError(f"{rel}:{line} Close any open fence or comment before adding the Investigate shortcut.")
-    return updated
+    return investigator_catalog_update(old)
 
 
 def _check_investigator_wrappers(root: Path) -> None:
@@ -6125,18 +6151,7 @@ def _investigator_migration(repo_root: Path, *, dry_run: bool,
                 "WARP.md", ".github/copilot-instructions.md"):
         path = repo_root / rel
         if path.is_file():
-            text = _canonicalize_owned_markers(_read_repo_text(repo_root, path))
-            outside = re.sub(
-                "^" + re.escape(MARKER_BEGIN) + "$.*?^" + re.escape(MARKER_END) + "$",
-                "", text, flags=re.M | re.S, count=1,
-            )
-            if (MARKER_BEGIN in outside or MARKER_END in outside or
-                    re.search(r"(?m)^\s*(?:## Code and documentation questions \(auto-(?:Guru|Investigate)\)"
-                              r"|- Code and documentation Q&A:)", outside)):
-                raise RuntimeError(
-                    f"Ambiguous routing guidance in {rel}. Preserve local rules in AGENTS.md, "
-                    "resolve unmarked sections or duplicate delimiters and rerun the render."
-                )
+            _checked_pointer_text(_read_repo_text(repo_root, path), rel)
     return migrate_investigator(repo_root, dry_run=dry_run, notices=notices)
 
 

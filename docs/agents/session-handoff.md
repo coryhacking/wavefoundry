@@ -6,6 +6,8 @@ Last verified: 2026-12-23
 
 ## Current state
 
+[26w3f](../waves/26w3f%20safe-historical-upgrades/wave.md) restores historical alias migration, protects quoted examples and checks older installations before the bridge replaces the framework. The three release profiles passed for 1.67.1 with uv 0.13.10. The upstream rehearsals reached the storage restart checkpoint. A partially replaced installation without a verified checkpoint still needs inspection.
+
 On 2026-12-23 the operator waived the Stage Gate for the 1.67.0 test runner timeout change and its regression test. Each test file gets 900 seconds instead of 600. A timeout still fails the run.
 
 [26sw7](../waves/26sw7%20distribution-change-kind-retirement/wave.md) closed on 2026-12-23. Distributions can retire a custom change kind while retaining its history. [26sw6](../waves/26sw6%20upgrade-and-installation-reliability/wave.md) closed the same day. Upgrades preserve customized command tables and verify recovery instructions. Both waves are part of the authorized 1.67.0 release.

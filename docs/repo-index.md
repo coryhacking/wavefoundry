@@ -35,29 +35,29 @@ between the markers is machine-maintained; the surrounding narrative is not.
 
 | Area | Path | Kind | Size (nodes) |
 | ---- | ---- | ---- | ------------ |
-| tests | `.wavefoundry/framework/scripts/tests` | code | 26406 |
-| server_impl | `.wavefoundry/framework/scripts` | code | 1977 |
-| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1199 |
-| scripts/upgrade_extensions | `.wavefoundry/framework/scripts` | code | 529 |
-| setup | `.wavefoundry/framework/scripts` | code | 509 |
-| graph | `.wavefoundry/framework/scripts` | code | 430 |
-| 1xny3 sqlite-graph-consolidation-evaluation | `docs/waves/1xny3 sqlite-graph-consolidation-evaluation` | code | 426 |
-| scripts/wave_lint_lib — check_hardcoded_secrets | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 425 |
-| memory/1ywls-mem decision-the-server-package-is-wf-server-reached-through-fla | `.wavefoundry/framework/scripts` | code | 336 |
-| docs/workflow-config | `.wavefoundry/framework/scripts` | code | 298 |
-| record_paths | `.wavefoundry/framework/scripts` | code | 260 |
-| store | `.wavefoundry/framework/scripts` | code | 235 |
+| tests | `.wavefoundry/framework/scripts/tests` | code | 26418 |
+| wf_server | `.wavefoundry/framework/scripts/wf_server` | code | 1823 |
+| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 586 |
+| scripts/upgrade_extensions | `.wavefoundry/framework/scripts` | code | 527 |
+| setup | `.wavefoundry/framework/scripts` | code | 438 |
+| graph | `.wavefoundry/framework/scripts` | code | 425 |
+| memory/1ywls-mem decision-the-server-package-is-wf-server-reached-through-fla | `.wavefoundry/framework/scripts` | code | 329 |
+| 1xny3 sqlite-graph-consolidation-evaluation | `docs/waves/1xny3 sqlite-graph-consolidation-evaluation` | code | 323 |
+| docs/workflow-config | `.wavefoundry/framework/scripts` | code | 301 |
+| scripts/wave_lint_lib — check_wave_docs | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 276 |
+| store | `.wavefoundry/framework/scripts` | code | 260 |
+| run_tests | `.wavefoundry/framework/scripts` | code | 253 |
 | action_record | `.wavefoundry/framework/scripts` | code | 234 |
 | dashboard | `.wavefoundry/framework/dashboard` | code | 232 |
 | chunker | `.wavefoundry/framework/scripts` | code | 229 |
-| render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 215 |
-| run_tests | `.wavefoundry/framework/scripts` | code | 152 |
-| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 119 |
-| scripts/server_impl | `.wavefoundry/framework/scripts` | code | 117 |
-| memory_eval | `.wavefoundry/framework/scripts` | code | 96 |
-| tool | `.wavefoundry/framework/scripts` | code | 78 |
-| tensorwell_client | `.wavefoundry/framework/scripts` | code | 69 |
+| record_paths | `.wavefoundry/framework/scripts` | code | 207 |
+| scripts/wave_lint_lib — check_hardcoded_secrets | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 177 |
+| scripts/retrieval_eval | `.wavefoundry/framework/scripts` | code | 118 |
+| memory_eval | `.wavefoundry/framework/scripts` | code | 99 |
+| scripts/render_agent_surfaces | `.wavefoundry/framework/scripts` | code | 86 |
 | scripts/wave_lint_lib — compile_regex | `.wavefoundry/framework/scripts/wave_lint_lib` | code | 69 |
+| tensorwell_client | `.wavefoundry/framework/scripts` | code | 68 |
+| gen_codebase_map | `.wavefoundry/framework/scripts` | code | 66 |
 | configuration | `(root)` | config | 15 |
 <!-- wave:repo-index-modules end -->
 

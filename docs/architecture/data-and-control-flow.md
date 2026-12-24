@@ -2,7 +2,7 @@
 
 Owner: Engineering
 Status: active
-Last verified: 2026-12-22
+Last verified: 2026-12-23
 
 ## Runtime advisory boundary
 
@@ -1077,8 +1077,12 @@ archive. The zip's entry is not stdlib-only: before it retains the selected
 archive it puts its own `.wavefoundry/framework/scripts/` on `sys.path` through
 zipimport, right after the zip root, so framework modules its entry code imports
 inside functions, such as `contained_files`, resolve from the same zip while the
-top-level runner members stay unchanged (change 24bn7). After explicit host quiescence, the bundle verifies both archives,
-acquires the same locks, atomically swaps only `.wavefoundry/framework/` with
+top-level runner members stay unchanged (change 24bn7). After host shutdown, the bundle takes the existing locks,
+verifies both archives and stages the bridge. The staged runner checks the
+catalog, live documents and review policy against the project before the swap.
+It uses the incoming linter even if the old linter lacks read-only support.
+A confirmed refusal leaves the original framework in place. On success,
+the bundle atomically swaps only `.wavefoundry/framework/` with
 rollback retained, proves the installed runner is protocol 2, and immediately
 executes the hash-pinned feature argv once. The selected feature archive is
 retained under `.wavefoundry/upgrade-assets/` so the existing upgrade checkpoint

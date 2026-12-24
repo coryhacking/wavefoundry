@@ -1,0 +1,154 @@
+{
+  "method": [
+    "Built a local test ZIP from a copy of the edited framework using build_zip, build_protocol_bridge_artifacts and build_upgrade_bundle. No release stamps or publication.",
+    "Checked the historical alias destination and a second byte-stable reconciliation on 85 Git tag catalogs containing Legacy Phrase before 1.60.",
+    "Used the upstream tagged framework for 1.9.8 and 1.36.0, restoring the latter protocol metadata with its own builder. Extracted the 1.58.0+q7a7 and 1.67.0+qc7r framework ZIPs.",
+    "Copied each tag’s prompt index, Guru or Investigator role, Warp and Copilot files into an isolated target with a minimal project README and no index. The block fixture substitutes a custom alias destination. The readme fixture includes the original 1.9.8 README with retired review instructions.",
+    "Called check_investigator_surfaces, then ran python3 -I against the ZIP with --root and --confirm-hosts-stopped, first with --dry-run and then without. Negative apply was intentional on disposable targets.",
+    "Intact compares SHA-256 by relative path under framework, docs and .github together with WARP.md. README refusal is separately covered by test_bridge_checks_incoming_catalog_and_lint_before_replacing_old_runner.",
+    "The runner labels exit 3 as failed at the expected storage_restart_required handoff. Verified the pending upgrade and retained_checkpoint guidance. No continuation, downstream overlay, reindex or final audit was run."
+  ],
+  "catalogs": 85,
+  "failed_catalogs": [],
+  "fixtures": [
+    {
+      "version": "1.9.8",
+      "protocol": 1,
+      "routing": "pass",
+      "preview": {
+        "phase": null,
+        "exit": 0,
+        "outcome": "preview",
+        "recovery": "review_preview",
+        "restart": false,
+        "intact": true,
+        "pending": false
+      },
+      "apply": {
+        "phase": "storage_restart_required",
+        "exit": 3,
+        "outcome": "failed",
+        "recovery": "retained_checkpoint",
+        "restart": true,
+        "intact": false,
+        "pending": true
+      }
+    },
+    {
+      "version": "1.36.0",
+      "protocol": 2,
+      "routing": "pass",
+      "preview": {
+        "phase": null,
+        "exit": 0,
+        "outcome": "preview",
+        "recovery": "review_preview",
+        "restart": false,
+        "intact": true,
+        "pending": false
+      },
+      "apply": {
+        "phase": "storage_restart_required",
+        "exit": 3,
+        "outcome": "failed",
+        "recovery": "retained_checkpoint",
+        "restart": true,
+        "intact": false,
+        "pending": true
+      }
+    },
+    {
+      "version": "1.58.0",
+      "protocol": 2,
+      "routing": "pass",
+      "preview": {
+        "phase": null,
+        "exit": 0,
+        "outcome": "preview",
+        "recovery": "review_preview",
+        "restart": false,
+        "intact": true,
+        "pending": false
+      },
+      "apply": {
+        "phase": "storage_restart_required",
+        "exit": 3,
+        "outcome": "failed",
+        "recovery": "retained_checkpoint",
+        "restart": true,
+        "intact": false,
+        "pending": true
+      }
+    },
+    {
+      "version": "1.67.0",
+      "protocol": 2,
+      "routing": "pass",
+      "preview": {
+        "phase": null,
+        "exit": 0,
+        "outcome": "preview",
+        "recovery": "review_preview",
+        "restart": false,
+        "intact": true,
+        "pending": false
+      },
+      "apply": {
+        "phase": "storage_restart_required",
+        "exit": 3,
+        "outcome": "failed",
+        "recovery": "retained_checkpoint",
+        "restart": true,
+        "intact": false,
+        "pending": true
+      }
+    },
+    {
+      "version": "1.9.8-block",
+      "protocol": 1,
+      "routing": "docs/prompts/index.md:70 Set the Routes To field to Investigate or move the local alias to its own row before rendering.",
+      "preview": {
+        "phase": null,
+        "exit": 3,
+        "outcome": "preview_refused",
+        "recovery": "preview_refused",
+        "restart": false,
+        "intact": true,
+        "pending": false
+      },
+      "apply": {
+        "phase": null,
+        "exit": 2,
+        "outcome": "bridge_preflight_failed",
+        "recovery": null,
+        "restart": false,
+        "intact": true,
+        "pending": false
+      }
+    },
+    {
+      "version": "1.9.8-readme",
+      "protocol": 1,
+      "routing": "pass",
+      "preview": {
+        "phase": null,
+        "exit": 3,
+        "outcome": "preview_refused",
+        "recovery": "preview_refused",
+        "restart": false,
+        "intact": true,
+        "pending": false
+      },
+      "apply": {
+        "phase": null,
+        "exit": 2,
+        "outcome": "bridge_preflight_failed",
+        "recovery": null,
+        "restart": false,
+        "intact": true,
+        "pending": false
+      }
+    }
+  ],
+  "zip_sha256": "d7dcf74e5c16b6d17ab053b5751ba04a825bf4d336dc40560ba8af5deacbaa7b"
+}

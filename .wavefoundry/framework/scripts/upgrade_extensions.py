@@ -219,7 +219,7 @@ _INSTALLED_PREFLIGHT_LAYOUT = """
 import json, sys
 from pathlib import Path
 root = Path(sys.argv[1])
-sys.path.insert(0, str(root / ".wavefoundry/framework/scripts"))
+sys.path.insert(0, sys.argv[2])
 import record_paths, vocabulary_profile, memory_records
 roots = record_paths.load_record_roots(root)
 vocabulary_profile.validate()
@@ -447,7 +447,7 @@ def _investigator_preflight(root, pack, *, checked=None):
     return "Investigator check failed. Verify the selected pack and retry."
 
 
-def _docs_preflight(ctx):
+def _docs_preflight(ctx, *, scripts=None):
     pack = getattr(ctx, "zip_path", None)
     if not pack:
         return
@@ -510,15 +510,17 @@ def _docs_preflight(ctx):
                 status_match = partial(status_match, allow_backticks=True)
             timeout = _preflight_timeout(root)
             layout = None
+            scripts = scripts or root / ".wavefoundry/framework/scripts"
             try:
-                probe = _preflight_child(processes, ["-I", "-c", _INSTALLED_PREFLIGHT_LAYOUT, str(root)], root, timeout)
+                probe = _preflight_child(processes, ["-I", "-c", _INSTALLED_PREFLIGHT_LAYOUT,
+                                                     str(root), str(scripts)], root, timeout)
                 if probe.returncode == 0:
                     layout = json.loads(probe.stdout)
                 if not layout:
                     reasons.append("unchanged target record layout unavailable")
             except (OSError, ValueError, subprocess.TimeoutExpired):
                 reasons.append("unchanged target record layout unavailable")
-            linter = root / ".wavefoundry/framework/scripts/docs_lint.py"
+            linter = scripts / "docs_lint.py"
             try:
                 if not linter.is_file():
                     reasons.append("installed docs linter missing")
@@ -4674,7 +4676,7 @@ def post_extract(ctx):
     it there.
     """
     if getattr(ctx, "dry_run", False):
-        _docs_preflight(ctx)
+        _docs_preflight(ctx, scripts=getattr(ctx, "bridge_scripts", None))
         if os.path.lexists(ctx.root / "docs/specs"):
             try:
                 with _scripts_on_sys_path(_journal_scripts_dir(ctx.root)):

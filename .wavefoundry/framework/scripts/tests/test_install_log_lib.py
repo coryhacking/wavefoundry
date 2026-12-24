@@ -1262,6 +1262,42 @@ class InvestigatorAuditTests(unittest.TestCase):
                     self.assertIn(f"{self.catalog}:3", result["next_action"])
                     self.assertIn("Doc", result["next_action"])
 
+    def test_catalog_audit_distinguishes_historical_aliases_from_live_registration(self):
+        aliases = ("| Legacy Phrase | Routes To |\n| --- | --- |\n"
+                   "| Ask codebase / Ask CIA / Code insight | Investigate |\n"
+                   "| Local lookup | Guru |\n")
+        live = "\n| **Investigate** | Ask | docs/agents/investigator.md |\n"
+        for catalog in (aliases, aliases.replace("Investigate", "Guru") + live,
+                        aliases + live * 2):
+            with self.subTest(catalog=catalog):
+                self.write(self.catalog, catalog)
+                self.blocked(self.audit(), self.catalog)
+        updated = install_log_lib.investigator_catalog_update(aliases)
+        self.assertTrue(updated.startswith(aliases + "\n| Shortcut |"))
+        self.write(self.catalog, updated)
+        self.assertEqual(self.audit()["status"], "complete")
+        self.write(self.catalog, aliases.replace("Investigate", "private") + live)
+        result = self.audit()
+        self.blocked(result, self.catalog)
+        self.assertIn(f"{self.catalog}:3", result["next_action"])
+        self.assertIn("Routes To", result["next_action"])
+        self.assertNotIn("private", result["next_action"])
+        self.write(self.catalog, aliases + live)
+        self.assertEqual(self.audit()["status"], "complete")
+
+    def test_indented_catalog_examples_are_preserved_and_do_not_count_as_live(self):
+        for indent in ("    ", "\t", "  \t"):
+            with self.subTest(indent=indent):
+                example = "".join(indent + line + "\n" for line in (
+                    "| Legacy Phrase | Routes To |", "| --- | --- |", "| Ask CIA | Guru |", "",
+                    "| Investigate | Ask | docs/agents/investigator.md |",
+                ))
+                self.assertFalse(install_log_lib.investigator_catalog_valid(example))
+                updated = install_log_lib.investigator_catalog_update(example)
+                self.assertTrue(updated.startswith(example))
+                self.assertTrue(install_log_lib.investigator_catalog_valid(updated))
+                self.assertEqual(install_log_lib.investigator_catalog_update(updated), updated)
+
     def test_catalog_requires_one_live_label_and_exact_destination(self):
         row = "| **Investigate** | Ask | docs/agents/investigator.md |\n"
         valid = install_log_lib.investigator_catalog_valid

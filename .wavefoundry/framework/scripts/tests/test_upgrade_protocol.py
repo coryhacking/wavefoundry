@@ -34,7 +34,7 @@ import upgrade_protocol
 
 
 class UpgradeProtocolTests(unittest.TestCase):
-    def _feature(self, root: Path, *, render_fixture=False) -> Path:
+    def _feature(self, root: Path, *, render_fixture=False, interrupt_after_swap=False) -> Path:
         fw = root / ".wavefoundry/framework"
         (fw / "scripts").mkdir(parents=True)
         for source in framework_source_files(include_aliases=True):
@@ -45,6 +45,13 @@ class UpgradeProtocolTests(unittest.TestCase):
         # consumers also need this lightweight package in the feature fixture.
         shutil.copytree(SCRIPTS / "wave_lint_lib", fw / "scripts" / "wave_lint_lib",
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        if interrupt_after_swap:
+            with (fw / "scripts/upgrade_extensions.py").open("a", encoding="utf-8") as stream:
+                stream.write("""
+def post_preflight(ctx):
+    (ctx.root / "local-change").write_text("preserve", encoding="utf-8")
+    raise SystemExit(2)
+""")
         if render_fixture:
             for directory in ("seeds", "install", "docs"):
                 shutil.copytree(SCRIPTS.parent / directory, fw / directory)
@@ -768,6 +775,100 @@ def post_index_update(ctx):
             self.assertEqual(payload["feature_state"], "awaiting_memory_validation")
             self.assertEqual(payload["recovery"]["kind"], "continue_index_then_cleanup")
             self.assertTrue(payload["restart_required"])
+
+    def test_bridge_checks_incoming_catalog_and_lint_before_replacing_old_runner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            feature = self._feature(root)
+            artifacts = build_pack.build_protocol_bridge_artifacts(
+                feature, version="1.15.0", build_prefix="rehearsal",
+                bootstrap_source=SCRIPTS / "upgrade_bridge_bootstrap.py",
+            )
+            bundle = build_pack.build_upgrade_bundle(
+                feature, artifacts, version="1.15.0", build_prefix="rehearsal",
+                bundle_source=SCRIPTS / "upgrade_bundle.py",
+            )
+            target = root / "old project"
+            state = target / ".wavefoundry"
+            original = {
+                ".wavefoundry/framework/VERSION": "1.9.8\n",
+                ".wavefoundry/framework/scripts/docs_lint.py": "raise SystemExit('unrecognized arguments: --read-only')\n",
+                "docs/prompts/index.md": "| Shortcut | Purpose | Doc |\n| --- | --- | --- |\n"
+                                        "| Guru | Ask | docs/agents/guru.md |\n"
+                                        "| Investigate | Ask | docs/agents/investigator.md |\n",
+            }
+            for name, body in original.items():
+                path = target / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(body.encode())
+
+            def check(*args):
+                result = subprocess.run(
+                    [sys.executable, "-I", str(bundle), "--root", str(target), "--confirm-hosts-stopped", *args],
+                    capture_output=True, text=True, timeout=60,
+                )
+                payload = json.loads(result.stdout.splitlines()[-1])
+                self.assertNotEqual(result.returncode, 0, payload)
+                self.assertFalse(payload["restart_required"])
+                self.assertFalse((state / "upgrade-in-progress.json").exists())
+                self.assertFalse((state / "upgrade-assets").exists())
+                self.assertFalse(list(state.glob("framework.*")))
+                self.assertFalse(list(state.glob("bridge-stage-*")))
+                observed = {f.relative_to(target).as_posix(): f.read_bytes()
+                            for folder in (state / "framework", target / "docs")
+                            for f in folder.rglob("*") if f.is_file()}
+                if (target / "README.md").is_file():
+                    observed["README.md"] = (target / "README.md").read_bytes()
+                self.assertEqual(observed, {name: body.encode() for name, body in original.items()})
+                return payload
+
+            self.assertEqual(check("--dry-run")["feature_state"], "preview_refused")
+            failure = check()
+            self.assertEqual(failure["code"], "bridge_preflight_failed")
+            self.assertIn("docs/prompts/index.md", failure["message"])
+            self.assertIn("same verified ZIP", failure["message"])
+            (target / "docs/prompts/index.md").unlink()
+            del original["docs/prompts/index.md"]
+            original["docs/agents/sample.md"] = "# Missing role metadata\n"
+            path = target / "docs/agents/sample.md"
+            path.parent.mkdir()
+            path.write_bytes(original["docs/agents/sample.md"].encode())
+            self.assertEqual(check("--dry-run")["feature_state"], "preview_refused")
+            failure = check()
+            self.assertIn("docs_preflight_failed", failure["message"])
+            self.assertIn("docs/agents/sample.md", failure["message"])
+
+            path.unlink()
+            del original["docs/agents/sample.md"]
+            original["README.md"] = "Use the pre-implementation review gate.\n"
+            (target / "README.md").write_bytes(original["README.md"].encode())
+            self.assertIn("README.md", check("--dry-run")["stderr"])
+            self.assertIn("README.md", check()["message"])
+
+    def test_interruption_after_bridge_swap_preserves_evidence_without_blind_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            feature = self._feature(root, interrupt_after_swap=True)
+            options = dict(version="1.15.0", build_prefix="rehearsal")
+            artifacts = build_pack.build_protocol_bridge_artifacts(feature, **options)
+            bundle = build_pack.build_upgrade_bundle(feature, artifacts, **options)
+            target = root / "old"
+            framework = target / ".wavefoundry/framework"
+            framework.mkdir(parents=True)
+            (framework / "VERSION").write_bytes(b"1.9.8\n")
+            result = subprocess.run(
+                [sys.executable, "-I", str(bundle), "--root", str(target), "--confirm-hosts-stopped"],
+                capture_output=True, text=True, timeout=60,
+            )
+            payload = json.loads(result.stdout.splitlines()[-1])
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(payload["bridge_state"], "bridge_installed")
+            self.assertTrue(payload["restart_required"])
+            self.assertEqual(payload["recovery"]["kind"], "upgrade_recovery_unavailable")
+            self.assertNotIn("argv", payload["recovery"])
+            self.assertEqual((target / "local-change").read_bytes(), b"preserve")
+            self.assertEqual((Path(payload["rollback"]) / "VERSION").read_bytes(), b"1.9.8\n")
+            self.assertTrue((framework / "BRIDGE-ROLLBACK.json").is_file())
 
     def test_real_bundle_crosses_bridge_and_invokes_installed_feature_runner(self):
         with tempfile.TemporaryDirectory() as tmp:

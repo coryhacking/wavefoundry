@@ -1866,6 +1866,16 @@ def phase_dry_run(root: Path, *, explicit_pack: Path | None = None,
                 dry_run=True,
             )
             _log("\n── Migration preview (post_extract, dry_run=True) ──")
+            # A protocol-1 ZIP preview must see the same docs rules as the
+            # staged bridge, even if the old linter lacks --read-only.
+            if not (root / ".wavefoundry/framework/UPGRADE-PROTOCOL.json").exists():
+                import review_policy_upgrade
+                try:
+                    review_policy_upgrade.plan_review_policy_upgrade(root)
+                except ValueError as exc:
+                    _err(str(exc))
+                    return 3
+                preview_ctx.bridge_scripts = Path(__file__).resolve().parent
             identities_before = _preview_log_identities(root)
             try:
                 ext_module.post_extract(preview_ctx)
@@ -1997,6 +2007,24 @@ def _clear_stale_upgrade_lock_for_preflight(root: Path, upgrade_lib: Any) -> Non
         return
     _log("⚠  Stale upgrade lock detected (PID not running) — clearing it.")
     upgrade_lib.remove_upgrade_lock(root)
+
+
+def check_bridge_preflight(root: Path, feature: Path) -> None:
+    """Run only read-only checks, using the staged bridge's linter and layout."""
+    import review_policy_upgrade
+    import upgrade_extensions
+
+    _check_installed_review_plan_prompt(root)
+    if not _check_investigator_upgrade(root) or not _check_project_scan_rules(root, feature):
+        raise SystemExit(3)
+    try:
+        ctx = UpgradeContext(root, None, None, feature, True)
+        upgrade_extensions._docs_preflight(ctx, scripts=Path(__file__).parent)
+        review_policy_upgrade.plan_review_policy_upgrade(root)
+    except (RuntimeError, ValueError, OSError) as exc:
+        # The temporary feature archive is removed when the bridge exits.
+        _err(str(exc).partition("\nRepair the documents, then retry")[0])
+        raise SystemExit(3) from None
 
 
 def phase_preflight(

@@ -8,6 +8,13 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.67.1] - 2026-12-23
+
+### Fixed
+- Upgrades keep historical phrases such as Ask codebase, Ask CIA and Code insight in the alias table. The destination changes from Guru to Investigate. The live command table combines retired names into one Investigate entry and preserves custom fields. Install checks ignore commands shown only in Markdown examples. Wave 26w3f / 26w3c.
+- The executable ZIP checks older projects with the incoming document rules before it replaces the installed framework. If you see `bridge_preflight_failed`, fix the named issue and verify the same ZIP before repeating the preview. If an earlier attempt already replaced the framework without a verified checkpoint, keep hosts stopped and preserve the rollback folder and original archive for inspection. Wave 26w3f / 26w3d.
+- The renderer repairs a duplicate end marker in historical Warp and Copilot instructions. It leaves ambiguous edits and quoted examples untouched and asks you to review them. Wave 26w3f / 26w3e.
+
 ## [1.67.0] - 2026-12-23
 
 ### Changed
